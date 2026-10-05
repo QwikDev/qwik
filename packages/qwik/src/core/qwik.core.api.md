@@ -1584,7 +1584,8 @@ export class _SubscriptionData {
 
 // @internal (undocumented)
 export class _SubscriptionPatch {
-    constructor(rootId?: number, subscriptions?: Set<_EffectSubscription> | Map<string | symbol, Set<_EffectSubscription>>, channel?: SubscriptionPatchChannel);
+    constructor(rootId?: number, subscriptions?: Set<_EffectSubscription> | Map<string | symbol, Set<_EffectSubscription>>, channel?: SubscriptionPatchChannel,
+    unsettledComputed?: unknown | undefined);
     // Warning: (ae-forgotten-export) The symbol "SubscriptionPatchChannel" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
@@ -1593,6 +1594,8 @@ export class _SubscriptionPatch {
     rootId: number;
     // (undocumented)
     subscriptions: Set<_EffectSubscription> | Map<string | symbol, Set<_EffectSubscription>>;
+    unsettledComputed?: unknown | undefined;
+    value: unknown;
 }
 
 // Warning: (ae-forgotten-export) The symbol "AriaAttributes" needs to be exported by the entry point index.d.ts

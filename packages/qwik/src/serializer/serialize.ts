@@ -412,6 +412,35 @@ export class Serializer {
 
   // First check for scalars, then do objects with seen checks
   // Make sure to only get the SeenRef once, it's expensive
+  /** Returns the value to serialize, or NEEDS_COMPUTATION when the client must compute it. */
+  private getSerializableComputedValue(computed: ComputedSignalImpl<unknown, any>): unknown {
+    const flags = computed.$flags$;
+    const value = computed.$untrackedValue$;
+    const isErrored = !!(flags & AsyncSignalFlags.ASYNC_MODE) && !!computed.$untrackedError$;
+    if (
+      flags & (ComputedSignalFlags.INVALID | ComputedSignalFlags.CHECK) ||
+      fastSkipSerialize(value) ||
+      isErrored
+    ) {
+      return NEEDS_COMPUTATION;
+    }
+    const strategy = flags & SerializationSignalFlags.SERIALIZATION_ALL_STRATEGIES;
+    if (strategy === SerializationSignalFlags.SERIALIZATION_STRATEGY_NEVER) {
+      return NEEDS_COMPUTATION;
+    }
+    if (strategy !== SerializationSignalFlags.SERIALIZATION_STRATEGY_AUTO) {
+      return value;
+    }
+    const mode = getAutoSerializationMode(value);
+    if (mode === 'retain') {
+      return value;
+    }
+    // Weak references never make a large result part of the payload.
+    return mode === 'omit' || this.$isPatch$ || this.$serializationContext$.$scope$
+      ? NEEDS_COMPUTATION
+      : _serializationWeakRef(value);
+  }
+
   private writeValue(value: unknown, index: number) {
     if (fastSkipSerialize(value)) {
       this.output(TypeIds.Constant, Constants.Undefined);
@@ -607,7 +636,15 @@ export class Serializer {
         this.output(TypeIds.EffectSubscription, [value.consumer, value.property, value.data]);
       }
     } else if (__EXPERIMENTAL__.pendingBoundary && value instanceof SubscriptionPatch) {
-      this.output(TypeIds.SubscriptionPatch, [value.rootId, value.subscriptions, value.channel]);
+      const out: unknown[] = [value.rootId, value.subscriptions, value.channel];
+      const settledValue =
+        value.unsettledComputed instanceof ComputedSignalImpl
+          ? this.getSerializableComputedValue(value.unsettledComputed)
+          : NEEDS_COMPUTATION;
+      if (settledValue !== NEEDS_COMPUTATION) {
+        out.push(settledValue === undefined ? explicitUndefined : settledValue);
+      }
+      this.output(TypeIds.SubscriptionPatch, out);
     } else if (isStore(value)) {
       const storeHandler = getStoreHandler(value)!;
       const storeTarget = getStoreTarget(value);
@@ -701,13 +738,12 @@ export class Serializer {
           ...this.getSubscriptions(value.$effects$),
         ]);
       } else if (value instanceof ComputedSignalImpl) {
-        let v = value.$untrackedValue$;
-        const strategy = value.$flags$ & SerializationSignalFlags.SERIALIZATION_ALL_STRATEGIES;
-        const isInvalid = value.$flags$ & (ComputedSignalFlags.INVALID | ComputedSignalFlags.CHECK);
-        const isSkippable = fastSkipSerialize(value.$untrackedValue$);
+        const v = this.getSerializableComputedValue(value);
+        if (v === NEEDS_COMPUTATION) {
+          this.$serializationContext$.$unsettledComputeds$.add(value);
+        }
         // async-mode computeds carry the same engine state and must round-trip like AsyncSignals
         const isAsync = !!(value.$flags$ & AsyncSignalFlags.ASYNC_MODE);
-        const isErrored = isAsync && !!value.$untrackedError$;
         const concurrency = isAsync && value.$concurrency$ !== 1 ? value.$concurrency$ : undefined;
         const timeout = isAsync && value.$timeoutMs$ !== 0 ? value.$timeoutMs$ : undefined;
 
@@ -719,21 +755,6 @@ export class Serializer {
                 SerializationSignalFlags.SERIALIZATION_ALL_STRATEGIES | ComputedSignalFlags.CHECK
               )) ||
           undefined;
-
-        if (isInvalid || isSkippable || isErrored) {
-          v = NEEDS_COMPUTATION;
-        } else if (strategy === SerializationSignalFlags.SERIALIZATION_STRATEGY_AUTO) {
-          const mode = getAutoSerializationMode(v);
-          if (mode !== 'retain') {
-            // Weak references never make a large result part of the payload.
-            v =
-              mode === 'omit' || this.$isPatch$ || this.$serializationContext$.$scope$
-                ? NEEDS_COMPUTATION
-                : _serializationWeakRef(v);
-          }
-        } else if (strategy === SerializationSignalFlags.SERIALIZATION_STRATEGY_NEVER) {
-          v = NEEDS_COMPUTATION;
-        }
 
         const out: unknown[] = [value.$computeQrl$, value.$effects$];
         if (isAsync) {

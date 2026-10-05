@@ -103,6 +103,7 @@ export interface SerializationContext {
     $symbolToChunkResolver$: SymbolToChunkResolver;
     // (undocumented)
     $syncFns$: string[];
+    $unsettledComputeds$: WeakSet<object>;
     // (undocumented)
     $writer$: SSRInternalStreamWriter;
     getSeenRef: (obj: unknown) => SeenRef | undefined;

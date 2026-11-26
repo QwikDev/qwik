@@ -289,6 +289,15 @@ const reviveSubscriptions = (
   }
 };
 
+const dangerousObjectKeys = new Set([
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'toJSON',
+  'then',
+]);
+
 const reviveNestedObjects = (obj: unknown, getObject: GetObject, parser: Parser) => {
   if (parser.fill(obj, getObject)) {
     return;
@@ -301,7 +310,12 @@ const reviveNestedObjects = (obj: unknown, getObject: GetObject, parser: Parser)
       }
     } else if (isSerializableObject(obj)) {
       for (const key in obj) {
-        obj[key] = getObject(obj[key] as string);
+        const value = getObject(obj[key] as string);
+        if (key === '__proto__' || (typeof value === 'function' && dangerousObjectKeys.has(key))) {
+          delete obj[key];
+        } else {
+          obj[key] = value;
+        }
       }
     }
   }

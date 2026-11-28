@@ -1943,6 +1943,30 @@ export const Works = component$((props) => {
 }
 
 #[test]
+fn only_server_dollar_registers_rpc_symbols() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { server$, serverCokolwiek$ } from './marker';
+export const rpc = server$(() => 'rpc');
+export const internal = serverCokolwiek$(() => 'internal');
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Hoist,
+		reg_ctx_name: Some(vec!["server".into()]),
+		transpile_ts: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = output
+		.modules
+		.iter()
+		.map(|module| module.code.as_str())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert_eq!(code.matches("_regSymbol(").count(), 1, "{code}");
+}
+
+#[test]
 fn reports_import_used_only_in_stripped_segment() {
 	let output = test_input!(TestInput {
 		code: r#"

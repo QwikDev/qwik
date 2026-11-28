@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: dev mode no longer freezes when a handler throws while its component renders again
+fix: dev mode shows errors in Vite's overlay, instead of a wrapper that could freeze the page or lose elements

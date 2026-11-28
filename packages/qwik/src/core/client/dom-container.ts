@@ -313,7 +313,7 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
       dispatchQrlImportError((host && vnode_getDomParent(host, true)) || this.element, err);
       return;
     }
-    if (qDev && host) {
+    if (qDev) {
       handleDevError(this, err, host);
     }
     if (!__EXPERIMENTAL__.catchBoundary) {

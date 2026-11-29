@@ -2081,6 +2081,20 @@ describe('shared-serialization', () => {
       await expect(task.$qrl$.resolve()).rejects.toThrow('Invalid Object payload');
     });
 
+    it('another QRL sharing the capture that failed to restore fails with that error too', async () => {
+      const broken = { broken: true };
+      const written = createSignal(0) as SignalImpl;
+      subscribeTaskTo(written, createTask(lazyQrl('s_task', [broken])));
+      const objs = await serialize(lazyQrl('s_reader', [written]), lazyQrl('s_other', [broken]));
+      const objectRoot = objs.findIndex((value, i) => i % 2 === 0 && value === TypeIds.Object);
+      objs[objectRoot + 1] = 42;
+      holdModuleOf('s_nothing');
+      const [reader, other] = deserialize(objs) as QRLInternal[];
+      await reader.resolve();
+
+      await expect(other.resolve()).rejects.toThrow('Invalid Object payload');
+    });
+
     it("a restore ending in another container doesn't restore the captures of a task still being restored", async () => {
       const written = createSignal(0) as SignalImpl;
       subscribeTaskTo(written, createTask(lazyQrl('s_next')));

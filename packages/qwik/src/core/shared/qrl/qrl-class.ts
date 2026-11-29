@@ -259,7 +259,6 @@ export class QRLClass<TYPE> {
   $captures$?: QrlCaptures;
   $container$?: Container | null;
   declare $capturesLoading$?: Promise<void>;
-  declare $capturesError$?: unknown;
 
   constructor(
     readonly $lazy$: LazyRef<TYPE>,
@@ -564,11 +563,6 @@ const deserializeCaptures = (qrl: QRLClass<unknown>) => {
  * possible
  */
 const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
-  if (qrl.$capturesError$ !== undefined) {
-    const error = qrl.$capturesError$;
-    qrl.$capturesError$ = undefined;
-    throw error;
-  }
   const loading = typeof qrl.$captures$ === 'string' ? deserializeCaptures(qrl) : undefined;
   setCaptures((qrl.$captures$ as Readonly<unknown[]> | undefined) || null);
   return loading;
@@ -581,8 +575,8 @@ export const restoreQrlCaptures = (qrl: QRLInternal) => {
   }
   try {
     qrlState.$capturesLoading$ = deserializeCaptures(qrlState);
-  } catch (error) {
-    qrlState.$capturesError$ = error;
+  } catch {
+    // The failed root keeps its error for the task's own run.
   }
 };
 

@@ -1,24 +1,50 @@
 if (typeof HTMLElement !== 'undefined') {
-  const toError = (error) => {
-    if (error instanceof Error) {
-      return error;
-    }
+  const openedOverlays = new Set();
+
+  const toText = (read, fallback) => {
     try {
-      return new Error(String(error));
+      return String(read());
     } catch {
-      return new Error('A value that cannot be shown as text was thrown');
+      return fallback;
     }
   };
+
+  const toOverlayError = (error) => {
+    const isError = error instanceof Error;
+    return {
+      message: toText(
+        () => (isError ? error.message : error),
+        'A value that cannot be shown as text was thrown'
+      ),
+      stack: isError ? toText(() => error.stack ?? '', '') : '',
+    };
+  };
+
+  const closeOverlays = (overlays) => overlays.forEach((overlay) => overlay.close());
 
   const showError = (error) => {
     const ErrorOverlay = customElements.get('vite-error-overlay');
     if (!ErrorOverlay) {
       return;
     }
-    const shownError = toError(error);
-    document.querySelectorAll('vite-error-overlay').forEach((overlay) => overlay.close());
-    document.body.appendChild(new ErrorOverlay(shownError));
+    const overlay = new ErrorOverlay(toOverlayError(error));
+    closeOverlays(document.querySelectorAll('vite-error-overlay'));
+    openedOverlays.clear();
+    document.body.appendChild(overlay);
+    openedOverlays.add(overlay);
   };
+
+  const viteClient = document.querySelector('script[src$="/@vite/client"]');
+  if (viteClient) {
+    import(viteClient.src)
+      .then(({ createHotContext }) => {
+        createHotContext('/@qwik-error-overlay').on('vite:beforeUpdate', () => {
+          closeOverlays(openedOverlays);
+          openedOverlays.clear();
+        });
+      })
+      .catch(() => {});
+  }
 
   document.addEventListener('qdeverror', (ev) => showError(ev.detail.error));
   document.addEventListener('qerror', (ev) => showError(ev.detail.error));

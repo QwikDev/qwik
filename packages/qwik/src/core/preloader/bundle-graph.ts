@@ -17,6 +17,7 @@ export let graph: BundleGraph;
 export let isWaitingForGraph = false;
 let isWatchingHandlers = false;
 let graphRequest: ReturnType<typeof fetch> | undefined;
+const parsedGraphs = new WeakMap<ReturnType<typeof fetch>, Promise<BundleGraph>>();
 
 const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
   return {
@@ -106,13 +107,19 @@ export const loadBundleGraph = (
   if (serializedResponse) {
     graphRequest = serializedResponse;
     isWaitingForGraph = true;
-    serializedResponse
-      .then((r) => r.text())
-      .then((text) => {
+    let parsedGraph = parsedGraphs.get(serializedResponse);
+    if (!parsedGraph) {
+      parsedGraph = serializedResponse
+        .then((r) => r.text())
+        .then((text) => parseBundleGraph(JSON.parse(text)));
+      parsedGraphs.set(serializedResponse, parsedGraph);
+    }
+    parsedGraph
+      .then((graphOfRequest) => {
         if (serializedResponse !== graphRequest) {
           return;
         }
-        graph = parseBundleGraph(JSON.parse(text));
+        graph = graphOfRequest;
         // Snapshot hints before dependency propagation adds new bundle records.
         const pendingBundles = Array.from(bundles.values());
         for (let i = 0; i < pendingBundles.length; i++) {

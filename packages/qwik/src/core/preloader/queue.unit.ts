@@ -1752,6 +1752,22 @@ describe('a second start, after one before the page loaded', () => {
     expect(linkPaths(document).sort()).toEqual(['/b/b-import.js', '/b/b.js']);
   });
 
+  test("a container that starts again after another one reuses its bundle graph: loadBundleGraph('/a/', graphA), ('/b/', graphB), then ('/a/', graphA) reads graphA's response once, and preload('a.js', 1) links /a/a.js and /a/a-import.js", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const graphA = graphResponseOf(['a.js', 2, 'a-import.js']);
+    const graphB = graphResponseOf(['b.js']);
+
+    loadBundleGraph('/a/', graphA.response, { P: 0 });
+    loadBundleGraph('/b/', graphB.response, { P: 0 });
+    loadBundleGraph('/a/', graphA.response, { P: 0 });
+    await vi.runAllTimersAsync();
+    preload('a.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(graphA.text).toHaveBeenCalledOnce();
+    expect(linkPaths(document).sort()).toEqual(['/a/a-import.js', '/a/a.js']);
+  });
+
   test("a start with no bundle graph keeps the one still loading: loadBundleGraph('/build/', graph) then loadBundleGraph('/build/'), preload('a.js', 0.8) links a.js once the graph arrives", async () => {
     const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
     const graph = deferredGraphResponseOf(['a.js']);

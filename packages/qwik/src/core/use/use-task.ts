@@ -261,12 +261,24 @@ export const isTask = (value: any): value is Task => {
   return hasBrand(value, Brand.Task);
 };
 
+const lowPriorityModulepreloads = new WeakMap<Document, Set<string>>();
+
 const modulepreloadAtLowPriority = (containerEl: Element, chunk: string) => {
   const doc = containerEl.ownerDocument;
+  const href = toImportUrl(containerEl, chunk);
+  let hrefs = lowPriorityModulepreloads.get(doc);
+  if (!hrefs) {
+    lowPriorityModulepreloads.set(doc, (hrefs = new Set()));
+  }
+  if (hrefs.has(href)) {
+    return;
+  }
+  hrefs.add(href);
   const link = doc.createElement('link');
   link.rel = 'modulepreload';
   link.fetchPriority = 'low';
-  link.href = toImportUrl(containerEl, chunk);
+  link.href = href;
+  link.onload = link.onerror = () => link.remove();
   doc.head.appendChild(link);
 };
 

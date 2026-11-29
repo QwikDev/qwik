@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { getRouterChunkName } from './router-chunk';
+import { addRouterChunkGroup, getRouterChunkName } from './router-chunk';
 
 const INSTALLED = '/app/node_modules/@qwik.dev/router/lib';
 
@@ -48,5 +48,38 @@ describe('getRouterChunkName', () => {
 
   test("leaves the router's server code out: lib/middleware/request-handler/index.mjs gives no chunk", () => {
     expect(getRouterChunkName(`${INSTALLED}/middleware/request-handler/index.mjs`)).toBeNull();
+  });
+});
+
+describe('addRouterChunkGroup', () => {
+  const routerChunkGroup = { name: getRouterChunkName, priority: 1 };
+
+  test("adds the router's chunk group after the output's own groups: an output with one group keeps it first and gains the router's, at priority 1", () => {
+    const segmentGroup = { name: 'segments' };
+
+    const output = addRouterChunkGroup({ codeSplitting: { groups: [segmentGroup] } });
+
+    expect(output.codeSplitting).toEqual({ groups: [segmentGroup, routerChunkGroup] });
+  });
+
+  test("keeps the output's other options: dir, chunkFileNames and includeDependenciesRecursively come back as given", () => {
+    const output = addRouterChunkGroup({
+      dir: 'out-a',
+      chunkFileNames: 'build/q-[hash].js',
+      codeSplitting: { includeDependenciesRecursively: false },
+    });
+
+    expect(output).toEqual({
+      dir: 'out-a',
+      chunkFileNames: 'build/q-[hash].js',
+      codeSplitting: { includeDependenciesRecursively: false, groups: [routerChunkGroup] },
+    });
+  });
+
+  test("gives an output with no code splitting options the router's group alone: { dir: 'out-a' } gains that one group", () => {
+    expect(addRouterChunkGroup({ dir: 'out-a' })).toEqual({
+      dir: 'out-a',
+      codeSplitting: { groups: [routerChunkGroup] },
+    });
   });
 });

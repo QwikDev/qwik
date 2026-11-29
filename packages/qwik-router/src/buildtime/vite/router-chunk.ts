@@ -1,3 +1,5 @@
+import type { Rolldown } from 'vite';
+
 const ROUTER_CHUNK_NAME = 'qwik-router';
 
 const ROUTER_RUNTIME_MODULE =
@@ -9,3 +11,14 @@ export const getRouterChunkName = (moduleId: string): string | null =>
   ROUTER_RUNTIME_MODULE.test(moduleId) && !LOADED_ON_DEMAND.test(moduleId)
     ? ROUTER_CHUNK_NAME
     : null;
+
+export const addRouterChunkGroup = (output: Rolldown.OutputOptions): Rolldown.OutputOptions => {
+  const codeSplitting = typeof output.codeSplitting === 'object' ? output.codeSplitting : {};
+  return {
+    ...output,
+    codeSplitting: {
+      ...codeSplitting,
+      groups: [...(codeSplitting.groups ?? []), { name: getRouterChunkName, priority: 1 }],
+    },
+  };
+};

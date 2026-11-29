@@ -136,22 +136,35 @@ describe('qwikRouter plugin', () => {
       expect(result.resolve.external).toContain('node:async_hooks');
     });
 
-    it("gives the client environment only the router's chunk group: one group, named by getRouterChunkName, at priority 1", () => {
+    it('should return empty config for client environments', () => {
       const plugins = qwikRouter();
       const hook = (plugins[0] as any).configEnvironment;
 
       const result = hook(
         'client',
         { consumer: 'client' },
-        { command: 'build', mode: 'production' }
+        { command: 'serve', mode: 'development' }
       );
-      expect(result).toEqual({
-        build: {
-          rolldownOptions: {
-            output: { codeSplitting: { groups: [{ name: getRouterChunkName, priority: 1 }] } },
-          },
-        },
+      expect(result).toEqual({});
+    });
+  });
+
+  describe('outputOptions', () => {
+    const outputOptions = (consumer: 'client' | 'server', output: object) =>
+      (qwikRouter()[0] as any).outputOptions.call(
+        { environment: { config: { consumer } } },
+        output
+      );
+
+    it("adds the router's chunk group to each output of a client build: { dir: 'out-a' } keeps its dir and gains the group", () => {
+      expect(outputOptions('client', { dir: 'out-a' })).toEqual({
+        dir: 'out-a',
+        codeSplitting: { groups: [{ name: getRouterChunkName, priority: 1 }] },
       });
+    });
+
+    it("leaves a server build's outputs as they are: the hook returns nothing for { dir: 'server' }", () => {
+      expect(outputOptions('server', { dir: 'server' })).toBeNull();
     });
   });
 

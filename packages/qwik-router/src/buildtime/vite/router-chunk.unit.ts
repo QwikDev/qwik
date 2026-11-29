@@ -42,6 +42,18 @@ describe('getRouterChunkName', () => {
     ]).toEqual([null, null]);
   });
 
+  test("keeps the lib's plain shared chunks: chunks/pathname.mjs gives 'qwik-router'", () => {
+    expect(getRouterChunkName(`${INSTALLED}/chunks/pathname.mjs`)).toBe('qwik-router');
+  });
+
+  test("takes the router config by its exact id only: 'some@qwik-router-config' gives no chunk", () => {
+    expect(getRouterChunkName('some@qwik-router-config')).toBeNull();
+  });
+
+  test('takes a router file only when the id ends with it or with one of its QRL segments: index.qwik.mjs.evil.js gives no chunk', () => {
+    expect(getRouterChunkName(`${INSTALLED}/index.qwik.mjs.evil.js`)).toBeNull();
+  });
+
   test("leaves the app's own modules out: src/routes/index.tsx gives no chunk", () => {
     expect(getRouterChunkName('/app/src/routes/index.tsx')).toBeNull();
   });

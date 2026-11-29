@@ -2598,6 +2598,16 @@ describe('shared-serialization', () => {
         await delay(0);
         expect(ran.sort()).toEqual(['s_first', 's_handler']);
       });
+
+      it('never calls a method of a value it looks through: a Map with its own entries() is read without calling it', async () => {
+        const { ran } = await startPreloadingAComputed();
+        const ownEntries = vi.fn(() => new Map().entries());
+        const map = new Map([['total', 1]]);
+        map.entries = ownEntries;
+        await handlerWithoutCaptures()(map);
+        expect(ownEntries).not.toHaveBeenCalled();
+        expect(ran).toEqual(['s_handler']);
+      });
     });
 
     describe('a preload that fails or stalls', () => {

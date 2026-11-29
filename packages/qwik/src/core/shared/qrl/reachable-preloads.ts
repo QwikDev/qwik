@@ -84,10 +84,16 @@ const collectFromObject = (value: object, pending: unknown[], loads: Promise<unk
     pushAll(pending, value);
     return;
   }
-  if (value instanceof Map || value instanceof Set) {
-    for (const entry of value.entries()) {
-      pending.push(entry[0], entry[1]);
-    }
+  if (value instanceof Map) {
+    Map.prototype.forEach.call(value, (item, key) => {
+      pending.push(key, item);
+    });
+    return;
+  }
+  if (value instanceof Set) {
+    Set.prototype.forEach.call(value, (item) => {
+      pending.push(item);
+    });
     return;
   }
   if (isSerializableObject(value)) {

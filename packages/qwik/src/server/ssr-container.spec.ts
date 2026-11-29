@@ -353,6 +353,29 @@ describe('SSR Container', () => {
     ).toBe(true);
   });
 
+  it("sends an unsettled computed's value in one patch: of its default, Pending and Error patches, only the first", () => {
+    const { container } = createTestContainer();
+    const context = container.serializationCtx;
+    const computed = createComputedQrl(_createQRL(null, 's_unsettled', () => 0));
+    context.$addRoot$(computed);
+    context.$unsettledComputeds$.add(computed);
+    const effect = _getSubscriber(createSignal(0) as SignalImpl, '.') as EffectSubscription;
+    const patches = collectSubscriptionPatches(
+      context,
+      [
+        { rootObj: computed, effect, prop: null },
+        { rootObj: computed, effect, prop: null, channel: SubscriptionPatchChannel.Pending },
+        { rootObj: computed, effect, prop: null, channel: SubscriptionPatchChannel.Error },
+      ],
+      context.$roots$.length
+    )!;
+    expect(patches.map((patch) => patch.unsettledComputed)).toEqual([
+      computed,
+      undefined,
+      undefined,
+    ]);
+  });
+
   const contexts = ['root', 'first', 'second'] as const;
   const vnodeIdCases = contexts.flatMap((source) =>
     contexts.flatMap((writer) => [false, true].map((patch) => ({ source, writer, patch })))

@@ -58,7 +58,7 @@ describe("a visible task's chunk", () => {
       .filter((element) => element.localName === 'link')
       .map((link) => [(link as HTMLLinkElement).rel, (link as HTMLLinkElement).fetchPriority]);
 
-  it('is imported at low priority while the page loads: a task that becomes visible before load adds a low modulepreload first', async () => {
+  it('is imported at low priority: a task that becomes visible after SSR adds a low modulepreload first', async () => {
     const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
     expect(modulepreloads(document)).toEqual([]);
 
@@ -67,13 +67,13 @@ describe("a visible task's chunk", () => {
     expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
   });
 
-  it('is imported at the default priority once the page has loaded: a task scrolled into view after load adds no modulepreload', async () => {
+  it('is imported at low priority after load too: a task scrolled into view once the page has loaded adds a low modulepreload', async () => {
     const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
     (document as { readyState: string }).readyState = 'complete';
 
     await trigger(document.body, 'span', 'qvisible');
 
-    expect(modulepreloads(document)).toEqual([]);
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
   });
 
   it('gets one modulepreload however many tasks share it: two instances of a component that become visible add one', async () => {

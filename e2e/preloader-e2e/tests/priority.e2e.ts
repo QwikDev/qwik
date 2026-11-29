@@ -139,7 +139,7 @@ test.describe('before any user event', () => {
 });
 
 test.describe('after load', () => {
-  test("a visible task scrolled into view fetches its chunk at high priority: on /visible/below/ the task's chunk is High", async ({
+  test("a visible task scrolled into view fetches its chunk at low priority too: on /visible/below/ the task's chunk is Low", async ({
     page,
     browser,
   }) => {
@@ -161,7 +161,7 @@ test.describe('after load', () => {
         chunkComesFrom(request.url, VISIBLE_BELOW.sources) && chunkHasVisibleTask(request.url)
     );
     expect(taskChunks.length).toBeGreaterThan(0);
-    expect(taskChunks.filter((request) => request.priority !== 'High')).toEqual([]);
+    expect(taskChunks.filter((request) => request.priority !== 'Low')).toEqual([]);
   });
 });
 

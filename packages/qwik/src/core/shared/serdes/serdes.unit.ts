@@ -2081,6 +2081,27 @@ describe('shared-serialization', () => {
       await expect(task.$qrl$.resolve()).rejects.toThrow('Invalid Object payload');
     });
 
+    it("a restore ending in another container doesn't restore the captures of a task still being restored", async () => {
+      const written = createSignal(0) as SignalImpl;
+      subscribeTaskTo(written, createTask(lazyQrl('s_next')));
+      const pausedObjs = await serialize(createTask(lazyQrl('s_first', [written])));
+      const otherObjs = await serialize(createTask(lazyQrl('s_other')));
+      holdModuleOf('s_nothing');
+      const { state, iterator } = startEagerDeserialize(pausedObjs);
+      const isTaskInflated = () => (state[0] as Task | undefined)?.$qrl$ != null;
+      while (!isTaskInflated() && !iterator.next().done) {
+        // step until the task is inflated
+      }
+
+      deserialize(otherObjs)[0];
+
+      expect((state[0] as Task).$qrl$.$captures$).toBeTypeOf('string');
+      while (!iterator.next().done) {
+        // finish the paused restore
+      }
+      expect((state[0] as Task).$qrl$.$captures$).not.toBeTypeOf('string');
+    });
+
     it('after a restore that throws, the next restore still finds the chain', async () => {
       await restoreReaderOfABrokenTask();
       const written = createSignal(0) as SignalImpl;

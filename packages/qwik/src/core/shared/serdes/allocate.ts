@@ -65,28 +65,24 @@ export const endDeserialization = (
   if (ownsPendingStoreTargets) {
     container.$pendingStoreTargets$!.clear();
     container.$pendingStoreTargets$ = undefined;
-    restoreCollectedTaskCaptures();
+    restoreCollectedTaskCaptures(container);
   }
 };
 
-export const collectedTasks = /*#__PURE__*/ registerSingleton('collectedTasks', () => ({
-  list: [] as Task[],
-  isRestoring: false,
-}));
-
-const restoreCollectedTaskCaptures = () => {
-  if (collectedTasks.isRestoring) {
+const restoreCollectedTaskCaptures = (container: DeserializeContainer) => {
+  const collectedTasks = container.$collectedTasks$;
+  if (!collectedTasks || container.$isRestoringTasks$) {
     return;
   }
-  collectedTasks.isRestoring = true;
+  container.$isRestoringTasks$ = true;
   const runningCaptures = _capturesObj._;
   try {
-    for (let i = 0; i < collectedTasks.list.length; i++) {
-      restoreQrlCaptures(collectedTasks.list[i].$qrl$);
+    for (let i = 0; i < collectedTasks.length; i++) {
+      restoreQrlCaptures(collectedTasks[i].$qrl$);
     }
   } finally {
-    collectedTasks.list.length = 0;
-    collectedTasks.isRestoring = false;
+    container.$collectedTasks$ = undefined;
+    container.$isRestoringTasks$ = false;
     setCaptures(runningCaptures);
   }
 };

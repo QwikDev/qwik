@@ -5,7 +5,11 @@ import type { DeserializeContainer } from '../types';
 import { BinaryCode, BinaryStateReader, isBinaryState, unitToCharCode } from './binary-state';
 import { binaryStateRootsToJson } from './binary-state-dump';
 import { Constants, TypeIds, _typeIdNames } from './constants';
-import { SERIALIZER_PROXY_UNWRAP, wrapBinaryStateProxy } from './deser-proxy';
+import {
+  SERIALIZER_PROXY_UNWRAP,
+  wrapBinaryPayloadProxy,
+  wrapBinaryStateProxy,
+} from './deser-proxy';
 import { _deserialize } from './serdes.public';
 
 /** Markup and control characters: what a script element or a formatter would alter. */
@@ -472,6 +476,101 @@ describe('binary state', () => {
           1700000000000,
         ],
       ]);
+    });
+  });
+
+  describe('restoring a _deserialize payload in slices', () => {
+    /** Every clock read is 20 ms later, so the scheduler hands back after each check. */
+    const withSlowClock = async <T>(run: () => Promise<T>): Promise<T> => {
+      let now = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+      try {
+        return await run();
+      } finally {
+        clock.mockRestore();
+      }
+    };
+
+    /** Restores the first root of `script` the way `_deserialize` does, counting its steps. */
+    const restoreInSlices = (script: string): { value: unknown; steps: number } => {
+      const reader = new BinaryStateReader(script);
+      const container: DeserializeContainer = {
+        $getObjectById$: (id) => state[Number(id)],
+        $getForwardRef$: (id) => reader.$forwardRefs$?.[id],
+        getSyncFn: () => () => {},
+        $storeProxyMap$: new WeakMap(),
+        element: null,
+        $forwardRefs$: reader.$forwardRefs$,
+      };
+      const [state, restoring] = wrapBinaryPayloadProxy(container as any, reader);
+      let steps = 0;
+      let result = restoring.next();
+      while (!result.done) {
+        steps++;
+        result = restoring.next();
+      }
+      return { value: result.value, steps };
+    };
+
+    it('hands back to the scheduler while it restores a large payload: 100,000 rows take hundreds of steps', async () => {
+      const rows = Array.from({ length: 100_000 }, (_, i) => ({ i }));
+      const { value, steps } = restoreInSlices(await serialize(rows));
+      expect(steps).toBeGreaterThan(500);
+      expect(value).toEqual(rows);
+    });
+
+    it('restores a small payload in one step: 10 rows need no slices', async () => {
+      const rows = Array.from({ length: 10 }, (_, i) => ({ i }));
+      const { value, steps } = restoreInSlices(await serialize(rows));
+      expect(steps).toBe(0);
+      expect(value).toEqual(rows);
+    });
+
+    // `_deserialize` reads binary only when the build has the flag.
+    it.runIf(__EXPERIMENTAL__.binaryState)(
+      'keeps shared values and cycles across slices: rows that share one object and point back to their list',
+      async () => {
+        const shared = { name: 'shared' };
+        const list: { shared: typeof shared; rows: unknown[] } = { shared, rows: [] };
+        for (let i = 0; i < 5000; i++) {
+          list.rows.push({ i, shared, list });
+        }
+        const value = await withSlowClock(async () =>
+          _deserialize<typeof list>(await serialize(list))
+        );
+        const rows = value.rows as { i: number; shared: unknown; list: unknown }[];
+        expect(rows).toHaveLength(5000);
+        expect(rows[4999].i).toBe(4999);
+        expect(rows[0].shared).toBe(value.shared);
+        expect(rows[4999].shared).toBe(value.shared);
+        expect(rows[4999].list).toBe(value);
+      }
+    );
+
+    it('keeps the work budget across slices: a payload whose roots read the same array over and over is rejected', () => {
+      const rootCount = 60;
+      let script = '';
+      const writer = new BinaryStateWriter({ $stringEnds$: new Map(), $length$: 0 }, (text) => {
+        script += text;
+      });
+      for (let i = 0; i < 200; i++) {
+        writer.$number$(i);
+      }
+      writer.$endArray$(0, 200);
+      const valueEnd = writer.$offset$;
+      const rootsStart = writer.$length$;
+      // the payload lists every other root, and each of them is the same array
+      const payloadStart = writer.$length$;
+      for (let i = 1; i <= rootCount; i++) {
+        writer.$rootRef$(i);
+      }
+      writer.$endArray$(payloadStart, rootCount);
+      for (let i = 0; i < rootCount; i++) {
+        writer.$sharedRoot$(valueEnd);
+      }
+      writer.$endArray$(rootsStart, rootCount + 1);
+      writer.$finish$();
+      expect(() => restoreInSlices(script)).toThrow();
     });
   });
 

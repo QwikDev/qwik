@@ -2,7 +2,7 @@ import { assertTrue } from '../error/assert';
 import type { DeserializeContainer } from '../types';
 import { BinaryStateReader, isBinaryState } from './binary-state';
 import { qTest } from '../utils/qdev';
-import { wrapBinaryStateProxy, wrapDeserializerProxy } from './deser-proxy';
+import { wrapBinaryPayloadProxy, wrapDeserializerProxy } from './deser-proxy';
 import { eagerDeserializeStateIterator } from './inflate';
 import { preprocessState } from './preprocess-state';
 import { isDev } from '@qwik.dev/core/build';
@@ -37,7 +37,7 @@ export async function _deserialize<T>(rawStateData: string): Promise<T> {
   return state[0] as T;
 }
 
-const deserializeBinary = <T>(stateScript: string): T => {
+const deserializeBinary = async <T>(stateScript: string): Promise<T> => {
   if (!isBinaryState(stateScript)) {
     throw new Error('Invalid state data');
   }
@@ -53,9 +53,8 @@ const deserializeBinary = <T>(stateScript: string): T => {
   if (reader.$rootEnds$.length === 0) {
     throw new Error('Invalid state data');
   }
-  // Only the first root is wanted, so nothing is restored or released in the background.
-  const state = wrapBinaryStateProxy(container as any, reader, false);
-  return state[0] as T;
+  const [state, restoringFirstRoot] = wrapBinaryPayloadProxy(container as any, reader);
+  return (await runDeserializeIterator(restoringFirstRoot)) as T;
 };
 
 const runDeserializeIterator = <T>(iterator: Generator<void, T, void>): Promise<T> => {

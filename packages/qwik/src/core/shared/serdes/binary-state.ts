@@ -85,6 +85,9 @@ export const BINARY_STATE_PREFIX = '~';
 export const isBinaryState = (text: string): boolean => text.charCodeAt(0) === 126;
 
 const MAX_ROOTS = BinaryCode.MaxRoots;
+/** About a millisecond of work for the scheduler, which samples its clock every 32 slices. */
+const UNITS_PER_SLICE = 512;
+
 const float64 = /*#__PURE__*/ new DataView(new ArrayBuffer(8));
 
 /** Removes what was remembered about the offsets from `firstOffset` on. */
@@ -137,6 +140,8 @@ export class BinaryStateReader {
   private $skippedArrayStarts$: Map<number, number> | null = null;
   /** Work done so far; crafted input can make values overlap and be read over and over. */
   private $unitsRead$ = 0;
+  /** `$unitsRead$` when `$restoreRootInSlices$` last yielded. */
+  private $unitsReadAtSlice$ = 0;
   /**
    * Nested values that are also a root, sorted, each `endOffset * MAX_ROOTS + rootIndex`.
    *
@@ -231,6 +236,20 @@ export class BinaryStateReader {
     this.$unitsRead$ = unitsRead;
     forgetFrom(this.$skippedArrayStarts$, unitCount);
     forgetFrom(this.$referencedStrings$, unitCount);
+  }
+
+  /**
+   * Like `$restoreRoot$`, but yields between the items of arrays and filled values, so that a large
+   * `_deserialize` payload does not hold up the page. `isRootRestored` tells which roots the proxy
+   * already has.
+   */
+  *$restoreRootInSlices$(
+    container: DeserializeContainer,
+    rootIndex: number,
+    isRootRestored: (rootIndex: number) => boolean
+  ): Generator<void, unknown, void> {
+    this.$seek$(this.$rootEnds$[rootIndex]);
+    return yield* this.$restoreInSlices$(container, rootIndex, false, isRootRestored);
   }
 
   $restoreRoot$(container: DeserializeContainer, rootIndex: number): unknown {
@@ -522,6 +541,114 @@ export class BinaryStateReader {
     const value = container.$getObjectById$(rootIndex);
     this.$seek$(resume);
     return value;
+  }
+
+  /** Whether the value ending at `end` has items to restore in slices. */
+  private $hasSlicedItems$(end: number): boolean {
+    const code = this.$unit$(end);
+    if (code === BinaryCode.ArrayEnd) {
+      return true;
+    }
+    const typeId = code - BinaryCode.Type0;
+    return (
+      code > BinaryCode.ArrayEnd &&
+      code < BinaryCode.Num0 &&
+      this.$unit$(end - 1) === BinaryCode.ArrayEnd &&
+      typeId !== TypeIds.Array &&
+      typeId !== TypeIds.Store &&
+      typeId !== TypeIds.ForwardRefs &&
+      needsInflation(typeId)
+    );
+  }
+
+  /** `$restore$` for `$restoreRootInSlices$`; values without items are restored in one go. */
+  private *$restoreInSlices$(
+    container: DeserializeContainer,
+    rootIndex: number,
+    isNested: boolean,
+    isRootRestored: (rootIndex: number) => boolean
+  ): Generator<void, unknown, void> {
+    const end = this.$pos$;
+    const code = this.$unit$(end);
+    const sharedRoot =
+      isNested && code >= BinaryCode.ArrayEnd && code < BinaryCode.Num0
+        ? this.$sharedRoot$(end)
+        : -1;
+    if (sharedRoot !== -1) {
+      if (isRootRestored(sharedRoot) || !this.$hasSlicedItems$(end)) {
+        return this.$restore$(container, rootIndex, isNested);
+      }
+      this.$charge$(1);
+      this.$skip$();
+      return yield* this.$restoreOtherRootInSlices$(container, sharedRoot, isRootRestored);
+    }
+    if (code >= BinaryCode.Root1 && code < BinaryCode.Shared1) {
+      this.$charge$(1);
+      this.$pos$--;
+      const otherRoot = this.$uint$(code - BinaryCode.Root1 + 1);
+      return otherRoot >= this.$rootEnds$.length ||
+        isRootRestored(otherRoot) ||
+        !this.$hasSlicedItems$(this.$rootEnds$[otherRoot])
+        ? this.$getRoot$(container, otherRoot)
+        : yield* this.$restoreOtherRootInSlices$(container, otherRoot, isRootRestored);
+    }
+    if (!this.$hasSlicedItems$(end)) {
+      return this.$restore$(container, rootIndex, isNested);
+    }
+    this.$charge$(1);
+    this.$pos$--;
+    let value: unknown;
+    if (code === BinaryCode.ArrayEnd) {
+      const array: unknown[] = (value = Array(this.$openArray$()));
+      if (rootIndex !== -1) {
+        this.$onRootAllocated$(rootIndex, array);
+      }
+      yield* this.$restoreItemsInSlices$(container, array, isRootRestored);
+    } else {
+      const typeId = code - BinaryCode.Type0;
+      value = allocate(container, typeId, undefined);
+      if (rootIndex !== -1) {
+        this.$onRootAllocated$(rootIndex, value);
+      }
+      this.$pos$--; // ArrayEnd
+      const values: unknown[] = Array(this.$openArray$());
+      yield* this.$restoreItemsInSlices$(container, values, isRootRestored);
+      const resume = this.$pos$;
+      inflateRestored(container, value, typeId, values);
+      this.$seek$(resume);
+    }
+    if (isNested && this.$restoredByOffset$) {
+      this.$restoredByOffset$.set(end, value);
+    }
+    return value;
+  }
+
+  /** Restores another root in slices, then comes back to the current position. */
+  private *$restoreOtherRootInSlices$(
+    container: DeserializeContainer,
+    rootIndex: number,
+    isRootRestored: (rootIndex: number) => boolean
+  ): Generator<void, unknown, void> {
+    const resume = this.$pos$;
+    const value = yield* this.$restoreRootInSlices$(container, rootIndex, isRootRestored);
+    this.$seek$(resume);
+    return value;
+  }
+
+  private *$restoreItemsInSlices$(
+    container: DeserializeContainer,
+    target: unknown[],
+    isRootRestored: (rootIndex: number) => boolean
+  ): Generator<void, void, void> {
+    for (let i = target.length - 1; i >= 0; i--) {
+      target[i] = this.$hasSlicedItems$(this.$pos$)
+        ? yield* this.$restoreInSlices$(container, -1, true, isRootRestored)
+        : this.$restore$(container, -1, true);
+      if (this.$unitsRead$ - this.$unitsReadAtSlice$ >= UNITS_PER_SLICE) {
+        this.$unitsReadAtSlice$ = this.$unitsRead$;
+        yield;
+      }
+    }
   }
 
   /** Reads the items of the array ending at the current position into `target`. */

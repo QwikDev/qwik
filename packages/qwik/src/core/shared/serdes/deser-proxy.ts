@@ -54,12 +54,29 @@ export const wrapBinaryStateProxy = (
   reader: BinaryStateReader,
   /** Whether to restore the last roots in the background and release the state text. */
   releaseState = true
-): unknown[] => {
+): unknown[] => createBinaryStateProxy(container, reader, releaseState)[0];
+
+/**
+ * For `_deserialize`: the binary state, and an iterator that restores its first root in slices, so
+ * that a large payload yields to the page.
+ */
+export const wrapBinaryPayloadProxy = (
+  container: DomContainer,
+  reader: BinaryStateReader
+): [state: unknown[], restoringFirstRoot: Generator<void, unknown, void>] => {
+  // Only the first root is wanted, so nothing is restored or released in the background.
+  const [state, handler] = createBinaryStateProxy(container, reader, false);
+  return [state, handler.$restoreRootInSlices$(0)];
+};
+
+const createBinaryStateProxy = (
+  container: DomContainer,
+  reader: BinaryStateReader,
+  releaseState: boolean
+): [unknown[], BinaryDeserializationHandler] => {
   const restoredRoots = Array(reader.$rootEnds$.length).fill(undefined);
-  return new Proxy(
-    restoredRoots,
-    new BinaryDeserializationHandler(container, reader, restoredRoots, releaseState)
-  ) as unknown[];
+  const handler = new BinaryDeserializationHandler(container, reader, restoredRoots, releaseState);
+  return [new Proxy(restoredRoots, handler) as unknown[], handler];
 };
 
 const toRootIndex = (property: PropertyKey): number => {
@@ -179,6 +196,26 @@ class BinaryDeserializationHandler implements ProxyHandler<object> {
     }
     this.$restoredRoots$[rootIndex] = value;
     this.$rootsBeingRestored$?.push(rootIndex);
+  }
+
+  /** Restores a root like a read does, yielding between the items of large values. */
+  *$restoreRootInSlices$(rootIndex: number): Generator<void, unknown, void> {
+    if (this.$isRestored$[rootIndex]) {
+      return this.$restoredRoots$[rootIndex];
+    }
+    const container = this.$container$;
+    const isOutermost = beginDeserialization(container);
+    try {
+      const value = yield* this.$reader$!.$restoreRootInSlices$(
+        container,
+        rootIndex,
+        (i) => this.$isRestored$[i] === 1
+      );
+      this.$markRestored$(rootIndex, value);
+      return value;
+    } finally {
+      endDeserialization(container, isOutermost);
+    }
   }
 
   /** A state patch has added roots to the reader. */

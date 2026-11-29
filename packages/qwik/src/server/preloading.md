@@ -53,14 +53,14 @@ The priority above orders Qwik's own requests. The browser's fetch priority deci
 | --------------------------------------------------------------- | -------------- |
 | A click's bundles                                               | high           |
 | The preloader, the bundle graph, core and its handlers' bundles | low            |
-| A visible task's own bundle                                     | low            |
+| A visible task's own bundle, while the page loads               | low            |
 | Speculative preloads                                            | low            |
 
 The browser fetches an image in view at high priority, so the JavaScript that loads with the page does not take its bandwidth. A request that started low is never raised: a click made before core has arrived waits for it at low priority.
 
 A low modulepreload does not fetch the module's static imports, and the import that follows fetches them at high priority. So the server links each bundle with its static imports.
 
-A visible task's own bundle is not linked ahead: a page can hold many, and a server that ignores priorities would send them next to the image. Core imports it once it runs the task, at low priority: it adds a low modulepreload first, which the import then joins.
+A visible task's own bundle is not linked ahead: a page can hold many, and a server that ignores priorities would send them next to the image. Core imports it once it runs the task. While the page is still loading it adds a low modulepreload first, which the import then joins; after `load` the import goes out at high priority, so a click on a handler in the same bundle is not held back.
 
 ### Kinds
 

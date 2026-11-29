@@ -299,7 +299,8 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
       return markTaskDirty();
     }
     const chunk = task.$qrl$.$chunk$;
-    if (chunk) {
+    const isPageLoading = element.ownerDocument.readyState !== 'complete';
+    if (chunk && isPageLoading) {
       modulepreloadAtLowPriority(container.element, chunk);
     }
     // Load first, so the body runs right after the render it observes commits.

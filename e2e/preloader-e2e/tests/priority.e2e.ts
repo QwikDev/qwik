@@ -1,8 +1,21 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { chunkComesFrom, getCoreBundle, getManifest, ORIGIN } from '../utils/app';
-import { fixtureById, PRIORITY } from '../utils/fixtures';
-import { createGate, openCold, releaseAll, waitForQwikloader } from '../utils/gate';
-import { clickTrigger, expectResult, fixtureRoot } from '../utils/scenarios';
+import {
+  chunkComesFrom,
+  chunkHasVisibleTask,
+  getCoreBundle,
+  getManifest,
+  ORIGIN,
+} from '../utils/app';
+import { fixtureById, PRIORITY, VISIBLE_BELOW } from '../utils/fixtures';
+import { createGate, openCold, releaseAll, resultIsDone, waitForQwikloader } from '../utils/gate';
+import {
+  clickTrigger,
+  countFixtureRoundTrips,
+  expectResult,
+  fixtureResult,
+  fixtureRoot,
+  openFixture,
+} from '../utils/scenarios';
 
 const SINGLE_TASK_CHAIN = fixtureById('single/task-chain');
 const HERO_IMAGE = `${ORIGIN}/priority-hero.png`;
@@ -122,6 +135,33 @@ test.describe('before any user event', () => {
     expect(priorityOf(preloaderUrl())).toBe('Low');
     expect(priorityOf(bundleGraphUrl())).toBe('Low');
     expect(taskChunk?.priority).toBe('Low');
+  });
+});
+
+test.describe('after load', () => {
+  test("a visible task scrolled into view fetches its chunk at high priority: on /visible/below/ the task's chunk is High", async ({
+    page,
+    browser,
+  }) => {
+    test.skip(
+      ignoresLowPriorityOnAddedModulepreloads(browser),
+      IGNORES_LOW_PRIORITY_ON_ADDED_MODULEPRELOADS
+    );
+    const priorities = await recordPriorities(page);
+    const opened = await openFixture(page, VISIBLE_BELOW, 'cold');
+    await countFixtureRoundTrips(
+      opened,
+      () => fixtureRoot(page, VISIBLE_BELOW).scrollIntoViewIfNeeded(),
+      resultIsDone(fixtureResult(page, VISIBLE_BELOW))
+    );
+    await releaseAll(opened.gate);
+    await expectResult(page, VISIBLE_BELOW);
+    const taskChunks = priorities().filter(
+      (request) =>
+        chunkComesFrom(request.url, VISIBLE_BELOW.sources) && chunkHasVisibleTask(request.url)
+    );
+    expect(taskChunks.length).toBeGreaterThan(0);
+    expect(taskChunks.filter((request) => request.priority !== 'High')).toEqual([]);
   });
 });
 

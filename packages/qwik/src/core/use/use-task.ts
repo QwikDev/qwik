@@ -9,6 +9,7 @@ import {
   setCaptures,
   type QRLInternal,
 } from '../shared/qrl/qrl-class';
+import { modulepreloadAtLowPriority } from '../preloader/bridge';
 import { toImportUrl } from '../shared/platform/platform';
 import { assertQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
@@ -261,27 +262,6 @@ export const isTask = (value: any): value is Task => {
   return hasBrand(value, Brand.Task);
 };
 
-const lowPriorityModulepreloads = new WeakMap<Document, Set<string>>();
-
-const modulepreloadAtLowPriority = (containerEl: Element, chunk: string) => {
-  const doc = containerEl.ownerDocument;
-  const href = toImportUrl(containerEl, chunk);
-  let hrefs = lowPriorityModulepreloads.get(doc);
-  if (!hrefs) {
-    lowPriorityModulepreloads.set(doc, (hrefs = new Set()));
-  }
-  if (hrefs.has(href)) {
-    return;
-  }
-  hrefs.add(href);
-  const link = doc.createElement('link');
-  link.rel = 'modulepreload';
-  link.fetchPriority = 'low';
-  link.href = href;
-  link.onload = link.onerror = () => link.remove();
-  doc.head.appendChild(link);
-};
-
 /**
  * Used internally as a qwikloader event handler to schedule a task. The `this` context is the
  * captures part of the QRL, provided by qwikloader.
@@ -312,7 +292,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     const chunk = task.$qrl$.$chunk$;
     if (chunk) {
-      modulepreloadAtLowPriority(container.element, chunk);
+      modulepreloadAtLowPriority(element.ownerDocument, toImportUrl(container.element, chunk));
     }
     // Load first, so the body runs right after the render it observes commits.
     // A failed load still schedules the task, so runTask retries and reports it.

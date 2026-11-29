@@ -397,7 +397,7 @@ test.describe('click before the page has finished loading', () => {
     expectRoundTrips(roundTrips);
   });
 
-  test('a Link click before load is preloaded like one after it: with a slow image holding load back, the new page shows in 2 round trips', async ({
+  test('a Link click before load is preloaded like one after it: with a slow image holding load back, the new page shows in 1 round trip', async ({
     page,
   }) => {
     const {
@@ -413,7 +413,7 @@ test.describe('click before the page has finished loading', () => {
     await releaseAll(gate, slowImage);
     await attachRoundTrips('round-trips.txt', roundTrips);
     expect(hadLoaded).toBe(false);
-    expectRoundTrips(roundTrips);
+    expect.soft(roundTrips).toHaveLength(1);
   });
 
   test('no speculative preload goes out before load: after an early click, every modulepreload added before load is highest priority', async ({

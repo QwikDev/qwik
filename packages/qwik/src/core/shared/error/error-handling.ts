@@ -249,6 +249,10 @@ export function handleDevError(container: DomContainer, err: any, host: VNode | 
     if (host && err instanceof Error && !('hostElement' in err)) {
       (err as any)['hostElement'] = String(host);
     }
+  } catch {
+    // ignore
+  }
+  try {
     container.document.dispatchEvent(new CustomEvent('qdeverror', { detail: { error: err } }));
   } catch {
     // ignore

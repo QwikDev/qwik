@@ -332,6 +332,34 @@ describe.each([
     ]);
   });
 
+  it('reports an error it cannot annotate: a handler that throws a frozen Error gives one qdeverror', async () => {
+    const Cmp = component$(() => {
+      const clicks = useSignal(0);
+      return (
+        <button
+          onClick$={() => {
+            clicks.value++;
+            throw Object.freeze(new Error('frozen ' + clicks.value));
+          }}
+        >
+          throws
+        </button>
+      );
+    });
+
+    const { document } = await render(
+      <ErrorProvider>
+        <Cmp />
+      </ErrorProvider>,
+      { debug }
+    );
+    const devErrors = listenForDevErrors(document);
+
+    await trigger(document.body, 'button', 'click');
+
+    expect(messagesOf(devErrors)).toEqual(['frozen 1']);
+  });
+
   it('reports each error from the same element: two clicks give two qdeverror events, and the button stays where it was', async () => {
     const Cmp = component$(() => {
       const clicks = useSignal(0);

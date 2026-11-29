@@ -64,6 +64,7 @@ import {
   OwnerFlags,
   Phase,
   qError,
+  qErrorWithoutStop,
   QError,
   QUOTE,
   SubscriberFlags,
@@ -532,7 +533,11 @@ export class Serializer {
               this.output(TypeIds.QRL, data);
             }
           } else {
-            throw qError(QError.serializeErrorCannotSerializeFunction, [value.toString()]);
+            const args = [value.toString()];
+            // on the server, the async rethrow would crash the dev server
+            throw isServer
+              ? qErrorWithoutStop(QError.serializeErrorCannotSerializeFunction, args)
+              : qError(QError.serializeErrorCannotSerializeFunction, args);
           }
           break;
         }

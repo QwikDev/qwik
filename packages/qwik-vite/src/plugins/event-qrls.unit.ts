@@ -43,7 +43,7 @@ test.each(
     )
   )
 )(
-  'smart isolates event-only references without a render waterfall ($tsOptimizer, library=$library, minify=$minify, consumer=$consumer)',
+  "smart keeps a component's QRLs, and what they import, out of its render chunk ($tsOptimizer, library=$library, minify=$minify, consumer=$consumer)",
   async ({ tsOptimizer, library, minify, consumer }) => {
     const chunks = library
       ? await buildLinkedLibraryApp(fixture(consumer), minify)
@@ -60,11 +60,11 @@ test.each(
       const chunk = byName.get(file)!;
       expect(chunk.code).not.toContain('HEAVY_INTERACTION');
       expect(chunk.code).not.toContain('FUTURE_QRL');
+      expect(chunk.code).not.toContain('RENDER_QRL');
       chunk.imports.filter((file) => byName.has(file)).forEach(visit);
     };
     visit(render.fileName);
-    expect([...seen]).toContain(chunkWith('RENDER_QRL')!.fileName);
-    expect(chunkWith('FUTURE_QRL')).toBeDefined();
+    expect(chunkWith('FUTURE_QRL')!.code).toContain('RENDER_QRL');
     expect(chunkWith('HEAVY_INTERACTION')).toBeDefined();
   }
 );

@@ -1,7 +1,7 @@
 import { isDev } from '@qwik.dev/core/build';
 import { isSyncQrl, qTest, qrlToString } from '@qwik.dev/core';
 import type { SerializationContext } from '@qwik.dev/core/internal/serializer';
-import { escapeHTML } from './qwik-copy';
+import { escapeHTML, getPreloadOrder, initPreloader } from './qwik-copy';
 import { stringifyScriptJson } from './ssr-script-emitter';
 import type { PreloaderOptions, ServerQwikManifest } from './types';
 
@@ -55,7 +55,9 @@ export function createPreloaderHead(
     ? `${import.meta.env?.BASE_URL || '/'}${manifest.bundleGraphAsset}`
     : undefined;
   if (!isDevServer && preloader && bundleGraph && options !== false) {
-    const idle = options?.maxIdlePreloads ? `,{P:${options.maxIdlePreloads}}` : '';
+    const maxIdlePreloads = options?.maxIdlePreloads;
+    // 0 is a valid limit: it turns speculative preloading off
+    const idle = maxIdlePreloads != null ? `,{P:${stringifyScriptJson(maxIdlePreloads)}}` : '';
     html +=
       modulePreload(preloader, nonce) +
       `<link rel="preload" href="${escapeHTML(bundleGraph)}" as="fetch" crossorigin="anonymous">` +
@@ -68,6 +70,29 @@ export function createPreloaderHead(
   }
   const core = options === false ? null : resolveBundle(base, manifest?.core);
   return core ? html + modulePreload(core, nonce) : html;
+}
+
+/** What the client preloader would fetch first for this hint, without what the head preloads. */
+function getEagerBundles(
+  referenced: string[],
+  manifest: ServerQwikManifest | undefined,
+  ssrPreloads: number
+): string[] {
+  const eager: string[] = [];
+  if (!ssrPreloads) {
+    return eager;
+  }
+  initPreloader(manifest?.bundleGraph);
+  const ranked = getPreloadOrder(referenced);
+  // Without a bundle graph nothing is ranked, so render order decides.
+  const candidates = ranked.length ? ranked : referenced;
+  for (let i = 0; i < candidates.length && eager.length < ssrPreloads; i++) {
+    const bundle = candidates[i];
+    if (bundle !== manifest?.preloader && bundle !== manifest?.core) {
+      eager.push(bundle);
+    }
+  }
+  return eager;
 }
 
 /** Preloads the bundles the page's listeners need once the document has loaded. */
@@ -91,9 +116,7 @@ export function createPreloaderTail(
     return '';
   }
   const referenced = [...bundles];
-  const eager = referenced
-    .filter((bundle) => bundle !== manifest?.preloader && bundle !== manifest?.core)
-    .slice(0, options?.ssrPreloads ?? DEFAULT_SSR_PRELOADS);
+  const eager = getEagerBundles(referenced, manifest, options?.ssrPreloads ?? DEFAULT_SSR_PRELOADS);
   let script = eager.length
     ? `${stringifyScriptJson(eager)}.map((l,e)=>{e=document.createElement('link');` +
       `e.rel='modulepreload';e.href=${stringifyScriptJson(base)}+l;document.head.appendChild(e)});`

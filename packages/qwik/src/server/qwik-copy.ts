@@ -34,3 +34,5 @@ export { TypeIds } from '../core/shared/serdes/type-id';
 export { applyUseOnToSsrOutput } from '../core/ssr/use-on';
 export type { CorePlatformServer } from '../core/shared/platform/types';
 export type { ValueOrPromise } from '../core/shared/utils/types';
+export { getPreloadOrder } from '../core/preloader/queue';
+export { initPreloader } from '../core/preloader/bundle-graph';

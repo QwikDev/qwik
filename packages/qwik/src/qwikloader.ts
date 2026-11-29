@@ -15,6 +15,9 @@
  * - `wp:` for passive window events
  *
  * `QwikEvContainerReady, instanceHash` marks a streamed container's serialized state as complete.
+ *
+ * Handler attributes hold `chunk#symbol#captures#otherChunks` QRLs separated by `|`. `otherChunks`
+ * is an optional comma-separated list of chunks to import alongside `chunk`.
  */
 
 import type {
@@ -22,6 +25,7 @@ import type {
   QwikSymbolEvent,
   QwikVisibleEvent,
 } from './core/shared/jsx/types/jsx-qwik-events';
+import type { PreloaderGlobal } from './core/preloader/bridge';
 import type { QElement, QwikLoaderEventScope, qWindow } from './core/shared/types';
 
 /** Event handlers get the captured ids as a string `this` */
@@ -113,11 +117,13 @@ const runTasks = async (tasks: Task[], started?: () => void) => {
   }
 };
 
+const isQwikLifecycleEvent = (eventName: string) => eventName.charAt(0) === 'q';
+
 const queueTasks = (tasks: Task[], eventName: string) => {
   if (tasks.length) {
     let started: (() => void) | undefined;
     const run = () => runTasks(tasks, started);
-    if (eventName.charAt(0) === 'q') {
+    if (isQwikLifecycleEvent(eventName)) {
       void run();
       return;
     }
@@ -201,7 +207,9 @@ const resolveHandler = (
   base: URL,
   chunk: string,
   symbol: string,
+  otherChunks: string | undefined,
   reqTime: number,
+  isUserEvent: boolean,
   onError: (error: unknown, importError?: QwikErrorEvent['detail']['importError']) => void,
   reportSyncError = true
 ) => {
@@ -227,8 +235,22 @@ const resolveHandler = (
     return handler;
   }
 
+  const chunks = otherChunks ? [chunk, ...otherChunks.split(',')] : [chunk];
+  // Told now, the preloader fetches what these chunks import while they download.
+  // Page lifecycle handlers stay out, or their whole import graph would load with the page.
+  if (isUserEvent) {
+    const preloaderGlobal = win as unknown as PreloaderGlobal;
+    preloaderGlobal.qPreload
+      ? preloaderGlobal.qPreload(chunks, 1)
+      : (preloaderGlobal.qPreloadQueue ||= []).push([chunks, 1]);
+  }
+
   const href = new URL(chunk, base).href;
   const module = import(/* @vite-ignore */ href);
+  for (let i = 1; i < chunks.length; i++) {
+    // Only starts the download, whoever needs the chunk imports it and reports failures
+    import(/* @vite-ignore */ new URL(chunks[i], base).href).catch(() => {});
+  }
   return module.then(
     (module) => {
       const handler = module[symbol] as Handler | undefined;
@@ -335,7 +357,7 @@ const dispatch = (
     for (let i = 0; i < qrls.length; i++) {
       const qrl = qrls[i];
       const reqTime = performance.now();
-      const [chunk, symbol, capturedIds] = qrl.split('#');
+      const [chunk, symbol, capturedIds, otherChunks] = qrl.split('#');
       const onError = (error: unknown, importError?: QwikErrorEvent['detail']['importError']) => {
         if (ev.type === 'qerror') {
           if (importError === undefined) {
@@ -372,7 +394,10 @@ const dispatch = (
           base,
           chunk,
           symbol,
+          otherChunks,
           reqTime,
+          // A user event named q* only misses the early hint, loading its QRLs still hints
+          !isQwikLifecycleEvent(ev.type),
           onError,
           reportSyncError
         );
@@ -392,10 +417,11 @@ const dispatch = (
           )
         );
       };
-      const handler = waitForReady ? undefined : resolve();
+      // Sync handlers only exist once the container is ready, chunks can load meanwhile
+      const handler = waitForReady && !chunk ? undefined : resolve();
       const loading = waitForReady
         ? (waitForReady as Promise<void>).then(async () =>
-            load((await resolve(false)) || (await resolve()))
+            load(chunk ? await handler : (await resolve(false)) || (await resolve()))
           )
         : isPromise(handler)
           ? handler.then(load)

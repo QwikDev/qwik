@@ -81,6 +81,7 @@ export type { SerializationStrategy } from './shared/types';
 
 export type {
   KnownEventNames,
+  QwikErrorEvent,
   QwikIdleEvent,
   QwikInitEvent,
   QwikResumeEvent,

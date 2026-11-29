@@ -51,33 +51,84 @@ describe('convertManifestToBundleGraph', () => {
     version: '1.0.0',
   } as QwikManifest;
 
+  describe('chunk kinds', () => {
+    const HANDLER = -2;
+    const QRL = -3;
+    const COMPONENT = -4;
+    const symbols = {
+      click_CLICK: { ctxKind: 'eventHandler', ctxName: 'onClick$' },
+      prop_PROP: { ctxKind: 'jSXProp', ctxName: 'ActionButton' },
+      task_TASK: { ctxKind: 'function', ctxName: 'useTask$' },
+      computed_COMPUTED: { ctxKind: 'function', ctxName: 'useComputed$' },
+      inline_INLINE: { ctxKind: 'function', ctxName: '$' },
+      card_CARD: { ctxKind: 'function', ctxName: 'component$' },
+      styles_STYLES: { ctxKind: 'function', ctxName: 'useStylesScoped$' },
+    };
+    const kindOfChunkWith = (chunkSymbols: string[]) => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'page.js': { size, total, dynamicImports: ['chunk.js'], qrlImports: ['chunk.js'] },
+          'chunk.js': { size, total, symbols: chunkSymbols },
+        },
+        mapping: {},
+        symbols,
+      } as unknown as QwikManifest);
+      return graph[graph.indexOf('chunk.js') + 1];
+    };
+
+    test('marks a chunk that holds a handler as a handler chunk', () => {
+      expect(kindOfChunkWith(['click_CLICK'])).toBe(HANDLER);
+    });
+
+    test('a QRL passed to a component as a prop counts as a handler', () => {
+      expect(kindOfChunkWith(['prop_PROP'])).toBe(HANDLER);
+    });
+
+    test('marks a chunk that holds only tasks, computeds or inline QRLs as a chunk of other QRLs', () => {
+      expect(kindOfChunkWith(['task_TASK', 'computed_COMPUTED', 'inline_INLINE'])).toBe(QRL);
+    });
+
+    test('marks a chunk that holds only a render function or styles as a component chunk', () => {
+      expect(kindOfChunkWith(['card_CARD', 'styles_STYLES'])).toBe(COMPONENT);
+    });
+
+    test('a chunk that holds a handler and a task counts as a handler chunk', () => {
+      expect(kindOfChunkWith(['task_TASK', 'click_CLICK'])).toBe(HANDLER);
+      expect(kindOfChunkWith(['card_CARD', 'task_TASK'])).toBe(QRL);
+    });
+
+    test('leaves a chunk with no QRL unmarked', () => {
+      expect(kindOfChunkWith([])).toBeUndefined();
+    });
+  });
+
   test('trivial example', () => {
     expect(convertManifestToBundleGraph(fakeManifest)).toEqual([
       'app.js', // 0
       2,
       'static-dep.js', // 2
-      -7,
+      -1,
       5,
       // doesn't list 13 because it's also statically imported by dynamic-dep.js
       'dynamic-dep.js', // 5
       2,
       10,
-      -9,
+      -1,
       11,
       // boring-dep.js is not listed: a user import() is not a qrl edge
       'transitive-dep.js', // 10
       'has-a-symbol.js', // 11
-      -5,
+      -1,
       14,
       'large-file.js', // 14
       'sym1', // 15
-      -7,
+      -1,
       5,
       'sym2', // 18
-      -7,
+      -1,
       11,
       'sym3', // 21
-      -5,
+      -1,
       14,
     ]);
   });
@@ -98,10 +149,10 @@ describe('convertManifestToBundleGraph', () => {
     expect(convertManifestToBundleGraph(manifest)).toEqual([
       'a.js', // 0
       4,
-      -7,
+      -1,
       7,
       'b.js', // 4
-      -7,
+      -1,
       7,
       'c.js', // 7
     ]);
@@ -145,7 +196,7 @@ describe('convertManifestToBundleGraph', () => {
     expect(convertManifestToBundleGraph(manifest)).toEqual([
       'x.js', // 0
       4,
-      -7,
+      -1,
       7,
       'a.js', // 4
       0,
@@ -165,7 +216,7 @@ describe('convertManifestToBundleGraph', () => {
       symbols: {},
     } as unknown as QwikManifest;
     // widget.js stays reachable only through its symbol
-    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js', 'sym1', -7, 0]);
+    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js', 'sym1', -1, 0]);
   });
 
   test('adder', () => {
@@ -194,38 +245,81 @@ describe('convertManifestToBundleGraph', () => {
       'app.js', // 0
       2,
       'static-dep.js', // 2
-      -7,
+      -1,
       5,
       'dynamic-dep.js', // 5
       2,
       8,
       'transitive-dep.js', // 8
       'has-a-symbol.js', // 9
-      -5,
+      -1,
       12,
       'large-file.js', // 12
       'sym1', // 13
-      -7,
+      -1,
       5,
       'sym2', // 16
-      -7,
+      -1,
       9,
       'sym3', // 19
-      -5,
+      -1,
       12,
       'dashboard/', // 22
       2,
-      -7,
+      -1,
       8,
     ]);
   });
 
+  describe('added layout entry', () => {
+    const entryOf = (graph: (string | number)[], name: string) => {
+      const start = graph.indexOf(name);
+      const end = graph.findIndex((item, index) => index > start && typeof item === 'string');
+      return graph.slice(start + 1, end === -1 ? undefined : end);
+    };
+    const withLayoutAndRoute = () =>
+      convertManifestToBundleGraph(
+        fakeManifest,
+        new Set([
+          () => ({
+            'docs/': { dynamicImports: ['transitive-dep.js'] },
+            DocsLayout: { dynamicImports: ['transitive-dep.js'] },
+          }),
+        ])
+      );
+
+    test('keeps an added entry that no bundle imports', () => {
+      expect(withLayoutAndRoute()).toContain('DocsLayout');
+    });
+
+    test("follows an added layout entry's bundles like a route's", () => {
+      const graph = withLayoutAndRoute();
+
+      expect(entryOf(graph, 'DocsLayout').length).toBeGreaterThan(0);
+      expect(entryOf(graph, 'DocsLayout')).toEqual(entryOf(graph, 'docs/'));
+    });
+  });
+
   test(`works`, () => {
+    // The fixture keeps only the first 5000 bytes of each chunk's code, which drops its import()
+    // calls; write them over the tail so the sizes stay the same.
+    const bundles = Object.fromEntries(
+      Object.entries(outputBundles.bundles).map(([name, bundle]: [string, any]) => {
+        const imports = (bundle.dynamicImports ?? [])
+          .map((file: string) => `import("./${file.slice(file.lastIndexOf('/') + 1)}");`)
+          .join('');
+        const code: string = bundle.code ?? '';
+        return [
+          name,
+          { ...bundle, code: code.slice(0, Math.max(0, code.length - imports.length)) + imports },
+        ];
+      })
+    );
     const manifest = generateManifestFromBundles(
       path as any,
       outputBundles.segments as any,
       [],
-      outputBundles.bundles as any,
+      bundles as any,
       { rootDir: '/', outDir: '/' } as any,
       console.error,
       (p) => path.relative('build', p),
@@ -237,214 +331,189 @@ describe('convertManifestToBundleGraph', () => {
       }
     );
 
-    // Interactivity scores
-    expect(
-      Object.fromEntries(
-        Object.entries(manifest.bundles).map(([k, v]) => [
-          k,
-          `${v.interactivity} (${v.size}/${v.total})`,
-        ])
-      )
-    ).toMatchInlineSnapshot(`
-      {
-        "handlers.js": "0 (5000/5000)",
-        "index.js": "0 (772/772)",
-        "index.qwik.mjs_ErrorBoundary_component_6VMZkqoH00Q.js": "2 (2140/2140)",
-        "index.qwik.mjs_Form_form_onSubmit_5DbAsQLGGo4.js": "1 (697/697)",
-        "index.qwik.mjs_Link_component_handlePrefetch_0xCNPioszTk.js": "2 (5000/9886)",
-        "index.qwik.mjs_QwikRouterMockProvider_component_goto_dNtHVLGwESE.js": "2 (5000/9886)",
-        "index.qwik.mjs_QwikRouterProvider_component_useStyles_BMutFDNOKhc.js": "3 (5000/9886)",
-        "index.qwik.mjs_RouterOutlet_component_q56DrQcc9VE.js": "2 (2017/6903)",
-        "index.qwik.mjs_routeActionQrl_action_submit_rufUrhffR5k.js": "1 (1983/1983)",
-        "index.qwik.mjs_serverQrl_rpc_Nhj4Mq4ilm8.js": "1 (5000/9886)",
-        "index.qwik.mjs_spaInit_event_3mjmVvTlJqo.js": "1 (5000/5000)",
-        "index.qwik.mjs_usePreventNavigateQrl_useVisibleTask_VjDx6RO4Kis.js": "3 (727/727)",
-        "index.tsx_about_component_useStyles_WOcPLNnm2is.js": "2 (3928/3928)",
-        "index.tsx_form_component_useStyles_0pasaG6nmEA.js": "2 (4658/9544)",
-        "index.tsx_routes_component_vG0UuU4cNCg.js": "5 (4886/4886)",
-        "layout.js": "0 (4886/4886)",
-        "layout.tsx_layout_component_useStyles_MOLFIZOhXmE.js": "2 (4772/9658)",
-        "preloader.js": "0 (5000/5000)",
-        "qwik-router.js": "2 (4886/4886)",
-        "root.js": "0 (4886/4886)",
-        "root.tsx_root_component_9PcKHFjikV0.js": "2 (4886/9772)",
-        "router-head.tsx_RouterHead_component_dAo05yeFq1I.js": "2 (4886/9772)",
-        "src-vendor-lib-helper.ts.js": "0 (4886/4886)",
-        "src-vendor-lib-libA.ts.js": "0 (465/5351)",
-        "src-vendor-lib-libB.ts.js": "0 (4886/9772)",
-      }
-    `);
-
     expect(convertManifestToBundleGraph(manifest)).toMatchInlineSnapshot(`
-[
-  "handlers.js",
-  "index.js",
-  -9,
-  19,
-  "index.qwik.mjs_ErrorBoundary_component_6VMZkqoH00Q.js",
-  "index.qwik.mjs_Form_form_onSubmit_5DbAsQLGGo4.js",
-  "index.qwik.mjs_Link_component_handlePrefetch_0xCNPioszTk.js",
-  28,
-  "index.qwik.mjs_QwikRouterMockProvider_component_goto_dNtHVLGwESE.js",
-  28,
-  "index.qwik.mjs_QwikRouterProvider_component_useStyles_BMutFDNOKhc.js",
-  28,
-  "index.qwik.mjs_routeActionQrl_action_submit_rufUrhffR5k.js",
-  "index.qwik.mjs_RouterOutlet_component_q56DrQcc9VE.js",
-  28,
-  "index.qwik.mjs_serverQrl_rpc_Nhj4Mq4ilm8.js",
-  28,
-  "index.qwik.mjs_spaInit_event_3mjmVvTlJqo.js",
-  "index.qwik.mjs_usePreventNavigateQrl_useVisibleTask_VjDx6RO4Kis.js",
-  "index.tsx_about_component_useStyles_WOcPLNnm2is.js",
-  "index.tsx_form_component_useStyles_0pasaG6nmEA.js",
-  28,
-  "index.tsx_routes_component_vG0UuU4cNCg.js",
-  "layout.js",
-  -9,
-  26,
-  "layout.tsx_layout_component_useStyles_MOLFIZOhXmE.js",
-  28,
-  "qwik-router.js",
-  -10,
-  5,
-  10,
-  18,
-  -9,
-  4,
-  6,
-  13,
-  8,
-  17,
-  12,
-  15,
-  "root.js",
-  -9,
-  44,
-  "root.tsx_root_component_9PcKHFjikV0.js",
-  28,
-  -9,
-  48,
-  "router-head.tsx_RouterHead_component_dAo05yeFq1I.js",
-  28,
-  "src-vendor-lib-helper.ts.js",
-  "src-vendor-lib-libA.ts.js",
-  50,
-  "src-vendor-lib-libB.ts.js",
-  50,
-  "BjxcCeNQ9ak",
-  -9,
-  22,
-  "eevMxFvmCM8",
-  -7,
-  26,
-  "99K9SAWjPFQ",
-  -9,
-  22,
-  "LopIayqLfMo",
-  -8,
-  10,
-  "VjDx6RO4Kis",
-  -9,
-  18,
-  "HEFxKy9cwuk",
-  -9,
-  22,
-  "6VMZkqoH00Q",
-  -7,
-  4,
-  "9PcKHFjikV0",
-  -7,
-  44,
-  "9fcUDoGM9Wo",
-  -8,
-  10,
-  "SHtFir1Ia94",
-  -7,
-  26,
-  "cH9twROgaEg",
-  -7,
-  8,
-  "dAo05yeFq1I",
-  -7,
-  48,
-  "ds9jIPT1g9s",
-  -7,
-  20,
-  "lTNqDDf58lI",
-  -7,
-  6,
-  "m7u9ARcfDGU",
-  -7,
-  19,
-  "q56DrQcc9VE",
-  -7,
-  13,
-  "vG0UuU4cNCg",
-  -9,
-  22,
-  "vXTAPbOW0Ig",
-  -7,
-  28,
-  "0pasaG6nmEA",
-  -7,
-  20,
-  "BMutFDNOKhc",
-  -8,
-  10,
-  "Iyy38y0K3Hw",
-  -9,
-  22,
-  "MOLFIZOhXmE",
-  -7,
-  26,
-  "WOcPLNnm2is",
-  -7,
-  19,
-  "3mjmVvTlJqo",
-  -6,
-  17,
-  "5DbAsQLGGo4",
-  -8,
-  5,
-  "Nhj4Mq4ilm8",
-  -6,
-  15,
-  "visibleTask",
-  -5,
-  0,
-  "rufUrhffR5k",
-  -6,
-  12,
-  "0xCNPioszTk",
-  -7,
-  6,
-  "1F0Ft5Y9bOI",
-  -7,
-  4,
-  "ANY7TPAnAd8",
-  -7,
-  28,
-  "BdwdOv10pp0",
-  -8,
-  10,
-  "YCi2vDzuhns",
-  -7,
-  28,
-  "dNtHVLGwESE",
-  -7,
-  8,
-  "ep3t0fF0SDA",
-  -9,
-  22,
-  "lWJp5Z4VtFs",
-  -7,
-  6,
-  "s3XioIi2Huw",
-  -8,
-  10,
-]
-`);
+      [
+        "handlers.js",
+        -3,
+        "index.js",
+        -1,
+        30,
+        "index.qwik.mjs_ErrorBoundary_component_6VMZkqoH00Q.js",
+        -3,
+        "index.qwik.mjs_Form_form_onSubmit_5DbAsQLGGo4.js",
+        -3,
+        "index.qwik.mjs_Link_component_handlePrefetch_0xCNPioszTk.js",
+        -3,
+        43,
+        "index.qwik.mjs_QwikRouterMockProvider_component_goto_dNtHVLGwESE.js",
+        -3,
+        43,
+        "index.qwik.mjs_QwikRouterProvider_component_useStyles_BMutFDNOKhc.js",
+        -3,
+        43,
+        "index.qwik.mjs_routeActionQrl_action_submit_rufUrhffR5k.js",
+        -3,
+        "index.qwik.mjs_RouterOutlet_component_q56DrQcc9VE.js",
+        -4,
+        43,
+        "index.qwik.mjs_serverQrl_rpc_Nhj4Mq4ilm8.js",
+        -3,
+        43,
+        "index.qwik.mjs_spaInit_event_3mjmVvTlJqo.js",
+        -3,
+        "index.qwik.mjs_usePreventNavigateQrl_useVisibleTask_VjDx6RO4Kis.js",
+        -3,
+        "index.tsx_about_component_useStyles_WOcPLNnm2is.js",
+        -4,
+        "index.tsx_form_component_useStyles_0pasaG6nmEA.js",
+        -4,
+        43,
+        "index.tsx_routes_component_vG0UuU4cNCg.js",
+        -2,
+        "layout.js",
+        -1,
+        40,
+        "layout.tsx_layout_component_useStyles_MOLFIZOhXmE.js",
+        -2,
+        43,
+        "qwik-router.js",
+        -3,
+        -1,
+        7,
+        9,
+        26,
+        15,
+        20,
+        18,
+        "root.js",
+        -1,
+        55,
+        "root.tsx_root_component_9PcKHFjikV0.js",
+        -4,
+        43,
+        -1,
+        60,
+        "router-head.tsx_RouterHead_component_dAo05yeFq1I.js",
+        -4,
+        43,
+        "src-vendor-lib-helper.ts.js",
+        "src-vendor-lib-libA.ts.js",
+        63,
+        "src-vendor-lib-libB.ts.js",
+        63,
+        "BjxcCeNQ9ak",
+        -1,
+        35,
+        "eevMxFvmCM8",
+        -1,
+        40,
+        "99K9SAWjPFQ",
+        -1,
+        35,
+        "LopIayqLfMo",
+        -1,
+        15,
+        "VjDx6RO4Kis",
+        -1,
+        28,
+        "HEFxKy9cwuk",
+        -1,
+        35,
+        "6VMZkqoH00Q",
+        -1,
+        5,
+        "9PcKHFjikV0",
+        -1,
+        55,
+        "9fcUDoGM9Wo",
+        -1,
+        15,
+        "SHtFir1Ia94",
+        -1,
+        40,
+        "cH9twROgaEg",
+        -1,
+        12,
+        "dAo05yeFq1I",
+        -1,
+        60,
+        "ds9jIPT1g9s",
+        -1,
+        32,
+        "lTNqDDf58lI",
+        -1,
+        9,
+        "m7u9ARcfDGU",
+        -1,
+        30,
+        "q56DrQcc9VE",
+        -1,
+        20,
+        "vG0UuU4cNCg",
+        -1,
+        35,
+        "vXTAPbOW0Ig",
+        -1,
+        43,
+        "0pasaG6nmEA",
+        -1,
+        32,
+        "BMutFDNOKhc",
+        -1,
+        15,
+        "Iyy38y0K3Hw",
+        -1,
+        35,
+        "MOLFIZOhXmE",
+        -1,
+        40,
+        "WOcPLNnm2is",
+        -1,
+        30,
+        "3mjmVvTlJqo",
+        -1,
+        26,
+        "5DbAsQLGGo4",
+        -1,
+        7,
+        "Nhj4Mq4ilm8",
+        -1,
+        23,
+        "visibleTask",
+        -1,
+        0,
+        "rufUrhffR5k",
+        -1,
+        18,
+        "0xCNPioszTk",
+        -1,
+        9,
+        "1F0Ft5Y9bOI",
+        -1,
+        5,
+        "ANY7TPAnAd8",
+        -1,
+        43,
+        "BdwdOv10pp0",
+        -1,
+        15,
+        "YCi2vDzuhns",
+        -1,
+        43,
+        "dNtHVLGwESE",
+        -1,
+        12,
+        "ep3t0fF0SDA",
+        -1,
+        35,
+        "lWJp5Z4VtFs",
+        -1,
+        9,
+        "s3XioIi2Huw",
+        -1,
+        15,
+      ]
+    `);
   });
 
   test('rejects duplicate segment hashes', () => {

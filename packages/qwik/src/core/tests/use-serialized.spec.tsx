@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { useAsync$, useSerializer$, useSignal } from '@qwik.dev/core';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import {
+  component$,
+  createContextId,
+  useAsync$,
+  useContext,
+  useContextProvider,
+  useSerializer$,
+  useSignal,
+} from '@qwik.dev/core';
 import { testRenderer } from '../test-utils';
 
 const debug = false;
@@ -147,6 +155,45 @@ describe(`${name}: serializer signals`, () => {
     expect(container.querySelector('span')!.textContent).toBe('2025-01-15T12:00:00.000Z');
 
     cleanup();
+  });
+
+  it('should keep a provided serializer signal working after a context consumer is removed', async () => {
+    const CountContext = createContextId<{ value: { count: number } }>('count');
+    const Consumer = component$(() => {
+      useContext(CountContext);
+      return <p id="consumer">consumer</p>;
+    });
+    const Provider = component$(() => {
+      const sig = useSignal(1);
+      const visible = useSignal(true);
+      const myCount = useSerializer$(() => ({
+        deserialize: () => ({ count: sig.value * 2 }),
+        update: (current) => {
+          current.count = sig.value * 2;
+          return current;
+        },
+      }));
+      useContextProvider(CountContext, myCount);
+      return (
+        <>
+          <button id="increment" onClick$={() => sig.value++}>
+            increment
+          </button>
+          <button id="remove-consumer" onClick$={() => (visible.value = false)}>
+            remove
+          </button>
+          <span id="count">{myCount.value.count}</span>
+          {visible.value && <Consumer />}
+        </>
+      );
+    });
+
+    const { container, cleanup, qwikLoader } = await render(Provider, { debug });
+    onTestFinished(cleanup);
+    await qwikLoader?.dispatch(container.querySelector('#remove-consumer')!, 'click');
+    expect(container.querySelector('#consumer')).toBeFalsy();
+    await qwikLoader?.dispatch(container.querySelector('#increment')!, 'click');
+    expect(container.querySelector('#count')?.textContent).toBe('4');
   });
 
   it('should not crash when used many times', async () => {

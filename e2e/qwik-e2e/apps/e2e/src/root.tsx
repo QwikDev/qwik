@@ -1,5 +1,6 @@
 import { component$ } from '@qwik.dev/core';
 import { Async } from './components/async/async';
+import { IndependentRenderCommits } from './components/independent-render-commits/independent-render-commits';
 import { Attributes } from './components/attributes/attributes';
 import { BroadcastEvents } from './components/broadcast-events/broadcast-event';
 import { BuildVariables } from './components/build-variables/build';
@@ -14,6 +15,7 @@ import { RenderExceptions, UseTaskExceptions } from './components/exceptions';
 import { Factory } from './components/factory/factory';
 import { LexicalScope } from './components/lexical-scope/lexicalScope';
 import { MountRoot } from './components/mount/mount';
+import { MovedHelpers } from './components/moved-helpers/moved-helpers';
 import { NoResume } from './components/no-resume/no-resume';
 import { RefRoot } from './components/ref/ref';
 import { Render } from './components/render/render';
@@ -62,6 +64,7 @@ export const Root = component$<{ pathname: string }>(({ pathname }) => {
       {pathname === '/e2e/events' && <Events />}
       {pathname === '/e2e/events-lifecycle' && <EventsLifecycle />}
       {pathname === '/e2e/async' && <Async />}
+      {pathname === '/e2e/independent-render-commits' && <IndependentRenderCommits />}
       {pathname === '/e2e/container' && <Containers />}
       {pathname === '/e2e/factory' && <Factory />}
       {pathname === '/e2e/watch' && <Watch />}
@@ -100,6 +103,7 @@ export const Root = component$<{ pathname: string }>(({ pathname }) => {
       {pathname === '/e2e/pending' && <PendingRoot />}
       {pathname === '/e2e/pending-ooos' && <OutOfOrderPendingRoot />}
       {pathname === '/e2e/worker' && <WorkerRoot />}
+      {pathname === '/e2e/moved-helpers' && <MovedHelpers />}
     </>
   );
 });

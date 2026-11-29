@@ -127,7 +127,7 @@ export class LazyRef<TYPE = unknown> {
     }
     qDev && initLazyRefDev(this);
 
-    /** Preload the chunk with somewhat lower probability when we create the QRL. */
+    /** Preload the chunk at a lower priority when we create the QRL. */
     if (isBrowser && $chunk$) {
       preload($chunk$, 0.8);
     }
@@ -180,7 +180,7 @@ export class LazyRef<TYPE = unknown> {
     }
 
     if (isBrowser && this.$chunk$) {
-      /** We will run the QRL, so now the probability of the chunk is 100% */
+      /** We will run the QRL, so its chunk is now highest priority */
       preload(this.$chunk$, 1);
     }
 

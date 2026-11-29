@@ -1,3 +1,74 @@
+# Open problems from merging `main` into `v3` (2026-11-29)
+
+Merge base `675e25687`, main tip `a8a969930` (439 commits, 107 PRs). v3 before the merge:
+`39f210088`, 0 failing unit tests. After: `tsc.check`, `build.core` and `api.update` pass; 98 unit
+tests fail, all listed below; e2e chromium is 659 passed, 61 skipped, 3 failed (all in the new
+`independent-render-commits.e2e.ts`). Not run: `test.e2e.preloader`, other browsers, `test.bench`.
+
+## Not adopted from main
+
+- **#9406 core as a Qwik library.** v3 keeps `handlers.mjs`, `extraSymbols`, `@qwik-handlers`, the
+  `qwik-core` chunk group, `QwikManifest.core`, and the separate serializer and server builds. Its
+  files (`core-hoisting.unit.ts`, `handler-qrls*`, `library-qrl*`, `optimizer-imports.ts`,
+  `vnode-cleanup.ts`, `scripts/core-library-qrls.ts`) and auto-merged removals were reverted in
+  `scripts/`, `qwik-vite`, `server/`, the e2e tests and the core notes. Also left on v3's side:
+  `isPrebuiltLibrary` (no HMR or decorator probe for `.qwik.mjs` libraries) and the `'strict'`
+  re-export facade of #9529, whose `!code.includes('export const ')` test would match every v3
+  component segment.
+- **#9430 `serializationStrategy: 'auto'`.** Reusing an already serialized value needs weak forward
+  refs, which v3 removed in `f0cdd3ff2`. `SerializationStrategy` stays `'never' | 'always'`, loaders
+  default to `never`, and main's router default, tests, e2e route and docs for `auto` were reverted.
+- **#9580 `statePrewarm`, #9475 cursor scheduler, #9567 `useResource$`**: v3 has none of them.
+- **#9624, #9499 (runtime), #9397**: the bug cannot occur on v3 (owners register a computed only
+  with its creator; the root owner is disposed after every deferred range; the props proxy ignores
+  deletes).
+
+## Needs a v3 follow-up
+
+- **Smart entry rule in the compiler (#9477, #9480).** `qwik-vite` has main's grouping, but
+  `packages/compiler/src/generate/entry-strategy.ts` still has the old `smart` rule and the
+  event-only analysis (`analyse/event-only.ts`, golden `entry-smart-event-only`). Main's rule is
+  `<origin>_render_<Component>` for `component$`/`useStyles$`/`useStylesScoped$` and
+  `<origin>_entry_<Component>` for the rest. Only the removed `hook`/`component` cases were dropped.
+  Failing until then: `event-qrls.unit.ts` (32), `rolldown.unit.ts` (12), `plugin.unit.ts` (2).
+  `segment-chunking.unit.ts` (6) fails separately: its core stub lacks v3 runtime exports.
+- **`qerror` from core for a failed chunk download (#9591).** v3 already lets an import error pass
+  `<Catch>` (`core/dom/content/catch-boundary.ts`), but only the qwikloader fires `qerror`. Open
+  design points: which element the event names (an owner has no DOM element), an async computed
+  whose chunk failed (`reactive/computed.ts` sets `untrackedError`), and main's "only a `TypeError`
+  is a failed download" rule, which contradicts `core/dom/content/catch.unit.ts` "preserves module
+  loading errors". Failing: `import-failure.spec.tsx` (11).
+- **Render commit ordering (#9475).** `independent-render-commits.spec.tsx` (6) and the e2e file
+  (3): siblings are not updated in one flush, a replaced page never swaps in after its gate opens,
+  a keyed reorder never lands.
+- **Scoped styles on inline components (#9483).** A module-level function component does not get
+  the scope class of the component rendering it. `use-styles-scoped.spec.tsx` (4). Bug or contract?
+- **`pending.spec.tsx` (2, ssr).** #9631 fails with Q3 (a late segment serializes a local array
+  holding a function), #9499 because the render rejects before the other segment settles. Both
+  pass a promise as `<Pending>` children, which v3's types do not allow.
+- **`preloader-test` app (#9408).** 117 fixture files and `scripts/generate.ts` call `track`, which
+  v3 tasks do not have, so the app fails SSR; `fixtures/streaming/index.tsx` uses a function as
+  children (`acceptance-sweep.unit.ts`, 2). Fixtures were not edited.
+- **Insights.** Main's new explorers assume a component body re-runs and use `track`;
+  `SymbolSource` uses `useResource$`. Failing: `bundle-explorer.unit.tsx` (7),
+  `visualization-explorer.unit.tsx` (13), `source-loading.unit.ts` (1). The two explorer tests need
+  the csr render project to fail for the right reason. Many icon functions still take `(props, key)`.
+
+## Decisions made while resolving (for review)
+
+- Guidance follows main: no Ruler, hand-maintained `AGENTS.md` with v3's content, `CLAUDE.md`
+  imports it, skills in `.agents/skills/`.
+- Ported in full: the preloader and qwikloader series (#9496 fourth handler-attribute field,
+  #9537 kinds, #9541, #9534, #9520, #9616), router hints and layout entries (#9515, #9517), #9538.
+- The bundle graph marks the `handlers.js` chunk `-3` (other QRL); main has no handlers chunk.
+- The import-error tag keeps v3's rule (any object or function) and does not record the symbol,
+  since nothing on v3 reads it yet.
+- `component.spec` "keeps const props on a captured props proxy after eager SSR resume" stays,
+  although main deleted it with `statePrewarm`.
+- Insights: `loadAppData` moved to `app-data.ts`, and `CloseIcon` lost its unused `key` parameter,
+  so the v3 compiler accepts the modules their tests import.
+- The 15 preloader-test fixtures and `.ruler/**` that main deleted are deleted.
+
 # Open problems from merging `main` into `v3` (2026-11-05)
 
 Merge base `f6c7d6a0b`, main tip `1351e1a7f`. Everything below was left as-is on purpose and needs

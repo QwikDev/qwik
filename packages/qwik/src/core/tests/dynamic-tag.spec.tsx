@@ -97,6 +97,28 @@ describe(`${name}: dynamic tags`, () => {
     }
   });
 
+  it('registers an event listener on a dynamic string tag', async () => {
+    (globalThis as any).logs = [];
+    const App = component$(() => {
+      const Tag = 'button' as any;
+      return (
+        <Tag
+          onClick$={() => {
+            (globalThis as any).logs.push('clicked');
+          }}
+        ></Tag>
+      );
+    });
+    const { container, cleanup, qwikLoader } = await render(App);
+    try {
+      await qwikLoader?.dispatch(container.querySelector('button')!, 'click');
+      expect((globalThis as any).logs).toEqual(['clicked']);
+    } finally {
+      (globalThis as any).logs = undefined;
+      cleanup();
+    }
+  });
+
   it('keeps the children of a component out of an empty string tag', async () => {
     const Card = component$((props: { as: string }) => {
       const Tag = props.as as 'section';

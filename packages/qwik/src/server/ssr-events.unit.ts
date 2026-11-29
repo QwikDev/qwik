@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createVisibleTaskHandlerQrl, VisibleTask, VisibleTaskSubscription } from '@qwik.dev/core';
 import { createQRL } from '../core/shared/qrl/qrl-class';
 import { _qrlSync } from '../core/shared/qrl/qrl.public';
 import { createSerializationContext } from '@qwik.dev/core/internal/serializer';
@@ -21,7 +22,16 @@ describe('SSR event attributes', () => {
     const moved = createQRL('./listener.js', 'moved', () => {}, null, null).m();
 
     expect(serializeSsrEvent(serializationCtx, 'q-e:click', [direct, moved], false)).toBe(
-      'listener.js#direct|mock-chunk#_run#0'
+      'listener.js#direct|mock-chunk#_run#0#listener.js'
+    );
+  });
+
+  it('lists only the core chunk when the handler has no chunk file of its own', () => {
+    const serializationCtx = createSerializationContext(null, () => '');
+    const moved = createQRL('_', 'moved', () => {}, null, null).m();
+
+    expect(serializeSsrEvent(serializationCtx, 'q-e:click', moved, false)).toBe(
+      'mock-chunk#_run#0'
     );
   });
 
@@ -39,7 +49,7 @@ describe('SSR event attributes', () => {
     const direct = createQRL('./listener.js', 'direct', () => {}, null, null);
 
     expect(serializeSsrEvent(serializationCtx, 'q-e:click', direct, true)).toBe(
-      'mock-chunk#_run#0'
+      'mock-chunk#_run#0#listener.js'
     );
   });
 
@@ -63,5 +73,54 @@ describe('SSR event attributes', () => {
     expect(serializeSsrEvent(serializationCtx, 'q-e:click', handler, false)).toBe(
       'a&quot;b&lt;c.js#direct'
     );
+  });
+
+  const visibleTaskHandler = (...captured: unknown[]) =>
+    createVisibleTaskHandlerQrl(captured as VisibleTaskSubscription[]);
+  const visibleTask = (symbol: string) =>
+    new VisibleTaskSubscription(
+      new VisibleTask(
+        undefined,
+        createQRL('./task.js', symbol, () => {}, null, null)
+      )
+    );
+  const symbols = (qrls: Iterable<{ getSymbol(): string }>) =>
+    Array.from(qrls, (qrl) => qrl.getSymbol());
+
+  it.each(['q-e:qvisible', 'q-d:qinit', 'q-d:qidle'])(
+    'tells the preloader about the visible tasks a %s handler runs, after the handler',
+    (key) => {
+      const serializationCtx = createSerializationContext(null, () => '');
+
+      serializeSsrEvent(
+        serializationCtx,
+        key,
+        visibleTaskHandler(visibleTask('first'), visibleTask('second')),
+        false
+      );
+
+      expect(symbols(serializationCtx.$eventQrls$)).toEqual(['_visibleTask', 'first', 'second']);
+    }
+  );
+
+  it('writes the same attribute for a visible task handler as before', () => {
+    const serializationCtx = createSerializationContext(null, () => '');
+
+    expect(
+      serializeSsrEvent(
+        serializationCtx,
+        'q-e:qvisible',
+        visibleTaskHandler(visibleTask('t')),
+        false
+      )
+    ).toBe('mock-chunk#_visibleTask#0');
+  });
+
+  it('skips what the visible task handler captures when it is not a visible task', () => {
+    const serializationCtx = createSerializationContext(null, () => '');
+
+    serializeSsrEvent(serializationCtx, 'q-e:qvisible', visibleTaskHandler({}), false);
+
+    expect(symbols(serializationCtx.$eventQrls$)).toEqual(['_visibleTask']);
   });
 });

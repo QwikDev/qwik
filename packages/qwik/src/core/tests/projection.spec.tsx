@@ -1672,5 +1672,35 @@ describe(`${name}: projection`, () => {
       expect(container.querySelector('ul')!.textContent).toContain('grouped');
       cleanup();
     });
+
+    it('#9328 leaves projected content in place when the preceding key changes', async () => {
+      const Box = component$<{ lang: string }>((props) => (
+        <div>
+          <div key={props.lang}>{props.lang}</div>
+          <Slot />
+        </div>
+      ));
+      const App = component$(() => {
+        const lang = useSignal('en');
+        return (
+          <Box lang={lang.value}>
+            <button onClick$={() => (lang.value = lang.value === 'en' ? 'fr' : 'en')}>
+              toggle
+            </button>
+          </Box>
+        );
+      });
+      const { container, cleanup, qwikLoader } = await render(App);
+      const button = container.querySelector('button')!;
+
+      await qwikLoader?.dispatch(button, 'click');
+      expect(button.previousElementSibling?.textContent).toBe('fr');
+      expect(container.querySelector('button')).toBe(button);
+
+      await qwikLoader?.dispatch(button, 'click');
+      expect(button.previousElementSibling?.textContent).toBe('en');
+      expect(container.querySelector('button')).toBe(button);
+      cleanup();
+    });
   });
 });

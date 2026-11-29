@@ -1,7 +1,7 @@
 import type { Rolldown } from 'vite';
 import { type NormalizedQwikPluginOptions } from './plugins/plugin';
 import { getSymbolHash } from './plugins/vite-utils';
-import { condenseImportGraph } from './plugins/bundle-graph';
+import { condenseImportGraph, createReachability } from './plugins/bundle-graph';
 import type { GlobalInjections, Path, QwikBundle, QwikManifest, SegmentAnalysis } from './types';
 
 // The handlers that are exported by the core package
@@ -248,89 +248,35 @@ export function getValidManifest(manifest: QwikManifest | undefined | null) {
   return undefined;
 }
 
-const getBundleInteractivity = (bundle: QwikBundle, manifest: QwikManifest) => {
-  let maxScore = 0;
-  if (bundle.symbols) {
-    for (const symbolName of bundle.symbols) {
-      let score = 1;
-      const symbol = manifest.symbols[symbolName];
-      if (symbol) {
-        if (symbol.ctxKind === 'function') {
-          if (/(component|useStyles|useStylesScoped)/i.test(symbol.ctxName)) {
-            score += 1;
-          } else if (/(useComputed|useTask|useVisibleTask|useOn)/i.test(symbol.ctxName)) {
-            score += 2;
-          }
-        } else {
-          score += 1;
-          if (/(click|mouse|pointer|touch|key|scroll|gesture|wheel)/i.test(symbol.ctxName)) {
-            score += 3;
-          }
-        }
-      }
-      maxScore = Math.max(maxScore, score);
+/** Sets each bundle's `total`: its own size plus every bundle it statically imports, each once. */
+export function computeTotals(graph: QwikManifest['bundles']): void {
+  const { components, successors } = condenseImportGraph(graph);
+  const reachOf = createReachability(successors);
+  const componentSizes = components.map((bundleNames) =>
+    bundleNames.reduce((sum, bundleName) => sum + graph[bundleName].size, 0)
+  );
+
+  components.forEach((bundleNames, component) => {
+    let total = componentSizes[component];
+    for (const reached of reachOf(component)) {
+      total += componentSizes[reached];
     }
-  }
-  return maxScore;
-};
+    for (const bundleName of bundleNames) {
+      graph[bundleName].total = total;
+    }
+  });
+}
 
 /**
- * Computes the total size of each bundle based on its dependencies. Written by ChatGPT ;) - it's
- * harder than you think to total nodes in a directed cyclic graph
+ * The files a chunk still loads with `import()`. `dynamicImports` keeps listing imports that
+ * tree-shaking removed, such as the `qrl()` of a library component the app doesn't use. A live
+ * import is a relative specifier ending in `/<file name>` and a quote, so this never drops one.
  */
-export function computeTotals(graph: QwikManifest['bundles']): void {
-  const { components: sccList, successors: sccDAG } = condenseImportGraph(graph);
-
-  // 1) Topological sort the SCC DAG
-  const visited = new Set<number>();
-  const order: number[] = [];
-
-  function dfsSCC(u: number) {
-    visited.add(u);
-    for (const v of sccDAG[u]) {
-      if (!visited.has(v)) {
-        dfsSCC(v);
-      }
-    }
-    order.push(u);
-  }
-
-  for (let i = 0; i < sccList.length; i++) {
-    if (!visited.has(i)) {
-      dfsSCC(i);
-    }
-  }
-  order.reverse(); // Now it's a topological order
-
-  // 2) Compute totals from bottom to top
-  const sccTotals = new Array<number>(sccList.length).fill(0);
-
-  // First compute the sum of 'size' in each SCC
-  for (let i = 0; i < sccList.length; i++) {
-    let sumSize = 0;
-    for (const nodeId of sccList[i]) {
-      sumSize += graph[nodeId].size;
-    }
-    sccTotals[i] = sumSize;
-  }
-
-  // Then add child totals in topological order (reversed)
-  for (let k = order.length - 1; k >= 0; k--) {
-    const sccId = order[k];
-    let total = sccTotals[sccId];
-    for (const child of sccDAG[sccId]) {
-      total += sccTotals[child];
-    }
-    sccTotals[sccId] = total;
-  }
-
-  // 3) Assign computed totals back to each node in the original graph
-  for (let i = 0; i < sccList.length; i++) {
-    const total = sccTotals[i];
-    for (const nodeId of sccList[i]) {
-      graph[nodeId].total = total;
-    }
-  }
+function getLiveDynamicImports(outputBundle: Rolldown.OutputChunk) {
+  return outputBundle.dynamicImports.filter((file) => {
+    const fileName = file.slice(file.lastIndexOf('/') + 1);
+    return ['"', "'", '`'].some((quote) => outputBundle.code.includes(`/${fileName}${quote}`));
+  });
 }
 
 /** The bundles this chunk reaches through `qrl(() => import(segment))`, per rollup module info. */
@@ -338,14 +284,20 @@ function getQrlImports(
   outputBundle: Rolldown.OutputChunk,
   bundleFileName: string,
   bundleByModuleId: Map<string, string>,
-  getModuleInfo: Rolldown.PluginContext['getModuleInfo']
+  getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
+  liveImportedIds: Set<string>
 ) {
   const qrlImports = new Set<string>();
   for (const moduleId of Object.keys(outputBundle.modules)) {
     for (const importedId of getModuleInfo(moduleId)?.dynamicallyImportedIds || []) {
       const importedBundle = bundleByModuleId.get(importedId);
       const isSegment = getModuleInfo(importedId)?.meta.segment;
-      if (importedBundle && importedBundle !== bundleFileName && isSegment) {
+      if (
+        importedBundle &&
+        importedBundle !== bundleFileName &&
+        isSegment &&
+        liveImportedIds.has(importedId)
+      ) {
         qrlImports.add(importedBundle);
       }
     }
@@ -459,6 +411,17 @@ export function generateManifestFromBundles(
       }
     }
   }
+  // A re-exported segment's code sits in its group chunk, but only its facade exports the symbol
+  for (const outputBundle of Object.values(outputBundles)) {
+    const { facadeModuleId } = outputBundle as Rolldown.OutputChunk;
+    if (
+      outputBundle.type === 'chunk' &&
+      facadeModuleId &&
+      !(facadeModuleId in outputBundle.modules)
+    ) {
+      bundleByModuleId.set(facadeModuleId, getBundleName(outputBundle.fileName)!);
+    }
+  }
   for (const outputBundle of Object.values(outputBundles)) {
     if (outputBundle.type === 'asset') {
       // we don't record map files as assets
@@ -495,23 +458,37 @@ export function generateManifestFromBundles(
     if (bundleImports.length > 0) {
       bundle.imports = bundleImports;
     }
-    const bundleDynamicImports = outputBundle.dynamicImports
+    const liveDynamicImports = getLiveDynamicImports(outputBundle);
+    const bundleDynamicImports = liveDynamicImports
       .map((i) => getBundleName(i))
       .filter(Boolean) as string[];
     if (bundleDynamicImports.length > 0) {
       bundle.dynamicImports = bundleDynamicImports;
+      // A segment is reached through its own chunk, a facade for it, or the chunk it was merged into
+      const liveImportedIds = new Set(
+        liveDynamicImports.flatMap((file) => {
+          const imported = outputBundles[file];
+          return imported?.type === 'chunk'
+            ? [imported.facadeModuleId ?? '', ...Object.keys(imported.modules)]
+            : [];
+        })
+      );
       const qrlImports = getQrlImports(
         outputBundle,
         bundleFileName,
         bundleByModuleId,
-        getModuleInfo
+        getModuleInfo,
+        liveImportedIds
       );
       if (qrlImports.length > 0) {
         bundle.qrlImports = qrlImports;
       }
     }
 
-    const ids = outputBundle.moduleIds || Object.keys(outputBundle.modules);
+    const moduleIds = outputBundle.moduleIds || Object.keys(outputBundle.modules);
+    // A facade holds no module; its origin is the one it exports, for same-parent preload ratings
+    const ids =
+      moduleIds.length || !outputBundle.facadeModuleId ? moduleIds : [outputBundle.facadeModuleId];
     const modulePaths = ids
       .filter((m) => !m.startsWith(`\u0000`))
       .map((m) => path.relative(opts.rootDir, m));
@@ -567,11 +544,6 @@ export function generateManifestFromBundles(
     }
   } else {
     console.error('Qwik core bundle not found, is Qwik actually used in this project?');
-  }
-
-  for (const bundle of Object.values(manifest.bundles)) {
-    const interactivityScore = getBundleInteractivity(bundle, manifest);
-    bundle.interactivity = interactivityScore;
   }
 
   computeTotals(manifest.bundles);

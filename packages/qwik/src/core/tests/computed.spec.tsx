@@ -4,11 +4,16 @@ import {
   useSignal,
   useComputed$,
   component$,
+  createContextId,
   noSerialize,
   untrack,
   useAsync$,
+  useConstant,
+  useContext,
+  useContextProvider,
   useStore,
   useTask$,
+  type ComputedSignal,
 } from '@qwik.dev/core';
 import { triggerAll } from './test-hooks';
 import { trigger } from '@qwik.dev/core/testing';
@@ -744,6 +749,99 @@ describe(`${name}: useComputed`, () => {
       await triggerAll(container, 'button', 'click');
       await flush();
       expect((globalThis as any).log).toEqual(['cleanup', 'cleanup']);
+    });
+  });
+
+  describe('removed consumers', () => {
+    it('keeps a provided computed working after a context consumer is removed', async () => {
+      const DoubledContext = createContextId<ComputedSignal<number>>('doubled');
+      const GreetingContext = createContextId<ComputedSignal<string>>('greeting');
+      const Consumer = component$(() => {
+        useContext(DoubledContext);
+        useContext(GreetingContext);
+        return <p id="consumer">consumer</p>;
+      });
+      const Provider = component$(() => {
+        const count = useSignal(1);
+        const visible = useSignal(true);
+        const greetingRead = useSignal('');
+        const doubled = useComputed$(() => count.value * 2);
+        // nobody reads it before the consumer is removed
+        const greeting = useComputed$(() => 'hello');
+        useContextProvider(DoubledContext, doubled);
+        useContextProvider(GreetingContext, greeting);
+        return (
+          <>
+            <button id="increment" onClick$={() => count.value++}>
+              increment
+            </button>
+            <button id="remove-consumer" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            <button id="read-greeting" onClick$={() => (greetingRead.value = greeting.value)}>
+              read
+            </button>
+            <span id="doubled">{doubled.value}</span>
+            <span id="greeting">{greetingRead.value}</span>
+            {visible.value && <Consumer />}
+          </>
+        );
+      });
+      const { container, cleanup, qwikLoader } = await render(Provider, { debug });
+      onTestFinished(cleanup);
+      await qwikLoader?.dispatch(container.querySelector('#remove-consumer')!, 'click');
+      expect(container.querySelector('#consumer')).toBeFalsy();
+      await qwikLoader?.dispatch(container.querySelector('#increment')!, 'click');
+      await qwikLoader?.dispatch(container.querySelector('#read-greeting')!, 'click');
+      expect(container.querySelector('#doubled')?.textContent).toBe('4');
+      expect(container.querySelector('#greeting')?.textContent).toBe('hello');
+    });
+
+    it('keeps a computed from props working after a child that stored it is removed', async () => {
+      (globalThis as any).sharedComputeCleanups = 0;
+      const Child = component$((props: { shared: ComputedSignal<number> }) => {
+        const shared = useConstant(() => props.shared);
+        return <span id="shared-child">{shared.value}</span>;
+      });
+      const Parent = component$(() => {
+        const count = useSignal(1);
+        const visible = useSignal(true);
+        const shared = useAsync$<number>(async ({ track, cleanup }) => {
+          cleanup(() => {
+            (globalThis as any).sharedComputeCleanups++;
+          });
+          return track(count) * 2;
+        });
+        return (
+          <>
+            <button id="increment-shared" onClick$={() => count.value++}>
+              increment
+            </button>
+            <button id="remove-consumer" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            <span id="shared-parent">{shared.value}</span>
+            {visible.value && <Child shared={shared} />}
+          </>
+        );
+      });
+      const { container, cleanup, flush, qwikLoader } = await render(Parent, { debug });
+      onTestFinished(cleanup);
+      const sharedParent = () => container.querySelector('#shared-parent')?.textContent;
+      await qwikLoader?.dispatch(container.querySelector('#increment-shared')!, 'click');
+      await vi.waitFor(async () => {
+        await flush();
+        expect(sharedParent()).toBe('4');
+      });
+      const cleanups = (globalThis as any).sharedComputeCleanups;
+      await qwikLoader?.dispatch(container.querySelector('#remove-consumer')!, 'click');
+      expect(container.querySelector('#shared-child')).toBeFalsy();
+      expect((globalThis as any).sharedComputeCleanups).toBe(cleanups);
+      await qwikLoader?.dispatch(container.querySelector('#increment-shared')!, 'click');
+      await vi.waitFor(async () => {
+        await flush();
+        expect(sharedParent()).toBe('6');
+      });
     });
   });
 

@@ -28,10 +28,7 @@ export function resolveSegmentEntry(
     case 'inline':
     case 'hoist':
     case 'segment':
-    case 'hook':
       return null;
-    case 'component':
-      return rootEntry(segment) ?? 'entry_segments';
     case 'smart':
       if (segment.isEventOnly) {
         return segment.canonicalFilename;

@@ -1,6 +1,7 @@
 import type { PublicSignal as Signal } from '../../../reactive/public-types';
 import type { QRL } from '../../qrl/qrl.public';
 import type {
+  QwikErrorEvent,
   QwikIdleEvent,
   QwikInitEvent,
   QwikResumeEvent,
@@ -64,6 +65,7 @@ type PascalCaseNames =
   | 'PointerOut'
   | 'PointerOver'
   | 'PointerUp'
+  | 'QError'
   | 'QIdle'
   | 'QInit'
   | 'QResume'
@@ -126,6 +128,7 @@ type QwikDocumentEventMap = Omit<DocumentEventMap, keyof QwikHTMLElementEventMap
     // most element events bubble but not these
     'qvisible' | 'focus' | 'blur'
   > & {
+    qerror: QwikErrorEvent;
     qidle: QwikIdleEvent;
     qinit: QwikInitEvent;
     qsymbol: QwikSymbolEvent;

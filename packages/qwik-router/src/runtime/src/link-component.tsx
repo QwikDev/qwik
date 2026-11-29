@@ -7,11 +7,14 @@ import {
   useComputed$,
   type QwikIntrinsicElements,
 } from '@qwik.dev/core';
+import { preloadRouteBundles } from './client-navigate';
 import { prefetchRoute } from './prefetch-route';
 import { findRouterConfig } from './router-config';
-import { matchRouteTree } from './routing';
+import { getLayoutKeys, getNewLayoutKeys, matchRouteTree } from './routing';
 import { useDocumentHead, useLocation, useNavigate } from './use-functions';
 import { getClientNavPath, shouldPreload } from './utils';
+
+const INTENT_PRIORITY = 0.9;
 
 /** @public */
 export const Link = component$<LinkProps>((props) => {
@@ -65,11 +68,27 @@ export const Link = component$<LinkProps>((props) => {
       prefetchProp === true);
 
   // The bundle graph is keyed by route name (`product/[id]/`), which needs the route tree
-  const routes = shouldVisiblePrefetchBundles && findRouterConfig()?.routes;
+  const routes = !!clientNavPath && findRouterConfig()?.routes;
   const route =
-    routes && untrack(() => matchRouteTree(routes, new URL(clientNavPath!, loc.url).pathname));
-  // Only the name reaches the attribute: the matched route holds loader functions.
+    routes &&
+    untrack(() => {
+      try {
+        return matchRouteTree(routes, new URL(clientNavPath!, loc.url).pathname);
+      } catch {
+        return undefined;
+      }
+    });
+  // Only names reach the attributes: the matched route holds loader functions.
   const routeName = route && !route.notFound ? '/' + route.routeParts.join('/') : undefined;
+  const newLayoutKeys =
+    shouldVisiblePrefetchBundles && routes && route && !route.notFound
+      ? untrack(() =>
+          getNewLayoutKeys(
+            getLayoutKeys(matchRouteTree(routes, loc.url.pathname).loaders),
+            getLayoutKeys(route.loaders)
+          ).join(' ')
+        )
+      : undefined;
 
   const shouldPrefetchBundles =
     !!clientNavPath &&
@@ -86,7 +105,7 @@ export const Link = component$<LinkProps>((props) => {
           return;
         }
         if (elm?.href) {
-          return prefetchRoute(new URL(elm.href), false, 0.8);
+          return prefetchRoute(new URL(elm.href), false, INTENT_PRIORITY);
         }
       })
     : null;
@@ -140,8 +159,11 @@ export const Link = component$<LinkProps>((props) => {
     : null;
 
   const handlePreload = $((_: any, elm: HTMLAnchorElement) => {
-    const url = new URL(elm.href);
-    prefetchRoute(url, false, 1);
+    const routeName = elm.getAttribute('data-q-route');
+    if (routeName) {
+      preloadRouteBundles(routeName, 1);
+    }
+    prefetchRoute(new URL(elm.href), false, 1);
   });
 
   return (
@@ -160,6 +182,7 @@ export const Link = component$<LinkProps>((props) => {
               : null
       }
       data-q-route={routeName}
+      data-q-layouts={newLayoutKeys || undefined}
       onClick$={[
         preventDefault,
         handlePreload, // needs to be in between preventDefault and onClick$ to ensure it starts asap.
@@ -169,12 +192,12 @@ export const Link = component$<LinkProps>((props) => {
       onPointerEnter$={[
         linkProps.value.onPointerEnter$,
         prefetchDataProp === 'intent' ? prefetchData : null,
-        prefetchBundlesProp === 'intent' ? handleBundlePrefetch : null,
+        prefetchBundlesProp === 'commit' ? null : handleBundlePrefetch,
       ]}
       onFocus$={[
         linkProps.value.onFocus$,
         prefetchDataProp === 'intent' ? prefetchData : null,
-        prefetchBundlesProp === 'intent' ? handleBundlePrefetch : null,
+        prefetchBundlesProp === 'commit' ? null : handleBundlePrefetch,
       ]}
       onPointerDown$={[
         linkProps.value.onPointerDown$,
@@ -212,7 +235,8 @@ export interface LinkProps extends AnchorAttributes {
    * Controls when Qwik should prefetch the javascript bundles required to render this **`Link`**
    * target during client-side navigation.
    *
-   * Defaults to **`"visible"`**.
+   * Defaults to **`"visible"`**. A link that prefetches when visible is hinted again, ahead of the
+   * others, when the user hovers or focuses it.
    *
    * Prefetching will not occur if the user has the **data saver** setting enabled.
    */

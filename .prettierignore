@@ -40,7 +40,7 @@ packages/docs/src/routes/api
 packages/docs/**/*.mdx
 
 packages/insights/drizzle
-packages/insights/.netlify
+packages/insights/.wrangler
 packages/insights/scripts
 packages/insights/**/*.gen.d.ts
 
@@ -54,10 +54,6 @@ packages/docs/public/builder
 # browser-extension build/dev scripts. Do not format or edit by hand.
 packages/browser-extension/public/devtools-hook.js
 
-# Ruler-generated and committed; must stay byte-identical to `ruler apply` output (guarded by the
-# ruler-check CI). Edit .ruler/ and regenerate instead of letting Prettier reformat these.
-/AGENTS.md
-/CLAUDE.md
 # Committed conformance goldens; regenerated via UPDATE_GOLDENS=1, must stay byte-identical.
 packages/compiler/conformance/layer0/goldens
 packages/compiler/conformance/layerA/fixtures/*/expected

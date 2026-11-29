@@ -11,7 +11,7 @@ export { EffectTargetKind } from '../core/dom/effect/ssr-effect';
 export { IndexMode } from '../core/dom/for/for';
 export { ComputedFlags, OwnerFlags, SubscriberFlags } from '../core/reactive/flags';
 export { Phase } from '../core/runtime/scheduler';
-export { qError, QError } from '../core/shared/error/error';
+export { qError, qErrorWithoutStop, QError } from '../core/shared/error/error';
 export { isQrl } from '../core/shared/qrl/qrl-utils';
 export { Constants } from '../core/shared/serdes/constants';
 export { TypeIds } from '../core/shared/serdes/type-id';

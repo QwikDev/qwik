@@ -1,22 +1,30 @@
 import { createMacroTask } from '../shared/platform/next-tick';
 import { config, isBrowser, isJSRegex, yieldInterval } from './constants';
-import { adjustProbabilities, bundles, nextTriggerMacroTask, shouldResetFactor } from './queue';
-import type { BundleGraph, BundleImport, ImportProbability } from './types';
+import {
+  bundles,
+  nextTriggerMacroTask,
+  preloadHandlersInView,
+  preloadHandlersOnIntent,
+  replayBundle,
+  UNRANKED,
+} from './queue';
+import type { BundleDep, BundleGraph } from './types';
 import { BundleImportState_Alias, BundleImportState_None } from './types';
 
 // Note, making these singletons pulls in too much code and they are ok being module-scoped
 export let base: string | undefined;
 export let graph: BundleGraph;
+export let isWaitingForGraph = false;
 
-const makeBundle = (name: string, deps?: ImportProbability[]) => {
+const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
   return {
     $name$: name,
     $state$: isJSRegex.test(name) ? BundleImportState_None : BundleImportState_Alias,
-    $deps$: shouldResetFactor ? deps?.map((d) => ({ ...d, $factor$: 1 })) : deps,
-    $inverseProbability$: 1,
-    $createdTs$: performance.now(),
-    $waitedMs$: 0,
-    $loadedMs$: 0,
+    $deps$: deps,
+    $priority$: 0,
+    $kind$: kind,
+    $rank$: 0,
+    $hintOrder$: 0,
   };
 };
 
@@ -25,22 +33,21 @@ export const parseBundleGraph = (serialized: (string | number)[]) => {
   let i = 0;
   while (i < serialized.length) {
     const name = serialized[i++] as string;
-    const deps: ImportProbability[] = [];
+    const deps: BundleDep[] = [];
     let idx: number | string;
-    let probability = 1;
+    let kind = 0;
+    let isStatic = true;
     while (((idx = serialized[i]), typeof idx === 'number')) {
-      if (idx < 0) {
-        probability = -idx / 10;
+      if (idx >= 0) {
+        deps.push({ $name$: serialized[idx] as string, $isStatic$: isStatic });
+      } else if (isStatic && !deps.length && idx < -1 && idx > -5) {
+        kind = -idx - 1;
       } else {
-        deps.push({
-          $name$: serialized[idx] as string,
-          $importProbability$: probability,
-          $factor$: 1,
-        });
+        isStatic = false;
       }
       i++;
     }
-    graph.set(name, deps);
+    graph.set(name, { $deps$: deps, $kind$: kind });
   }
   return graph;
 };
@@ -48,17 +55,19 @@ export const parseBundleGraph = (serialized: (string | number)[]) => {
 export const getBundle = (name: string) => {
   let bundle = bundles.get(name);
   if (!bundle) {
-    let deps: ImportProbability[] | undefined;
+    let deps: BundleDep[] | undefined;
+    let kind: number | undefined;
     if (graph) {
-      deps = graph.get(name);
-      if (!deps) {
+      const entry = graph.get(name);
+      if (!entry) {
         return;
       }
-      if (!deps.length) {
-        deps = undefined;
+      kind = entry.$kind$;
+      if (entry.$deps$.length) {
+        deps = entry.$deps$;
       }
     }
-    bundle = makeBundle(name, deps);
+    bundle = makeBundle(name, deps, kind);
     bundles.set(name, bundle);
   }
   return bundle;
@@ -82,42 +91,54 @@ export const loadBundleGraph = (
     return;
   }
   base = basePath;
+  preloadHandlersInView();
+  preloadHandlersOnIntent();
 
   if (serializedResponse) {
+    isWaitingForGraph = true;
     serializedResponse
       .then((r) => r.text())
       .then((text) => {
         graph = parseBundleGraph(JSON.parse(text));
-        const toAdjust: [BundleImport, number][] = [];
-        for (const [name, deps] of graph.entries()) {
-          const bundle = getBundle(name)!;
-          bundle.$deps$ = deps;
-          if (bundle.$inverseProbability$ < 1) {
-            toAdjust.push([bundle, bundle.$inverseProbability$]);
-            bundle.$inverseProbability$ = 1;
+        // Snapshot hints before dependency propagation adds new bundle records.
+        const pendingBundles = Array.from(bundles.values());
+        for (let i = 0; i < pendingBundles.length; i++) {
+          const bundle = pendingBundles[i];
+          const entry = graph.get(bundle.$name$);
+          if (entry) {
+            bundle.$kind$ = entry.$kind$;
+            bundle.$rank$ = UNRANKED;
           }
         }
-        if (!toAdjust.length) {
-          nextTriggerMacroTask();
-          return;
-        }
-        let i = 0;
-        const continueAdjust = createMacroTask(() => {
+        let nextIndex = 0;
+        const replayPendingBundles = () => {
           const deadline = performance.now() + yieldInterval;
-          while (i < toAdjust.length) {
-            const [bundle, inverseProbability] = toAdjust[i];
-            i++;
-            adjustProbabilities(bundle, inverseProbability);
-            if (i < toAdjust.length && performance.now() >= deadline) {
-              continueAdjust();
+          while (nextIndex < pendingBundles.length) {
+            const bundle = pendingBundles[nextIndex++];
+            const entry = graph.get(bundle.$name$);
+            if (entry) {
+              bundle.$deps$ = entry.$deps$;
+              if (bundle.$priority$ > 0) {
+                replayBundle(bundle);
+              }
+            }
+            if (nextIndex < pendingBundles.length && performance.now() >= deadline) {
+              resumeReplay();
               return;
             }
           }
+          resumeReplay.$destroy$?.();
+          isWaitingForGraph = false;
           nextTriggerMacroTask();
-        });
-        continueAdjust();
+        };
+        const resumeReplay = createMacroTask(replayPendingBundles);
+        replayPendingBundles();
       })
-      .catch(console.warn);
+      .catch((error) => {
+        console.warn(error);
+        isWaitingForGraph = false;
+        nextTriggerMacroTask();
+      });
   }
 };
 

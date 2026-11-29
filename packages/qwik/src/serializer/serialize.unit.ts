@@ -1,6 +1,6 @@
 import { createDocument } from '@qwik.dev/core/testing';
 import { _deserialize } from '@qwik.dev/core/internal';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _serialize } from './index';
 
 describe('serialized state script', () => {
@@ -23,5 +23,40 @@ describe('Uint8Array serialization', () => {
   it('round-trips bytes longer than one encoding chunk', async () => {
     const value = Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31) % 256);
     expect(await _deserialize(await _serialize(value))).toEqual(value);
+  });
+});
+
+/** Loads the serializer with `qTest` off, as an app would. */
+const loadSerializer = async () => {
+  vi.resetModules();
+  (globalThis as any).qTest = false;
+  try {
+    return await import('./index');
+  } finally {
+    (globalThis as any).qTest = true;
+  }
+};
+
+describe('serialization errors on the server in dev mode', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('logs a function it cannot serialize without rethrowing the error later', async () => {
+    const serializer = await loadSerializer();
+
+    await expect(serializer._serialize({ describe: () => 'a plain function' })).rejects.toThrow(
+      'Cannot serialize function'
+    );
+
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(() => vi.runAllTimers()).not.toThrow();
   });
 });

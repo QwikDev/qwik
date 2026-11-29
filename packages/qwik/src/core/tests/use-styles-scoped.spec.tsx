@@ -12,6 +12,13 @@ const STYLE_CHILD = `.child { color: green; }`;
 
 const { name, render } = testRenderer;
 
+const InlineCounter = (props: { count: number }) => (
+  <>
+    <span class={props.count % 2 ? 'inline odd' : 'inline even'}>{props.count}</span>
+    {props.count > 0 && <em class="added">added</em>}
+  </>
+);
+
 describe(`${name}: useStylesScoped$`, () => {
   it('appends scoped style and prefixes static classes', async () => {
     const App = component$(() => {
@@ -477,6 +484,68 @@ describe(`${name}: useStylesScoped$`, () => {
     expect(container.querySelector('#content')!.className).toBe(appScope);
     await qwikLoader?.dispatch(button, 'click');
     expect(container.querySelector('#content')).toBeFalsy();
+    cleanup();
+  });
+
+  it('keeps scoped classes on inline component output after a re-render', async () => {
+    const App = component$(() => {
+      useStylesScoped$(STYLE_RED);
+      const count = useSignal(0);
+      return (
+        <div class="container">
+          <button onClick$={() => count.value++}>increment</button>
+          <InlineCounter count={count.value} />
+        </div>
+      );
+    });
+
+    const { document, container, cleanup, qwikLoader } = await render(App, { debug });
+    const scopeId = `⚡️${document.querySelector(QStyleSelector)!.getAttribute(QStyle)}`;
+
+    expect(container.querySelector('.inline')!.className).toBe(`${scopeId} inline even`);
+    expect(container.querySelector('.added')).toBeFalsy();
+    await qwikLoader?.dispatch(container.querySelector('button')!, 'click');
+    expect(container.querySelector('.inline')!.textContent).toBe('1');
+    expect(container.querySelector('.inline')!.className).toBe(`${scopeId} inline odd`);
+    expect(container.querySelector('.added')!.className).toBe(`${scopeId} added`);
+    cleanup();
+  });
+
+  it('keeps the authoring component scope on projected inline component output', async () => {
+    const Child = component$(() => {
+      useStylesScoped$(STYLE_BLUE);
+      return (
+        <section>
+          <Slot />
+        </section>
+      );
+    });
+    const App = component$(() => {
+      useStylesScoped$(STYLE_RED);
+      const count = useSignal(0);
+      return (
+        <>
+          <button onClick$={() => count.value++}>increment</button>
+          <Child>
+            <InlineCounter count={count.value} />
+          </Child>
+        </>
+      );
+    });
+
+    const { document, container, cleanup, qwikLoader } = await render(App, { debug });
+    const styles = Array.from(document.querySelectorAll(QStyleSelector));
+    const appStyle = styles.find((style) => style.textContent?.includes('red'))!;
+    const childStyle = styles.find((style) => style.textContent?.includes('blue'))!;
+    const appScope = `⚡️${appStyle.getAttribute(QStyle)}`;
+    const childScope = `⚡️${childStyle.getAttribute(QStyle)}`;
+
+    expect(container.querySelector('section')!.className).toBe(childScope);
+    expect(container.querySelector('.inline')!.className).toBe(`${appScope} inline even`);
+    await qwikLoader?.dispatch(container.querySelector('button')!, 'click');
+    expect(container.querySelector('.inline')!.textContent).toBe('1');
+    expect(container.querySelector('.inline')!.className).toBe(`${appScope} inline odd`);
+    expect(container.querySelector('.added')!.className).toBe(`${appScope} added`);
     cleanup();
   });
 });

@@ -63,17 +63,29 @@ const preloadWaitFailure = (waitingSymbol: string, cause?: unknown): Error => {
   return err;
 };
 
-const waitWithinPreloadLimit = (preloads: Promise<unknown>, waitingSymbol: string): Promise<void> =>
+const waitWithinPreloadLimit = (
+  preloads: Promise<unknown>,
+  findMorePreloads: () => Promise<unknown> | undefined,
+  waitingSymbol: string
+): Promise<void> =>
   new Promise((resolve, reject) => {
     const fail = (cause?: unknown) => {
       clearTimeout(timer);
       reject(preloadWaitFailure(waitingSymbol, cause));
     };
     const timer = setTimeout(fail, PRELOAD_WAIT_LIMIT_MS);
-    preloads.then(() => {
-      clearTimeout(timer);
-      resolve();
-    }, fail);
+    const waitFor = (pending: Promise<unknown>) => {
+      pending.then(() => {
+        const morePreloads = findMorePreloads();
+        if (morePreloads) {
+          waitFor(morePreloads);
+          return;
+        }
+        clearTimeout(timer);
+        resolve();
+      }, fail);
+    };
+    waitFor(preloads);
   });
 
 export type QrlCaptures = Readonly<unknown[]> | string | null;
@@ -603,7 +615,7 @@ const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
   }
 };
 
-const waitForPreloadsReachableFrom = (
+const findPreloadsReachableFrom = (
   qrl: QRLClass<unknown>,
   args?: readonly unknown[]
 ): Promise<unknown> | undefined => {
@@ -614,8 +626,22 @@ const waitForPreloadsReachableFrom = (
     ensureQrlCaptures(qrl);
   }
   const captures = qrl.$captures$;
-  const preloads = waitForReachablePreloads(typeof captures === 'string' ? null : captures, args);
-  return preloads && waitWithinPreloadLimit(preloads, qrl.$lazy$.$symbol$);
+  return waitForReachablePreloads(typeof captures === 'string' ? null : captures, args);
+};
+
+const waitForPreloadsReachableFrom = (
+  qrl: QRLClass<unknown>,
+  args?: readonly unknown[]
+): Promise<unknown> | undefined => {
+  const preloads = findPreloadsReachableFrom(qrl, args);
+  return (
+    preloads &&
+    waitWithinPreloadLimit(
+      preloads,
+      () => findPreloadsReachableFrom(qrl, args),
+      qrl.$lazy$.$symbol$
+    )
+  );
 };
 
 // Wrap functions to provide their lexical scope

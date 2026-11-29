@@ -2173,6 +2173,31 @@ describe('shared-serialization', () => {
         await delay(0);
         expect(ran.sort()).toEqual(['s_first', 's_handler']);
       });
+
+      it('one put within its reach while it waited: a store field swapped to another computed waits for that one too', async () => {
+        const store = createStore<{ total: unknown }>(
+          null,
+          { total: lazyComputed('s_total') },
+          StoreFlags.RECURSIVE
+        );
+        const objs = await serialize(
+          lazyQrl('s_task', [store]),
+          lazyQrl('s_other', [lazyComputed('s_count')])
+        );
+        const { release, ran } = mockModules({ held: ['s_total', 's_count'] });
+        const [task, other] = deserialize(objs) as QRLInternal[];
+
+        const running = runAsTask(task);
+        await delay(0);
+        void other();
+        (task.getCaptured()![0] as { total: unknown }).total = other.getCaptured()![0];
+        release('s_total');
+        await delay(0);
+        expect(ran).toEqual([]);
+        release('s_count');
+        await running;
+        expect(ran.sort()).toEqual(['s_other', 's_task']);
+      });
     });
 
     describe('a task runs once', () => {
@@ -2740,6 +2765,36 @@ describe('shared-serialization', () => {
           await vi.advanceTimersByTimeAsync(0);
           expect(again.value).toBe('ran');
           expect(ran).toEqual(['s_handler']);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('looking again keeps the first deadline: a computed swapped in after 9 seconds fails the run 1 second later', async () => {
+        const store = createStore<{ total: unknown }>(
+          null,
+          { total: lazyComputed('s_total') },
+          StoreFlags.RECURSIVE
+        );
+        const objs = await serialize(
+          lazyQrl('s_handler', [store]),
+          lazyQrl('s_other', [lazyComputed('s_count')])
+        );
+        const { release, ran } = mockModules({ held: ['s_total', 's_count'] });
+        vi.useFakeTimers();
+        try {
+          const [handler, other] = deserialize(objs) as QRLInternal[];
+
+          const outcome = settle(handler());
+          await vi.advanceTimersByTimeAsync(9_000);
+          settle(other());
+          (handler.getCaptured()![0] as { total: unknown }).total = other.getCaptured()![0];
+          release('s_total');
+          await vi.advanceTimersByTimeAsync(999);
+          expect(outcome.value).toBe('pending');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(isQrlImportError(outcome.value)).toBe(true);
+          expect(ran).toEqual([]);
         } finally {
           vi.useRealTimers();
         }

@@ -489,6 +489,13 @@ describe.each([
             track(other);
             return () => log.push('late cleanup:1');
           }
+          if (current === 3) {
+            const controller = new AbortController();
+            cleanup(() => controller.abort());
+            await new Promise((_, reject) =>
+              controller.signal.addEventListener('abort', () => reject(controller.signal.reason))
+            );
+          }
         });
         const useTrackedTask = visible ? useVisibleTaskQrl : useTaskQrl;
         useTrackedTask(task);
@@ -505,6 +512,7 @@ describe.each([
       });
 
       const { document, container } = await render(<Counter />);
+      const handleError = vi.spyOn(container, 'handleError');
       try {
         if (visible) {
           await trigger(document.body, '#next', 'qvisible');
@@ -517,9 +525,15 @@ describe.each([
         finishTask();
         await pending;
         await trigger(document.body, '#other', 'click');
+        await click();
+        await vi.waitFor(() =>
+          expect(log.slice(3)).toEqual(['finish:1', 'late cleanup:1', 'cleanup:2', 'start:3'])
+        );
         await trigger(document.body, '#next', 'click');
-        expect(log.slice(3)).toEqual(['finish:1', 'late cleanup:1', 'cleanup:2', 'start:3']);
+        expect(log.slice(7)).toEqual(['cleanup:3', 'start:4']);
+        expect(handleError).not.toHaveBeenCalled();
       } finally {
+        handleError.mockRestore();
         finishTask();
         await waitForDrain(container);
         delete (globalThis as any).pendingRun;

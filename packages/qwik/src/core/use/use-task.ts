@@ -200,6 +200,11 @@ export const runTask = (
     iCtx.$container$ = container;
     let invalidated = false;
     const isCurrent = () => !invalidated;
+    const handleRunError = (error: unknown) => {
+      if (isCurrent()) {
+        handleError(error);
+      }
+    };
     const taskFn = task.$qrl$.getFn(iCtx, () => {
       if (invalidated) {
         return false;
@@ -223,9 +228,9 @@ export const runTask = (
               task.$taskPromise$ = null;
               return runTask(task, container, host);
             }
-          }, handleError);
+          }, handleRunError);
         } else {
-          handleError(err);
+          handleRunError(err);
         }
       }
     );

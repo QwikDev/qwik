@@ -84,7 +84,7 @@ export const preloaderPre = (
 
     const script =
       `{let b,o={P:0},s=window.qPreloadStart=_=>(` +
-      `b=b||fetch(${toScriptLiteral(bundleGraphPath)}),` +
+      `b||(b=fetch(${toScriptLiteral(bundleGraphPath)})).catch(_=>b=0),` +
       `import(${toScriptLiteral(preloaderBundle)})` +
       `).then(({l})=>l(${toScriptLiteral(base)},b,o));` +
       afterPagePaint(`{o={P:${maxIdlePreloads}};s()}`) +

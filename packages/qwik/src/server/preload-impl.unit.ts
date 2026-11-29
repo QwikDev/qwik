@@ -45,7 +45,7 @@ const expectDeferredUntilAfterPaint = (
   shouldFetch: boolean,
   supportsIdleCallback = true
 ) => {
-  const fetch = vi.fn();
+  const fetch = vi.fn(() => Promise.resolve());
   const importModule = vi.fn(() => Promise.resolve({ l: vi.fn(), p: vi.fn() }));
   const idleCallbacks: (() => void)[] = [];
   const requestIdleCallback = vi.fn((callback: () => void) => {
@@ -120,9 +120,9 @@ const expectDeferredUntilAfterPaint = (
   expect(fetch).toHaveBeenCalledTimes(shouldFetch ? 1 : 0);
 };
 
-const runStartScript = (script: string) => {
-  const graph = {};
-  const fetch = vi.fn(() => graph);
+const runStartScript = (script: string, failingThenWorkingFetch?: ReturnType<typeof vi.fn>) => {
+  const graph = Promise.resolve({});
+  const fetch = failingThenWorkingFetch ?? vi.fn(() => graph);
   const l = vi.fn();
   const pendingImports: (() => void)[] = [];
   const importModule = vi.fn(
@@ -318,6 +318,26 @@ describe('preloader', () => {
       page.loadThenTwoFramesThenIdle();
 
       expect(page.fetch).toHaveBeenCalledOnce();
+    });
+
+    it("a failed early bundle graph fetch is tried again at load: qPreloadStart()'s fetch rejects, then load fetches again and passes the new request to l", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+      const retried = Promise.resolve({});
+      const fetch = vi
+        .fn()
+        .mockReturnValueOnce(Promise.reject(new Error('offline')))
+        .mockReturnValueOnce(retried);
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent(), fetch);
+      page.start();
+      await page.finishImports();
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(page.l.mock.calls.at(-1)).toEqual(['/', retried, { P: 25 }]);
     });
 
     it("the script runs while the page is parsed: it has no type and no async attribute, and keeps its nonce 'abc'", async () => {

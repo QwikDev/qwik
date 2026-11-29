@@ -45,7 +45,7 @@ const expectDeferredUntilAfterPaint = (
   shouldFetch: boolean,
   supportsIdleCallback = true
 ) => {
-  const fetch = vi.fn(() => Promise.resolve());
+  const fetch = vi.fn(() => Promise.resolve({ ok: true }));
   const importModule = vi.fn(() => Promise.resolve({ l: vi.fn(), p: vi.fn() }));
   const idleCallbacks: (() => void)[] = [];
   const requestIdleCallback = vi.fn((callback: () => void) => {
@@ -121,7 +121,7 @@ const expectDeferredUntilAfterPaint = (
 };
 
 const runStartScript = (script: string, failingThenWorkingFetch?: ReturnType<typeof vi.fn>) => {
-  const graph = Promise.resolve({});
+  const graph = Promise.resolve({ ok: true });
   const fetch = failingThenWorkingFetch ?? vi.fn(() => graph);
   const l = vi.fn();
   const pendingImports: (() => void)[] = [];
@@ -323,10 +323,30 @@ describe('preloader', () => {
     it("a failed early bundle graph fetch is tried again at load: qPreloadStart()'s fetch rejects, then load fetches again and passes the new request to l", async () => {
       const { container, getScriptContent } = createContainer();
       const { preloaderPre } = await import('./preload-impl');
-      const retried = Promise.resolve({});
+      const retried = Promise.resolve({ ok: true });
       const fetch = vi
         .fn()
         .mockReturnValueOnce(Promise.reject(new Error('offline')))
+        .mockReturnValueOnce(retried);
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent(), fetch);
+      page.start();
+      await page.finishImports();
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(page.l.mock.calls.at(-1)).toEqual(['/', retried, { P: 25 }]);
+    });
+
+    it("an early bundle graph response with an HTTP error is fetched again at load: qPreloadStart()'s fetch gives a 503, then load fetches again and passes the new request to l", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+      const retried = Promise.resolve({ ok: true });
+      const fetch = vi
+        .fn()
+        .mockReturnValueOnce(Promise.resolve({ ok: false, status: 503 }))
         .mockReturnValueOnce(retried);
 
       preloaderPre(container, {});

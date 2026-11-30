@@ -14,6 +14,7 @@ import {
   replaceLoaderPlaceholders,
 } from './plugin';
 import { normalizePath } from '../../utils/fs';
+import { getRouterChunkName } from './router-chunk';
 
 describe('qwikRouter plugin', () => {
   describe('defaultLoadersSerializationStrategy', () => {
@@ -145,6 +146,25 @@ describe('qwikRouter plugin', () => {
         { command: 'serve', mode: 'development' }
       );
       expect(result).toEqual({});
+    });
+  });
+
+  describe('outputOptions', () => {
+    const outputOptions = (consumer: 'client' | 'server', output: object) =>
+      (qwikRouter()[0] as any).outputOptions.call(
+        { environment: { config: { consumer } } },
+        output
+      );
+
+    it("adds the router's chunk group to each output of a client build: { dir: 'out-a' } keeps its dir and gains the group", () => {
+      expect(outputOptions('client', { dir: 'out-a' })).toEqual({
+        dir: 'out-a',
+        codeSplitting: { groups: [{ name: getRouterChunkName, priority: 1 }] },
+      });
+    });
+
+    it("leaves a server build's outputs as they are: the hook returns nothing for { dir: 'server' }", () => {
+      expect(outputOptions('server', { dir: 'server' })).toBeNull();
     });
   });
 

@@ -24,3 +24,22 @@ export const setPreloader = (preload: Preload | undefined) => {
     }
   }
 };
+
+const lowPriorityModulepreloads = /*#__PURE__*/ new WeakMap<Document, Set<string>>();
+
+export const modulepreloadAtLowPriority = (doc: Document, href: string) => {
+  let hrefs = lowPriorityModulepreloads.get(doc);
+  if (!hrefs) {
+    lowPriorityModulepreloads.set(doc, (hrefs = new Set()));
+  }
+  if (hrefs.has(href)) {
+    return;
+  }
+  hrefs.add(href);
+  const link = doc.createElement('link');
+  link.rel = 'modulepreload';
+  link.fetchPriority = 'low';
+  link.href = href;
+  link.onload = link.onerror = () => link.remove();
+  doc.head.appendChild(link);
+};

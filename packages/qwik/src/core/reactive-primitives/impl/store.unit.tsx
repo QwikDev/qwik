@@ -2,7 +2,7 @@ import { getDomContainer, implicit$FirstArg, type QRL } from '@qwik.dev/core';
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Container, HostElement } from '../../shared/types';
-import { getOrCreateStore, isStore } from './store';
+import { createStore, getOrCreateStore, isStore } from './store';
 import { EffectProperty, StoreFlags } from '../types';
 import { invoke } from '../../use/use-core';
 import { newInvokeContext } from '../../use/use-core';
@@ -39,6 +39,26 @@ describe('v2/store', () => {
     const store = getOrCreateStore(target, StoreFlags.NONE, container);
     expect(store instanceof Array).toEqual(false);
     expect(target instanceof Object).toEqual(true);
+  });
+
+  it('reads a descriptor through nested stores once', () => {
+    let descriptorReads = 0;
+    const target = new Proxy(
+      { value: 1 },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          descriptorReads++;
+          return Reflect.getOwnPropertyDescriptor(target, prop);
+        },
+      }
+    );
+    let store = target;
+    for (let i = 0; i < 12; i++) {
+      store = createStore(null, store, StoreFlags.NONE);
+    }
+
+    expect(Object.getOwnPropertyDescriptor(store, 'value')?.value).toBe(1);
+    expect(descriptorReads).toBe(1);
   });
 
   it('should subscribe when `prop in store` is used', async () => {

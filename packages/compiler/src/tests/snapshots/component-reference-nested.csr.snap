@@ -24,6 +24,9 @@ const q_component_jsx_segment_0_38vnjku9rukc6 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_0_38vnjku9rukc6'),
   'component_jsx_segment_0_38vnjku9rukc6'
 );
+const component_text_segment_1_1fh10tcowimfv = (label) => {
+  return label;
+};
 const component_component_segment_2_1wtrerw3judm6_tmpl0 = _createElementTemplate('<div> </div>');
 const q_component_jsx_segment_3_38vnj6t5v0ibn = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_3_38vnj6t5v0ibn'),
@@ -37,7 +40,6 @@ import {
   _createElementTemplate,
   component$,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
 import { default_component_3rg6kq1so9aio } from './component.tsx_default_component_3rg6kq1so9aio';
 import { Imported } from './imported';
 const plain = () => q_component_jsx_segment_0_38vnjku9rukc6;
@@ -130,7 +132,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_4_1fh11zg0n0shg } from './component.tsx_component_text_segment_4_1fh11zg0n0shg';
+const component_text_segment_4_1fh11zg0n0shg = (label) => {
+  return label;
+};
 const component_jsx_segment_3_38vnj6t5v0ibn_tmpl0 = _createElementTemplate('<div> </div>');
 
 export const component_jsx_segment_3_38vnj6t5v0ibn = (ctx) => {

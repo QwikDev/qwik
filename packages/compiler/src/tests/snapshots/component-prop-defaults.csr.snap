@@ -122,13 +122,20 @@ import {
   createDomBatchEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_title_segment_0_2f0r0xivypjmx } from './component.tsx_component_title_segment_0_2f0r0xivypjmx';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
 import { createTitle, createHandler } from './defaults';
+const component_title_segment_0_2f0r0xivypjmx = (props, defaultValue) => {
+  return props.title === void 0 ? defaultValue : props.title;
+};
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'
 );
+const component_text_segment_2_1fh117dstcoge = (props, defaultValue) => {
+  return (
+    (props.title === void 0 ? defaultValue : props.title) +
+    (props.suffix === void 0 ? '!' : props.suffix)
+  );
+};
 const default_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function default_component_3rg6kq1so9aio(

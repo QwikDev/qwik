@@ -166,8 +166,6 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
 import {
   __qwik_getShared as getShared,
   __qwik_shared as shared,
@@ -181,6 +179,12 @@ const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
   'component_text_segment_1_1fh10tcowimfv'
 );
+const component_text_segment_2_1fh117dstcoge = (b) => {
+  return b;
+};
+const component_text_segment_3_1fh11lewq6qgx = (big) => {
+  return big();
+};
 const default_tmpl0 = _createElementTemplate('<div><!><!> <!> <!></div>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

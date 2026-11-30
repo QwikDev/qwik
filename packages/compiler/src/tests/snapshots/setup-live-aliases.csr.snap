@@ -222,7 +222,9 @@ export const component_slot_render_segment_3_3b0ta2vuvdjtz = (ctx) => {
 ============================= src/component.tsx_component_slot_render_segment_4_3b0t8wsj4vdse.js (ENTRY POINT)==
 
 import { _capturesObj, createTextExpressionEffect } from '@qwik.dev/core';
-import { component_text_segment_5_1fh12dh4juuhz } from './component.tsx_component_text_segment_5_1fh12dh4juuhz';
+const component_text_segment_5_1fh12dh4juuhz = (count) => {
+  return count.value;
+};
 
 export const component_slot_render_segment_4_3b0t8wsj4vdse = (ctx) => {
   const [count] = _capturesObj._;
@@ -367,7 +369,9 @@ export const component_text_segment_7_1fh135jcdiyj1 = (ctx0) => {
 ============================= src/component.tsx_component_slot_render_segment_8_3b0t7co3hj5qa.js (ENTRY POINT)==
 
 import { _capturesObj, createTextExpressionEffect } from '@qwik.dev/core';
-import { component_text_segment_9_1fh0xp3tlu6bn } from './component.tsx_component_text_segment_9_1fh0xp3tlu6bn';
+const component_text_segment_9_1fh0xp3tlu6bn = (store) => {
+  return (store.nested.flip === void 0 ? false : store.nested.flip) ? 'y' : 'n';
+};
 
 export const component_slot_render_segment_8_3b0t7co3hj5qa = (ctx) => {
   const [store] = _capturesObj._;

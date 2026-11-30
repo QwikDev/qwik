@@ -17,6 +17,7 @@ import {
   type LinkedOp,
   type Prop,
   type HookDecl,
+  type LocalId,
   type QrlUse,
   type Value,
 } from '../schema';
@@ -54,6 +55,7 @@ import {
   type QrlResolver,
   syncQrlHoists,
 } from './qrl-chunks';
+import { requestBindingImport } from './emit-import';
 import {
   deferRenderAfterTasks,
   emitJsSetup,
@@ -134,8 +136,10 @@ class CsrModuleEmitter implements QwikModuleEmitter {
   readonly imports = new Set<string>();
   readonly chunkImports: string[] = [];
   readonly hoists: string[] = [];
-  private readonly importedChunks = new Set<string>();
+  private readonly declaredSymbols = new Set<string>();
   private readonly lazyQrls = new Set<string>();
+  /** Module bindings the inline value copies read, for a chunk that hosts them to import. */
+  private readonly mirroredBindings = new Set<LocalId>();
 
   constructor(
     private readonly module: LinkedModule,
@@ -448,7 +452,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
       const scope = op.styleScopedId === null ? '' : `, ${JSON.stringify(op.styleScopedId)}`;
       this.imports.add(QwikWord.CreatePropsEffect);
       propsEffect.push(
-        `const ${effect} = ${QwikWord.CreatePropsEffect}(${el}, [${args.join(', ')}], ${this.chunkSymbol(qrl)}, ${pass.names.ctx}.scheduler${scope});`,
+        `const ${effect} = ${QwikWord.CreatePropsEffect}(${el}, [${args.join(', ')}], ${this.inlineSymbol(qrl)}, ${pass.names.ctx}.scheduler${scope});`,
         `${pass.names.ctx}.scheduler.run(${effect});`
       );
     }
@@ -755,7 +759,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
       throw new UnsupportedError('a non-QRL branch condition');
     }
     this.imports.add(QwikWord.CreateBranch);
-    const condition = this.capturedChunkReference(op.condition.use, pass.names.props);
+    const condition = this.capturedValueReference(op.condition.use, pass.names.props);
     const thenRef = this.lazyRenderReference(op.then, pass.names.props);
     const elseRef =
       op.else === null ? 'undefined' : this.lazyRenderReference(op.else, pass.names.props);
@@ -767,7 +771,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
     statements.push(`${pass.names.ctx}.scheduler.notify(${branch});`);
   }
 
-  /** Rows reconcile between the start/end pair; key and render chunks import statically. */
+  /** Rows reconcile between the start/end pair; the render chunk imports statically. */
   private createCollectionBlock(
     op: Extract<RangeOp, { op: OpKind.Each }>,
     start: string,
@@ -786,13 +790,12 @@ class CsrModuleEmitter implements QwikModuleEmitter {
     this.imports.add(QwikWord.CreateCollection);
     switch (op.row.r) {
       case RowKind.Chunk: {
-        // Import order matches the seed: render chunk first, key second.
         const render = this.capturedChunkReference(op.row.use, pass.names.props);
         if (op.key !== null && op.key.v !== ValueKind.Qrl) {
           throw new UnsupportedError('a non-QRL collection key');
         }
         const key =
-          op.key === null ? 'null' : this.capturedChunkReference(op.key.use, pass.names.props);
+          op.key === null ? 'null' : this.capturedValueReference(op.key.use, pass.names.props);
         statements.push(
           `${pass.names.ctx}.scheduler.waitFor(${QwikWord.CreateCollection}(${pass.names.ctx}, ${start}, ${end}, ${source}, ${key}, ${render}, ${op.index}, ${rowShapeCode(op.shape)}));`
         );
@@ -850,13 +853,18 @@ class CsrModuleEmitter implements QwikModuleEmitter {
   /** A value segment takes its captures positionally, so its static form is a thunk. */
   private valueChunkReference(use: QrlUse, propsName: string): string {
     const resolved = this.resolveQrlUse(use, propsName);
-    const ref = this.chunkSymbol(resolved.qrl);
+    const ref = this.inlineSymbol(resolved.qrl);
     return resolved.args.length === 0 ? ref : `() => ${ref}(${resolved.args.join(', ')})`;
   }
 
   capturedChunkReference(use: QrlUse, propsName: string): string {
     const resolved = this.resolveQrlUse(use, propsName);
     return boundReference(this.chunkSymbol(resolved.qrl), resolved.args, this.imports);
+  }
+
+  private capturedValueReference(use: QrlUse, propsName: string): string {
+    const resolved = this.resolveQrlUse(use, propsName);
+    return boundReference(this.inlineSymbol(resolved.qrl), resolved.args, this.imports);
   }
 
   /** An arm's function is a normal render program; source-bodied QRLs replay authored code. */
@@ -906,6 +914,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
       imports: new Set([...(captures.length > 0 ? [QwikWord.Captures] : []), ...emitter.imports]),
       chunkImports: emitter.chunkImports,
       hoists: emitter.hoists,
+      mirroredBindings: [...emitter.mirroredBindings],
       // Declare what the caller passes, used or not: a missing parameter shifts every later one.
       params: isComponent ? [names.props, names.ctx, ...(emission.params ?? [])] : [names.ctx],
       statements,
@@ -1035,6 +1044,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
     emission.imports = emitter.imports;
     emission.chunkImports = emitter.chunkImports;
     emission.hoists = emitter.hoists;
+    emission.mirroredBindings = [...emitter.mirroredBindings];
     return emission;
   }
 
@@ -1159,7 +1169,7 @@ class CsrModuleEmitter implements QwikModuleEmitter {
         const resolved = this.resolveQrlUse(use, pass.names.props);
         this.imports.add(QwikWord.CreateAttrExpressionEffect);
         statements.push(
-          `const ${effect} = ${QwikWord.CreateAttrExpressionEffect}(${el}, ${JSON.stringify(prop.name)}, [${resolved.args.join(', ')}], ${this.chunkSymbol(resolved.qrl)}, ${pass.names.ctx}.scheduler${scope});`
+          `const ${effect} = ${QwikWord.CreateAttrExpressionEffect}(${el}, ${JSON.stringify(prop.name)}, [${resolved.args.join(', ')}], ${this.inlineSymbol(resolved.qrl)}, ${pass.names.ctx}.scheduler${scope});`
         );
         break;
       }
@@ -1298,7 +1308,7 @@ if (${initialParent} !== undefined && (${nextValue} === null || typeof ${nextVal
         statements.push(
           `const ${effect} = ${QwikWord.CreateTextExpressionEffect}(${target}, [${resolved.args.join(
             ', '
-          )}], ${this.chunkSymbol(resolved.qrl)}, ${pass.names.ctx}.scheduler);`
+          )}], ${this.inlineSymbol(resolved.qrl)}, ${pass.names.ctx}.scheduler);`
         );
         statements.push(`${pass.names.ctx}.scheduler.notify(${effect});`);
         break;
@@ -1332,7 +1342,7 @@ if (${initialParent} !== undefined && (${nextValue} === null || typeof ${nextVal
       if (shared !== undefined && resolved.args.some((arg) => arg !== shared.source)) {
         shared.eligible = false;
       }
-      return `${this.chunkSymbol(resolved.qrl)}(${resolved.args.join(', ')})`;
+      return `${this.inlineSymbol(resolved.qrl)}(${resolved.args.join(', ')})`;
     }
     throw new UnsupportedError('a non-reactive batch value');
   }
@@ -1443,7 +1453,7 @@ if (${initialParent} !== undefined && (${nextValue} === null || typeof ${nextVal
       const effect = pass.next(QwikGenWord.Effect);
       this.imports.add(QwikWord.CreateEventEffect);
       statements.push(
-        `const ${effect} = ${QwikWord.CreateEventEffect}(${el}, ${JSON.stringify(scopeName)}, [${args.join(', ')}], ${this.chunkSymbol(qrl)}, ${pass.names.ctx}.scheduler${after});`,
+        `const ${effect} = ${QwikWord.CreateEventEffect}(${el}, ${JSON.stringify(scopeName)}, [${args.join(', ')}], ${this.inlineSymbol(qrl)}, ${pass.names.ctx}.scheduler${after});`,
         `${pass.names.ctx}.scheduler.run(${effect});`
       );
       return;
@@ -1503,16 +1513,41 @@ if (${initialParent} !== undefined && (${nextValue} === null || typeof ${nextVal
   }
 
   private chunkSymbol(qrl: LinkedQrl): string {
-    if (!this.importedChunks.has(qrl.id)) {
-      this.importedChunks.add(qrl.id);
-      if (qrl.boundary.kind === BoundaryKind.Sync) {
-        this.hoists.push(syncQrlHoists(qrl, functionText(this.qrlFunction(qrl)))[0]);
-      } else {
-        this.chunkImports.push(
-          `import { ${qrl.name} } from ${JSON.stringify(chunkImportSpecifier(this.module, qrl, this.options))};`
-        );
+    if (qrl.boundary.kind === BoundaryKind.Sync) {
+      return this.inlineSymbol(qrl);
+    }
+    if (!this.declaredSymbols.has(qrl.id)) {
+      this.declaredSymbols.add(qrl.id);
+      this.chunkImports.push(
+        `import { ${qrl.name} } from ${JSON.stringify(chunkImportSpecifier(this.module, qrl, this.options))};`
+      );
+    }
+    return qrl.name;
+  }
+
+  /** A pure value prints its own copy, so the render never imports its segment. */
+  private inlineSymbol(qrl: LinkedQrl): string {
+    if (this.declaredSymbols.has(qrl.id)) {
+      return qrl.name;
+    }
+    this.declaredSymbols.add(qrl.id);
+    const copy = this.qrlFunction(qrl);
+    for (const name of copy.imports) {
+      this.imports.add(name);
+    }
+    for (const line of copy.chunkImports) {
+      if (!this.chunkImports.includes(line)) {
+        this.chunkImports.push(line);
       }
     }
+    for (const use of copy.uses) {
+      this.lazyQrlReference(use.qrl);
+    }
+    for (const binding of qrl.dependencies.bindings) {
+      requestBindingImport(this.module, binding, this.imports);
+      this.mirroredBindings.add(binding);
+    }
+    this.hoists.push(...copy.hoists, `const ${qrl.name} = ${functionText(copy)};`);
     return qrl.name;
   }
 }

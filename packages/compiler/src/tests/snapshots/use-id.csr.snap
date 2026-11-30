@@ -56,8 +56,12 @@ import {
   _createElementTemplate,
   useId,
 } from '@qwik.dev/core';
-import { component_id_segment_2_2jskq2xovxhgk } from './component.tsx_component_id_segment_2_2jskq2xovxhgk';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
+const component_id_segment_2_2jskq2xovxhgk = (rowId) => {
+  return rowId;
+};
+const component_text_segment_3_1fh11lewq6qgx = (item) => {
+  return item;
+};
 const component_for_render_segment_1_asysu8t2u0ck_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_1_asysu8t2u0ck = (ctx, item) => {
@@ -170,8 +174,10 @@ import {
   createCollection,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_id_segment_0_2jskquzwpllhm } from './component.tsx_component_id_segment_0_2jskquzwpllhm';
 import { component_for_render_segment_1_asysu8t2u0ck } from './component.tsx_component_for_render_segment_1_asysu8t2u0ck';
+const component_id_segment_0_2jskquzwpllhm = (id) => {
+  return id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

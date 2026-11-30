@@ -23,7 +23,11 @@ import {
   _createElementTemplate,
   createComponent,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+import { component_go_segment_0_tpkrn7oea0q5 } from './component.tsx_component_go_segment_0_tpkrn7oea0q5';
+const component_text_segment_1_1fh10tcowimfv = () => {
+  const go = component_go_segment_0_tpkrn7oea0q5;
+  return go();
+};
 const App_1_2_tmpl0 = _createElementTemplate('<p> </p>');
 
 export function App_component_d9hqa5uju2ca(props, ctx) {

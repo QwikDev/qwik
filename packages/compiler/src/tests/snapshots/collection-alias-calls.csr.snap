@@ -25,7 +25,9 @@ import {
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_title_segment_2_2f0r05go51flv } from './component.tsx_component_title_segment_2_2f0r05go51flv';
+const component_title_segment_2_2f0r05go51flv = (item) => {
+  return (0, item.save)();
+};
 const q_component_q_e_click_segment_3_2xwygfdmkpoqi = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_3_2xwygfdmkpoqi'),
   'component_q_e_click_segment_3_2xwygfdmkpoqi'
@@ -202,7 +204,9 @@ export const component_q_e_click_segment_4_2xwyeh830jenv = (...args0) => {
 
 import { useSignal, _first, _next, createCollection, _createElementTemplate } from '@qwik.dev/core';
 import { component_for_render_segment_0_asyt89wzo2d3 } from './component.tsx_component_for_render_segment_0_asyt89wzo2d3';
-import { component_for_key_segment_1_24ursak4wzpxf } from './component.tsx_component_for_key_segment_1_24ursak4wzpxf';
+const component_for_key_segment_1_24ursak4wzpxf = ({ id, save, api }) => {
+  return id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

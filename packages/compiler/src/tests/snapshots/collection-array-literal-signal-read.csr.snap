@@ -46,7 +46,9 @@ export const component_collection_source_segment_0_21yfn4vi2lwwj = () => {
 ============================= src/component.tsx_component_for_render_segment_1_asysu8t2u0ck.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
+const component_text_segment_2_1fh117dstcoge = (item) => {
+  return item;
+};
 const component_for_render_segment_1_asysu8t2u0ck_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_1_asysu8t2u0ck = (ctx, item) => {

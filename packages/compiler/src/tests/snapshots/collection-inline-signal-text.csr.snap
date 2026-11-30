@@ -51,7 +51,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_0_1fh10fbkzokfc } from './component.tsx_component_text_segment_0_1fh10fbkzokfc';
+const component_text_segment_0_1fh10fbkzokfc = (item, count) => {
+  return item + count.value;
+};
 const semantic_collectionRender_109_164_1vj5zgtfkxhpd_tmpl0 = _createElementTemplate('<li> </li>');
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 

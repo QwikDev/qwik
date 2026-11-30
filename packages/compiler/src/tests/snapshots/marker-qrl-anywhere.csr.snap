@@ -200,7 +200,6 @@ import {
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { useCustomQrl } from './hooks';
-import { component_data_n_segment_4_brpn0aqdy9ay } from './component.tsx_component_data_n_segment_4_brpn0aqdy9ay';
 const q_component_useCustomqrl_segment_1_heifjfg7k2q9 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_useCustomqrl_segment_1_heifjfg7k2q9'),
   'component_useCustomqrl_segment_1_heifjfg7k2q9'
@@ -209,6 +208,9 @@ const q_component_q_e_click_segment_3_2xwygfdmkpoqi = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_3_2xwygfdmkpoqi'),
   'component_q_e_click_segment_3_2xwygfdmkpoqi'
 );
+const component_data_n_segment_4_brpn0aqdy9ay = (handles) => {
+  return handles.length;
+};
 const default_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

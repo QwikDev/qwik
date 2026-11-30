@@ -103,11 +103,13 @@ export const component_text_segment_2_1fh117dstcoge = (out) => {
 ============================= src/component.tsx_App_component_d9hqa5uju2ca.js (ENTRY POINT)==
 
 import { qrl, _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
 const q_component_jsx_segment_1_38vnjyvdoomcp = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_1_38vnjyvdoomcp'),
   'component_jsx_segment_1_38vnjyvdoomcp'
 );
+const component_text_segment_2_1fh117dstcoge = (out) => {
+  return out;
+};
 const App_tmpl0 = _createElementTemplate('<p> </p>');
 
 export function App_component_d9hqa5uju2ca(props, ctx) {

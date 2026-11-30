@@ -28,7 +28,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (value) => {
+  return value;
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
@@ -257,7 +259,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_8_1fh0xb2pp04b4 } from './component.tsx_component_text_segment_8_1fh0xb2pp04b4';
+const component_text_segment_8_1fh0xb2pp04b4 = (label) => {
+  return label;
+};
 const component_jsx_segment_7_38vnkqxlicqdr_tmpl0 = _createElementTemplate('<strong> </strong>');
 
 export const component_jsx_segment_7_38vnkqxlicqdr = (ctx) => {
@@ -332,7 +336,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_10_2cdl418j88efl } from './component.tsx_component_text_segment_10_2cdl418j88efl';
+const component_text_segment_10_2cdl418j88efl = (value) => {
+  return value;
+};
 const component_jsx_segment_9_38vnn348zd2gx_tmpl0 = _createElementTemplate('<small> </small>');
 
 export const component_jsx_segment_9_38vnn348zd2gx = (ctx) => {

@@ -92,7 +92,10 @@ import {
   _withCaptures,
   qrl,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_2_2fzrhmrz1xde7 } from './component.tsx_component_branch_condition_segment_2_2fzrhmrz1xde7';
+const component_branch_condition_segment_2_2fzrhmrz1xde7 = () => {
+  const [show] = _capturesObj._;
+  return show.value;
+};
 const q_component_branch_then_segment_3_24n7atwir5934 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_3_24n7atwir5934'),
   'component_branch_then_segment_3_24n7atwir5934'

@@ -29,12 +29,24 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'
 );
+const component_text_segment_2_1fh117dstcoge = (_this, _argumentsValues0) => {
+  const _arguments = (function () {
+    'use strict';
+    return arguments;
+  })(..._argumentsValues0);
+  return _this.prefix + _arguments[0];
+};
+const component_text_segment_3_1fh11lewq6qgx = (_argumentsValues0) => {
+  const _arguments = (function () {
+    'use strict';
+    return arguments;
+  })(..._argumentsValues0);
+  return _arguments.length;
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate(
   '<button><!>:<!></button>'
 );

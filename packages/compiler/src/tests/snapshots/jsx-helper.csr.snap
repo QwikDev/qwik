@@ -41,7 +41,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { helper_text_segment_1_2krfyhop1tnmd } from './helper.tsx_helper_text_segment_1_2krfyhop1tnmd';
+const helper_text_segment_1_2krfyhop1tnmd = (label) => {
+  return label;
+};
 const helper_jsx_segment_0_1f76rxaw5v558_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const helper_jsx_segment_0_1f76rxaw5v558 = (ctx) => {
@@ -116,7 +118,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { helper_text_segment_3_2krfxpmh85jlb } from './helper.tsx_helper_text_segment_3_2krfxpmh85jlb';
+const helper_text_segment_3_2krfxpmh85jlb = (prefix, label) => {
+  return prefix + label;
+};
 const helper_jsx_segment_2_1f76spd3zj96a_tmpl0 = _createElementTemplate('<i> </i>');
 
 export const helper_jsx_segment_2_1f76spd3zj96a = (ctx) => {
@@ -224,7 +228,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { app_text_segment_1_16w10xjw05e13 } from './app.tsx_app_text_segment_1_16w10xjw05e13';
+const app_text_segment_1_16w10xjw05e13 = (label) => {
+  return label;
+};
 const app_jsx_segment_0_3qpc3dhc6i5ki_tmpl0 = _createElementTemplate('<u> </u>');
 
 export const app_jsx_segment_0_3qpc3dhc6i5ki = (ctx) => {
@@ -299,7 +305,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { app_text_segment_3_16w11pm3tti25 } from './app.tsx_app_text_segment_3_16w11pm3tti25';
+const app_text_segment_3_16w11pm3tti25 = (label) => {
+  return label;
+};
 const app_jsx_segment_2_3qpc2lf4cu1jg_tmpl0 = _createElementTemplate('<span> </span>');
 
 export const app_jsx_segment_2_3qpc2lf4cu1jg = (ctx) => {

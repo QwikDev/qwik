@@ -224,19 +224,27 @@ import {
   setEvent,
   qrl,
   createBranch,
+  _capturesObj,
   _withCaptures,
   createComponent,
   _replaceMarker,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_class_segment_0_3htuygud1guoj } from './component.tsx_component_class_segment_0_3htuygud1guoj';
-import { component_class_segment_1_3htuy2t94mso0 } from './component.tsx_component_class_segment_1_3htuy2t94mso0';
-import { component_branch_condition_segment_3_2fzrh8qv53bdo } from './component.tsx_component_branch_condition_segment_3_2fzrh8qv53bdo';
 import { Child_component_syc3erfxihm7 as Child } from './component.tsx_Child_component_syc3erfxihm7';
+const component_class_segment_0_3htuygud1guoj = (scope) => {
+  return scope;
+};
+const component_class_segment_1_3htuy2t94mso0 = (active) => {
+  return { active: active.value };
+};
 const q_component_q_e_click_segment_2_2xwygteqhjqr1 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_2_2xwygteqhjqr1'),
   'component_q_e_click_segment_2_2xwygteqhjqr1'
 );
+const component_branch_condition_segment_3_2fzrh8qv53bdo = () => {
+  const [active] = _capturesObj._;
+  return active.value;
+};
 const q_component_branch_then_segment_4_24n7dk4a4zn6t = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_4_24n7dk4a4zn6t'),
   'component_branch_then_segment_4_24n7dk4a4zn6t'

@@ -37,7 +37,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (row) => {
+  return row;
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
@@ -107,7 +109,9 @@ export const component_text_segment_1_1fh10tcowimfv = (row) => {
 ============================= src/component.tsx_component_for_render_segment_2_asyu0c4tc6e5.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_4_1fh11zg0n0shg } from './component.tsx_component_text_segment_4_1fh11zg0n0shg';
+const component_text_segment_4_1fh11zg0n0shg = (row) => {
+  return row;
+};
 const component_for_render_segment_2_asyu0c4tc6e5_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_2_asyu0c4tc6e5 = (ctx, row) => {
@@ -202,7 +206,9 @@ export const component_text_segment_4_1fh11zg0n0shg = (row) => {
 ============================= src/component.tsx_component_for_render_segment_5_asyra4dfhsag.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_7_1fh135jcdiyj1 } from './component.tsx_component_text_segment_7_1fh135jcdiyj1';
+const component_text_segment_7_1fh135jcdiyj1 = (row) => {
+  return row;
+};
 const component_for_render_segment_5_asyra4dfhsag_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_5_asyra4dfhsag = (ctx, row) => {
@@ -297,7 +303,9 @@ export const component_text_segment_7_1fh135jcdiyj1 = (row) => {
 ============================= src/component.tsx_component_for_render_segment_8_asyq411ozm8v.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_10_2cdl418j88efl } from './component.tsx_component_text_segment_10_2cdl418j88efl';
+const component_text_segment_10_2cdl418j88efl = (row) => {
+  return row;
+};
 const component_for_render_segment_8_asyq411ozm8v_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_8_asyq411ozm8v = (ctx, row) => {
@@ -401,15 +409,21 @@ import {
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { component_for_render_segment_2_asyu0c4tc6e5 } from './component.tsx_component_for_render_segment_2_asyu0c4tc6e5';
-import { component_for_key_segment_3_24urt2mcqntyh } from './component.tsx_component_for_key_segment_3_24urt2mcqntyh';
 import { component_for_render_segment_5_asyra4dfhsag } from './component.tsx_component_for_render_segment_5_asyra4dfhsag';
-import { component_for_key_segment_6_24uru8poh6002 } from './component.tsx_component_for_key_segment_6_24uru8poh6002';
 import { component_for_render_segment_8_asyq411ozm8v } from './component.tsx_component_for_render_segment_8_asyq411ozm8v';
-import { component_for_key_segment_9_24urvet07o61n } from './component.tsx_component_for_key_segment_9_24urvet07o61n';
 const q_component_jsx_segment_11_2wo80qpf8geko = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_11_2wo80qpf8geko'),
   'component_jsx_segment_11_2wo80qpf8geko'
 );
+const component_for_key_segment_3_24urt2mcqntyh = (row) => {
+  return row;
+};
+const component_for_key_segment_6_24uru8poh6002 = (row) => {
+  return row;
+};
+const component_for_key_segment_9_24urvet07o61n = (row) => {
+  return row;
+};
 const default_tmpl0 = _createElementTemplate(
   '<div><ul><!><!></ul><ul><!><!></ul><ul><!><!></ul></div>'
 );
@@ -490,7 +504,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_12_2cdl396bekaej } from './component.tsx_component_text_segment_12_2cdl396bekaej';
+const component_text_segment_12_2cdl396bekaej = (row) => {
+  return row;
+};
 const component_jsx_segment_11_2wo80qpf8geko_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_jsx_segment_11_2wo80qpf8geko = (ctx) => {

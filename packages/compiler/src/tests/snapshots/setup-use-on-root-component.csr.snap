@@ -250,8 +250,17 @@ export const toggle_branch_else_segment_2_1qiush0zwl30b = (ctx) => {
 */
 ============================= src/toggle.tsx_Toggle_component_18e6uvw5eoxhm.js (ENTRY POINT)==
 
-import { _createRangeMarkers, createBranch, _withCaptures, qrl } from '@qwik.dev/core';
-import { toggle_branch_condition_segment_0_2t3ocdhekhsjn } from './toggle.tsx_toggle_branch_condition_segment_0_2t3ocdhekhsjn';
+import {
+  _createRangeMarkers,
+  createBranch,
+  _capturesObj,
+  _withCaptures,
+  qrl,
+} from '@qwik.dev/core';
+const toggle_branch_condition_segment_0_2t3ocdhekhsjn = () => {
+  const [props] = _capturesObj._;
+  return props.on;
+};
 const q_toggle_branch_then_segment_1_26zziw34l1i2g = /*#__PURE__*/ qrl(
   () => import('./toggle.tsx_toggle_branch_then_segment_1_26zziw34l1i2g'),
   'toggle_branch_then_segment_1_26zziw34l1i2g'

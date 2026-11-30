@@ -14,7 +14,9 @@ export { default_component_3rg6kq1so9aio as default };
 ============================= src/component.tsx_component_for_render_segment_0_asyt89wzo2d3.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
+const component_text_segment_2_1fh117dstcoge = (signal) => {
+  return signal.value;
+};
 const component_for_render_segment_0_asyt89wzo2d3_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_0_asyt89wzo2d3 = (ctx, signal) => {
@@ -112,7 +114,9 @@ export const component_text_segment_2_1fh117dstcoge = (signal) => {
 
 import { useSignal, _first, _next, createCollection, _createElementTemplate } from '@qwik.dev/core';
 import { component_for_render_segment_0_asyt89wzo2d3 } from './component.tsx_component_for_render_segment_0_asyt89wzo2d3';
-import { component_for_key_segment_1_24ursak4wzpxf } from './component.tsx_component_for_key_segment_1_24ursak4wzpxf';
+const component_for_key_segment_1_24ursak4wzpxf = (signal, index) => {
+  return index;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

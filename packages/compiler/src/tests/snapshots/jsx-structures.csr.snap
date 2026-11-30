@@ -21,7 +21,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (props) => {
+  return props.label === void 0 ? 'count' : props.label;
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<h1> </h1>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {

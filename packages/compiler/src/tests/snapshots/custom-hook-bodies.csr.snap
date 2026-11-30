@@ -235,8 +235,10 @@ import {
   maybeThen,
   invoke,
 } from '@qwik.dev/core';
-import { component_onClickqrl_segment_1_3rzjk4cwl942g } from './component.tsx_component_onClickqrl_segment_1_3rzjk4cwl942g';
 import { useCounter } from './hooks';
+const component_onClickqrl_segment_1_3rzjk4cwl942g = (_counter) => {
+  return _counter.bump;
+};
 const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
   'component_text_segment_2_1fh117dstcoge'

@@ -157,8 +157,10 @@ import {
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_title_segment_0_2f0r0xivypjmx } from './component.tsx_component_title_segment_0_2f0r0xivypjmx';
 import { __qwik_side as side, __qwik_fallback as fallback } from './component.tsx';
+const component_title_segment_0_2f0r0xivypjmx = (fallback) => {
+  return fallback;
+};
 const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
   'component_text_segment_1_1fh10tcowimfv'

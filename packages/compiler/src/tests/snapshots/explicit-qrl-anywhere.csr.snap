@@ -230,7 +230,6 @@ import {
   createTextNodeEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_data_n_segment_5_brpnebuasbbh } from './component.tsx_component_data_n_segment_5_brpnebuasbbh';
 const q_component_qrl_segment_1_2fpox8kpy8lvx = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_qrl_segment_1_2fpox8kpy8lvx'),
   'component_qrl_segment_1_2fpox8kpy8lvx'
@@ -243,6 +242,9 @@ const q_component_q_e_click_segment_4_2xwyeh830jenv = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_4_2xwyeh830jenv'),
   'component_q_e_click_segment_4_2xwyeh830jenv'
 );
+const component_data_n_segment_5_brpnebuasbbh = (wrapped) => {
+  return wrapped.length;
+};
 const default_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

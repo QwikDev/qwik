@@ -22,11 +22,13 @@ import {
   _createElementTemplate,
   _capturesObj,
 } from '@qwik.dev/core';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
 const q_component_q_e_click_segment_2_2xwygteqhjqr1 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_2_2xwygteqhjqr1'),
   'component_q_e_click_segment_2_2xwygteqhjqr1'
 );
+const component_text_segment_3_1fh11lewq6qgx = (title, rest) => {
+  return title + rest.suffix;
+};
 const component_for_render_segment_0_asyt89wzo2d3_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_0_asyt89wzo2d3 = (ctx, item) => {
@@ -179,10 +181,19 @@ import {
   _next,
   createCollection,
   _withCaptures,
+  _capturesObj,
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { component_for_render_segment_0_asyt89wzo2d3 } from './component.tsx_component_for_render_segment_0_asyt89wzo2d3';
-import { component_for_key_segment_1_24ursak4wzpxf } from './component.tsx_component_for_key_segment_1_24ursak4wzpxf';
+const component_for_key_segment_1_24ursak4wzpxf = (item) => {
+  const [fallback] = _capturesObj._;
+  const {
+    id,
+    details: { title = fallback.value },
+    ...rest
+  } = item;
+  return id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

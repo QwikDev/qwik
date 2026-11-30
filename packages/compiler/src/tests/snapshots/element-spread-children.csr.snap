@@ -123,13 +123,17 @@ import {
   _replaceMarker,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_props_segment_0_208o16glymg7p } from './component.tsx_component_props_segment_0_208o16glymg7p';
-import { component_props_segment_2_208o0eee4yc6n } from './component.tsx_component_props_segment_2_208o0eee4yc6n';
 import { Card } from './card';
+const component_props_segment_0_208o16glymg7p = (props) => {
+  return { ...props.attrs };
+};
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'
 );
+const component_props_segment_2_208o0eee4yc6n = (props) => {
+  return { ...props.attrs };
+};
 const default_tmpl0 = _createElementTemplate('<section><p><b> </b><!></p><hr></section>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

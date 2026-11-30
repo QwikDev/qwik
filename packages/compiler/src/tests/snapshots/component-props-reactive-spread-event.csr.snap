@@ -53,7 +53,9 @@ import {
   createTextNodeEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_onClickqrl_segment_0_3rzjkie0i362z } from './component.tsx_component_onClickqrl_segment_0_3rzjkie0i362z';
+const component_onClickqrl_segment_0_3rzjkie0i362z = (props) => {
+  return props.onSave$;
+};
 const Child_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function Child_component_syc3erfxihm7(props, ctx) {

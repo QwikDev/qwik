@@ -174,11 +174,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_0_2fzrieu6vlhf9 } from './component.tsx_component_branch_condition_segment_0_2fzrieu6vlhf9';
+const component_branch_condition_segment_0_2fzrieu6vlhf9 = () => {
+  const [n] = _capturesObj._;
+  return n.value > 0;
+};
 const q_component_branch_then_segment_3_24n7atwir5934 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_3_24n7atwir5934'),
   'component_branch_then_segment_3_24n7atwir5934'

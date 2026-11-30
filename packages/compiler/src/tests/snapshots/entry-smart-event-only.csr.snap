@@ -250,8 +250,6 @@ import {
   createAttrExpressionEffect,
   createTemplate,
 } from '@qwik.dev/core';
-import { component_onClickqrl_segment_3_3rzjkwf4ex83i } from './component.tsx_component_onClickqrl_segment_3_3rzjkwf4ex83i';
-import { component_data_x_segment_6_1rjzaall3g6me } from './component.tsx_component_data_x_segment_6_1rjzaall3g6me';
 const q_component_click_segment_0_12tmws8uu2mpv = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_click_segment_0_12tmws8uu2mpv'),
   'component_click_segment_0_12tmws8uu2mpv'
@@ -264,6 +262,9 @@ const q_component_helper_segment_2_btgdw4bh27n9 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_helper_segment_2_btgdw4bh27n9'),
   'component_helper_segment_2_btgdw4bh27n9'
 );
+const component_onClickqrl_segment_3_3rzjkwf4ex83i = (alias) => {
+  return alias;
+};
 const q_component_q_e_click_segment_4_2xwyeh830jenv = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_4_2xwyeh830jenv'),
   'component_q_e_click_segment_4_2xwyeh830jenv'
@@ -272,6 +273,9 @@ const q_component_text_segment_5_1fh12dh4juuhz = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_text_segment_5_1fh12dh4juuhz'),
   'component_text_segment_5_1fh12dh4juuhz'
 );
+const component_data_x_segment_6_1rjzaall3g6me = (helper) => {
+  return helper;
+};
 const Probe_tmpl0 = createTemplate(
   '<button>alias</button><button>inside</button><button>mixed</button><!><!><b></b>'
 );

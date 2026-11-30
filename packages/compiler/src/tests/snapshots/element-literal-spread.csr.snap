@@ -113,8 +113,12 @@ import {
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_data_clicks_segment_0_203c7budwklj } from './component.tsx_component_data_clicks_segment_0_203c7budwklj';
-import { component_id_segment_1_2jskr910mfni5 } from './component.tsx_component_id_segment_1_2jskr910mfni5';
+const component_data_clicks_segment_0_203c7budwklj = (clicks) => {
+  return String(clicks.value);
+};
+const component_id_segment_1_2jskr910mfni5 = (id) => {
+  return id;
+};
 const q_component_q_e_click_segment_2_2xwygteqhjqr1 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_2_2xwygteqhjqr1'),
   'component_q_e_click_segment_2_2xwygteqhjqr1'

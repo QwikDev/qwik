@@ -74,7 +74,9 @@ import {
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { component_for_render_segment_2_asyu0c4tc6e5 } from './component.tsx_component_for_render_segment_2_asyu0c4tc6e5';
-import { component_for_key_segment_3_24urt2mcqntyh } from './component.tsx_component_for_key_segment_3_24urt2mcqntyh';
+const component_for_key_segment_3_24urt2mcqntyh = (row) => {
+  return row;
+};
 const component_branch_then_segment_1_24n7blyqktd46_tmpl0 =
   _createElementTemplate('<tbody><!><!></tbody>');
 
@@ -124,7 +126,9 @@ export const component_branch_then_segment_1_24n7blyqktd46 = (ctx) => {
 ============================= src/component.tsx_component_for_render_segment_2_asyu0c4tc6e5.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_4_1fh11zg0n0shg } from './component.tsx_component_text_segment_4_1fh11zg0n0shg';
+const component_text_segment_4_1fh11zg0n0shg = (row) => {
+  return row;
+};
 const component_for_render_segment_2_asyu0c4tc6e5_tmpl0 =
   _createElementTemplate('<tr><td> </td></tr>');
 
@@ -248,11 +252,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_0_2fzrieu6vlhf9 } from './component.tsx_component_branch_condition_segment_0_2fzrieu6vlhf9';
+const component_branch_condition_segment_0_2fzrieu6vlhf9 = () => {
+  const [props] = _capturesObj._;
+  return props.on;
+};
 const q_component_branch_then_segment_1_24n7blyqktd46 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_1_24n7blyqktd46'),
   'component_branch_then_segment_1_24n7blyqktd46'

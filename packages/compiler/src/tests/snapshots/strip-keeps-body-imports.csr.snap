@@ -96,11 +96,14 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { index_text_segment_1_1ipiow57gf7g4 } from './index.tsx_index_text_segment_1_1ipiow57gf7g4';
+import { formatLabel } from '../shared/label';
 const q_index_useVisibleTaskqrl_segment_0_xu37ccow27t1 = /*#__PURE__*/ qrl(
   () => import('./index.tsx_index_useVisibleTaskqrl_segment_0_xu37ccow27t1'),
   'index_useVisibleTaskqrl_segment_0_xu37ccow27t1'
 );
+const index_text_segment_1_1ipiow57gf7g4 = (result) => {
+  return formatLabel(result.value);
+};
 const default_tmpl0 = _createElementTemplate('<div> </div>');
 
 export function default_component_tv8h7w8tm3v2(props, ctx) {

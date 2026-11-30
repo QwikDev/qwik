@@ -102,7 +102,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
+const component_text_segment_2_1fh117dstcoge = (products) => {
+  return products.join('hi');
+};
 const component_jsx_segment_1_38vnjyvdoomcp_tmpl0 = _createElementTemplate('<b id="r"> </b>');
 
 export const component_jsx_segment_1_38vnjyvdoomcp = (ctx) => {

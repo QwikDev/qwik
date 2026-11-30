@@ -48,7 +48,9 @@ export const component_onClickqrl_segment_0_3rzjkie0i362z = (props) => {
 ============================= src/component.tsx_Button_component_12fjhbonwyrlb.js (ENTRY POINT)==
 
 import { createEventEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_onClickqrl_segment_0_3rzjkie0i362z } from './component.tsx_component_onClickqrl_segment_0_3rzjkie0i362z';
+const component_onClickqrl_segment_0_3rzjkie0i362z = (props) => {
+  return props.onSave$;
+};
 const Button_tmpl0 = _createElementTemplate('<button>save</button>');
 
 export function Button_component_12fjhbonwyrlb(props, ctx) {

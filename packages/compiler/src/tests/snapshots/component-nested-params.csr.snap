@@ -181,7 +181,10 @@ import {
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_title_segment_0_2f0r0xivypjmx } from './component.tsx_component_title_segment_0_2f0r0xivypjmx';
+import { __qwik_KEY as KEY } from './component.tsx';
+const component_title_segment_0_2f0r0xivypjmx = (props) => {
+  return props[KEY];
+};
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'

@@ -123,12 +123,14 @@ import {
   createContextId,
   getLocale,
 } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
 import { __qwik_Header as Header } from './component.tsx';
 const q_component_increment_segment_0_sk08s17xutli = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_increment_segment_0_sk08s17xutli'),
   'component_increment_segment_0_sk08s17xutli'
 );
+const component_text_segment_2_1fh117dstcoge = (props) => {
+  return props.title;
+};
 const default_5_tmpl0 = _createElementTemplate('<p> </p>');
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),

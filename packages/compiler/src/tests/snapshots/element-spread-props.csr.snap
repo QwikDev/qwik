@@ -92,8 +92,20 @@ export const component_props_segment_1_208o0sfi1se76 = (attrs, box, props) => {
 */
 ============================= src/component.tsx_default_component_3rg6kq1so9aio.js (ENTRY POINT)==
 
-import { useSignal, createPropsEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_props_segment_1_208o0sfi1se76 } from './component.tsx_component_props_segment_1_208o0sfi1se76';
+import { useSignal, createPropsEffect, qrl, _createElementTemplate } from '@qwik.dev/core';
+const q_component_q_e_click_segment_0_2xwyg1cinvmpz = /*#__PURE__*/ qrl(
+  () => import('./component.tsx_component_q_e_click_segment_0_2xwyg1cinvmpz'),
+  'component_q_e_click_segment_0_2xwyg1cinvmpz'
+);
+const component_props_segment_1_208o0sfi1se76 = (attrs, box, props) => {
+  return {
+    ...props,
+    class: 'middle',
+    ...attrs.value,
+    ref: box,
+    onClick$: q_component_q_e_click_segment_0_2xwyg1cinvmpz.w([attrs]),
+  };
+};
 const default_tmpl0 = _createElementTemplate('<div>child</div>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

@@ -93,8 +93,12 @@ import {
   createPropsEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt } from './component.tsx_component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt';
-import { component_props_segment_1_208o0sfi1se76 } from './component.tsx_component_props_segment_1_208o0sfi1se76';
+const component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt = (props) => {
+  return props.rest.html;
+};
+const component_props_segment_1_208o0sfi1se76 = (props) => {
+  return { ...props.rest, dangerouslySetInnerHTML: '<b>spread</b>' };
+};
 const default_tmpl0 = _createElementTemplate(
   '<section><div><i>kept</i></div><div></div><p></p></section>'
 );

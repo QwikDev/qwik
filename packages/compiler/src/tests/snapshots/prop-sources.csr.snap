@@ -73,8 +73,10 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_0_1fh10fbkzokfc } from './component.tsx_component_text_segment_0_1fh10fbkzokfc';
 import { Badge } from './badge';
+const component_text_segment_0_1fh10fbkzokfc = (props) => {
+  return props.count + 1;
+};
 const Card_tmpl0 = _createElementTemplate('<section><h2> </h2><!><b> </b></section>');
 
 export function Card_component_1j4wd08arm0n5(props, ctx) {
@@ -164,7 +166,9 @@ export const component_text_segment_1_1fh10tcowimfv = (props0) => {
 ============================= src/component.tsx_Defaulted_component_1i8py0zeuc5v5.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (props0) => {
+  return props0.title === void 0 ? 'Untitled' : props0.title;
+};
 const Defaulted_tmpl0 = _createElementTemplate('<h3> </h3>');
 
 export function Defaulted_component_1i8py0zeuc5v5(props0, ctx) {

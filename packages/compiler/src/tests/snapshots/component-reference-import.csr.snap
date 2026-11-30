@@ -35,7 +35,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { helpers_text_segment_1_2gnwsr5013erv } from './helpers.tsx_helpers_text_segment_1_2gnwsr5013erv';
+const helpers_text_segment_1_2gnwsr5013erv = (props) => {
+  return props.x;
+};
 const helpers_jsx_segment_0_32g7syw1xnsrq_tmpl0 = _createElementTemplate('<i> </i>');
 
 export const helpers_jsx_segment_0_32g7syw1xnsrq = (ctx) => {

@@ -49,7 +49,9 @@ export const component_text_segment_0_1fh10fbkzokfc = (props) => {
 ============================= src/component.tsx_Child_component_syc3erfxihm7.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_0_1fh10fbkzokfc } from './component.tsx_component_text_segment_0_1fh10fbkzokfc';
+const component_text_segment_0_1fh10fbkzokfc = (props) => {
+  return props.count.value;
+};
 const Child_tmpl0 = _createElementTemplate('<strong> </strong>');
 
 export function Child_component_syc3erfxihm7(props, ctx) {
@@ -158,11 +160,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_1_2fzri0t2yrfeq } from './component.tsx_component_branch_condition_segment_1_2fzri0t2yrfeq';
+const component_branch_condition_segment_1_2fzri0t2yrfeq = () => {
+  const [show] = _capturesObj._;
+  return show.value;
+};
 const q_component_branch_then_segment_2_24n7b7xmnzb3n = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_2_24n7b7xmnzb3n'),
   'component_branch_then_segment_2_24n7b7xmnzb3n'

@@ -54,7 +54,10 @@ import {
   _withCaptures,
   qrl,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_1_2fzri0t2yrfeq } from './component.tsx_component_branch_condition_segment_1_2fzri0t2yrfeq';
+const component_branch_condition_segment_1_2fzri0t2yrfeq = () => {
+  const [props] = _capturesObj._;
+  return props.show;
+};
 const q_component_branch_then_segment_2_24n7b7xmnzb3n = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_2_24n7b7xmnzb3n'),
   'component_branch_then_segment_2_24n7b7xmnzb3n'
@@ -171,7 +174,10 @@ import {
   _withCaptures,
   qrl,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_4_2fzrgupr899d5 } from './component.tsx_component_branch_condition_segment_4_2fzrgupr899d5';
+const component_branch_condition_segment_4_2fzrgupr899d5 = () => {
+  const [props] = _capturesObj._;
+  return props.show;
+};
 const q_component_branch_then_segment_5_24n7d63685l6a = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_5_24n7d63685l6a'),
   'component_branch_then_segment_5_24n7d63685l6a'
@@ -254,7 +260,10 @@ import {
   _withCaptures,
   qrl,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_6_2fzrg2njel5c3 } from './component.tsx_component_branch_condition_segment_6_2fzrg2njel5c3';
+const component_branch_condition_segment_6_2fzrg2njel5c3 = () => {
+  const [props] = _capturesObj._;
+  return props.details;
+};
 const q_component_branch_then_segment_7_24n7ce0yehh58 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_7_24n7ce0yehh58'),
   'component_branch_then_segment_7_24n7ce0yehh58'

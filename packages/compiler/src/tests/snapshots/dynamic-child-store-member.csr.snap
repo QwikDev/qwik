@@ -48,7 +48,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_0_1fh10fbkzokfc } from './component.tsx_component_text_segment_0_1fh10fbkzokfc';
+const component_text_segment_0_1fh10fbkzokfc = (store) => {
+  return store.v;
+};
 const default_tmpl0 = _createElementTemplate('<div> </div>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

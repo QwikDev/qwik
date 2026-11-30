@@ -63,12 +63,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   createTemplate,
-  _capturesObj,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_2_2fzrhmrz1xde7 } from './component.tsx_component_branch_condition_segment_2_2fzrhmrz1xde7';
+const component_branch_condition_segment_2_2fzrhmrz1xde7 = () => {
+  const [visible] = _capturesObj._;
+  return visible;
+};
 const q_component_branch_then_segment_3_24n7atwir5934 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_3_24n7atwir5934'),
   'component_branch_then_segment_3_24n7atwir5934'
@@ -297,10 +300,17 @@ import {
   _next,
   createCollection,
   _withCaptures,
+  _capturesObj,
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { component_for_render_segment_0_asyt89wzo2d3 } from './component.tsx_component_for_render_segment_0_asyt89wzo2d3';
-import { component_for_key_segment_1_24ursak4wzpxf } from './component.tsx_component_for_key_segment_1_24ursak4wzpxf';
+const component_for_key_segment_1_24ursak4wzpxf = (item, index) => {
+  const [selected, props] = _capturesObj._;
+  const { id, done } = item;
+  const visible = done && selected.value;
+  const prefix = props.prefix;
+  return visible ? prefix + id : index + ':' + id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

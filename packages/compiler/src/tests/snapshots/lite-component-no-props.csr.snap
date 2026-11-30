@@ -76,7 +76,9 @@ export const component_class_segment_1_3htuy2t94mso0 = (props) => {
 ============================= src/component.tsx_component_Mark_segment_2_t9oujovgd45s.js (ENTRY POINT)==
 
 import { _capturesObj, createAttrExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_class_segment_1_3htuy2t94mso0 } from './component.tsx_component_class_segment_1_3htuy2t94mso0';
+const component_class_segment_1_3htuy2t94mso0 = (props) => {
+  return { on: props.on };
+};
 const component_Mark_segment_2_t9oujovgd45s_tmpl0 = _createElementTemplate('<i></i>');
 
 export const component_Mark_segment_2_t9oujovgd45s = (props0, ctx) => {
@@ -155,11 +157,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_0_2fzrieu6vlhf9 } from './component.tsx_component_branch_condition_segment_0_2fzrieu6vlhf9';
+const component_branch_condition_segment_0_2fzrieu6vlhf9 = () => {
+  const [props] = _capturesObj._;
+  return props.on;
+};
 const q_component_branch_then_segment_3_24n7atwir5934 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_3_24n7atwir5934'),
   'component_branch_then_segment_3_24n7atwir5934'

@@ -103,12 +103,15 @@ import {
   _first,
   _next,
   createBranch,
+  _capturesObj,
   _withCaptures,
   qrl,
   createTemplate,
-  _capturesObj,
 } from '@qwik.dev/core';
-import { component_branch_condition_segment_2_2fzrhmrz1xde7 } from './component.tsx_component_branch_condition_segment_2_2fzrhmrz1xde7';
+const component_branch_condition_segment_2_2fzrhmrz1xde7 = () => {
+  const [visible] = _capturesObj._;
+  return visible;
+};
 const q_component_branch_then_segment_3_24n7atwir5934 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_branch_then_segment_3_24n7atwir5934'),
   'component_branch_then_segment_3_24n7atwir5934'
@@ -203,13 +206,19 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_title_segment_4_2f0r2hnbm1rp1 } from './component.tsx_component_title_segment_4_2f0r2hnbm1rp1';
-import { component_text_segment_6_1fh12ri8gowii } from './component.tsx_component_text_segment_6_1fh12ri8gowii';
-import { component_text_segment_7_1fh135jcdiyj1 } from './component.tsx_component_text_segment_7_1fh135jcdiyj1';
+const component_title_segment_4_2f0r2hnbm1rp1 = (numbered) => {
+  return numbered;
+};
 const q_component_q_e_click_segment_5_2xwye36z3pcnc = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_5_2xwye36z3pcnc'),
   'component_q_e_click_segment_5_2xwye36z3pcnc'
 );
+const component_text_segment_6_1fh12ri8gowii = (label) => {
+  return label;
+};
+const component_text_segment_7_1fh135jcdiyj1 = (numbered) => {
+  return numbered;
+};
 const component_branch_then_segment_3_24n7atwir5934_tmpl0 =
   _createElementTemplate('<h2><!>:<!></h2>');
 

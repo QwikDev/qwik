@@ -110,14 +110,22 @@ import {
   _createElementTemplate,
   _capturesObj,
 } from '@qwik.dev/core';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
-import { component_text_segment_4_1fh11zg0n0shg } from './component.tsx_component_text_segment_4_1fh11zg0n0shg';
-import { component_text_segment_5_1fh12dh4juuhz } from './component.tsx_component_text_segment_5_1fh12dh4juuhz';
-import { component_text_segment_6_1fh12ri8gowii } from './component.tsx_component_text_segment_6_1fh12ri8gowii';
 const q_component_q_e_click_segment_2_2xwygteqhjqr1 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_2_2xwygteqhjqr1'),
   'component_q_e_click_segment_2_2xwygteqhjqr1'
 );
+const component_text_segment_3_1fh11lewq6qgx = (label) => {
+  return label;
+};
+const component_text_segment_4_1fh11zg0n0shg = (first) => {
+  return first;
+};
+const component_text_segment_5_1fh12dh4juuhz = (position) => {
+  return position;
+};
+const component_text_segment_6_1fh12ri8gowii = (tail) => {
+  return tail.length;
+};
 const component_for_render_segment_1_asysu8t2u0ck_tmpl0 = _createElementTemplate(
   '<h2><!>:<!>:<!>:<!></h2>'
 );

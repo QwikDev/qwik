@@ -22,8 +22,12 @@ import {
   createLazyDomBatchEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_class_segment_2_3htuz8wkv4ypl } from './component.tsx_component_class_segment_2_3htuz8wkv4ypl';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
+const component_class_segment_2_3htuz8wkv4ypl = (item) => {
+  return item.done ? 'done' : 'todo';
+};
+const component_text_segment_3_1fh11lewq6qgx = (item) => {
+  return item.label;
+};
 function locateTextParent0(root) {
   return root;
 }
@@ -172,7 +176,9 @@ export const component_text_segment_3_1fh11lewq6qgx = (item) => {
 
 import { useSignal, _first, _next, createCollection, _createElementTemplate } from '@qwik.dev/core';
 import { component_for_render_segment_0_asyt89wzo2d3 } from './component.tsx_component_for_render_segment_0_asyt89wzo2d3';
-import { component_for_key_segment_1_24ursak4wzpxf } from './component.tsx_component_for_key_segment_1_24ursak4wzpxf';
+const component_for_key_segment_1_24ursak4wzpxf = (item) => {
+  return item.id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

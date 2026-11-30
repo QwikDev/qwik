@@ -86,8 +86,12 @@ import {
   createPropsEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt } from './component.tsx_component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt';
-import { component_props_segment_1_208o0sfi1se76 } from './component.tsx_component_props_segment_1_208o0sfi1se76';
+const component_dangerouslySetInnerHTML_segment_0_x73niz9xuctt = (props) => {
+  return JSON.stringify(props.data);
+};
+const component_props_segment_1_208o0sfi1se76 = (props) => {
+  return { ...props.rest };
+};
 const default_tmpl0 = _createElementTemplate(
   '<div><script type="application/ld+json"></script><style></style><script></script><script>a</b</script><style></style><div></div></div>'
 );

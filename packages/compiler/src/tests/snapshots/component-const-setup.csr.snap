@@ -90,11 +90,13 @@ import {
   createTextNodeEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
 const q_component_q_e_click_segment_0_2xwyg1cinvmpz = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_0_2xwyg1cinvmpz'),
   'component_q_e_click_segment_0_2xwyg1cinvmpz'
 );
+const component_text_segment_1_1fh10tcowimfv = (label, suffix, count) => {
+  return label + suffix + count.value;
+};
 const Card_tmpl0 = _createElementTemplate('<button><!>:<!></button>');
 
 export function Card_component_1j4wd08arm0n5(props, ctx) {

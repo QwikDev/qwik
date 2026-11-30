@@ -123,8 +123,18 @@ import {
   qrl,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_class_segment_0_3htuygud1guoj } from './component.tsx_component_class_segment_0_3htuygud1guoj';
-import { component_style_segment_1_cgm3c4qw0vql } from './component.tsx_component_style_segment_1_cgm3c4qw0vql';
+const component_class_segment_0_3htuygud1guoj = (active) => {
+  return [
+    'base',
+    {
+      active: active.value,
+      disabled: !active.value,
+    },
+  ];
+};
+const component_style_segment_1_cgm3c4qw0vql = (active) => {
+  return { opacity: active.value ? 1 : 0.5 };
+};
 const q_component_q_e_click_segment_2_2xwygteqhjqr1 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_2_2xwygteqhjqr1'),
   'component_q_e_click_segment_2_2xwygteqhjqr1'

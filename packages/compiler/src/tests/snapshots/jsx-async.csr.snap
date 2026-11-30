@@ -32,7 +32,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (value) => {
+  return value;
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
@@ -107,7 +109,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
+const component_text_segment_3_1fh11lewq6qgx = (label) => {
+  return label;
+};
 const component_jsx_segment_2_38vniss1y6gb4_tmpl0 = _createElementTemplate('<i> </i>');
 
 export const component_jsx_segment_2_38vniss1y6gb4 = (ctx) => {
@@ -182,7 +186,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_5_1fh12dh4juuhz } from './component.tsx_component_text_segment_5_1fh12dh4juuhz';
+const component_text_segment_5_1fh12dh4juuhz = (label) => {
+  return label;
+};
 const component_jsx_segment_4_38vnl4ypf6sea_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const component_jsx_segment_4_38vnl4ypf6sea = (ctx) => {
@@ -257,7 +263,9 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_7_1fh135jcdiyj1 } from './component.tsx_component_text_segment_7_1fh135jcdiyj1';
+const component_text_segment_7_1fh135jcdiyj1 = (label) => {
+  return label;
+};
 const component_jsx_segment_6_38vnkcwhliod8_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const component_jsx_segment_6_38vnkcwhliod8 = (ctx) => {
@@ -406,7 +414,6 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_9_1fh0xp3tlu6bn } from './component.tsx_component_text_segment_9_1fh0xp3tlu6bn';
 import { register, load } from './consumer';
 const q_component_jsx_segment_0_38vnjku9rukc6 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_0_38vnjku9rukc6'),
@@ -424,6 +431,9 @@ const q_component_result_segment_8_1732eo28f3tsm = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_result_segment_8_1732eo28f3tsm'),
   'component_result_segment_8_1732eo28f3tsm'
 );
+const component_text_segment_9_1fh0xp3tlu6bn = (result) => {
+  return result.value?.label;
+};
 const default_tmpl0 = _createElementTemplate('<output> </output>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

@@ -138,10 +138,18 @@ import {
   createPropsEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_props_segment_0_208o16glymg7p } from './component.tsx_component_props_segment_0_208o16glymg7p';
-import { component_props_segment_1_208o0sfi1se76 } from './component.tsx_component_props_segment_1_208o0sfi1se76';
-import { component_props_segment_2_208o0eee4yc6n } from './component.tsx_component_props_segment_2_208o0eee4yc6n';
-import { component_props_segment_3_208o00da84a64 } from './component.tsx_component_props_segment_3_208o00da84a64';
+const component_props_segment_0_208o16glymg7p = (props) => {
+  return { ...props };
+};
+const component_props_segment_1_208o0sfi1se76 = (props) => {
+  return { ...props };
+};
+const component_props_segment_2_208o0eee4yc6n = (props) => {
+  return { ...props, dangerouslySetInnerHTML: 'window.hello = "world";' };
+};
+const component_props_segment_3_208o00da84a64 = (props) => {
+  return { ...props };
+};
 const default_tmpl0 = _createElementTemplate(
   '<section><div></div><style></style><script></script><input></section>'
 );

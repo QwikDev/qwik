@@ -78,7 +78,9 @@ export const component_text_segment_0_1fh10fbkzokfc = (props) => {
 ============================= src/component.tsx_component_Label_segment_1_2vosupxtbn33m.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_0_1fh10fbkzokfc } from './component.tsx_component_text_segment_0_1fh10fbkzokfc';
+const component_text_segment_0_1fh10fbkzokfc = (props) => {
+  return String(props.on.value);
+};
 const component_Label_segment_1_2vosupxtbn33m_tmpl0 = _createElementTemplate('<b> </b>');
 
 export const component_Label_segment_1_2vosupxtbn33m = (props, ctx) => {

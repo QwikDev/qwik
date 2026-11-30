@@ -192,7 +192,6 @@ import {
   maybeThen,
   invoke,
 } from '@qwik.dev/core';
-import { page_data_log_segment_4_cspgbf14bnv5 } from './page.tsx_page_data_log_segment_4_cspgbf14bnv5';
 import { __qwik_useCustomHook as useCustomHook } from './page.tsx';
 const q_page_read_segment_1_1t6gldzum4vgr = /*#__PURE__*/ qrl(
   () => import('./page.tsx_page_read_segment_1_1t6gldzum4vgr'),
@@ -206,6 +205,9 @@ const q_page_q_e_click_segment_3_1tgmyucprga53 = /*#__PURE__*/ qrl(
   () => import('./page.tsx_page_q_e_click_segment_3_1tgmyucprga53'),
   'page_q_e_click_segment_3_1tgmyucprga53'
 );
+const page_data_log_segment_4_cspgbf14bnv5 = (log) => {
+  return log;
+};
 const App_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function App_component_gp60srxdjg41(props, ctx) {

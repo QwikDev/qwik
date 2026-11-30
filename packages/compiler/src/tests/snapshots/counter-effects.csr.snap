@@ -406,13 +406,19 @@ import {
   _createElementTemplate,
   _capturesObj,
 } from '@qwik.dev/core';
-import { root_class_segment_8_2mmckolp85icd } from './root.tsx_root_class_segment_8_2mmckolp85icd';
-import { root_text_segment_9_s05sg8no1g19 } from './root.tsx_root_text_segment_9_s05sg8no1g19';
-import { root_text_segment_11_3hdfywg1ew6ek } from './root.tsx_root_text_segment_11_3hdfywg1ew6ek';
+const root_class_segment_8_2mmckolp85icd = (row) => {
+  return row.selected.value ? 'danger' : '';
+};
+const root_text_segment_9_s05sg8no1g19 = (row) => {
+  return row.id;
+};
 const q_root_q_e_click_segment_10_1exocj53zlhne = /*#__PURE__*/ qrl(
   () => import('./root.tsx_root_q_e_click_segment_10_1exocj53zlhne'),
   'root_q_e_click_segment_10_1exocj53zlhne'
 );
+const root_text_segment_11_3hdfywg1ew6ek = (row) => {
+  return row.label.value;
+};
 function locateTextParent0(root) {
   return _first(root);
 }
@@ -725,7 +731,6 @@ import {
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { root_for_render_segment_6_142sxd5ip3f7n } from './root.tsx_root_for_render_segment_6_142sxd5ip3f7n';
-import { root_for_key_segment_7_sh7qb8wgbo2z } from './root.tsx_root_for_key_segment_7_sh7qb8wgbo2z';
 import { buildData } from './build-data/build-data';
 const q_root_q_e_click_segment_0_2xenc01chyg01 = /*#__PURE__*/ qrl(
   () => import('./root.tsx_root_q_e_click_segment_0_2xenc01chyg01'),
@@ -751,6 +756,9 @@ const q_root_q_e_click_segment_5_2xend64o8gm1m = /*#__PURE__*/ qrl(
   () => import('./root.tsx_root_q_e_click_segment_5_2xend64o8gm1m'),
   'root_q_e_click_segment_5_2xend64o8gm1m'
 );
+const root_for_key_segment_7_sh7qb8wgbo2z = (row) => {
+  return row.id;
+};
 const Root_tmpl0 = _createElementTemplate(
   '<div class="container"><div class="jumbotron"><div class="row"><div class="col-md-6"><h1>Qwik V3 Implementation</h1></div><div class="col-md-6"><div class="row"><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="run">Create 1,000 rows</button></div><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="runlots">Create 10,000 rows</button></div><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="add">Append 1,000 rows</button></div><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="update">Update every 10th row</button></div><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="clear">Clear</button></div><div class="col-sm-6 smallpad"><button class="btn btn-primary btn-block" type="button" stoppropagation:click id="swaprows">Swap Rows</button></div></div></div></div></div><table class="table table-hover table-striped test-data"><tbody><!><!></tbody></table><span class="preloadicon glyphicon glyphicon-remove" aria-hidden="true"></span></div>'
 );

@@ -11,9 +11,13 @@ export function show() {
 
 ============================= src/component.tsx ==
 
+const component_text_segment_1_1fh10tcowimfv = () => {
+  const go = component_go_segment_0_tpkrn7oea0q5;
+  return go();
+};
 const component_component_segment_2_1wtrerw3judm6_tmpl0 = _createElementTemplate('<p> </p>');
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+import { component_go_segment_0_tpkrn7oea0q5 } from './component.tsx_component_go_segment_0_tpkrn7oea0q5';
 import { render } from './render';
 export function show() {
   const Outer = (props, ctx) => {

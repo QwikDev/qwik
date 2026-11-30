@@ -78,8 +78,12 @@ export const component_props_segment_1_208o0sfi1se76 = (attr) => {
 ============================= src/component.tsx_default_component_3rg6kq1so9aio.js (ENTRY POINT)==
 
 import { useStylesScoped, _first, _next, createPropsEffect, createTemplate } from '@qwik.dev/core';
-import { component_props_segment_0_208o16glymg7p } from './component.tsx_component_props_segment_0_208o16glymg7p';
-import { component_props_segment_1_208o0sfi1se76 } from './component.tsx_component_props_segment_1_208o0sfi1se76';
+const component_props_segment_0_208o16glymg7p = (attr) => {
+  return { id: 'r1', class: 'from-static', ...attr };
+};
+const component_props_segment_1_208o0sfi1se76 = (attr) => {
+  return { id: 'r2', ...attr, class: 'from-static' };
+};
 const default_tmpl0 = createTemplate(
   '<div>a</div><div>b</div><div id="r3" class="⚡️f5nwzpjzm8yb-0 only-static">c</div>'
 );

@@ -78,8 +78,12 @@ import {
   createDomBatchEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_class_segment_0_3htuygud1guoj } from './component.tsx_component_class_segment_0_3htuygud1guoj';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_class_segment_0_3htuygud1guoj = (open) => {
+  return open.value ? 'a' : 'b';
+};
+const component_text_segment_1_1fh10tcowimfv = (open) => {
+  return open.value ? 'x' : null;
+};
 const default_tmpl0 = _createElementTemplate('<textarea> </textarea>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

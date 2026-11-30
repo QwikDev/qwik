@@ -24,8 +24,14 @@ export const form = ({ action, onSubmit$, ...rest }) =>
     : q_component_jsx_segment_3_38vnj6t5v0ibn.w([rest, onSubmit$]);
 ============================= src/component.tsx_component_jsx_segment_0_38vnjku9rukc6.js (ENTRY POINT)==
 
-import { _capturesObj, createPropsEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_props_segment_2_208o0eee4yc6n } from './component.tsx_component_props_segment_2_208o0eee4yc6n';
+import { _capturesObj, createPropsEffect, qrl, $, _createElementTemplate } from '@qwik.dev/core';
+const q_component_qrl_segment_1_2fpox8kpy8lvx = /*#__PURE__*/ qrl(
+  () => import('./component.tsx_component_qrl_segment_1_2fpox8kpy8lvx'),
+  'component_qrl_segment_1_2fpox8kpy8lvx'
+);
+const component_props_segment_2_208o0eee4yc6n = (rest, onSubmit$, action) => {
+  return { ...rest, onSubmit$: [onSubmit$, q_component_qrl_segment_1_2fpox8kpy8lvx.w([action])] };
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<form></form>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
@@ -138,7 +144,9 @@ export const component_props_segment_2_208o0eee4yc6n = (rest, onSubmit$, action)
 ============================= src/component.tsx_component_jsx_segment_3_38vnj6t5v0ibn.js (ENTRY POINT)==
 
 import { _capturesObj, createPropsEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_props_segment_4_208nzmc6ba85l } from './component.tsx_component_props_segment_4_208nzmc6ba85l';
+const component_props_segment_4_208nzmc6ba85l = (rest, onSubmit$) => {
+  return { ...rest, onSubmit$: onSubmit$ };
+};
 const component_jsx_segment_3_38vnj6t5v0ibn_tmpl0 = _createElementTemplate('<form></form>');
 
 export const component_jsx_segment_3_38vnj6t5v0ibn = (ctx) => {

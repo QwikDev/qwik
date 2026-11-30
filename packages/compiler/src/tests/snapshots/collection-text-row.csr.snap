@@ -15,7 +15,9 @@ export { default_component_3rg6kq1so9aio as default };
 ============================= src/component.tsx_component_for_render_segment_0_asyt89wzo2d3.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, createTemplate } from '@qwik.dev/core';
-import { component_text_segment_1_1fh10tcowimfv } from './component.tsx_component_text_segment_1_1fh10tcowimfv';
+const component_text_segment_1_1fh10tcowimfv = (item) => {
+  return item.label;
+};
 const component_for_render_segment_0_asyt89wzo2d3_tmpl0 = createTemplate(' ');
 
 export const component_for_render_segment_0_asyt89wzo2d3 = (ctx, item) => {

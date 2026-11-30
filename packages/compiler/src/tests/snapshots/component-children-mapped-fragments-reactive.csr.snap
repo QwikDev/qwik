@@ -96,7 +96,9 @@ export const component_slot_render_segment_0_3b0tagwys7lui = (ctx) => {
 ============================= src/component.tsx_component_for_render_segment_1_asysu8t2u0ck.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, createTemplate } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
+const component_text_segment_2_1fh117dstcoge = (item) => {
+  return item.title;
+};
 const component_for_render_segment_1_asysu8t2u0ck_tmpl0 = createTemplate('<h2> </h2><b>!</b>');
 
 export const component_for_render_segment_1_asysu8t2u0ck = (ctx, item) => {
@@ -209,7 +211,9 @@ export const component_slot_render_segment_3_3b0ta2vuvdjtz = (ctx) => {
 ============================= src/component.tsx_component_for_render_segment_4_asyro5hcbuaz.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_5_1fh12dh4juuhz } from './component.tsx_component_text_segment_5_1fh12dh4juuhz';
+const component_text_segment_5_1fh12dh4juuhz = (item) => {
+  return item.description;
+};
 const component_for_render_segment_4_asyro5hcbuaz_tmpl0 = _createElementTemplate('<p> </p>');
 
 export const component_for_render_segment_4_asyro5hcbuaz = (ctx, item) => {

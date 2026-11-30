@@ -45,7 +45,9 @@ export const component_collection_source_segment_0_21yfn4vi2lwwj = () => {
 ============================= src/component.tsx_component_for_render_segment_1_asysu8t2u0ck.js (ENTRY POINT)==
 
 import { _first, createTextExpressionEffect, _createElementTemplate } from '@qwik.dev/core';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
+const component_text_segment_3_1fh11lewq6qgx = (index, item) => {
+  return index.value + item.title;
+};
 const component_for_render_segment_1_asysu8t2u0ck_tmpl0 = _createElementTemplate('<li> </li>');
 
 export const component_for_render_segment_1_asysu8t2u0ck = (ctx, item, index) => {
@@ -152,11 +154,13 @@ import {
   _createElementTemplate,
 } from '@qwik.dev/core';
 import { component_for_render_segment_1_asysu8t2u0ck } from './component.tsx_component_for_render_segment_1_asysu8t2u0ck';
-import { component_for_key_segment_2_24ursol8ttrxy } from './component.tsx_component_for_key_segment_2_24ursol8ttrxy';
 const q_component_collection_source_segment_0_21yfn4vi2lwwj = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_collection_source_segment_0_21yfn4vi2lwwj'),
   'component_collection_source_segment_0_21yfn4vi2lwwj'
 );
+const component_for_key_segment_2_24ursol8ttrxy = (item, index) => {
+  return item.id;
+};
 const default_tmpl0 = _createElementTemplate('<ul><!><!></ul>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

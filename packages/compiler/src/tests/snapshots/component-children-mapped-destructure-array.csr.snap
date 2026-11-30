@@ -66,14 +66,22 @@ import {
   createTextExpressionEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_text_segment_2_1fh117dstcoge } from './component.tsx_component_text_segment_2_1fh117dstcoge';
-import { component_text_segment_3_1fh11lewq6qgx } from './component.tsx_component_text_segment_3_1fh11lewq6qgx';
-import { component_text_segment_4_1fh11zg0n0shg } from './component.tsx_component_text_segment_4_1fh11zg0n0shg';
-import { component_text_segment_5_1fh12dh4juuhz } from './component.tsx_component_text_segment_5_1fh12dh4juuhz';
 const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'
 );
+const component_text_segment_2_1fh117dstcoge = (label) => {
+  return label;
+};
+const component_text_segment_3_1fh11lewq6qgx = (first) => {
+  return first;
+};
+const component_text_segment_4_1fh11zg0n0shg = (position) => {
+  return position;
+};
+const component_text_segment_5_1fh12dh4juuhz = (tail) => {
+  return tail.length;
+};
 const semantic_collectionRender_301_710_2q9lnxoxqq41u_tmpl0 = _createElementTemplate(
   '<h2><!>:<!>:<!>:<!></h2>'
 );

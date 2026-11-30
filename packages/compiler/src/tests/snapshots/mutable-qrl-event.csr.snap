@@ -83,11 +83,13 @@ import {
   createTextNodeEffect,
   _createElementTemplate,
 } from '@qwik.dev/core';
-import { component_onClickqrl_segment_1_3rzjk4cwl942g } from './component.tsx_component_onClickqrl_segment_1_3rzjk4cwl942g';
 const q_component_action_segment_0_2k64kau1v2n45 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_action_segment_0_2k64kau1v2n45'),
   'component_action_segment_0_2k64kau1v2n45'
 );
+const component_onClickqrl_segment_1_3rzjk4cwl942g = (action) => {
+  return action;
+};
 const default_tmpl0 = _createElementTemplate('<button> </button>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {

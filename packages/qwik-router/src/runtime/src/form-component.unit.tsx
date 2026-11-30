@@ -111,7 +111,7 @@ describe('GET Form submission', () => {
     }
   });
 
-  const renderRoot = async (root: RenderRoot<undefined>) => {
+  const renderRoot = async <Props,>(root: RenderRoot<Props>) => {
     const harness = await createDOM();
     renderCleanups.push(harness.cleanup);
     return harness.render(root);

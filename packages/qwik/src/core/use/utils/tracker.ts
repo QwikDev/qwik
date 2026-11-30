@@ -54,36 +54,65 @@ export const trackFn =
  * This adds $destroy$ to the target if a cleanup function is registered. It must be called before
  * running any computations again.
  */
-export const cleanupFn = (
-  target: Destroyable,
-  handleError: (err: unknown) => void,
-  isCurrent: () => boolean
-) => {
+export const cleanupFn = (target: Destroyable, handleError: (err: unknown) => void) => {
   let cleanupFns: (() => ValueOrPromise<void>)[] | null = null;
+  let activeCleanups: Promise<void>[] | null = null;
+  let isDestroyed = false;
   const runCleanup = (fn: () => ValueOrPromise<void>) => safeCall(fn, () => undefined, handleError);
-  return (fn: () => ValueOrPromise<void>) => {
-    if (typeof fn == 'function') {
-      if (!isCurrent()) {
-        return runCleanup(fn);
+
+  const destroy = (): ValueOrPromise<void> => {
+    target.$destroy$ = null;
+    isDestroyed = true;
+    const fns = cleanupFns;
+    cleanupFns = null;
+    if (!fns?.length) {
+      return;
+    }
+    activeCleanups = [];
+    for (let i = 0; i < fns.length; i++) {
+      const result = runCleanup(fns[i]);
+      if (isPromise(result)) {
+        activeCleanups.push(result);
       }
-      if (!cleanupFns) {
-        cleanupFns = [];
-        target.$destroy$ = () => {
-          target.$destroy$ = null;
-          let cleanupPromises: Promise<void>[] | null = null;
-          for (let i = 0; i < cleanupFns!.length; i++) {
-            const result = runCleanup(cleanupFns![i]);
-            if (isPromise(result)) {
-              (cleanupPromises ||= []).push(result);
-            }
-          }
-          cleanupFns = null;
-          if (cleanupPromises?.length) {
-            return Promise.all(cleanupPromises).then(() => undefined);
-          }
-        };
+    }
+    if (!activeCleanups.length) {
+      activeCleanups = null;
+      return;
+    }
+    return (async () => {
+      try {
+        while (activeCleanups!.length) {
+          const pending = activeCleanups!;
+          activeCleanups = [];
+          await Promise.all(pending);
+        }
+      } finally {
+        activeCleanups = null;
       }
-      cleanupFns.push(fn);
+    })();
+  };
+
+  const registerDestroy = () => {
+    if (!cleanupFns && !isDestroyed) {
+      cleanupFns = [];
+      target.$destroy$ = destroy;
     }
   };
+
+  const cleanup = (fn: () => ValueOrPromise<void>) => {
+    if (typeof fn != 'function') {
+      return;
+    }
+    if (isDestroyed) {
+      const result = runCleanup(fn);
+      if (activeCleanups && isPromise(result)) {
+        activeCleanups.push(result);
+      }
+      return;
+    }
+    registerDestroy();
+    cleanupFns!.push(fn);
+  };
+
+  return [cleanup, registerDestroy] as const;
 };

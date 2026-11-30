@@ -467,8 +467,12 @@ describe.each([
       const visible = hook === 'useVisibleTask$';
       const log: string[] = [];
       let finishTask!: () => void;
+      let finishLateTask!: () => void;
+      let finishLateCleanup!: () => void;
       const pending = new Promise<void>((resolve) => (finishTask = resolve));
-      (globalThis as any).pendingRun = { log, pending };
+      const lateTask = new Promise<void>((resolve) => (finishLateTask = resolve));
+      const lateCleanup = new Promise<void>((resolve) => (finishLateCleanup = resolve));
+      (globalThis as any).pendingRun = { log, pending, lateTask, lateCleanup, finishLateTask };
       const Counter = component$(() => {
         const step = useSignal(0);
         const other = useSignal(0);
@@ -477,8 +481,17 @@ describe.each([
           if (current === 0) {
             return;
           }
-          const { log, pending } = (globalThis as any).pendingRun;
+          const { log, pending, lateTask, lateCleanup } = (globalThis as any).pendingRun;
           log.push(`start:${current}`);
+          if (current === 4) {
+            await lateTask;
+            cleanup(async () => {
+              log.push('late cleanup:4:start');
+              await lateCleanup;
+              log.push('late cleanup:4:end');
+            });
+            return;
+          }
           cleanup(async () => {
             await Promise.resolve();
             log.push(`cleanup:${current}`);
@@ -501,7 +514,15 @@ describe.each([
         useTrackedTask(task);
         return (
           <>
-            <button id="next" onClick$={() => step.value++}>
+            <button
+              id="next"
+              onClick$={() => {
+                step.value++;
+                if (step.value === 5) {
+                  (globalThis as any).pendingRun.finishLateTask();
+                }
+              }}
+            >
               next
             </button>
             <button id="other" onClick$={() => other.value++}>
@@ -529,12 +550,28 @@ describe.each([
         await vi.waitFor(() =>
           expect(log.slice(3)).toEqual(['finish:1', 'late cleanup:1', 'cleanup:2', 'start:3'])
         );
-        await trigger(document.body, '#next', 'click');
-        expect(log.slice(7)).toEqual(['cleanup:3', 'start:4']);
+        await click();
+        await vi.waitFor(() => expect(log.slice(7)).toEqual(['cleanup:3', 'start:4']));
+        await click();
+        await vi.waitFor(() =>
+          expect(log.slice(7)).toEqual(['cleanup:3', 'start:4', 'late cleanup:4:start'])
+        );
+        finishLateCleanup();
+        await vi.waitFor(() =>
+          expect(log.slice(7)).toEqual([
+            'cleanup:3',
+            'start:4',
+            'late cleanup:4:start',
+            'late cleanup:4:end',
+            'start:5',
+          ])
+        );
         expect(handleError).not.toHaveBeenCalled();
       } finally {
         handleError.mockRestore();
         finishTask();
+        finishLateTask();
+        finishLateCleanup();
         await waitForDrain(container);
         delete (globalThis as any).pendingRun;
       }

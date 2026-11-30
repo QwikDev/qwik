@@ -213,7 +213,7 @@ export const runTask = (
     }) as TaskFn;
 
     const track = trackFn(task, container, isCurrent);
-    const cleanup = cleanupFn(task, handleError, isCurrent);
+    const [cleanup, registerDestroy] = cleanupFn(task, handleError);
 
     const taskApi: TaskCtx = { track, cleanup };
     const bodyResult = safeCall(
@@ -237,10 +237,13 @@ export const runTask = (
     if (!isPromise(bodyResult) || isServerPlatform()) {
       return bodyResult;
     }
+    registerDestroy();
     return new Promise<void>((resolve, reject) => {
       task.$interruptRun$ = () => {
-        invalidated = true;
-        resolve();
+        if (!invalidated) {
+          invalidated = true;
+          queueMicrotask(resolve);
+        }
       };
       bodyResult.then(resolve, reject);
       if (task.$flags$ & TaskFlags.DIRTY) {

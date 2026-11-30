@@ -8,12 +8,14 @@ use swc_atoms::Atom;
 use swc_common::DUMMY_SP;
 use swc_ecmascript::ast;
 use swc_ecmascript::utils::private_ident;
-use swc_ecmascript::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
+use swc_ecmascript::visit::{noop_visit_type, Visit, VisitMut, VisitMutWith, VisitWith};
 
 struct PropsDestructuring<'a> {
 	component_ident: Option<Id>,
 	inlined_qrl_ident: Option<Id>,
 	inlined_qrl_dev_ident: Option<Id>,
+	raw_props_bindings: HashSet<Id>,
+	reassigned_bindings: HashSet<Id>,
 	pub identifiers: HashMap<Id, ast::Expr>,
 	pub global_collect: &'a mut GlobalCollect,
 	pub core_module: &'a Atom,
@@ -28,10 +30,14 @@ pub fn transform_props_destructuring(
 ) {
 	let inlined_qrl_ident = global_collect.get_imported_local(&_INLINED_QRL, core_module);
 	let inlined_qrl_dev_ident = global_collect.get_imported_local(&_INLINED_QRL_DEV, core_module);
+	let mut reassigned = ReassignedBindings::default();
+	program.visit_with(&mut reassigned);
 	program.visit_mut_with(&mut PropsDestructuring {
 		component_ident: global_collect.get_imported_local(&COMPONENT, core_module),
 		inlined_qrl_ident,
 		inlined_qrl_dev_ident,
+		raw_props_bindings: HashSet::new(),
+		reassigned_bindings: reassigned.0,
 		identifiers: HashMap::new(),
 		global_collect,
 		core_module,
@@ -66,6 +72,19 @@ fn is_capture_read(member: &ast::MemberExpr) -> bool {
 	}
 }
 
+fn is_static_member_key(prop: &ast::MemberProp) -> bool {
+	match prop {
+		ast::MemberProp::Ident(_) => true,
+		ast::MemberProp::Computed(key) => {
+			matches!(
+				&*key.expr,
+				ast::Expr::Lit(ast::Lit::Str(_) | ast::Lit::Num(_))
+			)
+		}
+		ast::MemberProp::PrivateName(_) => false,
+	}
+}
+
 enum TransformInit {
 	Keep,
 	Remove,
@@ -73,7 +92,7 @@ enum TransformInit {
 }
 
 impl<'a> PropsDestructuring<'a> {
-	fn transform_component_props(&mut self, arrow: &mut ast::ArrowExpr) {
+	fn transform_component_props(&mut self, arrow: &mut ast::ArrowExpr, is_component: bool) {
 		if let Some(ast::Pat::Object(obj)) = arrow.params.first() {
 			// Refuse to transform if the body reassigns any destructured
 			// parameter (via `=`, compound assignment, or `++`/`--`). This
@@ -83,16 +102,8 @@ impl<'a> PropsDestructuring<'a> {
 			// function and producing a strict-mode `ReferenceError` at
 			// runtime. Reassigning a Qwik component prop is also semantically
 			// meaningless (props are read-only), so refusing is safe.
-			let destructured_names = collect_destructured_names(obj);
-			if !destructured_names.is_empty() {
-				let mut finder = ReassignFinder {
-					names: &destructured_names,
-					found: false,
-				};
-				arrow.body.visit_mut_with(&mut finder);
-				if finder.found {
-					return;
-				}
+			if !collect_destructured_names(obj).is_disjoint(&self.reassigned_bindings) {
+				return;
 			}
 
 			let new_ident = private_ident!("_rawProps");
@@ -115,6 +126,10 @@ impl<'a> PropsDestructuring<'a> {
 				}
 				arrow.params[0] = ast::Pat::Ident(ast::BindingIdent::from(new_ident));
 				prepend_stmts(arrow, default_stmts);
+			}
+		} else if is_component {
+			if let Some(ast::Pat::Ident(props)) = arrow.params.first() {
+				self.raw_props_bindings.insert(id!(props.id));
 			}
 		}
 		if let ast::BlockStmtOrExpr::BlockStmt(body) = &mut *arrow.body {
@@ -153,7 +168,8 @@ impl<'a> PropsDestructuring<'a> {
 		for (index, stmt) in body.stmts.iter_mut().enumerate() {
 			if let ast::Stmt::Decl(ast::Decl::Var(var_decl)) = stmt {
 				if var_decl.kind == ast::VarDeclKind::Const {
-					for decl in var_decl.decls.iter_mut() {
+					let has_multiple_declarators = var_decl.decls.len() > 1;
+					var_decl.decls.retain_mut(|decl| {
 						let convert = match &decl.init {
 							Some(box ast::Expr::Lit(lit)) => {
 								let new_ident = private_ident!("_unused");
@@ -165,24 +181,25 @@ impl<'a> PropsDestructuring<'a> {
 							}
 							Some(box ast::Expr::Member(member_expr)) => match &member_expr.obj {
 								box ast::Expr::Ident(ident) => {
-									// Only props are read-only; other objects may be written later.
-									if self.identifiers.contains_key(&id!(ident.clone())) {
-										let new_ident = private_ident!("_unused");
-										let expr = self
-											.identifiers
-											.get(&id!(ident.clone()))
-											.cloned()
-											.unwrap_or_else(|| ast::Expr::Ident(ident.clone()));
-										let mut cloned_prop = member_expr.prop.clone();
-										cloned_prop.visit_mut_with(self);
-										let new_replace = ast::Expr::Member(ast::MemberExpr {
-											obj: Box::new(expr),
-											prop: cloned_prop,
-											span: member_expr.span,
-										});
-										Some((new_ident, new_replace, TransformInit::Remove))
-									} else {
-										None
+									match self.identifiers.get(&id!(ident)) {
+										Some(ast::Expr::Ident(props))
+											if self.raw_props_bindings.contains(&id!(props)) =>
+										{
+											let props = props.clone();
+											let mut prop = member_expr.prop.clone();
+											prop.visit_mut_with(self);
+											if !is_static_member_key(&prop) {
+												return true;
+											}
+											let new_ident = private_ident!("_unused");
+											let new_replace = ast::Expr::Member(ast::MemberExpr {
+												obj: Box::new(ast::Expr::Ident(props)),
+												prop,
+												span: member_expr.span,
+											});
+											Some((new_ident, new_replace, TransformInit::Remove))
+										}
+										_ => None,
 									}
 								}
 								box ast::Expr::Call(call_expr) => {
@@ -217,11 +234,15 @@ impl<'a> PropsDestructuring<'a> {
 								}
 								_ => None,
 							},
-							Some(box ast::Expr::Ident(ref ident)) => {
+							Some(box ast::Expr::Ident(ident)) => {
+								let source = id!(ident);
+								if self.reassigned_bindings.contains(&source) {
+									return true;
+								}
 								let new_ident = private_ident!("_unused");
 								let new_replace = self
 									.identifiers
-									.get(&id!(ident.clone()))
+									.get(&source)
 									.cloned()
 									.unwrap_or_else(|| ast::Expr::Ident(ident.clone()));
 								Some((new_ident, new_replace, TransformInit::Remove))
@@ -250,7 +271,7 @@ impl<'a> PropsDestructuring<'a> {
 							match &decl.name {
 								ast::Pat::Ident(ident) => {
 									if !keep_ident {
-										self.identifiers.insert(id!(ident.id.clone()), new_ref);
+										self.identifiers.insert(id!(ident.id), new_ref);
 										decl.name =
 											ast::Pat::Ident(ast::BindingIdent::from(replace_pat));
 									} else {
@@ -262,6 +283,10 @@ impl<'a> PropsDestructuring<'a> {
 										transform_pat(new_ref.clone(), obj_pat, self, false)
 									{
 										if let Some(rest_id) = rest_id {
+											// Rest must be initialized before the next declarator.
+											if has_multiple_declarators {
+												return true;
+											}
 											let omit_fn = self
 												.global_collect
 												.import(&_REST_PROPS, self.core_module);
@@ -287,16 +312,15 @@ impl<'a> PropsDestructuring<'a> {
 								}
 							}
 							match transform_init {
-								TransformInit::Remove => {
-									decl.init = None;
-								}
+								TransformInit::Remove => return false,
 								TransformInit::Replace(expr) => {
 									decl.init = Some(Box::new(expr));
 								}
 								TransformInit::Keep => {}
 							}
 						}
-					}
+						true
+					});
 				} else {
 					break;
 				}
@@ -307,18 +331,9 @@ impl<'a> PropsDestructuring<'a> {
 			body.stmts.insert(index, stmt);
 		}
 
-		// Remove declarations that were replaced with _unused and have no init
-		// (e.g., `const _unused;` from inlined literals). These are invalid JS.
-		body.stmts.retain(|stmt| {
-			if let ast::Stmt::Decl(ast::Decl::Var(var_decl)) = stmt {
-				!var_decl.decls.iter().all(|decl| {
-					decl.init.is_none()
-						&& matches!(&decl.name, ast::Pat::Ident(ident) if ident.id.sym.starts_with("_unused"))
-				})
-			} else {
-				true
-			}
-		});
+		body.stmts.retain(
+			|stmt| !matches!(stmt, ast::Stmt::Decl(ast::Decl::Var(var)) if var.decls.is_empty()),
+		);
 	}
 }
 
@@ -331,14 +346,14 @@ impl<'a> VisitMut for PropsDestructuring<'a> {
 				box ast::BlockStmtOrExpr::Expr(box ast::Expr::Call(_))
 			) {
 				// function without return statement
-				self.transform_component_props(node);
+				self.transform_component_props(node, false);
 			} else if matches!(
 				&node.body,
 				box ast::BlockStmtOrExpr::BlockStmt(ast::BlockStmt { stmts, .. })
 				if stmts.iter().any(|stmt| matches!(stmt, ast::Stmt::Return(_)))
 			) {
 				// function with return statement
-				self.transform_component_props(node);
+				self.transform_component_props(node, false);
 			}
 		}
 		node.visit_mut_children_with(self);
@@ -349,7 +364,7 @@ impl<'a> VisitMut for PropsDestructuring<'a> {
 			if id_eq!(ident, &self.component_ident) {
 				if let Some(first_arg) = node.args.first_mut() {
 					if let ast::Expr::Arrow(arrow) = &mut *first_arg.expr {
-						self.transform_component_props(arrow);
+						self.transform_component_props(arrow, true);
 					}
 				}
 			}
@@ -746,112 +761,79 @@ fn collect_destructured_names(obj: &ast::ObjectPat) -> HashSet<Id> {
 	names
 }
 
-/// Visitor that detects whether any of the given identifier bindings are
-/// reassigned (via `=`, compound assignment, `++`/`--`, or a bare for-in /
-/// for-of head like `for (x of …)`) anywhere inside the visited subtree.
-struct ReassignFinder<'a> {
-	names: &'a HashSet<Id>,
-	found: bool,
-}
+#[derive(Default)]
+struct ReassignedBindings(HashSet<Id>);
 
-impl<'a> VisitMut for ReassignFinder<'a> {
-	fn visit_mut_assign_expr(&mut self, node: &mut ast::AssignExpr) {
-		match &node.left {
-			ast::AssignTarget::Simple(ast::SimpleAssignTarget::Ident(bi)) => {
-				if self.names.contains(&id!(bi.id)) {
-					self.found = true;
-					return;
-				}
-			}
-			ast::AssignTarget::Pat(target_pat) => {
-				if assign_target_pat_writes_to(target_pat, self.names) {
-					self.found = true;
-					return;
+impl Visit for ReassignedBindings {
+	noop_visit_type!();
+
+	fn visit_assign_target(&mut self, node: &ast::AssignTarget) {
+		node.visit_with(&mut AssignmentBindings(&mut self.0));
+		node.visit_children_with(self);
+	}
+
+	fn visit_update_expr(&mut self, node: &ast::UpdateExpr) {
+		node.arg.visit_with(&mut AssignmentBindings(&mut self.0));
+		node.visit_children_with(self);
+	}
+
+	fn visit_for_head(&mut self, node: &ast::ForHead) {
+		match node {
+			ast::ForHead::Pat(pattern) => pattern.visit_with(&mut AssignmentBindings(&mut self.0)),
+			ast::ForHead::VarDecl(decl) if decl.kind == ast::VarDeclKind::Var => {
+				for decl in &decl.decls {
+					decl.name.visit_with(&mut AssignmentBindings(&mut self.0));
 				}
 			}
 			_ => {}
 		}
-		if !self.found {
-			node.visit_mut_children_with(self);
-		}
+		node.visit_children_with(self);
 	}
 
-	fn visit_mut_update_expr(&mut self, node: &mut ast::UpdateExpr) {
-		if let ast::Expr::Ident(ref ident) = &*node.arg {
-			if self.names.contains(&id!(ident)) {
-				self.found = true;
-				return;
+	fn visit_var_decl(&mut self, node: &ast::VarDecl) {
+		if node.kind == ast::VarDeclKind::Var {
+			for decl in node.decls.iter().filter(|decl| decl.init.is_some()) {
+				decl.name.visit_with(&mut AssignmentBindings(&mut self.0));
 			}
 		}
-		if !self.found {
-			node.visit_mut_children_with(self);
+		node.visit_children_with(self);
+	}
+}
+
+struct AssignmentBindings<'a>(&'a mut HashSet<Id>);
+
+impl Visit for AssignmentBindings<'_> {
+	noop_visit_type!();
+
+	fn visit_binding_ident(&mut self, node: &ast::BindingIdent) {
+		self.0.insert(id!(node.id));
+	}
+
+	fn visit_expr(&mut self, node: &ast::Expr) {
+		match node {
+			ast::Expr::Ident(ident) => {
+				self.0.insert(id!(ident));
+			}
+			ast::Expr::Paren(ast::ParenExpr { expr, .. })
+			| ast::Expr::TsAs(ast::TsAsExpr { expr, .. })
+			| ast::Expr::TsSatisfies(ast::TsSatisfiesExpr { expr, .. })
+			| ast::Expr::TsNonNull(ast::TsNonNullExpr { expr, .. })
+			| ast::Expr::TsTypeAssertion(ast::TsTypeAssertion { expr, .. })
+			| ast::Expr::TsInstantiation(ast::TsInstantiation { expr, .. }) => expr.visit_with(self),
+			_ => {}
 		}
 	}
 
-	fn visit_mut_for_of_stmt(&mut self, node: &mut ast::ForOfStmt) {
-		if for_head_writes_to(&node.left, self.names) {
-			self.found = true;
-			return;
-		}
-		node.visit_mut_children_with(self);
+	fn visit_assign_pat(&mut self, node: &ast::AssignPat) {
+		node.left.visit_with(self);
 	}
 
-	fn visit_mut_for_in_stmt(&mut self, node: &mut ast::ForInStmt) {
-		if for_head_writes_to(&node.left, self.names) {
-			self.found = true;
-			return;
-		}
-		node.visit_mut_children_with(self);
+	fn visit_assign_pat_prop(&mut self, node: &ast::AssignPatProp) {
+		node.key.visit_with(self);
 	}
-}
 
-/// Returns true if the LHS of a `for-of` / `for-in` writes to a tracked
-/// name. A `VarDecl` head (`for (let x …)`) introduces a fresh binding and
-/// is ignored — only bare `Pat` heads (e.g. `for (x of …)` or
-/// `for ({x} of …)`) reassign an outer binding.
-fn for_head_writes_to(head: &ast::ForHead, names: &HashSet<Id>) -> bool {
-	match head {
-		ast::ForHead::Pat(pat) => pat_writes_to(pat, names),
-		ast::ForHead::UsingDecl(_) | ast::ForHead::VarDecl(_) => false,
-	}
-}
-
-/// Returns true if the destructuring-assignment target (the LHS of
-/// `[a, b] = …` or `({ a, b } = …)`) re-binds any tracked name.
-fn assign_target_pat_writes_to(target: &ast::AssignTargetPat, names: &HashSet<Id>) -> bool {
-	match target {
-		ast::AssignTargetPat::Array(arr) => array_pat_writes_to(arr, names),
-		ast::AssignTargetPat::Object(obj) => object_pat_writes_to(obj, names),
-		ast::AssignTargetPat::Invalid(_) => false,
-	}
-}
-
-/// Returns true if any `Pat` reachable inside this pattern is an `Ident`
-/// whose `Id` is in `names`. Handles nested array/object patterns, rest
-/// elements, and `Pat::Assign` defaults.
-fn pat_writes_to(pat: &ast::Pat, names: &HashSet<Id>) -> bool {
-	match pat {
-		ast::Pat::Ident(bi) => names.contains(&id!(bi.id)),
-		ast::Pat::Array(arr) => array_pat_writes_to(arr, names),
-		ast::Pat::Object(obj) => object_pat_writes_to(obj, names),
-		ast::Pat::Rest(rest) => pat_writes_to(&rest.arg, names),
-		ast::Pat::Assign(ap) => pat_writes_to(&ap.left, names),
-		ast::Pat::Expr(_) | ast::Pat::Invalid(_) => false,
-	}
-}
-
-fn array_pat_writes_to(arr: &ast::ArrayPat, names: &HashSet<Id>) -> bool {
-	arr.elems
-		.iter()
-		.any(|elem| elem.as_ref().is_some_and(|p| pat_writes_to(p, names)))
-}
-
-fn object_pat_writes_to(obj: &ast::ObjectPat, names: &HashSet<Id>) -> bool {
-	obj.props.iter().any(|prop| match prop {
-		ast::ObjectPatProp::KeyValue(kv) => pat_writes_to(&kv.value, names),
-		// `{ ogImage }` and `{ ogImage = default }` — shorthand binds `ogImage`
-		// directly via `key` (the value field is the optional default RHS).
-		ast::ObjectPatProp::Assign(ap) => names.contains(&id!(ap.key.id)),
-		ast::ObjectPatProp::Rest(rest) => pat_writes_to(&rest.arg, names),
-	})
+	fn visit_member_expr(&mut self, _: &ast::MemberExpr) {}
+	fn visit_super_prop_expr(&mut self, _: &ast::SuperPropExpr) {}
+	fn visit_opt_chain_expr(&mut self, _: &ast::OptChainExpr) {}
+	fn visit_prop_name(&mut self, _: &ast::PropName) {}
 }

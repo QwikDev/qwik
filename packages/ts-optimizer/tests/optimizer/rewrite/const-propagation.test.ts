@@ -63,7 +63,7 @@ describe('pre-transformed _jsxDEV shorthand prop survives const inlining', () =>
     return (result.modules.find((m) => m.kind === 'parent') ?? result.modules[0]!).code;
   }
 
-  it('expands a shorthand prop whose const is a chained member (header.tsx shape)', () => {
+  it('keeps a chained hook member read behind a shorthand prop', () => {
     const input = `
 import { jsxDEV as _jsxDEV } from '@qwik.dev/core/jsx-dev-runtime';
 import { component$ } from '@qwik.dev/core';
@@ -76,7 +76,7 @@ export const Menu = component$(() => {
 });
 `;
     const code = parentOf(input);
-    expect(code).toContain('pathname:');
+    expect(code).toContain('const pathname = location.url.pathname;');
     expect(parses(code)).toBe(true);
   });
 

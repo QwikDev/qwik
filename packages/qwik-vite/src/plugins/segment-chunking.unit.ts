@@ -10,18 +10,14 @@ import type { SegmentAnalysis } from '../types';
 import { createQwikPlugin } from './plugin';
 import { normalizeRolldownOutputObject } from './rolldown';
 
-// Loads a QRL whether the bundler resolves it to the module or straight to the symbol.
+// The core names v3-compiled segments import; styles are a render-time call, not a qrl.
 const coreStub = `
-const loadQrl = async ({ load, symbol }) => {
-  const loaded = await load();
-  return loaded && typeof loaded === 'object' && symbol in loaded ? loaded[symbol] : loaded;
-};
-export const componentQrl = (renderQrl) => ({ render: () => loadQrl(renderQrl) });
-export const useStylesQrl = (stylesQrl) => { globalThis.stylesQrl = stylesQrl; };
-export const useVisibleTaskQrl = () => {};
-export const loadStyles = () => loadQrl(globalThis.stylesQrl);
+export const useStyles = (styles) => { globalThis.styles = styles; };
+export const loadStyles = () => globalThis.styles;
+// Keeps task qrls alive so their dynamic imports reach the output.
+export const useVisibleTaskQrl = (taskQrl) => { (globalThis.taskQrls ??= []).push(taskQrl); };
 export const qrl = (load, symbol) => ({ load, symbol });
-export const _jsxSorted = () => null;
+export const _createElementTemplate = () => () => null;
 `;
 
 const root = normalizePath(resolve(process.cwd(), 'segment-chunking-fixture'));

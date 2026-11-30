@@ -29,6 +29,7 @@ import { _getDomContainer } from '@qwik.dev/core/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { ELEMENT_SEQ } from '../../server/qwik-copy';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
+import { holdCodeOf, recordQErrors } from './held-code';
 import { vnode_getProp } from '../client/vnode-utils';
 import { USE_ON_LOCAL } from '../shared/utils/markers';
 import { Task, TaskFlags } from '../use/use-task';
@@ -1593,5 +1594,31 @@ describe('render() does not wait for visible tasks', () => {
     await waitForDrain(container);
     expect((globalThis as any).log).toContain('cleanup');
     (globalThis as any).log = undefined;
+  });
+});
+
+describe('a visible task scheduled before its code is loaded', () => {
+  it('waits once for a computed it reads: total held for 10 seconds fails the task at 10 seconds, not 20', async () => {
+    const Chart = component$(() => {
+      const count = useSignal(1);
+      const total = useComputed$(() => count.value * 10, { serializationStrategy: 'never' });
+      useVisibleTask$(() => {
+        (globalThis as any).drawn = total.value;
+      });
+      return <span></span>;
+    });
+    const { document } = await ssrRenderToDom(<Chart />, { debug });
+    const totalCode = holdCodeOf((symbol) => symbol.includes('_total_useComputed_'));
+    const { qErrors, stop } = recordQErrors(document);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      void trigger(document.body, 'span', 'qvisible');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(qErrors).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+      stop();
+      totalCode.restore();
+    }
   });
 });

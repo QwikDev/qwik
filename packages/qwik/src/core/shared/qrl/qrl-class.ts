@@ -49,7 +49,7 @@ export const getFailedImportSymbol = (err: unknown): string | undefined =>
 
 /** Starts the download early. A failure is reported when the QRL runs. */
 export const resolveQrlAhead = (qrl: QRL<any>): void => {
-  qrl.resolve().catch(() => {});
+  (qrl as QRLInternal).$resolveCode$().catch(() => {});
 };
 
 const PRELOAD_WAIT_LIMIT_MS = 10_000;
@@ -104,6 +104,7 @@ export type QRLInternalMethods<TYPE> = {
   dev?: QRLDev | null;
 
   resolve(container?: Container): Promise<TYPE>;
+  $resolveCode$(container?: Container): Promise<TYPE>;
   resolved: undefined | TYPE;
 
   getSymbol(): string;
@@ -355,7 +356,7 @@ const qrlCallFn = function <TYPE>(
   // grab the context while we are sync
   const ctx = tryGetInvokeContext();
 
-  return qrlResolve.call(qrl, ctx?.$container$).then(() => {
+  return qrlResolveCode.call(qrl, ctx?.$container$).then(() => {
     const run = () => invokeApply.call(withThis, ctx, qrl.resolved as any, args);
     const preloads = waitForPreloadsReachableFrom(qrl, args);
     return preloads ? preloads.then(run) : run();
@@ -389,12 +390,23 @@ const qrlSetRef = function <TYPE>(
   qrl.resolved = bindCaptures(qrl, ref as TYPE);
 };
 
-const qrlResolve = async function <TYPE>(
+const qrlResolveCode = async function <TYPE>(
   this: QRLClass<TYPE> | QRLCallable<TYPE>,
   container?: Container
 ): Promise<TYPE> {
   const qrl = getInstance<TYPE>(this);
   return maybeThen($resolve$(qrl, container), () => qrl.resolved!);
+};
+
+const qrlResolve = async function <TYPE>(
+  this: QRLClass<TYPE> | QRLCallable<TYPE>,
+  container?: Container
+): Promise<TYPE> {
+  const qrl = getInstance<TYPE>(this);
+  return maybeThen($resolve$(qrl, container), () => {
+    const preloads = waitForPreloadsReachableFrom(qrl);
+    return preloads ? preloads.then(() => qrl.resolved!) : qrl.resolved!;
+  });
 };
 
 const qrlGetSymbol = function <TYPE>(this: QRLClass<TYPE> | QRLCallable<TYPE>): string {
@@ -429,7 +441,7 @@ const qrlGetFn = function <TYPE>(
   };
   const bound = (...args: QrlArgs<TYPE>): unknown => {
     if (!qrl.resolved) {
-      return qrlResolve.call(qrl).then((fn) => {
+      return qrlResolveCode.call(qrl).then((fn) => {
         if (qDev && !isFunction(fn)) {
           throw qError(QError.qrlIsNotFunction);
         }
@@ -523,6 +535,9 @@ const QRL_FUNCTION_PROTO: QRLInternalMethods<any> = Object.create(Function.proto
   },
   resolve: {
     value: qrlResolve,
+  },
+  $resolveCode$: {
+    value: qrlResolveCode,
   },
   getSymbol: {
     value: qrlGetSymbol,

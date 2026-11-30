@@ -301,7 +301,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     // Load first, so the body runs right after the render it observes commits.
     // A failed load still schedules the task, so runTask retries and reports it.
-    const loaded = task.$qrl$.resolve().then(markTaskDirty, markTaskDirty);
+    const loaded = task.$qrl$.$resolveCode$().then(markTaskDirty, markTaskDirty);
     // qwikloader would hold the element's other handlers until it loads; tests await it.
     return qTest ? loaded : undefined;
   });

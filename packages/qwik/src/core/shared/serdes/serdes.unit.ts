@@ -2005,6 +2005,15 @@ describe('shared-serialization', () => {
       return { release, ran, computed: first.getCaptured()![0] };
     };
 
+    const settle = (run: Promise<unknown>) => {
+      const outcome: { value: unknown } = { value: 'pending' };
+      run.then(
+        () => (outcome.value = 'ran'),
+        (error) => (outcome.value = error)
+      );
+      return outcome;
+    };
+
     let platformBeforeTest: ReturnType<typeof getPlatform>;
     beforeEach(() => {
       platformBeforeTest = getPlatform();
@@ -2636,15 +2645,6 @@ describe('shared-serialization', () => {
     });
 
     describe('a preload that fails or stalls', () => {
-      const settle = (run: Promise<unknown>) => {
-        const outcome: { value: unknown } = { value: 'pending' };
-        run.then(
-          () => (outcome.value = 'ran'),
-          (error) => (outcome.value = error)
-        );
-        return outcome;
-      };
-
       it('retries the preload once, and runs when the retry lands', async () => {
         const objs = await serialize(lazyQrl('s_handler', [lazyComputed()]));
         const { ran } = mockModules({ failingOnce: 's_computed' });
@@ -2798,6 +2798,90 @@ describe('shared-serialization', () => {
         } finally {
           vi.useRealTimers();
         }
+      });
+    });
+
+    describe('resolve() while a computed is being preloaded', () => {
+      it('settles once the computeds its captures reach have their code: a callback capturing total is ready to call after resolve()', async () => {
+        const objs = await serialize(lazyQrl('s_callback', [lazyComputed('s_total')]));
+        const { release, ran } = mockModules({
+          held: ['s_total'],
+          modules: {
+            s_total: () => 6,
+            s_callback: () => {
+              const total = _capturesObj._![0] as { untrackedValue: number };
+              ran.push(`read ${total.untrackedValue}`);
+            },
+          },
+        });
+        const [callback] = deserialize(objs) as QRLInternal<() => void>[];
+
+        const resolving = settle(callback.resolve());
+        await delay(0);
+        expect(resolving.value).toBe('pending');
+        release('s_total');
+        const readTotal = await callback.resolve();
+        readTotal();
+        expect(ran).toEqual(['read 6']);
+      });
+
+      it('waits for a computed another QRL restored first: total restored by a handler still holds resolve() back', async () => {
+        const total = lazyComputed('s_total');
+        const objs = await serialize(lazyQrl('s_handler', [total]), lazyQrl('s_callback', [total]));
+        const { release } = mockModules({ held: ['s_total'] });
+        const [handler, callback] = deserialize(objs) as QRLInternal[];
+
+        void handler();
+        await delay(0);
+        const resolving = settle(callback.resolve());
+        await delay(0);
+        expect(resolving.value).toBe('pending');
+        release('s_total');
+        await delay(0);
+        expect(resolving.value).toBe('ran');
+      });
+
+      it('settles at once when its captures reach no computed being preloaded: a callback capturing a signal resolves while total is held', async () => {
+        await startPreloadingAComputed();
+        const callback = lazyQrl('s_callback', [createSignal(1)]);
+
+        const resolving = settle(callback.resolve());
+        await delay(0);
+        expect(resolving.value).toBe('ran');
+      });
+
+      it("rejects when that code doesn't arrive: total held for 10 seconds rejects resolve() with Q42", async () => {
+        const objs = await serialize(lazyQrl('s_callback', [lazyComputed('s_total')]));
+        mockModules({ held: ['s_total'] });
+        vi.useFakeTimers();
+        try {
+          const [callback] = deserialize(objs) as QRLInternal[];
+
+          const resolving = settle(callback.resolve());
+          await vi.advanceTimersByTimeAsync(9_999);
+          expect(resolving.value).toBe('pending');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(isQrlImportError(resolving.value)).toBe(true);
+          expect(String(resolving.value)).toContain('Q42');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("a computed's own load never waits for what it reaches: total capturing a store that holds total finishes when its code lands", async () => {
+        const store = createStore<{ total?: unknown }>(null, {}, StoreFlags.RECURSIVE);
+        const total = createComputedQrl(lazyQrl('s_total', [store]) as any);
+        store.total = total;
+        const objs = await serialize(lazyQrl('s_handler', [total]));
+        const { release, ran } = mockModules({ held: ['s_total'] });
+        const [handler] = deserialize(objs) as QRLInternal[];
+
+        void handler();
+        await delay(0);
+        expect(ran).toEqual([]);
+        release('s_total');
+        await delay(0);
+        expect(ran).toEqual(['s_handler']);
       });
     });
 

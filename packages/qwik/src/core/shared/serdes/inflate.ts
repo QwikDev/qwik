@@ -364,7 +364,7 @@ function* inflateIterator(
        * the resolve promise. To prevent that we load it now and qrls wait for the loading to
        * finish.
        */
-      const load = () => computed.$computeQrl$.resolve(container as any);
+      const load = () => computed.$computeQrl$.$resolveCode$(container as any);
       if (qTest ? isServerPlatform() : isServer) {
         load().catch(() => {
           // ignore preload errors

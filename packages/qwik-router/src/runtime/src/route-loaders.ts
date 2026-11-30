@@ -108,12 +108,58 @@ export type LoaderFetchResult = {
 let navFetchCache = new Map<string, Promise<LoaderFetchResult | undefined>>();
 /** Entries a loader signal already used: they only dedupe prefetches, so `invalidate()` refetches. */
 const signalFetches = new WeakSet<Promise<LoaderFetchResult | undefined>>();
+let serverRewriteLookups = new Map<string, Promise<string | undefined>>();
 
 export const clearNavFetchCache = () => {
   navFetchCache = new Map();
+  serverRewriteLookups = new Map();
 };
 
 const isRedirectStatus = (status: number) => status >= 300 && status < 400;
+
+const getServerRewriteLookupUrl = (url: URL) =>
+  `${ensureSlash(url.pathname)}q-route.json${url.search}`;
+
+const fetchServerRewrite = async (lookupUrl: string): Promise<string | undefined> => {
+  const response = await fetch(lookupUrl, {
+    redirect: 'manual',
+    headers: { accept: 'application/json' },
+  });
+  if (response.type === 'opaqueredirect' || isRedirectStatus(response.status)) {
+    return 'reload';
+  }
+  if (response.ok) {
+    const { p } = await response.json();
+    return typeof p === 'string' ? p : undefined;
+  }
+};
+
+/**
+ * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
+ * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
+ * `undefined` when the URL is not rewritten.
+ */
+export const resolveServerRewrite = (url: URL): Promise<string | undefined> => {
+  const lookupUrl = getServerRewriteLookupUrl(url);
+  const lookups = serverRewriteLookups;
+  let lookup = lookups.get(lookupUrl);
+  if (!lookup) {
+    lookup = fetchServerRewrite(lookupUrl)
+      .catch(() => undefined)
+      .then((rewrittenTo) => {
+        if (rewrittenTo === undefined) {
+          lookups.delete(lookupUrl);
+        }
+        return rewrittenTo;
+      });
+    lookups.set(lookupUrl, lookup);
+  }
+  return lookup;
+};
+
+export const rememberServerRewrite = (url: URL, rewrittenTo: string) => {
+  serverRewriteLookups.set(getServerRewriteLookupUrl(url), Promise.resolve(rewrittenTo));
+};
 
 /** We don't have aborts when preloading so we just pretend we do */
 const wrapWithAbort = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {

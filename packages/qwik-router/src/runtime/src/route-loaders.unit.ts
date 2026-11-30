@@ -12,6 +12,8 @@ import {
   getRouteLoaderResponse,
   isImmutableLoader,
   loadRouteLoader,
+  rememberServerRewrite,
+  resolveServerRewrite,
   routeLoaderQrl,
   type RouteLoaderState,
   type RouteLoaderCtx,
@@ -357,6 +359,89 @@ describe('fetchRouteLoaderData nav cache', () => {
       vi.unstubAllGlobals();
       globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
     }
+  });
+});
+
+describe('resolveServerRewrite', () => {
+  const pretty = new URL('http://test/pretty/');
+  const routesTo = (pathname: string) => new Response(JSON.stringify({ p: pathname }));
+
+  afterEach(() => {
+    clearNavFetchCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks the server once per URL: two calls for /pretty/ send one q-route.json and both get /target/', async () => {
+    const fetchMock = vi.fn(async (_url: string) => routesTo('/target/'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const answers = await Promise.all([resolveServerRewrite(pretty), resolveServerRewrite(pretty)]);
+
+    expect(answers).toEqual(['/target/', '/target/']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/pretty/q-route.json');
+  });
+
+  it('asks again after the navigation cache is cleared: /pretty/, clearNavFetchCache(), /pretty/ sends two requests', async () => {
+    const fetchMock = vi.fn(async (_url: string) => routesTo('/target/'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await resolveServerRewrite(pretty);
+    clearNavFetchCache();
+    await resolveServerRewrite(pretty);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets a lookup whose request failed: fetch rejects for /pretty/, the next call asks again and gets /target/', async () => {
+    const fetchMock = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async () => routesTo('/target/'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const failed = await resolveServerRewrite(pretty);
+    const retried = await resolveServerRewrite(pretty);
+
+    expect(failed).toBeUndefined();
+    expect(retried).toBe('/target/');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets a lookup the server did not answer: a 503 for /pretty/, the next call asks again and gets /target/', async () => {
+    const fetchMock = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockImplementation(async () => routesTo('/target/'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const refused = await resolveServerRewrite(pretty);
+    const retried = await resolveServerRewrite(pretty);
+
+    expect(refused).toBeUndefined();
+    expect(retried).toBe('/target/');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an answer that names the same URL: /dead/ answered with /dead/ is not asked twice', async () => {
+    const fetchMock = vi.fn(async (_url: string) => routesTo('/dead/'));
+    vi.stubGlobal('fetch', fetchMock);
+    const dead = new URL('http://test/dead/');
+
+    const answers = [await resolveServerRewrite(dead), await resolveServerRewrite(dead)];
+
+    expect(answers).toEqual(['/dead/', '/dead/']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers the page a navigation was rewritten to: rememberServerRewrite(/pretty/, /target/) answers /pretty/ with no request', async () => {
+    const fetchMock = vi.fn(async (_url: string) => routesTo('/other/'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    rememberServerRewrite(pretty, '/target/');
+
+    expect(await resolveServerRewrite(pretty)).toBe('/target/');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

@@ -4,16 +4,16 @@ import { component$, useComputed$, useSignal, useStore, useTask$ } from '@qwik.d
 export default component$(() => {
   const input = useSignal(0);
   const store = useStore({ a: 0, nested: { b: 0, out: 0 } });
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     store.a = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(() => store.a);
+  useTask$(() => {
+    const n = store.a;
     store.nested.b = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(() => store.nested.b);
+  useTask$(() => {
+    const n = store.nested.b;
     store.nested.out = n && n + 1;
   });
   const out = useComputed$(() => store.nested.out);

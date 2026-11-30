@@ -6,31 +6,31 @@ export default component$(() => {
   const t1 = useSignal(0);
   const t2 = useSignal(0);
   const t3 = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     t1.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(t1);
+  useTask$(() => {
+    const n = t1.value;
     t2.value = n && n + 1;
   });
   const c1 = useComputed$(() => t2.value && t2.value + 1);
   const c2 = useComputed$(() => c1.value && c1.value + 1);
   const c3 = useComputed$(() => c2.value && c2.value + 1);
-  useTask$(({ track }) => {
-    const n = track(c3);
+  useTask$(() => {
+    const n = c3.value;
     t3.value = n && n + 1;
   });
-  const a1 = useComputed$(async ({ track }) => {
-    const n = track(t3);
+  const a1 = useComputed$(async () => {
+    const n = t3.value;
     return n && n + 1;
   });
-  const a2 = useComputed$(async ({ track }) => {
-    const n = track(a1);
+  const a2 = useComputed$(async () => {
+    const n = a1.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(a2);
+  const out = useComputed$(async () => {
+    const n = a2.value;
     return n && n + 1;
   });
   return (

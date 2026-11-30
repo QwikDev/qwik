@@ -7,22 +7,22 @@ export default component$(() => {
   const out = useSignal(0);
 
   useVisibleTask$(
-    ({ track }) => {
-      const n = track(input);
+    () => {
+      const n = input.value;
       a.value = n && n + 1;
     },
     { strategy: 'document-idle' }
   );
   useVisibleTask$(
-    ({ track }) => {
-      const n = track(a);
+    () => {
+      const n = a.value;
       b.value = n && n + 1;
     },
     { strategy: 'document-idle' }
   );
   useVisibleTask$(
-    ({ track }) => {
-      const n = track(b);
+    () => {
+      const n = b.value;
       out.value = n && n + 1;
     },
     { strategy: 'document-idle' }

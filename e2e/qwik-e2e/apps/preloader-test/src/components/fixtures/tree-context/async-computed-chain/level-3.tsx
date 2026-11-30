@@ -4,16 +4,16 @@ import { Level2Output } from './contexts';
 
 export default component$(() => {
   const input = useContext(Level2Output);
-  const a = useComputed$(async ({ track }) => {
-    const n = track(input);
+  const a = useComputed$(async () => {
+    const n = input.value;
     return n && n + 1;
   });
-  const b = useComputed$(async ({ track }) => {
-    const n = track(a);
+  const b = useComputed$(async () => {
+    const n = a.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(b);
+  const out = useComputed$(async () => {
+    const n = b.value;
     return n && n + 1;
   });
 

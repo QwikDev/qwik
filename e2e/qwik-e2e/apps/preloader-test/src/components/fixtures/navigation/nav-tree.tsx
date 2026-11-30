@@ -4,8 +4,8 @@ import { NavTreeChild } from './nav-tree-child';
 export const NavTree = component$(() => {
   const input = useSignal(1);
   const out = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     out.value = n && n + 1;
   });
   const incremented = useComputed$(() => out.value && out.value + 1);

@@ -2,8 +2,8 @@ import { component$, useSignal, useTask$, type ReadonlySignal } from '@qwik.dev/
 
 export const NavTreeGrandchild = component$<{ input: ReadonlySignal<number> }>(({ input }) => {
   const out = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     out.value = n && n + 1;
   });
   return (

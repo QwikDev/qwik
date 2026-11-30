@@ -21,15 +21,15 @@ const Root = component$<{ open?: boolean; onOpenChange$?: QRL<(open: boolean) =>
     const dataState = useComputed$(() => (isOpen.value ? 'open' : 'closed'));
     useContextProvider(CollapsibleContext, { isOpen });
 
-    useTask$(({ track }) => {
-      const open = track(() => props.open);
+    useTask$(() => {
+      const open = props.open;
       if (open !== undefined) {
         isOpen.value = open;
       }
     });
 
-    useTask$(({ track }) => {
-      const open = track(isOpen);
+    useTask$(() => {
+      const open = isOpen.value;
       if (isServer) {
         return;
       }

@@ -5,16 +5,16 @@ export default component$<{ input: ReadonlySignal<number> }>(({ input }) => {
   const a = useSignal(0);
   const b = useSignal(0);
   const out = useSignal(0);
-  useVisibleTask$(({ track }) => {
-    const n = track(input);
+  useVisibleTask$(() => {
+    const n = input.value;
     a.value = n && n + 1;
   });
-  useVisibleTask$(({ track }) => {
-    const n = track(a);
+  useVisibleTask$(() => {
+    const n = a.value;
     b.value = n && n + 1;
   });
-  useVisibleTask$(({ track }) => {
-    const n = track(b);
+  useVisibleTask$(() => {
+    const n = b.value;
     out.value = n && n + 1;
   });
 

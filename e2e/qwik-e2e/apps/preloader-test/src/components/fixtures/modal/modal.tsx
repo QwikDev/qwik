@@ -3,8 +3,8 @@ import { component$, isServer, Slot, useSignal, useTask$, type Signal } from '@q
 export const Modal = component$<{ open: Signal<boolean> }>(({ open }) => {
   const dialog = useSignal<HTMLDialogElement>();
 
-  useTask$(({ track }) => {
-    const isOpen = track(open);
+  useTask$(() => {
+    const isOpen = open.value;
     if (isServer) {
       return;
     }

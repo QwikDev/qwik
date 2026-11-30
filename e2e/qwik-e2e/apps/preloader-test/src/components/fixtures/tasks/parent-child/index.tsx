@@ -4,8 +4,8 @@ import { Child } from './child';
 export default component$(() => {
   const input = useSignal(0);
   const out = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     out.value = n && n + 1;
   });
   return (

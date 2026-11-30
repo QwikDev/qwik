@@ -3,16 +3,16 @@ import { component$, type ReadonlySignal, useComputed$ } from '@qwik.dev/core';
 import Level2 from './level-2';
 
 export default component$<{ input: ReadonlySignal<number> }>(({ input }) => {
-  const a = useComputed$(async ({ track }) => {
-    const n = track(input);
+  const a = useComputed$(async () => {
+    const n = input.value;
     return n && n + 1;
   });
-  const b = useComputed$(async ({ track }) => {
-    const n = track(a);
+  const b = useComputed$(async () => {
+    const n = a.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(b);
+  const out = useComputed$(async () => {
+    const n = b.value;
     return n && n + 1;
   });
   return (

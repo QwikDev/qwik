@@ -5,8 +5,8 @@ export const ModalContent = component$(() => {
   const incremented = useComputed$(() => input.value && input.value + 1);
   const out = useSignal(0);
 
-  useTask$(({ track }) => {
-    const n = track(incremented);
+  useTask$(() => {
+    const n = incremented.value;
     out.value = n && n + 1;
   });
 

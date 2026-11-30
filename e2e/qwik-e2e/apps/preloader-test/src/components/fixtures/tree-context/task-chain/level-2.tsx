@@ -8,16 +8,16 @@ export default component$(() => {
   const a = useSignal(0);
   const b = useSignal(0);
   const out = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(input);
+  useTask$(() => {
+    const n = input.value;
     a.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(a);
+  useTask$(() => {
+    const n = a.value;
     b.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(b);
+  useTask$(() => {
+    const n = b.value;
     out.value = n && n + 1;
   });
   useContextProvider(Level2Output, out);

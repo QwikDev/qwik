@@ -48,8 +48,8 @@ export default component$(() => {
   const applyTheme = $((value: string) => {
     themeClass.value = `theme-${value}`;
   });
-  useTask$(async ({ track }) => {
-    await applyTheme(track(theme));
+  useTask$(async () => {
+    await applyTheme(theme.value);
   });
   useVisibleTask$(() => {
     theme.value = 'dark';

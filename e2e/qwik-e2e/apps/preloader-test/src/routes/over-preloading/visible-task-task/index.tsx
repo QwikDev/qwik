@@ -45,8 +45,8 @@ import ConditionalAll from '~/components/fixtures/conditional/all';
 export default component$(() => {
   const theme = useSignal('light');
   const themeClass = useSignal('theme-light');
-  useTask$(({ track }) => {
-    themeClass.value = `theme-${track(theme)}`;
+  useTask$(() => {
+    themeClass.value = `theme-${theme.value}`;
   });
   useVisibleTask$(() => {
     theme.value = 'dark';

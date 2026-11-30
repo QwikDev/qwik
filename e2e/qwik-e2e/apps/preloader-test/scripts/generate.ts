@@ -30,16 +30,16 @@ const PRIMITIVES: Record<string, Primitive> = {
     imports: ['useComputed$', 'useStore', 'useTask$'],
     code: (input) => `
   const store = useStore({ a: 0, nested: { b: 0, out: 0 } });
-  useTask$(({ track }) => {
-    const n = track(${input});
+  useTask$(() => {
+    const n = ${input}.value;
     store.a = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(() => store.a);
+  useTask$(() => {
+    const n = store.a;
     store.nested.b = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(() => store.nested.b);
+  useTask$(() => {
+    const n = store.nested.b;
     store.nested.out = n && n + 1;
   });
   const out = useComputed$(() => store.nested.out);`,
@@ -50,16 +50,16 @@ const PRIMITIVES: Record<string, Primitive> = {
   const a = useSignal(0);
   const b = useSignal(0);
   const out = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(${input});
+  useTask$(() => {
+    const n = ${input}.value;
     a.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(a);
+  useTask$(() => {
+    const n = a.value;
     b.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(b);
+  useTask$(() => {
+    const n = b.value;
     out.value = n && n + 1;
   });`,
   },
@@ -73,16 +73,16 @@ const PRIMITIVES: Record<string, Primitive> = {
   'async-computed-chain': {
     imports: ['useComputed$'],
     code: (input) => `
-  const a = useComputed$(async ({ track }) => {
-    const n = track(${input});
+  const a = useComputed$(async () => {
+    const n = ${input}.value;
     return n && n + 1;
   });
-  const b = useComputed$(async ({ track }) => {
-    const n = track(a);
+  const b = useComputed$(async () => {
+    const n = a.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(b);
+  const out = useComputed$(async () => {
+    const n = b.value;
     return n && n + 1;
   });`,
   },
@@ -90,12 +90,12 @@ const PRIMITIVES: Record<string, Primitive> = {
     imports: ['useComputed$'],
     code: (input) => `
   const a = useComputed$(() => ${input}.value && ${input}.value + 1);
-  const b = useComputed$(async ({ track }) => {
-    const n = track(a);
+  const b = useComputed$(async () => {
+    const n = a.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(b);
+  const out = useComputed$(async () => {
+    const n = b.value;
     return n && n + 1;
   });`,
   },
@@ -106,16 +106,16 @@ const PRIMITIVES: Record<string, Primitive> = {
   const a = useSignal(0);
   const b = useSignal(0);
   const out = useSignal(0);
-  useVisibleTask$(({ track }) => {
-    const n = track(${input});
+  useVisibleTask$(() => {
+    const n = ${input}.value;
     a.value = n && n + 1;
   });
-  useVisibleTask$(({ track }) => {
-    const n = track(a);
+  useVisibleTask$(() => {
+    const n = a.value;
     b.value = n && n + 1;
   });
-  useVisibleTask$(({ track }) => {
-    const n = track(b);
+  useVisibleTask$(() => {
+    const n = b.value;
     out.value = n && n + 1;
   });`,
   },
@@ -125,31 +125,31 @@ const PRIMITIVES: Record<string, Primitive> = {
   const t1 = useSignal(0);
   const t2 = useSignal(0);
   const t3 = useSignal(0);
-  useTask$(({ track }) => {
-    const n = track(${input});
+  useTask$(() => {
+    const n = ${input}.value;
     t1.value = n && n + 1;
   });
-  useTask$(({ track }) => {
-    const n = track(t1);
+  useTask$(() => {
+    const n = t1.value;
     t2.value = n && n + 1;
   });
   const c1 = useComputed$(() => t2.value && t2.value + 1);
   const c2 = useComputed$(() => c1.value && c1.value + 1);
   const c3 = useComputed$(() => c2.value && c2.value + 1);
-  useTask$(({ track }) => {
-    const n = track(c3);
+  useTask$(() => {
+    const n = c3.value;
     t3.value = n && n + 1;
   });
-  const a1 = useComputed$(async ({ track }) => {
-    const n = track(t3);
+  const a1 = useComputed$(async () => {
+    const n = t3.value;
     return n && n + 1;
   });
-  const a2 = useComputed$(async ({ track }) => {
-    const n = track(a1);
+  const a2 = useComputed$(async () => {
+    const n = a1.value;
     return n && n + 1;
   });
-  const out = useComputed$(async ({ track }) => {
-    const n = track(a2);
+  const out = useComputed$(async () => {
+    const n = a2.value;
     return n && n + 1;
   });`,
   },
@@ -380,15 +380,15 @@ const Root = component$<{ open?: boolean; onOpenChange$?: QRL<(open: boolean) =>
     const dataState = useComputed$(() => (isOpen.value ? 'open' : 'closed'));
     useContextProvider(CollapsibleContext, { isOpen });
 
-    useTask$(({ track }) => {
-      const open = track(() => props.open);
+    useTask$(() => {
+      const open = props.open;
       if (open !== undefined) {
         isOpen.value = open;
       }
     });
 
-    useTask$(({ track }) => {
-      const open = track(isOpen);
+    useTask$(() => {
+      const open = isOpen.value;
       if (isServer) {
         return;
       }
@@ -622,8 +622,8 @@ const THEME_CLASS_DERIVATIONS = {
   task: {
     imports: ['useTask$'],
     hooks: `  const themeClass = useSignal('theme-light');
-  useTask$(({ track }) => {
-    themeClass.value = \`theme-\${track(theme)}\`;
+  useTask$(() => {
+    themeClass.value = \`theme-\${theme.value}\`;
   });
 `,
   },
@@ -633,8 +633,8 @@ const THEME_CLASS_DERIVATIONS = {
   const applyTheme = $((value: string) => {
     themeClass.value = \`theme-\${value}\`;
   });
-  useTask$(async ({ track }) => {
-    await applyTheme(track(theme));
+  useTask$(async () => {
+    await applyTheme(theme.value);
   });
 `,
   },

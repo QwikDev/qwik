@@ -76,6 +76,7 @@ const REQUEST_ROUTE_LOADER_ROOT_EVENT = '@routeLoaderRootEvent';
 export const FULLPATH_HEADER = 'X-Qwik-fullpath';
 /** Dev route hint that preserves the loader URL. */
 export const ROUTE_PATH_HEADER = 'X-Qwik-route-path';
+export const PREFETCH_HEADER = 'Purpose';
 
 /**
  * Response envelope for loader.json requests. Exactly one of `d`, `r`, or `e` is set.
@@ -120,11 +121,15 @@ const isRedirectStatus = (status: number) => status >= 300 && status < 400;
 const getServerRewriteLookupUrl = (url: URL) =>
   `${ensureSlash(url.pathname)}q-route.json${url.search}`;
 
-const fetchServerRewrite = async (lookupUrl: string): Promise<string | undefined> => {
-  const response = await fetch(lookupUrl, {
-    redirect: 'manual',
-    headers: { accept: 'application/json' },
-  });
+const fetchServerRewrite = async (
+  lookupUrl: string,
+  isPrefetch?: boolean
+): Promise<string | undefined> => {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (isPrefetch) {
+    headers[PREFETCH_HEADER] = 'prefetch';
+  }
+  const response = await fetch(lookupUrl, { redirect: 'manual', headers });
   if (response.type === 'opaqueredirect' || isRedirectStatus(response.status)) {
     return 'reload';
   }
@@ -139,12 +144,15 @@ const fetchServerRewrite = async (lookupUrl: string): Promise<string | undefined
  * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
  * `undefined` when the URL is not rewritten.
  */
-export const resolveServerRewrite = (url: URL): Promise<string | undefined> => {
+export const resolveServerRewrite = (
+  url: URL,
+  opts?: { isPrefetch?: boolean }
+): Promise<string | undefined> => {
   const lookupUrl = getServerRewriteLookupUrl(url);
   const lookups = serverRewriteLookups;
   let lookup = lookups.get(lookupUrl);
   if (!lookup) {
-    lookup = fetchServerRewrite(lookupUrl)
+    lookup = fetchServerRewrite(lookupUrl, opts?.isPrefetch)
       .catch(() => undefined)
       .then((rewrittenTo) => {
         if (rewrittenTo === undefined) {
@@ -323,6 +331,7 @@ export const fetchRouteLoaderData = async (
     basePath?: string;
     ignoreCache?: boolean;
     signal?: AbortSignal;
+    isPrefetch?: boolean;
   }
 ): Promise<LoaderFetchResult | undefined> => {
   if (!routePath) {
@@ -351,6 +360,9 @@ export const fetchRouteLoaderData = async (
   }
 
   const pagePath = headers[FULLPATH_HEADER] ?? headers[ROUTE_PATH_HEADER] ?? '';
+  if (opts?.isPrefetch) {
+    headers[PREFETCH_HEADER] = 'prefetch';
+  }
   const cacheKey = `${url}\n${pagePath}`;
   const cache = navFetchCache;
   if (!opts?.ignoreCache) {

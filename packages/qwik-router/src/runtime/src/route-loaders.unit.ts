@@ -434,6 +434,19 @@ describe('resolveServerRewrite', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('marks a lookup sent ahead of a navigation: resolveServerRewrite(/pretty/, { isPrefetch: true }) sends Purpose: prefetch, and without the option sends no Purpose header', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => routesTo('/target/'));
+    vi.stubGlobal('fetch', fetchMock);
+    const sentHeaders = (call: number) => fetchMock.mock.calls[call][1]?.headers;
+
+    await resolveServerRewrite(pretty, { isPrefetch: true });
+    clearNavFetchCache();
+    await resolveServerRewrite(pretty);
+
+    expect(sentHeaders(0)).toMatchObject({ Purpose: 'prefetch' });
+    expect(sentHeaders(1)).not.toHaveProperty('Purpose');
+  });
+
   it('remembers the page a navigation was rewritten to: rememberServerRewrite(/pretty/, /target/) answers /pretty/ with no request', async () => {
     const fetchMock = vi.fn(async (_url: string) => routesTo('/other/'));
     vi.stubGlobal('fetch', fetchMock);

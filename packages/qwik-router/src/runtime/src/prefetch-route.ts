@@ -34,10 +34,11 @@ export async function prefetchRoute(
   try {
     const { routes, cacheModules } = await getRouterConfig();
 
+    const isNavigating = priority === 1;
     let routePathname = url.pathname;
     let isRewritten = false;
     if (matchRouteTree(routes, routePathname).notFound) {
-      const rewrittenTo = await resolveServerRewrite(url);
+      const rewrittenTo = await resolveServerRewrite(url, { isPrefetch: !isNavigating });
       if (rewrittenTo && rewrittenTo !== 'reload' && rewrittenTo !== routePathname) {
         routePathname = rewrittenTo;
         isRewritten = true;
@@ -56,7 +57,6 @@ export async function prefetchRoute(
       preloadRouteBundles('/' + destRoute.routeParts.join('/'), priority, newLayoutKeys);
     }
 
-    const isNavigating = priority === 1;
     const shouldPrefetchData = !!prefetchData && !!manifestHash;
     if (!isNavigating && !shouldPrefetchData) {
       return;
@@ -108,6 +108,7 @@ export const prefetchLoaderData = (
     fetchRouteLoaderData(hash, loaderPath, manifestHash, {
       pageUrl: url,
       basePath,
+      isPrefetch: true,
     }).catch(() => {});
   }
 };

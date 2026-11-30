@@ -317,4 +317,31 @@ test.describe('prefetching a link to a rewritten URL', () => {
     await expect(page.locator('#rewrite-prefetch-plain')).toBeVisible();
     expect(lookups).toHaveLength(1);
   });
+
+  test('a prefetch tells the server it is one: hovering the intent link sends q-route.json and the target loader request with Purpose: prefetch', async ({
+    page,
+  }) => {
+    await openSourceAfterVisibleLookup(page);
+    const lookup = page.waitForRequest((request) => isRouteLookup(request.url(), 'pretty-intent/'));
+    const loaderRequest = page.waitForRequest((request) =>
+      isLoaderRequest(request.url(), 'pretty-intent/')
+    );
+
+    await page.locator('#rp-intent').hover();
+
+    expect((await lookup).headers()['purpose']).toBe('prefetch');
+    expect((await loaderRequest).headers()['purpose']).toBe('prefetch');
+  });
+
+  test('the lookup of a click is not marked: the link with all prefetching off, clicked, sends q-route.json without a Purpose header', async ({
+    page,
+  }) => {
+    await openSourceAfterVisibleLookup(page);
+    const lookup = page.waitForRequest((request) => isRouteLookup(request.url(), 'pretty-off/'));
+
+    await page.locator('#rp-off').click();
+
+    expect((await lookup).headers()['purpose']).toBeUndefined();
+    await expect(page.locator('#rewrite-prefetch-target')).toBeVisible();
+  });
 });

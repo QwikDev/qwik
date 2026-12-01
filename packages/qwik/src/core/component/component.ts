@@ -235,7 +235,12 @@ function handleComponentError(
 ): ValueOrPromise<ComponentOutput> {
   let handled: ValueOrPromise<void>;
   try {
-    handled = handleError(invokeContext.ownerHost, error);
+    handled = handleError(
+      invokeContext.ownerHost,
+      error,
+      undefined,
+      invokeContext.container?.element
+    );
   } finally {
     if (invokeContext.owner !== null) {
       disposeOwner(invokeContext.owner);

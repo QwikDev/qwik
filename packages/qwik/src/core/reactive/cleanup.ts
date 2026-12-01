@@ -131,19 +131,19 @@ export function runSubscriberCleanups(subscriber: Subscriber): ValueOrPromise<vo
     case SubscriberKind.Task:
     case SubscriberKind.VisibleTask: {
       const owner = getLiveOwner(subscriber.owner);
+      const container = subscriber.task.container as ContainerContext | undefined;
       let result: ValueOrPromise<void>;
       try {
         result = runTaskCleanups(subscriber.task);
       } catch (error) {
-        return handleError(owner, error, CatchPhase.Hook);
+        return handleError(owner, error, CatchPhase.Hook, container?.element);
       }
       if (isPromise(result)) {
-        const pending = result.catch((error) => handleError(owner, error, CatchPhase.Hook));
+        const pending = result.catch((error) =>
+          handleError(owner, error, CatchPhase.Hook, container?.element)
+        );
         if (subscriber.flags & SubscriberFlags.Disposed && !isServerPlatform()) {
-          (subscriber.task.container as ContainerContext | undefined)?.scheduler.waitFor(
-            pending,
-            owner
-          );
+          container?.scheduler.waitFor(pending, owner);
         }
         return pending;
       }

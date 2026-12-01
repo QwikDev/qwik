@@ -180,7 +180,12 @@ export class ContentBlock<TArgs extends unknown[] = unknown[]> {
         }
         let handled: ValueOrPromise<void>;
         try {
-          handled = handleError(invokeContext.owner ?? subscription.owner, error);
+          handled = handleError(
+            invokeContext.owner ?? subscription.owner,
+            error,
+            undefined,
+            this.start
+          );
         } finally {
           if (this.pendingContext === invokeContext) {
             this.pendingContext = null;
@@ -280,7 +285,8 @@ export class ContentSubscription<TArgs extends unknown[] = unknown[]> implements
     return safeCall(
       () => this.block.run(this),
       (nodes) => nodes,
-      (error) => maybeThen(handleError(this.owner, error), () => EMPTY_NODES)
+      (error) =>
+        maybeThen(handleError(this.owner, error, undefined, this.block.start), () => EMPTY_NODES)
     );
   }
 
@@ -462,7 +468,7 @@ export function attachPending(
         }
         const owner = invokeContext.owner ?? subscription.owner;
         try {
-          return handleError(owner, error);
+          return handleError(owner, error, undefined, block.start);
         } finally {
           disposeFallback();
         }

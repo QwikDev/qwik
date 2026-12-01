@@ -23,6 +23,9 @@ export abstract class DomEffect implements DomSubscriber {
 
   constructor(readonly scheduler: Scheduler = getActiveScheduler()) {}
 
+  /** The node this effect writes; a failed download is reported on it. */
+  abstract readonly node: Node | undefined;
+
   abstract execute(): ValueOrPromise<void>;
 
   invalidate(): void {
@@ -45,9 +48,11 @@ export abstract class DomEffect implements DomSubscriber {
         return;
       }
       const result = runWithCollector1(this, executeDomEffect, this);
-      return isPromise(result) ? result.catch((error) => handleError(this.owner, error)) : result;
+      return isPromise(result)
+        ? result.catch((error) => handleError(this.owner, error, undefined, this.node))
+        : result;
     } catch (error) {
-      return handleError(this.owner, error);
+      return handleError(this.owner, error, undefined, this.node);
     }
   }
 
@@ -65,7 +70,7 @@ export abstract class DomEffect implements DomSubscriber {
         })
         .catch((error) => {
           if (!isSubscriberDisposed(this) && generation === this.asyncGeneration) {
-            return handleError(this.owner, error);
+            return handleError(this.owner, error, undefined, this.node);
           }
         }),
       invalidation,

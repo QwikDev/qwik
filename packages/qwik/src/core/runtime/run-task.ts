@@ -79,7 +79,7 @@ export function runTaskSubscriber(
     });
   } catch (error) {
     finishTaskRun(subscriber);
-    return handleError(subscriber.owner, error, CatchPhase.Hook);
+    return handleError(subscriber.owner, error, CatchPhase.Hook, task.container?.element);
   }
 
   if (!isPromise(result)) {
@@ -91,7 +91,7 @@ export function runTaskSubscriber(
     () => finishTaskRun(subscriber),
     (error) => {
       finishTaskRun(subscriber);
-      return handleError(subscriber.owner, error, CatchPhase.Hook);
+      return handleError(subscriber.owner, error, CatchPhase.Hook, task.container?.element);
     }
   );
   subscriber.runPromise = pending;

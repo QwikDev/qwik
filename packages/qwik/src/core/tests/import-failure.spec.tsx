@@ -135,7 +135,7 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     expect(root.querySelector('#fallback')).toBeFalsy();
     expect(root.querySelector('#content')).toBeTruthy();
     expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_task', element: 'wrap' },
+      { importError: 'async', symbol: 's_task', element: root.tagName },
     ]);
     expect(qErrors[0].error.message).toBe(failedChunkMessage('s_task'));
   });
@@ -159,7 +159,7 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     expect(root.querySelector('#fallback')).toBeFalsy();
     expect(root.querySelector('#content')).toBeTruthy();
     expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_visibleTask', element: 'wrap' },
+      { importError: 'async', symbol: 's_visibleTask', element: root.tagName },
     ]);
     expect(unhandledRejections).toEqual([]);
   });
@@ -179,7 +179,7 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     expect(root.querySelector('#fallback')).toBeFalsy();
     expect(root.querySelector('#content')).toBeTruthy();
     expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_modal', element: 'wrap' },
+      { importError: 'async', symbol: 's_modal', element: root.tagName },
     ]);
   });
 
@@ -292,8 +292,8 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
 
     expect(root.querySelector('#fallback')).toBeFalsy();
     expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_sharedTask', element: 'wrap' },
-      { importError: 'async', symbol: 's_sharedTask', element: 'wrap' },
+      { importError: 'async', symbol: 's_sharedTask', element: root.tagName },
+      { importError: 'async', symbol: 's_sharedTask', element: root.tagName },
     ]);
   });
 
@@ -400,7 +400,7 @@ describe.runIf(name === 'csrRender')('a chunk whose top-level code throws', () =
 
     expect(root.querySelector('#fallback')).toBeFalsy();
     expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_typeErrorTask', element: 'wrap' },
+      { importError: 'async', symbol: 's_typeErrorTask', element: root.tagName },
     ]);
   });
 });

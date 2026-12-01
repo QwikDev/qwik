@@ -89,6 +89,11 @@ export function patchCachedAttr(
 
 abstract class AttributeEffect extends DomEffect {
   private previousValue: unknown = undefined;
+  abstract readonly element: Element;
+
+  get node(): Element {
+    return this.element;
+  }
 
   protected patchAttribute(element: Element, name: string, value: unknown, styleScopedId?: string) {
     if (isPromise(value)) {
@@ -155,6 +160,10 @@ export class PropsEffect<TArgs extends unknown[] = unknown[]> extends DomEffect 
     super(scheduler);
   }
 
+  get node(): Element {
+    return this.element;
+  }
+
   execute(): void {
     // A resumed element already carries the server's attributes; the first run diffs against them.
     this.prevProps ??= ownedDomProps(this.element);
@@ -178,6 +187,10 @@ export class EventEffect<TArgs extends unknown[] = unknown[]> extends DomEffect 
     readonly after: readonly QDispatchHandler[] = EMPTY_ARRAY
   ) {
     super(scheduler);
+  }
+
+  get node(): Element {
+    return this.element;
   }
 
   execute(): void {
@@ -209,7 +222,7 @@ export class ForBlockSubscription<T = unknown> implements ForBlockSubscriber {
     return safeCall(
       () => this.block.run(this),
       () => {},
-      (error) => handleError(this.owner, error)
+      (error) => handleError(this.owner, error, undefined, this.block.start)
     );
   }
 }
@@ -232,6 +245,10 @@ export class DomBatchEffect<T = unknown> extends DomEffect {
       this.root = root;
       this.source = source!;
     }
+  }
+
+  get node(): Element | undefined {
+    return this.root;
   }
 
   execute(): ValueOrPromise<void> {
@@ -309,6 +326,8 @@ export function createLazyDomBatchEffect<T>(
 }
 
 export class ResumedDomBatchEffect extends DomEffect {
+  declare readonly node: undefined;
+
   constructor(
     readonly effects: DomEffect[],
     scheduler?: Scheduler

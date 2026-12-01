@@ -5,8 +5,11 @@ import { OwnerFlags } from '../../reactive/flags';
 import type { Owner } from '../../runtime/owner';
 import type { CatchContentSubscription, SSRCatchContentSubscription } from './catch';
 import { getOwnPendingBoundary, type PendingBoundary } from './pending-boundary';
-import { isQrlImportError } from '../../shared/qrl/qrl-utils';
+import { getFailedImportSymbol, isQrlImportError } from '../../shared/qrl/qrl-utils';
 import { Brand, hasBrand } from '../../shared/utils/brand';
+import { isServer } from '@qwik.dev/core/build';
+import { qTest } from '../../shared/utils/qdev';
+import { isServerPlatform } from '../../shared/platform/platform';
 
 export type CatchBoundary = CatchContentSubscription | SSRCatchContentSubscription;
 
@@ -50,10 +53,28 @@ export function findContentBoundary(
   return undefined;
 }
 
+/** Fires `qerror` for a failed chunk download; a server render or a site without a node fails. */
+export function reportFailedDownload(at: Node | null | undefined, error: unknown): void {
+  if (!at || (qTest ? isServerPlatform() : isServer)) {
+    throw error;
+  }
+  at.ownerDocument!.dispatchEvent(
+    new CustomEvent('qerror', {
+      detail: {
+        importError: 'async',
+        error,
+        element: at.nodeType === 1 ? at : at.parentElement,
+        symbol: getFailedImportSymbol(error),
+      },
+    })
+  );
+}
+
 export function handleError(
   owner: Owner | null,
   error: unknown,
-  phase?: CatchPhase
+  phase?: CatchPhase,
+  at?: Node | null
 ): ValueOrPromise<void> {
   if (owner !== null && owner.flags & OwnerFlags.Disposed) {
     return;
@@ -62,8 +83,11 @@ export function handleError(
   if (isNotReadyError(error)) {
     return;
   }
+  if (isQrlImportError(error)) {
+    return reportFailedDownload(at, error);
+  }
   // A thrown promise is a retry request, not an error.
-  if (isPromise(error) || isQrlImportError(error)) {
+  if (isPromise(error)) {
     throw error;
   }
   const boundary = findCatchBoundary(owner);

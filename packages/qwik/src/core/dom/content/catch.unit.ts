@@ -28,6 +28,7 @@ import { EffectKind } from '../effect/effect-kind.enum';
 import { handleError } from './catch-boundary';
 import { _catchError } from './catch-event';
 import { isQrl } from '../../shared/qrl/qrl-utils';
+import { getPlatform, setPlatform } from '../../shared/platform/platform';
 import type { QRL } from '../../shared/qrl/qrl.public';
 
 function setup(
@@ -53,6 +54,21 @@ function setup(
     )
   );
   return { boundary, host, ctx, scheduler };
+}
+
+function listenForQErrors(document: Document) {
+  const details: unknown[] = [];
+  const record = (event: Event) => details.push((event as CustomEvent).detail);
+  document.addEventListener('qerror', record);
+  // the mock document only dispatches its own event class
+  vi.stubGlobal('CustomEvent', document.createEvent('CustomEvent').constructor);
+  return {
+    details,
+    stop: () => {
+      document.removeEventListener('qerror', record);
+      vi.unstubAllGlobals();
+    },
+  };
 }
 
 describe('Catch content', () => {
@@ -123,11 +139,53 @@ describe('Catch content', () => {
       });
       await expect(qrl.resolve()).rejects.toBe(error);
       const { boundary, host } = setup(() => 'content');
-      expect(() => handleError(boundary.block.currentOwner, error)).toThrow(error);
+      const qErrors = listenForQErrors(host.ownerDocument);
+      try {
+        expect(handleError(boundary.block.currentOwner, error, undefined, host)).toBeUndefined();
+      } finally {
+        qErrors.stop();
+      }
+      expect(qErrors.details).toEqual([
+        { importError: 'async', error, element: host, symbol: `failed-import-${sync}` },
+      ]);
       expect(boundary.error).toBeUndefined();
       expect(host.textContent).toBe('content');
     }
   );
+
+  it('fails the server render on a failed import: handleError throws it on the server platform', async () => {
+    const error = new TypeError('Failed to fetch dynamically imported module');
+    await expect(
+      createQRL('chunk', 'serverImport', null, () => Promise.reject(error)).resolve()
+    ).rejects.toBe(error);
+    const { boundary, host } = setup(() => 'content');
+    const qErrors = listenForQErrors(host.ownerDocument);
+    const previousPlatform = getPlatform();
+    setPlatform({ ...previousPlatform, isServer: true });
+    try {
+      expect(() => handleError(boundary.block.currentOwner, error, undefined, host)).toThrow(error);
+    } finally {
+      setPlatform(previousPlatform);
+      qErrors.stop();
+    }
+    expect(qErrors.details).toEqual([]);
+  });
+
+  it('throws a failed download on when the caller holds no node: handleError(owner, error) without a node rethrows', async () => {
+    const error = new TypeError('Failed to fetch dynamically imported module');
+    await expect(
+      createQRL('chunk', 'nodeless', null, () => Promise.reject(error)).resolve()
+    ).rejects.toBe(error);
+    const { boundary, host } = setup(() => 'content');
+    const qErrors = listenForQErrors(host.ownerDocument);
+    try {
+      expect(() => handleError(boundary.block.currentOwner, error)).toThrow(error);
+    } finally {
+      qErrors.stop();
+    }
+    expect(qErrors.details).toEqual([]);
+    expect(boundary.error).toBeUndefined();
+  });
 
   it("shows the fallback for an Error a chunk's own code throws: the import rejects with new Error('chunk boom')", async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -448,14 +506,22 @@ describe('Catch content', () => {
     }
   });
 
-  it('preserves chunk import failures instead of rendering a fallback', async () => {
+  it('reports a failed download instead of rendering a fallback: one qerror, content kept', async () => {
     const error = new TypeError('chunk unavailable');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const qrl = createQRL('chunk', 'missing', null, () => Promise.reject(error));
       await expect(qrl.resolve()).rejects.toBe(error);
       const { boundary, host } = setup((ctx: any) => ctx.document.createTextNode('content'));
-      expect(() => handleError(boundary.block.currentOwner, error)).toThrow(error);
+      const qErrors = listenForQErrors(host.ownerDocument);
+      try {
+        handleError(boundary.block.currentOwner, error, undefined, boundary.block.start);
+      } finally {
+        qErrors.stop();
+      }
+      expect(qErrors.details).toEqual([
+        { importError: 'async', error, element: host, symbol: 'missing' },
+      ]);
       expect(boundary.error).toBeUndefined();
       expect(host.textContent).toBe('content');
     } finally {

@@ -56,7 +56,7 @@ function invokeDispatchHandler(
         }
         return invokeApply(context, handler, args);
       },
-      owner && ((error) => handleError(owner, error, CatchPhase.Event))
+      owner && ((error) => handleError(owner, error, CatchPhase.Event, element))
     );
   // A lazy qrl hands the loader its start, or a promise of it while it loads, to keep start order.
   return isQrl(handler) &&

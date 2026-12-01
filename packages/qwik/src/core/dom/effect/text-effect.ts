@@ -23,6 +23,10 @@ export class TextExpressionEffect<TArgs extends unknown[] = unknown[]> extends D
     super(scheduler);
   }
 
+  get node(): Text {
+    return this.text;
+  }
+
   execute(): ValueOrPromise<void> {
     return patchTextValue(this.text, invokeCaptured(this.fn, this.args, this, this.args));
   }
@@ -37,6 +41,10 @@ export class TextNodeEffect extends DomEffect {
     readonly stringify: boolean = false
   ) {
     super(scheduler);
+  }
+
+  get node(): Text {
+    return this.text;
   }
 
   execute(): ValueOrPromise<void> {

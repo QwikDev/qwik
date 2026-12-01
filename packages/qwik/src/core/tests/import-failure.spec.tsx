@@ -10,10 +10,11 @@ import {
   useVisibleTaskQrl,
   type Component,
 } from '@qwik.dev/core';
-import { createDocument } from '@qwik.dev/core/testing';
+import { createDocument, testTarget } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsyncSignal } from '../reactive/async-signal';
 import { ComputedFlags } from '../reactive/flags';
+import { getPlatform, setPlatform } from '../shared/platform/platform';
 import { qrl as chunkQrl } from '../shared/qrl/qrl';
 import * as logUtils from '../shared/utils/log';
 import { delay } from '../shared/utils/promises';
@@ -70,8 +71,7 @@ const settle = async () => {
   await delay(0);
 };
 
-const listenForQErrors = () => {
-  const document = createDocument();
+const recordQErrors = (document: Document) => {
   const recordQError = (event: Event) => qErrors.push((event as CustomEvent).detail);
   document.addEventListener('qerror', recordQError);
   const nodeCustomEvent = globalThis.CustomEvent;
@@ -80,6 +80,11 @@ const listenForQErrors = () => {
     document.removeEventListener('qerror', recordQError);
     vi.stubGlobal('CustomEvent', nodeCustomEvent);
   };
+};
+
+const listenForQErrors = () => {
+  const document = createDocument();
+  recordQErrors(document);
   const root = document.createElement('div');
   document.body.appendChild(root);
   return { document, root };
@@ -476,5 +481,51 @@ describe.runIf(name === 'csrRender')('a chunk whose top-level code throws', () =
     expect(reportedFailures()).toEqual([
       { importError: 'async', symbol: 's_typeErrorTask', element: root.tagName },
     ]);
+  });
+});
+
+describe.runIf(testTarget === 'resume')('after resume', () => {
+  /** Renders a resumed counter whose click handler chunk then fails to download. */
+  const clickCounterWithFailingHandler = async () => {
+    const Counter = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button id="increment" onClick$={() => count.value++}>
+          {count.value}
+        </button>
+      );
+    });
+    rendered = await testRenderer.render(Counter);
+    recordQErrors(rendered.document);
+    const platform = getPlatform();
+    const failedSymbols: string[] = [];
+    setPlatform({
+      ...platform,
+      importSymbol: (container, url, symbol) => {
+        if (!symbol.includes('click')) {
+          return platform.importSymbol(container, url, symbol);
+        }
+        failedSymbols.push(symbol);
+        return Promise.reject(new TypeError(failedChunkMessage(symbol)));
+      },
+    });
+    await click('#increment');
+    return failedSymbols;
+  };
+
+  it("reports a handler with captures by its own symbol: symbol is the handler's, not _run, on the clicked element", async () => {
+    const failedSymbols = await clickCounterWithFailingHandler();
+
+    expect(failedSymbols).toHaveLength(1);
+    expect(reportedFailures()).toEqual([
+      { importError: 'async', symbol: failedSymbols[0], element: 'increment' },
+    ]);
+  });
+
+  it('leaves no uncaught error behind a failed handler chunk: logErrorAndThrowAsync is not called', async () => {
+    await clickCounterWithFailingHandler();
+
+    expect(uncaughtError).not.toHaveBeenCalled();
+    expect(unhandledRejections).toEqual([]);
   });
 });

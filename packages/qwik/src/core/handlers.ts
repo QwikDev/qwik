@@ -15,6 +15,7 @@ import { EMPTY_ARRAY } from './utils/consts';
 import { loadTaskFn } from './runtime/run-task';
 import { qTest } from './shared/utils/qdev';
 import { invoke, newInvokeContext } from './runtime/invoke-context';
+import { handleEventError } from './dom/content/catch-boundary';
 
 export { _captures, _capturesObj };
 export { withCaptures as _withCaptures };
@@ -28,29 +29,32 @@ export function _run(this: string, event: Event, element: Element): ValueOrPromi
   }
   const context = getOrCreateContainerContext(element);
   const invokeContext = newInvokeContext({ container: context });
-  return loadEventQrl(this, context).then((qrl) => {
-    const single = element.getAttribute('q:p');
-    const multiple = element.getAttribute('q:ps');
-    const start = (params: readonly unknown[]) => () =>
-      retryOnPromise(() => invoke(invokeContext, qrl.resolved!, event, element, ...params));
-    const paramId = single ?? multiple;
-    if (paramId === null) {
-      return start(EMPTY_ARRAY);
-    }
-    return maybeThen(
-      maybeThen(context.getRoot(paramId), (value) => whenRootInflated(context, value)),
-      (value) => {
-        if (single !== null) {
-          (element as QElement)._qEventParam = value;
-          return start([value]);
-        } else {
-          const params = value as readonly unknown[];
-          (element as QElement)._qEventParams = params;
-          return start(params);
-        }
+  return loadEventQrl(this, context).then(
+    (qrl) => {
+      const single = element.getAttribute('q:p');
+      const multiple = element.getAttribute('q:ps');
+      const start = (params: readonly unknown[]) => () =>
+        retryOnPromise(() => invoke(invokeContext, qrl.resolved!, event, element, ...params));
+      const paramId = single ?? multiple;
+      if (paramId === null) {
+        return start(EMPTY_ARRAY);
       }
-    );
-  });
+      return maybeThen(
+        maybeThen(context.getRoot(paramId), (value) => whenRootInflated(context, value)),
+        (value) => {
+          if (single !== null) {
+            (element as QElement)._qEventParam = value;
+            return start([value]);
+          } else {
+            const params = value as readonly unknown[];
+            (element as QElement)._qEventParams = params;
+            return start(params);
+          }
+        }
+      );
+    },
+    (error) => handleEventError(null, error, event, element)
+  );
 }
 
 function loadEventQrl(thisValue: unknown, context: ContainerContext): Promise<EventQrl> {

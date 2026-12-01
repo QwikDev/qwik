@@ -70,6 +70,17 @@ export function reportFailedDownload(at: Node | null | undefined, error: unknown
   );
 }
 
+/** A failed download inside a qerror listener would report itself again. */
+export const handleEventError = (
+  owner: Owner | null,
+  error: unknown,
+  event: Event,
+  element: Element
+): ValueOrPromise<void> =>
+  event.type === 'qerror' && isQrlImportError(error)
+    ? undefined
+    : handleError(owner, error, CatchPhase.Event, element);
+
 export function handleError(
   owner: Owner | null,
   error: unknown,

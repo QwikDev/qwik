@@ -163,6 +163,36 @@ describe('setEvent', () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
+  test('reports a lazy handler whose chunk fails: one qerror on its element, no unhandled rejection', async () => {
+    const element = createElementTarget();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setEvent(element, 'q-e:click', failingChunkQrl('s_onClick'));
+    const stored = (element as QElement)._qDispatch?.['e:click'] as EventHandler;
+
+    await stored(new Event('click'), element);
+    log.mockRestore();
+
+    const dispatched = vi.mocked(element.ownerDocument.dispatchEvent).mock.calls;
+    expect(dispatched.map(([event]) => [event.type, (event as CustomEvent).detail])).toEqual([
+      [
+        'qerror',
+        { importError: 'async', error: expect.any(TypeError), element, symbol: 's_onClick' },
+      ],
+    ]);
+  });
+
+  test("stays silent while a qerror listener runs: a failing handler for 'qerror' fires no second qerror", async () => {
+    const element = createElementTarget();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setEvent(element, 'q-d:qerror', failingChunkQrl('s_onQError'));
+    const stored = (element as QElement)._qDispatch?.['d:qerror'] as EventHandler;
+
+    await stored(new Event('qerror'), element);
+    log.mockRestore();
+
+    expect(element.ownerDocument.dispatchEvent).not.toHaveBeenCalled();
+  });
+
   test('a sync$ qrl handler runs when called', () => {
     const element = createElementTarget();
     const handler = vi.fn();
@@ -306,13 +336,18 @@ describe('setEvent', () => {
 
 type EventHandler = (event: Event, element: Element) => unknown;
 
+const failingChunkQrl = (symbol: string) =>
+  qrl(() => Promise.reject(new TypeError(`Failed to fetch dynamically imported module`)), symbol);
+
 function createElementTarget(opts: { connected?: boolean } = {}): Element {
   const container = { _ctx: { element: 'test-container' } };
   return {
+    nodeType: 1,
     isConnected: opts.connected ?? true,
     closest: () => container,
     ownerDocument: {
       defaultView: {},
+      dispatchEvent: vi.fn(),
     },
     setAttribute: vi.fn(),
     removeAttribute: vi.fn(),

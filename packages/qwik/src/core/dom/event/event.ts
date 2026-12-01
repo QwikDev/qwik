@@ -21,7 +21,7 @@ import { retryOnPromise } from '../../shared/utils/promises';
 import { qTest } from '../../shared/utils/qdev';
 import { OwnerFlags } from '../../reactive/flags';
 import { getActiveCollector } from '../../reactive/tracking';
-import { CatchPhase, handleError } from '../content/catch-boundary';
+import { handleEventError } from '../content/catch-boundary';
 
 type EventHandler = (event: Event, element: Element, ...params: unknown[]) => unknown;
 const scopedEventNames = Object.create(null) as Record<string, ScopedEventName | undefined>;
@@ -41,29 +41,27 @@ function invokeDispatchHandler(
     container: getOrCreateContainerContext(element),
     ownerHost: owner,
   });
+  const onError = (error: unknown) => handleEventError(owner || null, error, event, element);
   const start = () =>
-    retryOnPromise(
-      () => {
-        if (captures) {
-          setCaptures(captures);
-        }
-        const paramCount = captures?._qParamCount ?? 0;
-        const args: Parameters<EventHandler> = [event, element];
-        if (paramCount === 1) {
-          args.push((element as QElement)._qEventParam);
-        } else if (paramCount > 1) {
-          args.push(...(element as QElement)._qEventParams!);
-        }
-        return invokeApply(context, handler, args);
-      },
-      owner && ((error) => handleError(owner, error, CatchPhase.Event, element))
-    );
+    retryOnPromise(() => {
+      if (captures) {
+        setCaptures(captures);
+      }
+      const paramCount = captures?._qParamCount ?? 0;
+      const args: Parameters<EventHandler> = [event, element];
+      if (paramCount === 1) {
+        args.push((element as QElement)._qEventParam);
+      } else if (paramCount > 1) {
+        args.push(...(element as QElement)._qEventParams!);
+      }
+      return invokeApply(context, handler, args);
+    }, owner && onError);
   // A lazy qrl hands the loader its start, or a promise of it while it loads, to keep start order.
   return isQrl(handler) &&
     (handler.$chunk$ || (handler as unknown as { $lazy$: LazyRef }).$lazy$.$symbolFn$)
     ? handler.resolved
       ? start
-      : handler.resolve().then(() => start)
+      : handler.resolve().then(() => start, onError)
     : start();
 }
 

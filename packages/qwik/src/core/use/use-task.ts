@@ -5,12 +5,15 @@ import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
 import { type Signal } from '../reactive-primitives/signal.public';
+import { isServerPlatform } from '../shared/platform/platform';
 import {
   _capturesObj,
   deserializeCaptureDeltas,
   setCaptures,
   type QRLInternal,
 } from '../shared/qrl/qrl-class';
+import { modulepreloadAtLowPriority } from '../preloader/bridge';
+import { toImportUrl } from '../shared/platform/platform';
 import { assertQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
 import { type Container, type HostElement } from '../shared/types';
@@ -195,14 +198,21 @@ export const runTask = (
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
-    // raised by this very run trigger a reschedule.
+    // during the new run trigger a reschedule.
     task.$flags$ = (task.$flags$ & ~TaskFlags.DIRTY) | TaskFlags.EXECUTED;
     const iCtx = newInvokeContext(container.$locale$, host, TaskEvent);
     iCtx.$container$ = container;
+    let invalidated = false;
+    const isCurrent = () => !invalidated;
+    const handleRunError = (error: unknown) => {
+      if (isCurrent()) {
+        handleError(error);
+      }
+    };
     const taskFn = task.$qrl$.getFn(
       iCtx,
       () => {
-        if (vnode_isVNode(host) && host.flags & VNodeFlags.Deleted) {
+        if (invalidated || (vnode_isVNode(host) && host.flags & VNodeFlags.Deleted)) {
           return false;
         }
         clearAllEffects(container, task);
@@ -210,35 +220,52 @@ export const runTask = (
       true
     ) as TaskFn;
 
-    const track = trackFn(task, container);
-    const [cleanup] = cleanupFn(task, handleError);
+    const track = trackFn(task, container, isCurrent);
+    const [cleanup, registerDestroy] = cleanupFn(task, handleError);
 
     const taskApi: TaskCtx = { track, cleanup };
-    return safeCall(
+    const bodyResult = safeCall(
       () => taskFn(taskApi),
       cleanup,
       (err: unknown) => {
         // If a Promise is thrown, that means we need to re-run the task.
         if (isPromise(err)) {
           return err.then(() => {
-            if (task.$taskPromise$ === taskPromise) {
+            if (isCurrent() && task.$taskPromise$ === taskPromise) {
+              task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
+              return runTask(task, container, host);
             }
-            return runTask(task, container, host);
-          }, handleError);
+          }, handleRunError);
         } else {
-          handleError(err);
+          handleRunError(err);
         }
       }
     );
+    if (!isPromise(bodyResult) || isServerPlatform()) {
+      return bodyResult;
+    }
+    registerDestroy();
+    return new Promise<void>((resolve, reject) => {
+      task.$interruptRun$ = () => {
+        if (!invalidated) {
+          invalidated = true;
+          queueMicrotask(resolve);
+        }
+      };
+      bodyResult.then(resolve, reject);
+      if (task.$flags$ & TaskFlags.DIRTY) {
+        task.$interruptRun$();
+      }
+    });
   });
 
   if (isPromise(result)) {
     taskPromise = result.finally(() => {
       if (task.$taskPromise$ === taskPromise) {
+        task.$interruptRun$ = undefined;
         task.$taskPromise$ = null;
         if (task.$flags$ & TaskFlags.DIRTY) {
-          // The task invalidated itself while it was still running, reschedule it.
           markVNodeDirty(container, host, ChoreBits.TASKS);
         }
       }
@@ -253,6 +280,7 @@ export const runTask = (
 /** @internal */
 export class Task<T = unknown, B = T> extends BackRef {
   $destroyPromise$: Promise<void> | undefined;
+  declare $interruptRun$?: () => void;
   $taskPromise$: Promise<void> | null = null;
 
   constructor(
@@ -298,6 +326,10 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     };
     if (task.$qrl$.resolved) {
       return markTaskDirty();
+    }
+    const chunk = task.$qrl$.$chunk$;
+    if (chunk) {
+      modulepreloadAtLowPriority(element.ownerDocument, toImportUrl(container.element, chunk));
     }
     // Load first, so the body runs right after the render it observes commits.
     // A failed load still schedules the task, so runTask retries and reports it.

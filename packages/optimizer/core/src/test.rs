@@ -11203,3 +11203,250 @@ export const List = component$((props: { outputs: any[] }) => {
 		..TestInput::default()
 	});
 }
+
+#[test]
+fn member_read_keeps_value_across_write() {
+	test_input!(TestInput {
+		code: r#"
+export const make = (data, allocate, needsInflation, pending) => {
+  const restoreRoot = (id) => {
+    const typeIndex = id * 2;
+    const typeId = data[typeIndex];
+    const value = data[typeIndex + 1];
+    if (typeId === 0) {
+      return value;
+    }
+    const target = allocate(typeId, value);
+    data[typeIndex] = 0;
+    data[typeIndex + 1] = target;
+    if (needsInflation(typeId)) {
+      pending.push([target, typeId, value]);
+    }
+    return target;
+  };
+  return restoreRoot;
+};
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn member_read_through_alias_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readThroughAlias = (data) => {
+	const alias = data;
+	const value = alias[0];
+	data[0] = 1;
+	return value;
+};
+
+export const readThroughDestructuredAlias = (data) => {
+	const { items } = data;
+	const value = items[0];
+	data.items[0] = 1;
+	return value;
+};
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias.title;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["data[0]", "data.items[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+	assert!(code.contains("return props.title;"), "{code}");
+}
+
+#[test]
+fn member_read_in_mixed_const_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+export const read = (data) => {
+	const first = data[0], zero = 0, second = data[1];
+	data[0] = 1;
+	return [first, zero, second];
+};
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const first = data[0], second = data[1];\n    data[0] = 1;"),
+		"{code}"
+	);
+}
+
+#[test]
+fn member_read_keeps_value_from_mutable_prop() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readDestructuredProp = component$(({ data }) => {
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+
+export const readThroughPropField = component$((props) => {
+	const alias = props;
+	const data = alias.data;
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["_rawProps.data[0]", "props.data[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+}
+
+#[test]
+fn member_read_evaluates_dynamic_prop_key_before_next_statement() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias[props.getKey()];
+	props.mark();
+	return value;
+});
+
+export const readStaticKey = component$((props) => {
+	const alias = props;
+	const key = 'title';
+	const value = alias[key];
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const value = props[props.getKey()];\n    props.mark();\n    return value;"),
+		"{code}"
+	);
+	assert!(code.contains("return props['title'];"), "{code}");
+}
+
+#[test]
+fn mixed_const_keeps_rest_binding_before_its_use() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readRest = component$((props) => {
+	const { a, ...rest } = props, value = Object.keys(rest);
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("...rest } = props, value = Object.keys(rest);"),
+		"{code}"
+	);
+}
+
+#[test]
+fn alias_keeps_original_value_when_parameter_is_reassigned() {
+	for write in [
+		"data = [1];",
+		"(data) = [1];",
+		"([data] = [[1]]);",
+		"([(data)] = [[1]]);",
+		"for (data of [[1]]) {}",
+		"for (var data of [[1]]) {}",
+		"var data = [1];",
+		"(() => { data = [1]; })();",
+	] {
+		let output = test_input_fn(TestInput {
+			code: format!(
+				r#"
+export const read = (data) => {{
+	const alias = data;
+	{write}
+	return alias[0];
+}};
+"#
+			),
+			mode: EmitMode::Lib,
+			minify: MinifyMode::None,
+			..TestInput::default()
+		})
+		.unwrap();
+		let code = &output.modules[0].code;
+		assert!(code.contains("const alias = data;"), "{write}:\n{code}");
+		assert!(code.contains("return alias[0];"), "{write}:\n{code}");
+	}
+}
+
+#[test]
+fn props_alias_keeps_original_value_when_parameter_is_reassigned() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const read = component$((props) => {
+	const alias = props;
+	props = { title: 'new' };
+	const title = alias.title;
+	return title;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(code.contains("const alias = props;"), "{code}");
+	assert!(code.contains("const title = alias.title;"), "{code}");
+}

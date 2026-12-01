@@ -334,7 +334,7 @@ Use test-driven development for behavior changes and bug fixes.
 - Use optimizer fixtures and snapshots for Rust transform behavior.
 - Use e2e tests only when the behavior depends on a real browser, navigation, streaming, SSR/CSR
   integration, adapter behavior, or fixture app wiring.
-- For serialization, hydration, streaming, or loader protocol changes, test both the writer and the
+- For serialization, resume, streaming, or loader protocol changes, test both the writer and the
   reader path.
 - For compatibility behavior, test both the current API path and the supported deprecated path.
 

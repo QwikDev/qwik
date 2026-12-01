@@ -466,11 +466,11 @@
   Array [
     RootRef [omitted]
     StoreProp [
-      {number} 97
+      {number} 99
       {string} "selected"
     ]
     StoreProp [
-      {number} 98
+      {number} 100
       {string} "length"
     ]
     RootRef [omitted]
@@ -511,11 +511,11 @@
     RootRef [omitted]
     RootRef [omitted]
     StoreProp [
-      {number} 98
+      {number} 100
       {string} "0"
     ]
     StoreProp [
-      {number} 98
+      {number} 100
       {string} "1"
     ]
     RootRef [omitted]
@@ -603,102 +603,104 @@
 38 RootRef [omitted]
 39 RootRef [omitted]
 40 {string} "document_head_tags_component_branch_condition_segment_1_x3hcr8p36pxt"
-41 {string} "document_head_tags_component_branch_then_segment_2_3svcdk5kteri6"
-42 Owner [
+41 {string} "q-xxxxxxxx.js"
+42 {string} "document_head_tags_component_branch_then_segment_2_3svcdk5kteri6"
+43 Owner [
   RootRef [omitted]
   {number} 2
 ]
-43 Owner [
+44 Owner [
   RootRef [omitted]
   {number} 1
 ]
-44 {string} "document_head_tags_component_text_segment_3_2qnqupz6evbka"
-45 {string} "document_head_tags_component_collection_source_segment_4_3kv7du8ojdege"
-46 {string} "document_head_tags_component_for_render_segment_5_30xf1o8t0csob"
-47 Owner [
+45 {string} "document_head_tags_component_text_segment_3_2qnqupz6evbka"
+46 {string} "document_head_tags_component_collection_source_segment_4_3kv7du8ojdege"
+47 {string} "document_head_tags_component_for_render_segment_5_30xf1o8t0csob"
+48 Owner [
   RootRef [omitted]
   {number} 0
 ]
-48 Owner [
+49 Owner [
   RootRef [omitted]
   {number} 5
 ]
-49 {string} "document_head_tags_component_collection_source_segment_7_3kv7dg7kmjcfv"
-50 {string} "document_head_tags_component_for_render_segment_8_30xezq39g6ilo"
-51 Owner [
+50 {string} "document_head_tags_component_collection_source_segment_7_3kv7dg7kmjcfv"
+51 {string} "document_head_tags_component_for_render_segment_8_30xezq39g6ilo"
+52 Owner [
   RootRef [omitted]
   {number} 8
 ]
-52 {string} "document_head_tags_component_collection_source_segment_10_2jukrwdpt3jif"
-53 {string} "document_head_tags_component_for_key_segment_12_26g6d7un1t44c"
-54 {string} "document_head_tags_component_for_render_segment_11_3fd9ahntky16a"
-55 Owner [
+53 {string} "document_head_tags_component_collection_source_segment_10_2jukrwdpt3jif"
+54 {string} "document_head_tags_component_for_key_segment_12_26g6d7un1t44c"
+55 {string} "document_head_tags_component_for_render_segment_11_3fd9ahntky16a"
+56 Owner [
   RootRef [omitted]
   {number} 11
 ]
-56 {string} "document_head_tags_component_collection_source_segment_14_2jukqc9a5rbgb"
-57 {string} "document_head_tags_component_for_key_segment_16_26g6bnq7egw28"
-58 {string} "document_head_tags_component_for_render_segment_15_3fd98xjdxlt46"
-59 Owner [
+57 {string} "document_head_tags_component_collection_source_segment_14_2jukqc9a5rbgb"
+58 {string} "document_head_tags_component_for_key_segment_16_26g6bnq7egw28"
+59 {string} "document_head_tags_component_for_render_segment_15_3fd98xjdxlt46"
+60 Owner [
   RootRef [omitted]
   {number} 14
 ]
-60 RootRef [omitted]
-61 Signal [
-  Constant undefined
-]
+61 RootRef [omitted]
 62 Signal [
   Constant undefined
 ]
-63 RootRef [omitted]
-64 Object 0
-65 RootRef [omitted]
+63 Signal [
+  Constant undefined
+]
+64 RootRef [omitted]
+65 Object 0
 66 RootRef [omitted]
 67 RootRef [omitted]
 68 RootRef [omitted]
-69 Constant ''
-70 Constant undefined
-71 RootRef [omitted]
-72 {string} "q-xxxxxxxx.js"
-73 {string} "qwik_router_component_goto_segment_0_6bz91tc08w9v"
-74 RootRef [omitted]
-75 {string} "q-xxxxxxxx.js"
-76 {string} "router_outlet_component_collection_source_segment_0_4evdvyko5rfy"
-77 {string} "router_outlet_component_for_render_segment_1_eiptfibs63mb"
-78 Owner [
-  RootRef [omitted]
-  {number} 0
-]
-79 Owner [
-  RootRef [omitted]
-  {number} 2
-]
+69 RootRef [omitted]
+70 Constant ''
+71 Constant undefined
+72 RootRef [omitted]
+73 {string} "q-xxxxxxxx.js"
+74 {string} "qwik_router_component_goto_segment_0_6bz91tc08w9v"
+75 RootRef [omitted]
+76 {string} "q-xxxxxxxx.js"
+77 {string} "router_outlet_component_collection_source_segment_0_4evdvyko5rfy"
+78 {string} "q-xxxxxxxx.js"
+79 {string} "router_outlet_component_for_render_segment_1_eiptfibs63mb"
 80 Owner [
   RootRef [omitted]
   {number} 0
 ]
-81 {string} "router_outlet_component_slot_render_segment_2_11ly7480vcmdl"
-82 RootRef [omitted]
-83 Object [
-  {string} "raw"
+81 Owner [
+  RootRef [omitted]
+  {number} 2
 ]
-84 RootRef [omitted]
-85 Array []
-86 {string} "q-xxxxxxxx.js"
-87 {string} "route_loaders_useComputedqrl_segment_0_6byvyyoutcm3"
-88 {string} "q-xxxxxxxx.js"
-89 {string} "index_text_segment_3_1ipipo7fa3bh6"
-90 Owner [
+82 Owner [
   RootRef [omitted]
   {number} 0
 ]
-91 {string} "index_text_segment_4_1ipinq1vpx1ej"
-92 {string} "index_text_segment_5_1ipinc0rt2ze0"
-93 Owner [
+83 {string} "router_outlet_component_slot_render_segment_2_11ly7480vcmdl"
+84 RootRef [omitted]
+85 Object [
+  {string} "raw"
+]
+86 RootRef [omitted]
+87 Array []
+88 {string} "q-xxxxxxxx.js"
+89 {string} "route_loaders_useComputedqrl_segment_0_6byvyyoutcm3"
+90 {string} "q-xxxxxxxx.js"
+91 {string} "index_text_segment_3_1ipipo7fa3bh6"
+92 Owner [
+  RootRef [omitted]
+  {number} 0
+]
+93 {string} "index_text_segment_4_1ipinq1vpx1ej"
+94 {string} "index_text_segment_5_1ipinc0rt2ze0"
+95 Owner [
   Constant null
   {number} 0
 ]
-94 Store [
+96 Store [
   RootRef [omitted]
   Array [
     Array [
@@ -731,13 +733,13 @@
     ]
   ]
 ]
-95 Signal [
+97 Signal [
   {number} 2
   RootRef [omitted]
   RootRef [omitted]
 ]
-96 {string} "index_summary_segment_1_423pfnt4yf49"
-97 Object [
+98 {string} "index_summary_segment_1_423pfnt4yf49"
+99 Object [
   {string} "expanded"
   Constant true
   RootRef [omitted]
@@ -750,33 +752,34 @@
     {string} "ssg"
   ]
 ]
-98 Array [
+100 Array [
   RootRef [omitted]
   RootRef [omitted]
 ]
-99 {string} "index_text_segment_6_1ipioi43jl5fl"
-100 {string} "index_asyncState_segment_2_3jp4gwv9v03yf"
-101 RootRef [omitted]
-102 RootRef [omitted]
+101 {string} "index_text_segment_6_1ipioi43jl5fl"
+102 {string} "index_asyncState_segment_2_3jp4gwv9v03yf"
 103 RootRef [omitted]
 104 RootRef [omitted]
-105 {string} "index_branch_condition_segment_7_11sfixme2z7d3"
-106 {string} "index_branch_then_segment_8_3rgw1hir8l68"
-107 Owner [
+105 RootRef [omitted]
+106 RootRef [omitted]
+107 {string} "index_branch_condition_segment_7_11sfixme2z7d3"
+108 {string} "q-xxxxxxxx.js"
+109 {string} "index_branch_then_segment_8_3rgw1hir8l68"
+110 Owner [
   RootRef [omitted]
   {number} 7
 ]
-108 {string} "index_text_segment_9_1ipilrwc5qrbw"
-109 {string} "q-xxxxxxxx.js"
-110 {string} "router_outlet_component_q_d_qrouterpopstate_segment_6_3rkqbtx7m2dph"
-111 Owner [
+111 {string} "index_text_segment_9_1ipilrwc5qrbw"
+112 {string} "q-xxxxxxxx.js"
+113 {string} "router_outlet_component_q_d_qrouterpopstate_segment_6_3rkqbtx7m2dph"
+114 Owner [
   Constant null
   {number} 0
 ]
-112 Owner [
+115 Owner [
   RootRef [omitted]
   {number} 2
 ]
-113 RootRef [omitted]
-114 RootRef [omitted]
-115 RootRef [omitted]
+116 RootRef [omitted]
+117 RootRef [omitted]
+118 RootRef [omitted]

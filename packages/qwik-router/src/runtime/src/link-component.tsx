@@ -1,10 +1,21 @@
-import { $, component$, Slot, sync$, untrack, type QwikIntrinsicElements } from '@qwik.dev/core';
+import {
+  $,
+  component$,
+  isServer,
+  Slot,
+  sync$,
+  untrack,
+  type QwikIntrinsicElements,
+} from '@qwik.dev/core';
+import { _eagerPreload } from '@qwik.dev/core/internal';
 import { preloadRouteBundles } from './client-navigate';
 import { prefetchRoute } from './prefetch-route';
 import { findRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, matchRouteTree } from './routing';
 import { useDocumentHead, useLocation, useNavigate } from './use-functions';
 import { getClientNavPath, shouldPreload } from './utils';
+
+const INTENT_PRIORITY = 0.9;
 
 /** @public */
 export const Link = component$<LinkProps>((props) => {
@@ -84,7 +95,7 @@ export const Link = component$<LinkProps>((props) => {
 
         if (elm && elm.href) {
           const url = new URL(elm.href);
-          prefetchRoute(url, false, 0.8);
+          prefetchRoute(url, false, INTENT_PRIORITY);
         }
       })
     : null;
@@ -148,6 +159,10 @@ export const Link = component$<LinkProps>((props) => {
     prefetchRoute(new URL(elm.href), false, 1);
   });
 
+  if (isServer && clientNavPath && !reload) {
+    _eagerPreload(handlePreload, handleClientSideNavigation, nav);
+  }
+
   return (
     <a
       // Attr 'q:link' is used as a selector for bootstrapping into spa after context loss
@@ -173,12 +188,12 @@ export const Link = component$<LinkProps>((props) => {
       onPointerEnter$={[
         linkProps.onPointerEnter$,
         prefetchDataProp === 'intent' ? prefetchData : null,
-        prefetchBundlesProp === 'intent' ? handleBundlePrefetch : null,
+        prefetchBundlesProp === 'commit' ? null : handleBundlePrefetch,
       ]}
       onFocus$={[
         linkProps.onFocus$,
         prefetchDataProp === 'intent' ? prefetchData : null,
-        prefetchBundlesProp === 'intent' ? handleBundlePrefetch : null,
+        prefetchBundlesProp === 'commit' ? null : handleBundlePrefetch,
       ]}
       onPointerDown$={[
         linkProps.onPointerDown$,
@@ -216,7 +231,8 @@ export interface LinkProps extends AnchorAttributes {
    * Controls when Qwik should prefetch the javascript bundles required to render this **`Link`**
    * target during client-side navigation.
    *
-   * Defaults to **`"visible"`**.
+   * Defaults to **`"visible"`**. A link that prefetches when visible is hinted again, ahead of the
+   * others, when the user hovers or focuses it.
    *
    * Prefetching will not occur if the user has the **data saver** setting enabled.
    */

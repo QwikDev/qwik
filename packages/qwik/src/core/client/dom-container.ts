@@ -5,6 +5,7 @@ import type { QRLInternal } from '../../server/qwik-types';
 import { assertTrue } from '../shared/error/assert';
 import { QError, qError } from '../shared/error/error';
 import {
+  dispatchQrlImportError,
   ERROR_CONTEXT,
   CatchPhase,
   fireOnError,
@@ -14,8 +15,9 @@ import {
   toBoundaryError,
 } from '../shared/error/error-handling';
 import type { CatchInfo } from '../shared/error/error-handling';
+import { isQrlImportError } from '../shared/qrl/qrl-class';
 import type { QRL } from '../shared/qrl/qrl.public';
-import { wrapDeserializerProxy } from '../shared/serdes/deser-proxy';
+import { peekRestoredRoot, wrapDeserializerProxy } from '../shared/serdes/deser-proxy';
 import { getObjectById, parseQRL } from '../shared/serdes/index';
 import { preprocessStateIterator } from '../shared/serdes/preprocess-state';
 import { _SharedContainer } from '../shared/shared-container';
@@ -76,6 +78,7 @@ import {
 } from './types';
 import { mapArray_get, mapArray_has, mapArray_set } from './util-mapArray';
 import {
+  vnode_getDomParent,
   vnode_getProp,
   vnode_isElementVNode,
   vnode_isProjection,
@@ -306,7 +309,11 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
       // Its reader stays subscribed and reruns once the value arrives.
       return;
     }
-    if (qDev && host) {
+    if (isQrlImportError(err)) {
+      dispatchQrlImportError((host && vnode_getDomParent(host, true)) || this.element, err);
+      return;
+    }
+    if (qDev) {
       handleDevError(this, err, host);
     }
     if (!__EXPERIMENTAL__.catchBoundary) {
@@ -450,6 +457,10 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   $getObjectById$ = (id: number | string): unknown => {
     return getObjectById(id, this.$stateData$);
   };
+
+  $peekObjectById$(id: number): unknown {
+    return peekRestoredRoot(this.$rawStateData$, id);
+  }
 
   $getForwardRef$(id: number): number | string | undefined {
     return this.$rootForwardRefs$?.[id];

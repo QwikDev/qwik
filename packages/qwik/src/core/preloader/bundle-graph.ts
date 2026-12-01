@@ -1,6 +1,13 @@
 import { createMacroTask } from '../shared/platform/next-tick';
 import { config, isBrowser, isJSRegex, yieldInterval } from './constants';
-import { bundles, nextTriggerMacroTask, replayBundle, UNRANKED } from './queue';
+import {
+  bundles,
+  nextTriggerMacroTask,
+  preloadHandlersInView,
+  preloadHandlersOnIntent,
+  replayBundle,
+  UNRANKED,
+} from './queue';
 import type { BundleDep, BundleGraph } from './types';
 import { BundleImportState_Alias, BundleImportState_None } from './types';
 
@@ -8,6 +15,9 @@ import { BundleImportState_Alias, BundleImportState_None } from './types';
 export let base: string | undefined;
 export let graph: BundleGraph;
 export let isWaitingForGraph = false;
+let isWatchingHandlers = false;
+let graphRequest: ReturnType<typeof fetch> | undefined;
+const parsedGraphs = new WeakMap<ReturnType<typeof fetch>, Promise<BundleGraph>>();
 
 const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
   return {
@@ -17,6 +27,7 @@ const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
     $priority$: 0,
     $kind$: kind,
     $rank$: 0,
+    $hintOrder$: 0,
   };
 };
 
@@ -82,14 +93,33 @@ export const loadBundleGraph = (
   if (!isBrowser || basePath == null) {
     return;
   }
+  if (config.$maxIdlePreloads$ && !isWatchingHandlers) {
+    isWatchingHandlers = true;
+    preloadHandlersInView();
+    preloadHandlersOnIntent();
+  }
+  if (serializedResponse && serializedResponse === graphRequest) {
+    nextTriggerMacroTask();
+    return;
+  }
   base = basePath;
 
   if (serializedResponse) {
+    graphRequest = serializedResponse;
     isWaitingForGraph = true;
-    serializedResponse
-      .then((r) => r.text())
-      .then((text) => {
-        graph = parseBundleGraph(JSON.parse(text));
+    let parsedGraph = parsedGraphs.get(serializedResponse);
+    if (!parsedGraph) {
+      parsedGraph = serializedResponse
+        .then((r) => r.text())
+        .then((text) => parseBundleGraph(JSON.parse(text)));
+      parsedGraphs.set(serializedResponse, parsedGraph);
+    }
+    parsedGraph
+      .then((graphOfRequest) => {
+        if (serializedResponse !== graphRequest) {
+          return;
+        }
+        graph = graphOfRequest;
         // Snapshot hints before dependency propagation adds new bundle records.
         const pendingBundles = Array.from(bundles.values());
         for (let i = 0; i < pendingBundles.length; i++) {

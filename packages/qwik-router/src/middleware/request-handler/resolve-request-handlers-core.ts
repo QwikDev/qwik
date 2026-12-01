@@ -732,8 +732,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       let responseWriter: WritableStreamDefaultWriter<Uint8Array> | undefined;
       const lazyResponseSink = new WritableStream<Uint8Array>({
         write(chunk) {
+          if (requestEv.signal.aborted) {
+            return;
+          }
           responseWriter ||= requestEv.getWritableStream().getWriter();
-          return responseWriter.write(chunk);
+          return responseWriter.write(chunk).catch((error) => {
+            if (!requestEv.signal.aborted) {
+              throw error;
+            }
+          });
         },
       });
 
@@ -751,11 +758,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       let pipeError: unknown;
+      let hasPipeError = false;
       let boundaryErrored = false;
       let noStoreSent = false;
       let overrodeCacheControl = false;
       const pipe = pipeSource.pipeTo(lazyResponseSink, { preventClose: true }).catch((error) => {
-        pipeError = error;
+        if (!requestEv.signal.aborted) {
+          hasPipeError = true;
+          pipeError = error;
+        }
       });
       const stream = writable.getWriter();
       try {
@@ -801,13 +812,20 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
         try {
           await stream.ready;
           await stream.close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            throw error;
+          }
         } finally {
           await pipe;
           responseWriter?.releaseLock();
         }
       }
-      if (pipeError) {
+      if (hasPipeError) {
         throw pipeError;
+      }
+      if (requestEv.signal.aborted) {
+        return;
       }
 
       // Only worth a log when the developer configured caching and the error disabled it.
@@ -836,7 +854,13 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       if (responseWriter) {
-        await requestEv.getWritableStream().close();
+        try {
+          await requestEv.getWritableStream().close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            throw error;
+          }
+        }
       }
     };
   }

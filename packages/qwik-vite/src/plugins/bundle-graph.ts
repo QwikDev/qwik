@@ -1,3 +1,4 @@
+import { isRenderPartContext } from '@qwik.dev/compiler';
 import type { QwikBundle, QwikBundleGraph, QwikManifest } from '../types';
 
 const QRL_IMPORTS_MARKER = -1;
@@ -165,7 +166,8 @@ export function convertManifestToBundleGraph(
   return bundleGraph;
 }
 
-const isRenderOnlySymbol = (ctxName: string) => /^(component|useStyles)/.test(ctxName);
+const isRenderOnlySymbol = (ctxName: string) =>
+  /^(component|useStyles)/.test(ctxName) || isRenderPartContext(ctxName);
 
 function getKindMarker(bundle: QwikBundle, manifest: QwikManifest) {
   let marker: number | undefined;

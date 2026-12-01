@@ -7,6 +7,7 @@ export * from './schema';
 export { createLibraryPlan, readLibraryPlan, type LibraryPlan } from './library-plan';
 export { analyseModule, type AnalyseInput, type AnalyseOptions } from './analyse/analyse-module';
 export { InvalidModuleError, UnsupportedError } from './errors';
+export { isRenderPartContext } from './words';
 export {
   linkPlans,
   ResolutionKind,

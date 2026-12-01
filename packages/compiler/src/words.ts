@@ -216,4 +216,25 @@ export const enum SegmentContext {
   CatchContent = 'catch:content',
   CatchFallback = 'catch:fallback',
   PendingFallback = 'suspense:fallback',
+  Content = 'content',
+}
+
+const RENDER_PART_CONTEXTS: ReadonlySet<string> = new Set([
+  SegmentContext.JsxValue,
+  SegmentContext.BranchThen,
+  SegmentContext.BranchElse,
+  SegmentContext.ForRender,
+  SegmentContext.Projection,
+  SegmentContext.DynamicSlot,
+  SegmentContext.DynamicTag,
+  SegmentContext.SlotContent,
+  SegmentContext.PendingContent,
+  SegmentContext.PendingFallback,
+  SegmentContext.CatchContent,
+  SegmentContext.CatchFallback,
+]);
+
+/** A manifest keeps only a segment's context name, so a chunk's kind is told by it. */
+export function isRenderPartContext(ctxName: string): boolean {
+  return RENDER_PART_CONTEXTS.has(ctxName);
 }

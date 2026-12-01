@@ -63,6 +63,7 @@ describe('convertManifestToBundleGraph', () => {
       inline_INLINE: { ctxKind: 'function', ctxName: '$' },
       card_CARD: { ctxKind: 'function', ctxName: 'component$' },
       styles_STYLES: { ctxKind: 'function', ctxName: 'useStylesScoped$' },
+      arm_ARM: { ctxKind: 'function', ctxName: 'branch:then' },
     };
     const kindOfChunkWith = (chunkSymbols: string[]) => {
       const graph = convertManifestToBundleGraph({
@@ -90,6 +91,10 @@ describe('convertManifestToBundleGraph', () => {
 
     test('marks a chunk that holds only a render function or styles as a component chunk', () => {
       expect(kindOfChunkWith(['card_CARD', 'styles_STYLES'])).toBe(COMPONENT);
+    });
+
+    test('marks a render chunk that also holds a branch arm as a component chunk', () => {
+      expect(kindOfChunkWith(['card_CARD', 'arm_ARM'])).toBe(COMPONENT);
     });
 
     test('a chunk that holds a handler and a task counts as a handler chunk', () => {

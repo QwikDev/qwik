@@ -280,7 +280,7 @@ export function lowerRenderExpression(expression: Expression, ctx: LowerContext)
     const computed = lowerComputedExpressionValue(
       expression,
       ctx,
-      'content',
+      SegmentContext.Content,
       QrlPayloadKind.Function,
       BoundaryRole.Content
     );

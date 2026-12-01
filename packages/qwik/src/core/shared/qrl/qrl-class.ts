@@ -54,40 +54,6 @@ export const resolveQrlAhead = (qrl: QRL<any>): void => {
 
 const PRELOAD_WAIT_LIMIT_MS = 10_000;
 
-const preloadWaitFailure = (waitingSymbol: string, cause?: unknown): Error => {
-  const err = qErrorWithoutStop(QError.codeNotPreloaded);
-  if (cause !== undefined) {
-    (err as Error & { cause?: unknown }).cause = cause;
-  }
-  failedImportSymbols.set(err, getFailedImportSymbol(cause) ?? waitingSymbol);
-  return err;
-};
-
-const waitWithinPreloadLimit = (
-  preloads: Promise<unknown>,
-  findMorePreloads: () => Promise<unknown> | undefined,
-  waitingSymbol: string
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const fail = (cause?: unknown) => {
-      clearTimeout(timer);
-      reject(preloadWaitFailure(waitingSymbol, cause));
-    };
-    const timer = setTimeout(fail, PRELOAD_WAIT_LIMIT_MS);
-    const waitFor = (pending: Promise<unknown>) => {
-      pending.then(() => {
-        const morePreloads = findMorePreloads();
-        if (morePreloads) {
-          waitFor(morePreloads);
-          return;
-        }
-        clearTimeout(timer);
-        resolve();
-      }, fail);
-    };
-    waitFor(preloads);
-  });
-
 export type QrlCaptures = Readonly<unknown[]> | string | null;
 
 /** @internal */
@@ -342,25 +308,17 @@ const qrlCallFn = function <TYPE>(
   ...args: QrlArgs<TYPE>
 ): ValueOrPromise<QrlReturn<TYPE>> {
   const qrl = getInstance<TYPE>(this);
-  if (qrl.resolved) {
-    const preloads = waitForPreloadsReachableFrom(qrl, args);
-    if (!preloads) {
-      return (qrl.resolved as any).apply(withThis, args);
-    }
-    const ctx = tryGetInvokeContext();
-    return preloads.then(() => invokeApply.call(withThis, ctx, qrl.resolved as any, args));
+  const preloads = qrl.resolved && waitForPreloadsReachableFrom(qrl, args);
+  if (qrl.resolved && !preloads) {
+    return (qrl.resolved as any).apply(withThis, args);
   }
-
-  // Not resolved yet: we'll return a promise
-
-  // grab the context while we are sync
   const ctx = tryGetInvokeContext();
-
-  return qrlResolveCode.call(qrl, ctx?.$container$).then(() => {
-    const run = () => invokeApply.call(withThis, ctx, qrl.resolved as any, args);
-    const preloads = waitForPreloadsReachableFrom(qrl, args);
-    return preloads ? preloads.then(run) : run();
-  });
+  const run = () => invokeApply.call(withThis, ctx, qrl.resolved as any, args);
+  return preloads
+    ? preloads.then(run)
+    : qrlResolveCode
+        .call(qrl, ctx?.$container$)
+        .then(() => maybeThen(waitForPreloadsReachableFrom(qrl, args), run));
 };
 
 const qrlWithCaptures = function <TYPE>(
@@ -403,10 +361,9 @@ const qrlResolve = async function <TYPE>(
   container?: Container
 ): Promise<TYPE> {
   const qrl = getInstance<TYPE>(this);
-  return maybeThen($resolve$(qrl, container), () => {
-    const preloads = waitForPreloadsReachableFrom(qrl);
-    return preloads ? preloads.then(() => qrl.resolved!) : qrl.resolved!;
-  });
+  return maybeThen($resolve$(qrl, container), () =>
+    maybeThen(waitForPreloadsReachableFrom(qrl), () => qrl.resolved!)
+  );
 };
 
 const qrlGetSymbol = function <TYPE>(this: QRLClass<TYPE> | QRLCallable<TYPE>): string {
@@ -634,7 +591,11 @@ const findPreloadsReachableFrom = (
   qrl: QRLClass<unknown>,
   args?: readonly unknown[]
 ): Promise<unknown> | undefined => {
-  if (!loadingHolder.inFlight || qrl.$lazy$.$chunk$ === '') {
+  if (
+    !loadingHolder.inFlight ||
+    qrl.$lazy$.$chunk$ === '' ||
+    (qTest ? isServerPlatform() : isServer)
+  ) {
     return;
   }
   if (typeof qrl.$captures$ === 'string' && qrl.$container$) {
@@ -649,14 +610,31 @@ const waitForPreloadsReachableFrom = (
   args?: readonly unknown[]
 ): Promise<unknown> | undefined => {
   const preloads = findPreloadsReachableFrom(qrl, args);
-  return (
-    preloads &&
-    waitWithinPreloadLimit(
-      preloads,
-      () => findPreloadsReachableFrom(qrl, args),
-      qrl.$lazy$.$symbol$
-    )
-  );
+  if (!preloads) {
+    return;
+  }
+  return new Promise<void>((resolve, reject) => {
+    const fail = (cause?: unknown) => {
+      clearTimeout(timer);
+      const error = qErrorWithoutStop(QError.codeNotPreloaded);
+      if (cause !== undefined) {
+        (error as Error & { cause?: unknown }).cause = cause;
+      }
+      failedImportSymbols.set(error, getFailedImportSymbol(cause) ?? qrl.$lazy$.$symbol$);
+      reject(error);
+    };
+    const timer = setTimeout(fail, PRELOAD_WAIT_LIMIT_MS);
+    const checkAgain = () => {
+      const next = findPreloadsReachableFrom(qrl, args);
+      if (next) {
+        next.then(checkAgain, fail);
+      } else {
+        clearTimeout(timer);
+        resolve();
+      }
+    };
+    preloads.then(checkAgain, fail);
+  });
 };
 
 // Wrap functions to provide their lexical scope

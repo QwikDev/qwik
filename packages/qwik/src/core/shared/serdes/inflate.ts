@@ -46,17 +46,10 @@ import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
 
-interface LoadingHolder {
-  inFlight: number;
-  preloads: WeakMap<object, Promise<unknown>>;
-}
-export const loadingHolder = /*#__PURE__*/ registerSingleton<LoadingHolder>(
-  'loadingHolder',
-  () => ({
-    inFlight: 0,
-    preloads: new WeakMap(),
-  })
-);
+export const loadingHolder = /*#__PURE__*/ registerSingleton('loadingHolder', () => ({
+  inFlight: 0,
+  preloads: new WeakMap<object, Promise<unknown>>(),
+}));
 
 const PRELOAD_RETRY_DELAY_MS = 1_000;
 

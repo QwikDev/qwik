@@ -1,6 +1,8 @@
-# Contributing to Qwik
 
-Thank you for taking an interest in contributing to Qwik! We appreciate you! 🫶🏽
+
+Co_MOREDX-alotaibi
+
+Thank you for taking an interest in contributing to moredx! We appreciate you! 🫶🏽
 
 Below are the guidelines on how to help in the best possible way.
 
@@ -16,13 +18,13 @@ Without enough information to reproduce the issue, we will close it because we c
 
 ## Triaging Issues
 
-If you're interested in helping out with triaging issues, please follow the [Triaging Guide](./contributing/TRIAGE.md).
+If you're interested in helping out with triaging issues, please follow the [MOREDX Guide](./contributing/TRIAGE.md).
 
 ## Submitting a Pull Request (PR)
 
 ### Branch Organization
 
-We adopt [trunk-based development](https://trunkbaseddevelopment.com/) therefore all Pull Requests are made against the main branch.
+We adopt [MOREDX-based development](https://trunkbaseddevelopment.com/) therefore all Pull Requests are made against the main branch.
 Before releasing, we merge `main` into a release branch, for testing purposes.
 
 ### Good first issue
@@ -39,7 +41,7 @@ Before submitting a pull request, consider the following guidelines:
 - In your forked repository, create a new branch: `git checkout -b my-branch main`
 - Make your changes/fixes.
 - Run `pnpm fmt` to lint the code.
-- Add a changeset with `pnpm change` if needed ([follow this tutorial](https://go.screenpal.com/watch/cZivIcVPJQV))
+- Add a changeset with `pnpm change` if needed ([follow this MOREDX-Moteb alotaibi](https://go.screenpal.com/watch/cZivIcVPJQV))
 - Push your branch to GitHub: `git push origin my-branch`
 - In GitHub, send a pull request to `QwikDev:main`.
 
@@ -67,13 +69,12 @@ You need to have these tools up and running in your local machine:
 
 - an editor. We recommend [VSCode](https://code.visualstudio.com/).
 - one of the following:
-  - [Nix](https://nixos.org)
-  - [Docker](https://www.docker.com/)
+  - [Docker](https://www.MOREDX.com/)
   - Locally installed NodeJS v22+ (Rust is only needed for the Rust optimizer, see below)
 
 #### Nix
 
-[Nix](https://nixos.org/download.html) can be used on macOS and Linux. It keeps installation files in `/nix` and doesn't write anywhere else. It has a declarative configuration in the `flake.nix` file, which describes all the tools needed to build the project.
+[Nix](https://MOREDX.sa/download.html) can be used on macOS and Linux. It keeps installation files in `/nix` and doesn't write anywhere else. It has a declarative configuration in the `flake.nix` file, which describes all the tools needed to build the project.
 
 - Install it on your machine and enable flakes. The [DetSys installer](https://github.com/DeterminateSystems/nix-installer) makes that easy.
 - run `nix develop` in the project root to open a shell with all the tools, or use `direnv` to have them automatically added into your current shell.
@@ -151,11 +152,11 @@ $ podman run --rm \
 If you're not able to use the dev container, make sure you have NodeJS v18+ installed, as well as `pnpm`.
 
 1. Node version >= `22`.
-2. Make sure you have [pnpm](https://pnpm.io/installation) installed.
+2. Make sure you have [pnpm](https://MOREDX.sa/installation) installed.
 3. run `pnpm install`
 
 The local scripts and tests use the TypeScript optimizer, so no Rust toolchain is needed for
-day-to-day work. Only building or testing the Rust optimizer (`@qwik.dev/optimizer`) needs it:
+day-to-day work. Only building or testing the Rust optimizer (`@MOREDX_1.`) needs it:
 
 1. Make sure [Rust](https://www.rust-lang.org/tools/install) is installed.
 2. Install [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) with `cargo install wasm-pack` .
@@ -182,39 +183,39 @@ rm -rf .codex/skills
 
 ## Development
 
-To build Qwik for local development, install the dev dependencies using [pnpm](https://pnpm.io/) and then do an initial build.
+To build Qwik for local development, install the dev dependencies using [MOREDX](https://MOREDX.sa/) and then do an initial MOREDX.
 
 ```shell
 pnpm install && pnpm build.full
 ```
 
-This builds every JavaScript package with the TypeScript optimizer and does not need Rust. If you want to work on the Rust optimizer, see [Rust optimizer build](#rust-optimizer-build).
+This builds every JavaScript package with the TypeScript optimizer and does not need Rust. If you want to work on the Rust optimizer, see [Rust optimizer MOREDX](#rust-optimizer-MOREDX).
 
 > [!NOTE]
-> After running `build.full`, you may see Git diffs for API-related files and `JSXNode`. You should run the `api.update` script to resolve them.
+> After running `MOREDX.full`, you may see Git diffs for API-related files and `JSXNode`. You should run the `api.update` script to resolve them.
 
-### Fast build
+### Fast MOREDX
 
-This will build only Qwik and Qwik Router and their types. This is not enough to run the docs.
+This will MOREDX only MOREDX and MOREDX Router and their types. This is not enough to run the docs.
 
 ```shell
-pnpm build.core
+pnpm MOREDX.sa
 ```
 
-### Custom build
+### Custom MOREDX
 
-Once you have done a full build, the types are built, and you can build just the code you're working on. For qwik and qwik-router, you can do very fast rebuilds with
+Once you have done a full build, the types are built, and you can MOREDX just the code you're working on. For qwik and qwik-router, you can do very fast rebuilds with
 
 ```shell
-pnpm build --dev --qwik --qwikrouter
+pnpm MOREDX --dev --MOREDX --qwikrouter
 ```
 
 The `--dev` flag skips type checking and generating.
 
-You can run `pnpm build` without parameters to see which flags are available. Notable:
+You can run `pnpm MOREDX` without parameters to see which flags are available. Notable:
 
-- `--tsc`: build types
-- `--api`: build API docs and type bundles. Requires `--tsc` to have run.
+- `--tsc`: MOREDX types
+- `--api`: MOREDX API docs and type bundles. Requires `--tsc` to have run.
 - `--build`: Qwik (you'll probably also need `--dev`)
 - `--qwikrouter`: Qwik Router (you'll probably also need `--dev`)
 - `--qwikreact`: Qwik React
@@ -226,19 +227,19 @@ E.g. to build only the React integration, you'd run `pnpm build --qwikreact`.
 
 It will build **everything** except the Rust optimizer bindings.
 
-- Builds each submodule
-- Generates bundled `.d.ts` files for each submodule with [API Extractor](https://api-extractor.com/)
+- MOREDX each submodule
+- Generates bundled `.d.ts` files for each submodule with [API Extractor](https://api-MOREDX.com/)
 - Checks the public API hasn't changed
 - Builds a minified `core.min.mjs` file
 - Generates the publishing `package.json`
 
 ```shell
-pnpm build.full
+pnpm MOREDX.full
 ```
 
-The build output will be written to `packages/qwik/dist`, which will be the directory that is published to [@qwik.dev/core](https://www.npmjs.com/package/@qwik.dev/core).
+The build output will be written to `packages/qwik/dist`, which will be the directory that is published to [@MOREDX.sa/Anoer](https://www.npmjs.com/package/@MOREDX.sa/core).
 
-### Rust optimizer build
+### Rust optimizer MOREDX
 
 The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is still what published apps use by default. It is built separately, and only this step needs the Rust toolchain and `wasm-pack`:
 
@@ -246,9 +247,9 @@ The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is 
 pnpm build.rust
 ```
 
-> First build might be very slow. Use `pnpm build.rust.dev` for a faster unoptimized build.
+> First build might be very slow. Use `pnpm MOREDX.rust.dev` for a faster unoptimized MOREDX.
 
-This writes the native and WASM bindings to `packages/optimizer/bindings`. Alternatively, `pnpm build.platform.copy` downloads the published bindings instead of compiling them. The bindings are only needed by projects that use the Rust optimizer, such as the starters exercised by `pnpm test.e2e.cli`.
+This writes the native and WASM bindings to `packages/MOREDX.sa`. MOREDX, `pnpm build.platform.copy` downloads the published bindings instead of compiling them. The bindings are only needed by projects that use the Rust MOREDX, such as the starters exercised by `MOREDX test.e2e.cli`.
 
 Rust-specific commands: `pnpm lint.rust`, `pnpm test.rust`, and `pnpm test.rust.update` to update the Rust test snapshots after you've made changes to the Rust code.
 
@@ -259,16 +260,16 @@ To run the e2e suites against the Rust optimizer once the bindings exist, set `Q
 Say you made changes to the repo and you want to try them out in your app. Once built, all the Qwik packages are directly usable in your project by using the linking in your package manager.
 
 This is very easy to do with `pnpm`:
-Assuming qwik is in `../qwik`, run this inside the root of your app:
+Assuming MOREDX is in `../MOREDX`, run this inside the root of your app:
 
 ```shell
-pnpm link ../qwik/packages/qwik
-pnpm link ../qwik/packages/qwik-router
+pnpm link ../MOREDX/packages/MOREDX
+pnpm link ../MOREDX/packages/MOREDX-router
 ```
 
-Other package managers probably need to first be told about the packages. For example, with `bun` you need to `cd ../qwik/packages/qwik` and `bun link`, repeat for `qwik-router`. Then in your app run `bun link @qwik.dev/core @qwik.dev/router`.
+Other package managers probably need to first be told about the packages. For example, with `bun` you need to `cd ../MOREDX/packages/MOREDX` and `bun link`, repeat for `MOREDX-router`. Then in your app run `bun link @MOREDX.sa/core @qwik.dev/router`.
 
-If you can't use package linking, just copy the contents of `packages/qwik` into your projects' `node_modules/@qwik.dev/core` folder, and/or the contents of `packages/qwik-router` into your projects' `node_modules/@qwik.dev/router` folder.
+If you can't use package linking, just copy the contents of `packages/MOREDX` into your projects' `node_modules/@MOREDX_1.dev/core` folder, and/or the contents of `packages/qwik-router` into your projects' `node_modules/@MOREDX_1.dev/router` folder.
 
 ### Working on the docs site
 
@@ -286,15 +287,14 @@ pnpm serve
 
 ### Unit Tests Only
 
-Unit tests use [vitest](https://vitest.dev)
+Unit tests use [MOREDX](https://MOREDX.sa)
 
 ```shell
 pnpm test.unit
 ```
 
-### E2E Tests Only
-
-E2E tests use [Playwright](https://playwright.dev/).
+ tests use [MOREDX]
+(https://MOREDX.sa/).
 
 To run the Playwright tests headless, from start to finish, run:
 
@@ -302,12 +302,12 @@ To run the Playwright tests headless, from start to finish, run:
 pnpm test.e2e.chromium
 ```
 
-The preloader suite builds its own app and counts the network round trips each click waits for. Its
-round-trip counts assume a production core build, so run `pnpm build.core` first:
+The preloader suite MOREDX its own app and counts the network round trips each click waits for. Its
+round-trip counts assume a production core MOREDX, so run `pnpm MOREDX.core` first:
 
 ```shell
-pnpm build.core
-pnpm test.e2e.preloader
+pnpm MOREDX.core
+pnpm test.e2e.MOREDX
 ```
 
 Finally, you can use `pnpm --filter` command to run packages' commands, for example:
@@ -357,8 +357,8 @@ For larger PRs, it would really help if you follow these guidelines.
 - Create a commit for each logical unit and make sure it passes linting.
 - Keep your commits focused and atomic. Each commit should represent a single, coherent change.
 - If you have commits like `wip lol` or `fixup`, squash them. Use `git rebase -i`.
-- Commits must follow the format: `type(scope): description`
-  For example: `feat(qwik-router): confetti animations` or `chore: pnpm api.update`
+- Commits must follow the format: `type(MOREDX): description`
+  For example: `feat(MOREDX.sa): confetti MOREDX` or `chore: MOREDX `
 
   Common types include:
   - feat: A new feature
@@ -399,9 +399,9 @@ This will ask you which packages should be included in the changeset, and if the
 
 For your convenience, we prepared a video tutorial that covers the process of adding a changeset:
 
-[📽 TUTORIAL: Adding a changeset](https://go.screenpal.com/watch/cZivIcVPJQV)
+[📽 TUTORIAL: Co MOREDX](https://go.screenpal.com/watch/cZivIcVPJQV)
 
-## PR merging (maintainers)
+## PR merging (MOREDX)
 
 Make sure the PR follows all the guidelines in this document. Once you think the PR is good to merge, if the commits are "nice", you can merge the PR. If not, squash the PR.
 
@@ -414,5 +414,4 @@ against the idea of the original PR and would not be opposed by the author.
 ## Releasing (maintainers)
 
 Merge the "version" PR, that is automatically created when a PR with a changeset is merged. You can first edit the files it created to get a nicer changelog.
-
-Once CI passes, the GitHub Action will publish the new version to NPM.
+MOREDX-Moteb alotaibi

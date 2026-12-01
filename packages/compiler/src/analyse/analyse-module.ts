@@ -33,7 +33,6 @@ import { createSegmentSymbolName, sanitizeSegmentName } from '../segment-identit
 import { QwikMarker } from '../words';
 import { recordEnvConstants } from './build-env';
 import { recordRootContexts } from './root-context';
-import { recordEventOnlyQrls } from './event-only';
 import { InvalidModuleError, UnsupportedError } from '../errors';
 import type { Node } from 'oxc-parser';
 import { recordBindingResults } from './results';
@@ -341,7 +340,6 @@ export async function analyseModule(
   recordBindingResults(lowerContext);
   recordEnvConstants(parsed.program, plan);
   recordRootContexts(plan, parsed.program, input.path);
-  recordEventOnlyQrls(plan, bindings);
   return finish();
 }
 

@@ -153,7 +153,9 @@ import {
   _next,
   _last,
   _prev,
-  qrl,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -161,18 +163,18 @@ import { __qwik_side as side, __qwik_fallback as fallback } from './component.ts
 const component_title_segment_0_2f0r0xivypjmx = (fallback) => {
   return fallback;
 };
-const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
-  'component_text_segment_1_1fh10tcowimfv'
-);
-const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
-  'component_text_segment_2_1fh117dstcoge'
-);
-const q_component_text_segment_3_1fh11lewq6qgx = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_3_1fh11lewq6qgx'),
-  'component_text_segment_3_1fh11lewq6qgx'
-);
+const component_text_segment_1_1fh10tcowimfv = (ctx0) => {
+  const [props, defaultValue] = _capturesObj._;
+  return createDynamicContent(props.a === void 0 ? defaultValue : props.a, ctx0);
+};
+const component_text_segment_2_1fh117dstcoge = (ctx0) => {
+  const [props, defaultValue0] = _capturesObj._;
+  return createDynamicContent(props.b === void 0 ? defaultValue0 : props.b, ctx0);
+};
+const component_text_segment_3_1fh11lewq6qgx = (ctx0) => {
+  const [props, defaultValue1] = _capturesObj._;
+  return createDynamicContent(props.label === void 0 ? defaultValue1 : props.label, ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<p><!><!><!><!><!><!></p>');
 
 export function default_component_3rg6kq1so9aio(
@@ -203,7 +205,7 @@ export function default_component_3rg6kq1so9aio(
     start0,
     end0,
     [],
-    q_component_text_segment_1_1fh10tcowimfv.w([props, defaultValue]),
+    _withCaptures(component_text_segment_1_1fh10tcowimfv, [props, defaultValue]),
     false,
     true
   );
@@ -215,7 +217,7 @@ export function default_component_3rg6kq1so9aio(
     start1,
     end1,
     [],
-    q_component_text_segment_2_1fh117dstcoge.w([props, defaultValue0]),
+    _withCaptures(component_text_segment_2_1fh117dstcoge, [props, defaultValue0]),
     false,
     true
   );
@@ -227,7 +229,7 @@ export function default_component_3rg6kq1so9aio(
     start2,
     end2,
     [],
-    q_component_text_segment_3_1fh11lewq6qgx.w([props, defaultValue1]),
+    _withCaptures(component_text_segment_3_1fh11lewq6qgx, [props, defaultValue1]),
     false,
     true
   );

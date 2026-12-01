@@ -228,7 +228,9 @@ import {
   createEventEffect,
   _first,
   _next,
-  qrl,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
   getActiveInvokeContextOrNull,
@@ -239,10 +241,10 @@ import { useCounter } from './hooks';
 const component_onClickqrl_segment_1_3rzjk4cwl942g = (_counter) => {
   return _counter.bump;
 };
-const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
-  'component_text_segment_2_1fh117dstcoge'
-);
+const component_text_segment_2_1fh117dstcoge = (ctx0) => {
+  const [_counter] = _capturesObj._;
+  return createDynamicContent(_counter.count.value, ctx0);
+};
 const Counter_tmpl0 = _createElementTemplate('<button><!><!></button>');
 
 export function Counter_component_3h2q15ekklxzt(props0, ctx) {
@@ -266,7 +268,7 @@ export function Counter_component_3h2q15ekklxzt(props0, ctx) {
         start0,
         end0,
         [],
-        q_component_text_segment_2_1fh117dstcoge.w([_counter]),
+        _withCaptures(component_text_segment_2_1fh117dstcoge, [_counter]),
         false,
         true
       );

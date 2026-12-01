@@ -107,7 +107,7 @@ export const page_log_segment_2_1y03b0ir1i422 = () => {
 {
   "origin": "routes/page.tsx",
   "name": "page_log_segment_2_1y03b0ir1i422",
-  "entry": null,
+  "entry": "routes/page.tsx_entry_App",
   "displayName": "page_log_segment_2",
   "hash": "1y03b0ir1i422",
   "canonicalFilename": "page.tsx_page_log_segment_2_1y03b0ir1i422",
@@ -135,7 +135,7 @@ export const page_q_e_click_segment_3_1tgmyucprga53 = () => {
 {
   "origin": "routes/page.tsx",
   "name": "page_q_e_click_segment_3_1tgmyucprga53",
-  "entry": null,
+  "entry": "routes/page.tsx_entry_App",
   "displayName": "page_q_e_click_segment_3",
   "hash": "1tgmyucprga53",
   "canonicalFilename": "page.tsx_page_q_e_click_segment_3_1tgmyucprga53",
@@ -263,7 +263,7 @@ export function App_component_gp60srxdjg41(props, ctx) {
 {
   "origin": "routes/page.tsx",
   "name": "App_component_gp60srxdjg41",
-  "entry": "routes/page.tsx_entry_App",
+  "entry": "routes/page.tsx_render_App",
   "displayName": "App_component",
   "hash": "gp60srxdjg41",
   "canonicalFilename": "page.tsx_App_component_gp60srxdjg41",
@@ -294,7 +294,7 @@ export function default_component_35o4hp7v19h6v(props, ctx) {
 {
   "origin": "routes/page.tsx",
   "name": "default_component_35o4hp7v19h6v",
-  "entry": "routes/page.tsx_entry_page",
+  "entry": "routes/page.tsx_render_page",
   "displayName": "default_component",
   "hash": "35o4hp7v19h6v",
   "canonicalFilename": "page.tsx_default_component_35o4hp7v19h6v",

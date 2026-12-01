@@ -10,6 +10,7 @@ import { createQwikPlugin, type NormalizedQwikPluginOptions } from './plugin';
 import { assert, describe, expect, test, vi } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import { flattenToChunkName, shortenChunkName } from './vite-utils';
+import { generateManifestFromBundles } from '../manifest';
 
 const cwd = process.cwd();
 
@@ -669,6 +670,148 @@ describe('debug chunk names', () => {
 
     expect(fileName).toBe(`build/${shortenChunkName(flattenToChunkName(relativeName))}.js`);
     expect(fileName.slice('build/'.length)).not.toContain('/');
+  });
+});
+
+describe('smart chunks on v3', () => {
+  const counter = `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  return <button onClick$={() => count.value++}>{count.value + 1}</button>;
+});
+`;
+
+  /** The ctxNames of the segments in a chunk and in every chunk it imports statically. */
+  const ctxNamesLoadedWith = (
+    { chunks, segmentChunks }: Awaited<ReturnType<typeof buildSmartDebugClient>>,
+    fileName: string
+  ) => {
+    const loaded = new Set<string>();
+    const visit = (file: string) => {
+      const chunk = chunks.find((chunk) => chunk.fileName === file);
+      if (loaded.has(file) || chunk === undefined) {
+        return;
+      }
+      loaded.add(file);
+      chunk.imports.forEach(visit);
+    };
+    visit(fileName);
+    return segmentChunks
+      .filter((segmentChunk) => loaded.has(segmentChunk.fileName!))
+      .map(({ segment }) => segment.ctxName);
+  };
+
+  const chunkOf = (
+    { segmentChunks }: Awaited<ReturnType<typeof buildSmartDebugClient>>,
+    ctxName: string
+  ) => segmentChunks.find(({ segment }) => segment.ctxName === ctxName)!;
+
+  test('keeps components out of the entry chunk', async () => {
+    const build = await buildSmartDebugClient(true, {
+      'app.tsx': `import { component$, useSignal } from '@qwik.dev/core';
+import { Modal } from './modal.tsx';
+export const App = component$(() => {
+  const open = useSignal(false);
+  return (
+    <div>
+      <button onClick$={() => (open.value = !open.value)}>toggle</button>
+      {open.value && <Modal />}
+    </div>
+  );
+});
+`,
+      'modal.tsx': `import { component$ } from '@qwik.dev/core';
+export const Modal = component$(() => {
+  return <p>modal</p>;
+});
+`,
+    });
+    const entryChunk = chunkOf(build, 'onClick$').fileName!;
+
+    expect(entryChunk).toBe('build/app.tsx_entry_App.js');
+    expect(ctxNamesLoadedWith(build, entryChunk)).not.toContain('component$');
+  });
+
+  test('gives a binding builder an exporting chunk', async () => {
+    const { chunks, segmentChunks } = await buildSmartDebugClient(true, { 'app.tsx': counter });
+    const bundles = Object.fromEntries(chunks.map((chunk) => [chunk.fileName, chunk]));
+    const manifest = generateManifestFromBundles(
+      path as any,
+      segmentChunks.map(({ segment }) => segment),
+      [],
+      bundles,
+      { rootDir: cwd, outDir: cwd } as any,
+      () => {},
+      (fileName) => fileName,
+      () => null
+    );
+    const builder = segmentChunks.find(({ segment }) => segment.ctxName === 'text')!.segment;
+    const builderChunk = manifest.mapping[builder.name];
+
+    expect(builderChunk).toBeDefined();
+    expect(bundles[builderChunk].exports).toContain(builder.name);
+  });
+
+  test('ships a binding builder with its handler', async () => {
+    const build = await buildSmartDebugClient(true, { 'app.tsx': counter });
+
+    expect(chunkOf(build, 'text').fileName).toBe(chunkOf(build, 'onClick$').fileName);
+  });
+
+  test('keeps handlers out of the render chunk when a builder calls a helper', async () => {
+    const build = await buildSmartDebugClient(true, {
+      'app.tsx': `import { component$, useSignal } from '@qwik.dev/core';
+import { formatLabel } from './label';
+export const App = component$(() => {
+  const x = useSignal(0);
+  return <button onClick$={() => x.value++}>{formatLabel(x.value)}</button>;
+});
+`,
+      label: `export const formatLabel = (value) => 'count: ' + value;
+`,
+    });
+    const renderChunk = chunkOf(build, 'component$').fileName!;
+
+    expect(ctxNamesLoadedWith(build, renderChunk)).not.toContain('onClick$');
+  });
+
+  test('keeps the entry chunk out of a render that calls a lifted function', async () => {
+    const build = await buildSmartDebugClient(true, {
+      'app.tsx': `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  function label(n: number) {
+    return 'n=' + n + count.value;
+  }
+  return <button onClick$={() => count.value++}>{label(1)}</button>;
+});
+`,
+    });
+    const renderChunk = chunkOf(build, 'component$').fileName!;
+
+    expect(ctxNamesLoadedWith(build, renderChunk)).not.toContain('onClick$');
+  });
+
+  const propTextHole = `import { component$, useSignal } from '@qwik.dev/core';
+export const Child = component$((props: any) => {
+  const count = useSignal(0);
+  return <button onClick$={() => count.value++}>{props.input.value}</button>;
+});
+`;
+
+  test('ships a prop text hole with the handlers', async () => {
+    const build = await buildSmartDebugClient(true, { 'app.tsx': propTextHole });
+    const entryChunk = chunkOf(build, 'onClick$').fileName!;
+
+    expect(chunkOf(build, 'text').fileName).toBe(entryChunk);
+    expect(ctxNamesLoadedWith(build, entryChunk)).not.toContain('component$');
+  });
+
+  test('keeps the entry chunk out of a render with a prop text hole', async () => {
+    const build = await buildSmartDebugClient(true, { 'app.tsx': propTextHole });
+    const renderChunk = chunkOf(build, 'component$').fileName!;
+
+    expect(ctxNamesLoadedWith(build, renderChunk)).not.toContain('onClick$');
   });
 });
 

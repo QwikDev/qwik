@@ -55,6 +55,7 @@ import {
   type QrlResolver,
   syncQrlHoists,
 } from './qrl-chunks';
+import { isValueContentHole } from './entry-strategy';
 import { requestBindingImport } from './emit-import';
 import {
   deferRenderAfterTasks,
@@ -738,7 +739,10 @@ class CsrModuleEmitter implements QwikModuleEmitter {
     statements: string[],
     pass: RenderPass
   ): void {
-    const render = this.lazyRenderReference(op.render, pass.names.props);
+    const { qrl } = this.resolveQrlUse(op.render, pass.names.props);
+    const render = isValueContentHole(this.module, qrl)
+      ? this.capturedValueReference(op.render, pass.names.props)
+      : this.lazyRenderReference(op.render, pass.names.props);
     const content = pass.next(QwikGenWord.Content);
     this.imports.add(QwikWord.CreateContentBlock);
     statements.push(

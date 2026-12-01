@@ -67,6 +67,9 @@ import {
   qrl,
   _first,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
   getActiveInvokeContextOrNull,
@@ -77,10 +80,10 @@ const q_component_useTaskqrl_segment_0_1og80iqmttt5c = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_useTaskqrl_segment_0_1og80iqmttt5c'),
   'component_useTaskqrl_segment_0_1og80iqmttt5c'
 );
-const q_linked_content_0_3641q2pvcvlmq = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_linked_content_0_3641q2pvcvlmq'),
-  'linked_content_0_3641q2pvcvlmq'
-);
+const linked_content_0_3641q2pvcvlmq = (ctx0) => {
+  const [count] = _capturesObj._;
+  return createDynamicContent(count.value, ctx0);
+};
 const component_Cmp_segment_1_bwgkxp2c60y4_tmpl0 =
   _createElementTemplate('<a href="/x"><!><!></a>');
 
@@ -98,7 +101,7 @@ export const component_Cmp_segment_1_bwgkxp2c60y4 = (props, ctx) => {
         start0,
         end0,
         [],
-        q_linked_content_0_3641q2pvcvlmq.w([count]),
+        _withCaptures(linked_content_0_3641q2pvcvlmq, [count]),
         false,
         true
       );

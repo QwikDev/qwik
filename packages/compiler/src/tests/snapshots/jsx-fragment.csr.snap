@@ -111,11 +111,17 @@ export const component_slot_render_segment_1_3b0tauy2p1nv1 = (ctx) => {
 */
 ============================= src/component.tsx_component_slot_render_segment_2_3b0t9ouqyjhtg.js (ENTRY POINT)==
 
-import { _capturesObj, _createRangeMarkers, qrl, createContentBlock } from '@qwik.dev/core';
-const q_component_content_segment_3_18523gi7fg5bn = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_3_18523gi7fg5bn'),
-  'component_content_segment_3_18523gi7fg5bn'
-);
+import {
+  _capturesObj,
+  _createRangeMarkers,
+  createDynamicContent,
+  _withCaptures,
+  createContentBlock,
+} from '@qwik.dev/core';
+const component_content_segment_3_18523gi7fg5bn = (ctx0) => {
+  const [stored] = _capturesObj._;
+  return createDynamicContent(stored, ctx0);
+};
 
 export const component_slot_render_segment_2_3b0t9ouqyjhtg = (ctx) => {
   const [stored] = _capturesObj._;
@@ -125,7 +131,7 @@ export const component_slot_render_segment_2_3b0t9ouqyjhtg = (ctx) => {
     range0[0],
     range0[1],
     [],
-    q_component_content_segment_3_18523gi7fg5bn.w([stored]),
+    _withCaptures(component_content_segment_3_18523gi7fg5bn, [stored]),
     false,
     true
   );

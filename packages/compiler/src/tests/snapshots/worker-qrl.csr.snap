@@ -92,6 +92,9 @@ import {
   qrl,
   _first,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -99,10 +102,10 @@ const q_component_q_e_click_segment_1_2xwyfnber1kpg = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_1_2xwyfnber1kpg'),
   'component_q_e_click_segment_1_2xwyfnber1kpg'
 );
-const q_linked_content_0_3641q2pvcvlmq = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_linked_content_0_3641q2pvcvlmq'),
-  'linked_content_0_3641q2pvcvlmq'
-);
+const linked_content_0_3641q2pvcvlmq = (ctx0) => {
+  const [count] = _capturesObj._;
+  return createDynamicContent(count.value, ctx0);
+};
 const App_tmpl0 = _createElementTemplate('<button><!><!></button>');
 
 export function App_component_d9hqa5uju2ca(props, ctx) {
@@ -116,7 +119,7 @@ export function App_component_d9hqa5uju2ca(props, ctx) {
     start0,
     end0,
     [],
-    q_linked_content_0_3641q2pvcvlmq.w([count]),
+    _withCaptures(linked_content_0_3641q2pvcvlmq, [count]),
     false,
     true
   );

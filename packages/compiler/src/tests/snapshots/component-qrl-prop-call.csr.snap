@@ -49,11 +49,19 @@ export const component_text_segment_0_1fh10fbkzokfc = (ctx0) => {
 */
 ============================= src/component.tsx_ProductRelations_component_1ip78ju5ryj73.js (ENTRY POINT)==
 
-import { _first, _next, qrl, createContentBlock, _createElementTemplate } from '@qwik.dev/core';
-const q_component_text_segment_0_1fh10fbkzokfc = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_0_1fh10fbkzokfc'),
-  'component_text_segment_0_1fh10fbkzokfc'
-);
+import {
+  _first,
+  _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
+  createContentBlock,
+  _createElementTemplate,
+} from '@qwik.dev/core';
+const component_text_segment_0_1fh10fbkzokfc = (ctx0) => {
+  const [props] = _capturesObj._;
+  return createDynamicContent(props.render$(['from render$']), ctx0);
+};
 const ProductRelations_tmpl0 = _createElementTemplate('<div><!><!></div>');
 
 export function ProductRelations_component_1ip78ju5ryj73(props, ctx) {
@@ -65,7 +73,7 @@ export function ProductRelations_component_1ip78ju5ryj73(props, ctx) {
     start0,
     end0,
     [],
-    q_component_text_segment_0_1fh10fbkzokfc.w([props]),
+    _withCaptures(component_text_segment_0_1fh10fbkzokfc, [props]),
     false,
     true
   );

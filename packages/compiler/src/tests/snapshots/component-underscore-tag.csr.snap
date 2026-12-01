@@ -31,14 +31,15 @@ import {
   _capturesObj,
   _first,
   _next,
-  qrl,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
-const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
-  'component_text_segment_1_1fh10tcowimfv'
-);
+const component_text_segment_1_1fh10tcowimfv = (ctx0) => {
+  const [props] = _capturesObj._;
+  return createDynamicContent(props.text, ctx0);
+};
 const component_jsx_segment_0_38vnjku9rukc6_tmpl0 = _createElementTemplate('<p><!><!></p>');
 
 export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
@@ -51,7 +52,7 @@ export const component_jsx_segment_0_38vnjku9rukc6 = (ctx) => {
     start0,
     end0,
     [],
-    q_component_text_segment_1_1fh10tcowimfv.w([props]),
+    _withCaptures(component_text_segment_1_1fh10tcowimfv, [props]),
     false,
     true
   );

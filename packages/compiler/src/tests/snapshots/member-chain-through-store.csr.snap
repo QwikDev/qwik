@@ -23,11 +23,19 @@ export { Label };
 export { default_component_3rg6kq1so9aio as default };
 ============================= src/component.tsx_Label_component_wb6mvjz2qh8n.js (ENTRY POINT)==
 
-import { _first, _next, qrl, createContentBlock, _createElementTemplate } from '@qwik.dev/core';
-const q_linked_content_0_3641q2pvcvlmq = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_linked_content_0_3641q2pvcvlmq'),
-  'linked_content_0_3641q2pvcvlmq'
-);
+import {
+  _first,
+  _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
+  createContentBlock,
+  _createElementTemplate,
+} from '@qwik.dev/core';
+const linked_content_0_3641q2pvcvlmq = (ctx0) => {
+  const [props] = _capturesObj._;
+  return createDynamicContent(props.label, ctx0);
+};
 const Label_tmpl0 = _createElementTemplate('<b><!><!></b>');
 
 export function Label_component_wb6mvjz2qh8n(props, ctx) {
@@ -39,7 +47,7 @@ export function Label_component_wb6mvjz2qh8n(props, ctx) {
     start0,
     end0,
     [],
-    q_linked_content_0_3641q2pvcvlmq.w([props]),
+    _withCaptures(linked_content_0_3641q2pvcvlmq, [props]),
     false,
     true
   );
@@ -143,6 +151,9 @@ import {
   createComponent,
   _replaceMarker,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   createTemplate,
 } from '@qwik.dev/core';
@@ -151,10 +162,10 @@ const q_component_label_segment_0_871tb4lt4479 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_label_segment_0_871tb4lt4479'),
   'component_label_segment_0_871tb4lt4479'
 );
-const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
-  'component_text_segment_1_1fh10tcowimfv'
-);
+const component_text_segment_1_1fh10tcowimfv = (ctx0) => {
+  const [item] = _capturesObj._;
+  return createDynamicContent(item.meta.label, ctx0);
+};
 const default_tmpl0 = createTemplate('<!><span><!><!></span>');
 
 export function default_component_3rg6kq1so9aio(props0, ctx) {
@@ -184,7 +195,7 @@ export function default_component_3rg6kq1so9aio(props0, ctx) {
     start0,
     end0,
     [],
-    q_component_text_segment_1_1fh10tcowimfv.w([item]),
+    _withCaptures(component_text_segment_1_1fh10tcowimfv, [item]),
     false,
     true
   );

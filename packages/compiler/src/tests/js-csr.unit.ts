@@ -350,6 +350,40 @@ export default component$((props: Record<string, unknown>) => {
     expect(text.code).toContain(`export const ${text.segment!.name} = `);
   });
 
+  const propTextHole = `import { component$ } from '@qwik.dev/core';
+
+export default component$((props: any) => {
+  return <p>{props.input.value}</p>;
+});
+`;
+
+  test('prints a content hole inline: <p>{input.value}</p> with input a prop declares no lazy qrl for it', async () => {
+    const modules = await clientModules(propTextHole);
+    const hole = segmentOf(modules, 'text');
+    const render = renderOf(modules);
+    expect(render).not.toContain(`q_${hole.segment!.name}`);
+    expect(render).toContain(`const ${hole.segment!.name} = ${exportedFunction(hole)};`);
+  });
+
+  test("still emits the content hole's segment file: <p>{input.value}</p> with input a prop outputs the segment", async () => {
+    const modules = await clientModules(propTextHole);
+    const hole = segmentOf(modules, 'text');
+    expect(hole.code).toContain(`export const ${hole.segment!.name} = `);
+  });
+
+  test('keeps a content hole that renders lazy: {props.node ?? <b>x</b>} is still a qrl(() => import(…))', async () => {
+    const modules = await clientModules(`import { component$ } from '@qwik.dev/core';
+
+export default component$((props: any) => {
+  return <p>{props.node ?? <b>x</b>}</p>;
+});
+`);
+    const hole = segmentOf(modules, 'content');
+    expect(renderOf(modules)).toContain(
+      `const q_${hole.segment!.name} = /*#__PURE__*/ qrl(() => import(`
+    );
+  });
+
   test('keeps a segment that renders imported: a row render stays a static import', async () => {
     const modules = await clientModules(`import { component$, useSignal } from '@qwik.dev/core';
 

@@ -45,14 +45,15 @@ import {
   _capturesObj,
   _first,
   _next,
-  qrl,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
-const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
-  'component_text_segment_2_1fh117dstcoge'
-);
+const component_text_segment_2_1fh117dstcoge = (ctx0) => {
+  const [list] = _capturesObj._;
+  return createDynamicContent(list, ctx0);
+};
 const component_jsx_segment_1_38vnjyvdoomcp_tmpl0 = _createElementTemplate('<div><!><!></div>');
 
 export const component_jsx_segment_1_38vnjyvdoomcp = (ctx) => {
@@ -65,7 +66,7 @@ export const component_jsx_segment_1_38vnjyvdoomcp = (ctx) => {
     start0,
     end0,
     [],
-    q_component_text_segment_2_1fh117dstcoge.w([list]),
+    _withCaptures(component_text_segment_2_1fh117dstcoge, [list]),
     false,
     true
   );

@@ -114,6 +114,9 @@ import {
   _last,
   _prev,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -122,14 +125,14 @@ const q_component_jsx_segment_0_38vnjku9rukc6 = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_0_38vnjku9rukc6'),
   'component_jsx_segment_0_38vnjku9rukc6'
 );
-const q_component_content_segment_1_185248kf949cp = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_1_185248kf949cp'),
-  'component_content_segment_1_185248kf949cp'
-);
-const q_component_content_segment_2_185232h3im3b4 = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_2_185232h3im3b4'),
-  'component_content_segment_2_185232h3im3b4'
-);
+const component_content_segment_1_185248kf949cp = (ctx0) => {
+  const [content] = _capturesObj._;
+  return createDynamicContent(content, ctx0);
+};
+const component_content_segment_2_185232h3im3b4 = (ctx0) => {
+  const [alias] = _capturesObj._;
+  return createDynamicContent(alias, ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<main><!><!><!><!></main>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {
@@ -144,7 +147,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start0,
     end0,
     [],
-    q_component_content_segment_1_185248kf949cp.w([content]),
+    _withCaptures(component_content_segment_1_185248kf949cp, [content]),
     false,
     true
   );
@@ -156,7 +159,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start1,
     end1,
     [],
-    q_component_content_segment_2_185232h3im3b4.w([alias]),
+    _withCaptures(component_content_segment_2_185232h3im3b4, [alias]),
     false,
     true
   );

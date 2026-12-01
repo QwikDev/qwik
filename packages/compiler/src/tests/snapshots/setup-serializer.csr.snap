@@ -153,6 +153,9 @@ import {
   _last,
   _prev,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -164,14 +167,14 @@ const q_component_date_segment_1_89fc8zvxt5qk = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_date_segment_1_89fc8zvxt5qk'),
   'component_date_segment_1_89fc8zvxt5qk'
 );
-const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
-  'component_text_segment_2_1fh117dstcoge'
-);
-const q_component_text_segment_3_1fh11lewq6qgx = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_3_1fh11lewq6qgx'),
-  'component_text_segment_3_1fh11lewq6qgx'
-);
+const component_text_segment_2_1fh117dstcoge = (ctx0) => {
+  const [count] = _capturesObj._;
+  return createDynamicContent(count.value.n, ctx0);
+};
+const component_text_segment_3_1fh11lewq6qgx = (ctx0) => {
+  const [date] = _capturesObj._;
+  return createDynamicContent(date.value.getFullYear(), ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<span><!><!><!><!></span>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {
@@ -186,7 +189,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start0,
     end0,
     [],
-    q_component_text_segment_2_1fh117dstcoge.w([count]),
+    _withCaptures(component_text_segment_2_1fh117dstcoge, [count]),
     false,
     true
   );
@@ -198,7 +201,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start1,
     end1,
     [],
-    q_component_text_segment_3_1fh11lewq6qgx.w([date]),
+    _withCaptures(component_text_segment_3_1fh11lewq6qgx, [date]),
     false,
     true
   );

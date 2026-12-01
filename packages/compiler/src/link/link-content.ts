@@ -43,6 +43,7 @@ export function linkContent(module: LinkedModule, qrlIndex: ReadonlyMap<string, 
     }
   }
   module.lifetimes = [...module.lifetimes];
+  const synthesizedIds = new Set<string>();
   const convert = (op: LinkedOp): LinkedOp => {
     if (op.op !== OpKind.Hole || op.shape === Shape.Text) {
       return mapChildOps(op, convert);
@@ -101,10 +102,15 @@ export function linkContent(module: LinkedModule, qrlIndex: ReadonlyMap<string, 
           bodyKind: FnBodyKind.Expression,
         },
         propsParts: [],
-        dependencies: { bindings: captures.map((capture) => capture.binding), qrls: [] },
+        dependencies: {
+          bindings: captures.map((capture) => capture.binding),
+          qrls: [],
+          functions: functions.map(({ use }) => use.qrl),
+        },
         delivery: { d: DeliveryKind.Chunk },
       };
       module.qrls.push(qrl);
+      synthesizedIds.add(id);
       render = { qrl: id, args };
     } else {
       throw new Error(`Cannot link dynamic content in ${module.path}: ${value.v}`);
@@ -133,6 +139,21 @@ export function linkContent(module: LinkedModule, qrlIndex: ReadonlyMap<string, 
     ...qrl,
     dependencies: collectQrlDependencies(module, qrl),
   }));
+  const synthesized = new Map<string, LinkedQrl>();
+  for (const qrl of module.qrls) {
+    if (synthesizedIds.has(qrl.id)) {
+      synthesized.set(qrl.id, qrl);
+    }
+  }
+  // A synthesized hole joins the root of the segment whose render holds it.
+  for (const host of module.qrls) {
+    for (const id of host.dependencies.qrls) {
+      const hole = synthesized.get(id);
+      if (hole !== undefined && host.rootContext !== undefined) {
+        hole.rootContext = host.rootContext;
+      }
+    }
+  }
 }
 
 /** The one binding a read value depends on: a signal, or the props record behind a member. */

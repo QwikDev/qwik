@@ -291,11 +291,17 @@ export const component_text_segment_5_1fh12dh4juuhz = (count) => {
 */
 ============================= src/component.tsx_component_slot_render_segment_6_3b0t84qbb79rc.js (ENTRY POINT)==
 
-import { _capturesObj, _createRangeMarkers, qrl, createContentBlock } from '@qwik.dev/core';
-const q_component_text_segment_7_1fh135jcdiyj1 = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_7_1fh135jcdiyj1'),
-  'component_text_segment_7_1fh135jcdiyj1'
-);
+import {
+  _capturesObj,
+  _createRangeMarkers,
+  createDynamicContent,
+  _withCaptures,
+  createContentBlock,
+} from '@qwik.dev/core';
+const component_text_segment_7_1fh135jcdiyj1 = (ctx0) => {
+  const [store] = _capturesObj._;
+  return createDynamicContent(store.item.label, ctx0);
+};
 
 export const component_slot_render_segment_6_3b0t84qbb79rc = (ctx) => {
   const [store] = _capturesObj._;
@@ -305,7 +311,7 @@ export const component_slot_render_segment_6_3b0t84qbb79rc = (ctx) => {
     range0[0],
     range0[1],
     [],
-    q_component_text_segment_7_1fh135jcdiyj1.w([store]),
+    _withCaptures(component_text_segment_7_1fh135jcdiyj1, [store]),
     false,
     true
   );

@@ -162,6 +162,9 @@ import {
   _last,
   _prev,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   createTextExpressionEffect,
   _createElementTemplate,
@@ -175,10 +178,10 @@ const q_component_q_e_click_segment_0_2xwyg1cinvmpz = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_0_2xwyg1cinvmpz'),
   'component_q_e_click_segment_0_2xwyg1cinvmpz'
 );
-const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
-  'component_text_segment_1_1fh10tcowimfv'
-);
+const component_text_segment_1_1fh10tcowimfv = (ctx0) => {
+  const [a] = _capturesObj._;
+  return createDynamicContent(a, ctx0);
+};
 const component_text_segment_2_1fh117dstcoge = (b) => {
   return b;
 };
@@ -202,7 +205,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start0,
     end0,
     [],
-    q_component_text_segment_1_1fh10tcowimfv.w([a]),
+    _withCaptures(component_text_segment_1_1fh10tcowimfv, [a]),
     false,
     true
   );

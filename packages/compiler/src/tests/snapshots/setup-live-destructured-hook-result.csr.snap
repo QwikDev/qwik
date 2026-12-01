@@ -120,6 +120,9 @@ import {
   _last,
   _prev,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
   getActiveInvokeContextOrNull,
@@ -131,14 +134,14 @@ const q_component_q_e_click_segment_0_2xwyg1cinvmpz = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_q_e_click_segment_0_2xwyg1cinvmpz'),
   'component_q_e_click_segment_0_2xwyg1cinvmpz'
 );
-const q_component_text_segment_1_1fh10tcowimfv = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_1_1fh10tcowimfv'),
-  'component_text_segment_1_1fh10tcowimfv'
-);
-const q_component_text_segment_2_1fh117dstcoge = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_2_1fh117dstcoge'),
-  'component_text_segment_2_1fh117dstcoge'
-);
+const component_text_segment_1_1fh10tcowimfv = (ctx0) => {
+  const [_location] = _capturesObj._;
+  return createDynamicContent(_location.params.category, ctx0);
+};
+const component_text_segment_2_1fh117dstcoge = (ctx0) => {
+  const [_location] = _capturesObj._;
+  return createDynamicContent(_location.url.pathname, ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<h1><!><!> at <!><!></h1>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {
@@ -155,7 +158,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
         start0,
         end0,
         [],
-        q_component_text_segment_1_1fh10tcowimfv.w([_location]),
+        _withCaptures(component_text_segment_1_1fh10tcowimfv, [_location]),
         false,
         true
       );
@@ -167,7 +170,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
         start1,
         end1,
         [],
-        q_component_text_segment_2_1fh117dstcoge.w([_location]),
+        _withCaptures(component_text_segment_2_1fh117dstcoge, [_location]),
         false,
         true
       );

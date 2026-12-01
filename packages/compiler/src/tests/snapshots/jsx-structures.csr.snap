@@ -300,6 +300,9 @@ import {
   _next,
   _last,
   _prev,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -315,18 +318,18 @@ const q_component_jsx_segment_4_38vnl4ypf6sea = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_4_38vnl4ypf6sea'),
   'component_jsx_segment_4_38vnl4ypf6sea'
 );
-const q_component_content_segment_5_18525souwghet = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_5_18525souwghet'),
-  'component_content_segment_5_18525souwghet'
-);
-const q_component_content_segment_6_18524mlj5ybd8 = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_6_18524mlj5ybd8'),
-  'component_content_segment_6_18524mlj5ybd8'
-);
-const q_component_content_segment_7_185250mn2sddr = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_7_185250mn2sddr'),
-  'component_content_segment_7_185250mn2sddr'
-);
+const component_content_segment_5_18525souwghet = (ctx0) => {
+  const [content] = _capturesObj._;
+  return createDynamicContent(content.header, ctx0);
+};
+const component_content_segment_6_18524mlj5ybd8 = (ctx0) => {
+  const [content] = _capturesObj._;
+  return createDynamicContent(content.body, ctx0);
+};
+const component_content_segment_7_185250mn2sddr = (ctx0) => {
+  const [content] = _capturesObj._;
+  return createDynamicContent(content.footer, ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<main><!><!><!><!><!><!></main>');
 
 export function default_component_3rg6kq1so9aio(props, ctx) {
@@ -347,7 +350,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start0,
     end0,
     [],
-    q_component_content_segment_5_18525souwghet.w([content]),
+    _withCaptures(component_content_segment_5_18525souwghet, [content]),
     false,
     true
   );
@@ -359,7 +362,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start1,
     end1,
     [],
-    q_component_content_segment_6_18524mlj5ybd8.w([content]),
+    _withCaptures(component_content_segment_6_18524mlj5ybd8, [content]),
     false,
     true
   );
@@ -371,7 +374,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start2,
     end2,
     [],
-    q_component_content_segment_7_185250mn2sddr.w([content]),
+    _withCaptures(component_content_segment_7_185250mn2sddr, [content]),
     false,
     true
   );

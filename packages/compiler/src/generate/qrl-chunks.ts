@@ -7,11 +7,12 @@ import {
   type LinkedHook,
   type LinkedModule,
   type LinkedQrl,
+  type QrlId,
   type QrlUse,
   type LocalId,
 } from '../schema';
 import { getSegmentDisplayName, getSegmentSymbolHash } from '../segment-identity';
-import { resolveSegmentEntry } from './entry-strategy';
+import { planSegmentGroups, resolveSegmentEntry, type SegmentGroup } from './entry-strategy';
 import { QwikWord } from '../words';
 import { UnsupportedError } from '../errors';
 import { createGeneratedModuleAssembler } from './source-assembly';
@@ -42,6 +43,7 @@ export function emitQrlChunks(
 ): GenerateOutput['modules'] {
   const mapRange = originalRangeMapper(module);
   const authored = authoredNames(module);
+  const segmentGroups = planSegmentGroups(module);
   const moduleIndex = {
     bodiesByHost: fileBodiesByHost(module),
     namedBindings: bindingsByName(module),
@@ -78,7 +80,7 @@ export function emitQrlChunks(
         map: assembled.map,
         isEntry: true,
         origPath: module.path,
-        segment: getSegmentAnalysis(module, qrl, options, mapRange, authored),
+        segment: getSegmentAnalysis(module, qrl, options, mapRange, authored, segmentGroups),
       };
     });
 }
@@ -139,7 +141,8 @@ export function getSegmentAnalysis(
   qrl: LinkedQrl,
   options: PresentationOptions = {},
   mapRange = originalRangeMapper(module),
-  authored: ReadonlySet<string> = authoredNames(module)
+  authored: ReadonlySet<string> = authoredNames(module),
+  segmentGroups: ReadonlyMap<QrlId, SegmentGroup> = planSegmentGroups(module)
 ): NonNullable<GenerateOutput['modules'][number]['segment']> {
   const name = chunkSymbolName(qrl);
   const origin = segmentOrigin(module, options.srcDir);
@@ -155,13 +158,9 @@ export function getSegmentAnalysis(
     name,
     entry: resolveSegmentEntry(options.entryStrategy, {
       name,
-      canonicalFilename,
       origin,
-      ctxKind,
-      ctxName: qrl.ctxName,
-      captures,
       rootContext: qrl.rootContext ?? null,
-      isEventOnly: qrl.eventOnly === true,
+      group: segmentGroups.get(qrl.id)!,
     }),
     displayName: getSegmentDisplayName(name),
     hash: getSegmentSymbolHash(name),

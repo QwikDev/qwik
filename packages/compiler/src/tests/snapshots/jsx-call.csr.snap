@@ -327,6 +327,9 @@ import {
   _next,
   _last,
   _prev,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   createCollection,
   _createRangeMarkers,
@@ -341,10 +344,10 @@ const q_component_jsx_segment_1_38vnjyvdoomcp = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_jsx_segment_1_38vnjyvdoomcp'),
   'component_jsx_segment_1_38vnjyvdoomcp'
 );
-const q_component_content_segment_3_18523gi7fg5bn = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_content_segment_3_18523gi7fg5bn'),
-  'component_content_segment_3_18523gi7fg5bn'
-);
+const component_content_segment_3_18523gi7fg5bn = (ctx0) => {
+  const [content] = _capturesObj._;
+  return createDynamicContent(wrap(content), ctx0);
+};
 const q_component_content_segment_5_18525souwghet = /*#__PURE__*/ qrl(
   () => import('./component.tsx_component_content_segment_5_18525souwghet'),
   'component_content_segment_5_18525souwghet'
@@ -367,7 +370,7 @@ export function default_component_3rg6kq1so9aio(props, ctx) {
     start0,
     end0,
     [],
-    q_component_content_segment_3_18523gi7fg5bn.w([content]),
+    _withCaptures(component_content_segment_3_18523gi7fg5bn, [content]),
     false,
     true
   );

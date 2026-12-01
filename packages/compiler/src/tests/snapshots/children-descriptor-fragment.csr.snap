@@ -58,16 +58,18 @@ import {
   _first,
   _last,
   _next,
-  qrl,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _replaceMarker,
   createSlot,
   _createElementTemplate,
 } from '@qwik.dev/core';
-const q_component_text_segment_0_1fh10fbkzokfc = /*#__PURE__*/ qrl(
-  () => import('./component.tsx_component_text_segment_0_1fh10fbkzokfc'),
-  'component_text_segment_0_1fh10fbkzokfc'
-);
+const component_text_segment_0_1fh10fbkzokfc = (ctx0) => {
+  const [children] = _capturesObj._;
+  return createDynamicContent(children.length, ctx0);
+};
 const List_tmpl0 = _createElementTemplate('<ul><!><!><!></ul>');
 
 export function List_component_3heyy58kmhk1z(props, ctx) {
@@ -80,7 +82,7 @@ export function List_component_3heyy58kmhk1z(props, ctx) {
     start0,
     end0,
     [],
-    q_component_text_segment_0_1fh10fbkzokfc.w([children]),
+    _withCaptures(component_text_segment_0_1fh10fbkzokfc, [children]),
     false,
     true
   );

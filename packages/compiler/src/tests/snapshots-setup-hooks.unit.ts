@@ -5,39 +5,6 @@ import { renderCode, qrlChunks } from './fixtures';
 import { transformModules } from '../transform-modules';
 
 describe.each(['ssr', 'csr'] as const)('%s', (mode) => {
-  test('should give a $ that only event handlers read its own smart chunk', async () => {
-    const output = await testInput(
-      mode,
-      'entry-smart-event-only',
-      {
-        code: `import { $, component$, useSignal } from '@qwik.dev/core';
-export const Probe = component$(() => {
-  const count = useSignal(0);
-  const click = $(() => console.log('click', count.value));
-  const alias = click;
-  const read = $(() => count.value);
-  const helper = $(() => count.value);
-  return (
-    <>
-      <button onClick$={alias}>alias</button>
-      <button onClick$={() => click()}>inside</button>
-      <button onClick$={read}>mixed</button>
-      {read()}
-      <b data-x={helper} />
-    </>
-  );
-});
-`,
-      },
-      { entryStrategy: { type: 'smart' } }
-    );
-    const segment = (name: string) =>
-      output.modules.find((module) => module.segment?.name.includes(`_${name}_segment_`))!.segment!;
-    expect(segment('click').entry).toBe(segment('click').canonicalFilename);
-    expect(segment('read').entry).toBe('component.tsx_entry_Probe');
-    expect(segment('helper').entry).toBe('component.tsx_entry_Probe');
-  });
-
   test('should give a worker$ chunk the path a worker imports', async () => {
     const output = await testInput(mode, 'worker-qrl', {
       code: `import { component$, useSignal } from '@qwik.dev/core';
@@ -88,13 +55,331 @@ export default component$(() => <App />);
     );
     expect(entries['useTask$']).toBe('routes/page.tsx_entry_useCustomHook');
     expect(entries['$']).toBe('routes/page.tsx_entry_App');
-    expect(entries['onClick$']).toBeNull();
-    expect(entries['event$']).toBeNull();
+    expect(entries['onClick$']).toBe('routes/page.tsx_entry_App');
+    expect(entries['event$']).toBe('routes/page.tsx_entry_App');
     const components = output.modules.filter((module) => module.segment?.ctxName === 'component$');
     expect(components.map((module) => module.segment!.entry).sort()).toEqual([
-      'routes/page.tsx_entry_App',
-      'routes/page.tsx_entry_page',
+      'routes/page.tsx_render_App',
+      'routes/page.tsx_render_page',
     ]);
+  });
+
+  describe('smart entries', () => {
+    /** The entry of the one segment with this ctxName. */
+    const smartEntry = async (code: string, ctxName: string, path = 'src/routes/page.tsx') => {
+      const output = await transformModules({
+        srcDir: 'src',
+        transpileTs: true,
+        transpileJsx: true,
+        isServer: mode === 'ssr',
+        entryStrategy: { type: 'smart' },
+        input: [{ path, code }],
+      });
+      expect(output.diagnostics).toEqual([]);
+      const segments = output.modules.flatMap((module) =>
+        module.segment?.ctxName === ctxName ? [module.segment] : []
+      );
+      expect(segments).toHaveLength(1);
+      return segments[0].entry;
+    };
+
+    test('puts a component in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$ } from '@qwik.dev/core';
+export const App = component$(() => {
+  return <p>hello</p>;
+});
+`,
+        'component$'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('groups a handler with its component', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  return <button onClick$={() => count.value++}>{count.value}</button>;
+});
+`,
+        'onClick$'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('groups an event$ with its component', async () => {
+      const entry = await smartEntry(
+        `import { component$, event$ } from '@qwik.dev/core';
+export const App = component$(() => {
+  const log = event$(() => console.log('log'));
+  return <button data-log={log}>log</button>;
+});
+`,
+        'event$'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test("groups a hook's segments by the hook", async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal, useTask$ } from '@qwik.dev/core';
+function useCustomHook(value) {
+  useTask$(() => console.log('hook', value));
+}
+export const App = component$(() => {
+  const count = useSignal(0);
+  useCustomHook(count.value);
+  return <p>{count.value}</p>;
+});
+`,
+        'useTask$'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_useCustomHook');
+    });
+
+    test('groups a binding builder with the handlers', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  return <button onClick$={() => count.value++}>{count.value + 1}</button>;
+});
+`,
+        'text'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('groups a branch condition with the handlers', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+import { Modal } from './modal';
+export const App = component$(() => {
+  const open = useSignal(false);
+  return <div>{open.value && <Modal />}</div>;
+});
+`,
+        'branch:condition'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('puts a branch arm in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+import { Modal } from './modal';
+export const App = component$(() => {
+  const open = useSignal(false);
+  return <div>{open.value && <Modal />}</div>;
+});
+`,
+        'branch:then'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('puts a row render in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const items = useSignal(['a', 'b']);
+  return (
+    <ul>
+      {items.value.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+});
+`,
+        'for:render'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('puts Pending content in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$, Pending } from '@qwik.dev/core';
+import { Slow } from './slow';
+export const App = component$(() => {
+  return (
+    <Pending fallback$={() => <p>loading</p>}>
+      <Slow />
+    </Pending>
+  );
+});
+`,
+        'suspense:content'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('groups JSX inside a $() with that $', async () => {
+      const entry = await smartEntry(
+        `import { $, component$ } from '@qwik.dev/core';
+export const App = component$(() => {
+  const Read = $(() => <span>hi</span>);
+  return <button onClick$={Read}>read</button>;
+});
+`,
+        'jsx'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('puts setup JSX in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  const header = <h1>{count.value}</h1>;
+  return <div>{header}</div>;
+});
+`,
+        'jsx'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('groups a branch arm inside a $() with that $', async () => {
+      const entry = await smartEntry(
+        `import { $, component$, useSignal } from '@qwik.dev/core';
+import { Modal } from './modal';
+export const App = component$(() => {
+  const open = useSignal(false);
+  const Read = $(() => <span>{open.value && <Modal />}</span>);
+  return <button onClick$={Read}>read</button>;
+});
+`,
+        'branch:then'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('gives a lifted function that render and interaction code use its own chunk', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  function label(n: number) {
+    return 'n=' + n + count.value;
+  }
+  return <button onClick$={() => count.value++}>{label(1)}</button>;
+});
+`,
+        'label'
+      );
+      expect(entry).toBeNull();
+    });
+
+    test('groups a lifted function only a handler calls with the handlers', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  function label(n: number) {
+    return 'n=' + n + count.value;
+  }
+  return <button onClick$={() => console.log(label(1))}>log</button>;
+});
+`,
+        'label'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('groups a lifted function passed as a handler with the handlers', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  function inc() {
+    count.value++;
+  }
+  return <button onClick$={inc}>{count.value}</button>;
+});
+`,
+        'inc'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_App');
+    });
+
+    test('puts a lifted function only render code calls in the render group', async () => {
+      const entry = await smartEntry(
+        `import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const count = useSignal(0);
+  function label() {
+    return <b>{count.value}</b>;
+  }
+  return <div>{label()}</div>;
+});
+`,
+        'label'
+      );
+      expect(entry).toBe('routes/page.tsx_render_App');
+    });
+
+    test('groups a content hole with the handlers', async () => {
+      const entry = await smartEntry(
+        `import { component$ } from '@qwik.dev/core';
+export const Child = component$((props: any) => {
+  return <p>{props.input.value}</p>;
+});
+`,
+        'text'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_Child');
+    });
+
+    test('groups a link-made content hole with its component', async () => {
+      const entry = await smartEntry(
+        `import { component$ } from '@qwik.dev/core';
+export const Child = component$((props: any) => {
+  return <p>{props.input}</p>;
+});
+`,
+        'content'
+      );
+      expect(entry).toBe('routes/page.tsx_entry_Child');
+    });
+
+    test('keeps a content hole that renders with the render', async () => {
+      const entry = await smartEntry(
+        `import { component$ } from '@qwik.dev/core';
+export const Child = component$((props: any) => {
+  return <p>{props.node ?? <b>x</b>}</p>;
+});
+`,
+        'content'
+      );
+      expect(entry).toBe('routes/page.tsx_render_Child');
+    });
+
+    test('keeps route syntax in the entry name of a root named after the route parameter', async () => {
+      const entry = await smartEntry(
+        `import { component$ } from '@qwik.dev/core';
+export const id = component$(() => {
+  return <p>id</p>;
+});
+`,
+        'component$',
+        'src/routes/[id].tsx'
+      );
+      expect(entry).toBe('routes/[id].tsx_render_[id]');
+    });
+
+    test('leaves a segment outside any declaration ungrouped', async () => {
+      const entry = await smartEntry(
+        `import { $ } from '@qwik.dev/core';
+import { register } from './registry';
+register($(() => console.log('registered')));
+`,
+        '$'
+      );
+      expect(entry).toBeNull();
+    });
   });
 
   test('should share module bindings with QRL chunks', async () => {

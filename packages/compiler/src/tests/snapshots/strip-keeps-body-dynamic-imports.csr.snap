@@ -59,6 +59,9 @@ import {
   qrl,
   _first,
   _next,
+  _capturesObj,
+  createDynamicContent,
+  _withCaptures,
   createContentBlock,
   _createElementTemplate,
 } from '@qwik.dev/core';
@@ -66,10 +69,10 @@ const q_index_useVisibleTaskqrl_segment_0_xu37ccow27t1 = /*#__PURE__*/ qrl(
   () => import('./index.tsx_index_useVisibleTaskqrl_segment_0_xu37ccow27t1'),
   'index_useVisibleTaskqrl_segment_0_xu37ccow27t1'
 );
-const q_linked_content_0_1mzevuukkeaia = /*#__PURE__*/ qrl(
-  () => import('./index.tsx_linked_content_0_1mzevuukkeaia'),
-  'linked_content_0_1mzevuukkeaia'
-);
+const linked_content_0_1mzevuukkeaia = (ctx0) => {
+  const [result] = _capturesObj._;
+  return createDynamicContent(result.value, ctx0);
+};
 const default_tmpl0 = _createElementTemplate('<div><!><!></div>');
 
 export function default_component_tv8h7w8tm3v2(props, ctx) {
@@ -83,7 +86,7 @@ export function default_component_tv8h7w8tm3v2(props, ctx) {
     start0,
     end0,
     [],
-    q_linked_content_0_1mzevuukkeaia.w([result]),
+    _withCaptures(linked_content_0_1mzevuukkeaia, [result]),
     false,
     true
   );

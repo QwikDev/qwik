@@ -43,6 +43,7 @@ import { childOps } from '../op-tree';
 function createDependencyCollector(module: ModulePlan | LinkedModule) {
   const bindings = new Set<LocalId>();
   const qrls = new Set<QrlId>();
+  const functions = new Set<QrlId>();
   const programs = new Set<number>();
   const payloads = new Set<number>();
 
@@ -217,8 +218,10 @@ function createDependencyCollector(module: ModulePlan | LinkedModule) {
         }
         visitPattern(entry.result);
         break;
-      case SetupKind.PropRest:
       case SetupKind.LocalFunction:
+        functions.add(entry.use.qrl);
+        break;
+      case SetupKind.PropRest:
         break;
       default:
         assertNever(entry, 'setup');
@@ -350,7 +353,12 @@ function createDependencyCollector(module: ModulePlan | LinkedModule) {
     visitExpression,
     visitQrlUse,
     visitBinding: (binding: number) => bindings.add(binding),
-    dependencies: (): LinkedQrl['dependencies'] => ({ bindings: [...bindings], qrls: [...qrls] }),
+    visitFunction: (use: QrlUse) => functions.add(use.qrl),
+    dependencies: (): LinkedQrl['dependencies'] => ({
+      bindings: [...bindings],
+      qrls: [...qrls],
+      functions: [...functions],
+    }),
   };
 }
 
@@ -358,8 +366,15 @@ export function collectQrlDependencies(
   module: ModulePlan | LinkedModule,
   qrl: Qrl
 ): LinkedQrl['dependencies'] {
-  const { visitPayload, visitExpression, visitProgram, visitQrlUse, visitBinding, dependencies } =
-    createDependencyCollector(module);
+  const {
+    visitPayload,
+    visitExpression,
+    visitProgram,
+    visitQrlUse,
+    visitBinding,
+    visitFunction,
+    dependencies,
+  } = createDependencyCollector(module);
   switch (qrl.body.b) {
     case QrlBodyKind.Js:
       visitPayload(qrl.body.payload);
@@ -378,6 +393,7 @@ export function collectQrlDependencies(
     default:
       assertNever(qrl.body, 'QRL body');
   }
+  qrl.functions?.forEach(({ use }) => visitFunction(use));
   qrl.params.sources.forEach(visitPayload);
   if (qrl.declaration !== undefined && qrl.parameter !== undefined) {
     visitPayload(qrl.parameter.pattern);

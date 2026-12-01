@@ -70,8 +70,6 @@ is how CI runs the e2e suites on both optimizers; it needs `pnpm build.rust` or
 
 ### Iterating
 
-Prefer focused commands and builds over repo-wide commands and builds.
-
 ```bash
 # Fast dev build — required once before any tests can run, and again after framework
 # source changes when the verification consumes build output (all e2e suites do)
@@ -85,10 +83,6 @@ pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --confi
 ```
 
 `build.core.dev` also re-emits fresh Qwik and Router `.d.ts` incrementally (via `tscDevDts` + re-export shims), so editing a public signature no longer leaves stale types — `build.watch` skips the type pass to stay instant.
-
-For Qwik e2e tests, use `--browser=chromium` with `e2e/qwik-e2e/playwright.config.ts`.
-
-Re-run `pnpm build.rust` (or `pnpm build.rust.dev`) when you are touching the optimizer rust code.
 
 ### When making a PR
 
@@ -154,6 +148,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change, or writing a PR description                             |
+| `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 
@@ -170,9 +165,7 @@ When a change affects published packages, add a changeset under `.changeset/`.
 - Use `patch` for bug fixes: focus on the issue rather than the solution.
 - `minor` for new features: explain the new feature.
 - `major` for API removal: may also include a new feature, but it must remove or break a public API.
-- Enforce 1 changeset per change.
 - Write the changeset summary in lowercase (e.g. `fix:`)
-- 1 short sentence (10-ish words) focused on the bug fix or feature. Don't include implementation details.
 
 ### Commits
 
@@ -197,13 +190,6 @@ When a change affects published packages, add a changeset under `.changeset/`.
 
 #### Naming
 
-- Use names that explain the domain idea, not the implementation trick.
-- Prefer specific names over short names when the value crosses more than a few lines.
-- Name booleans as questions or states, such as `isReady`, `hasSubscribers`, or `shouldFlush`.
-- Name functions by the action they perform, such as `resolveLoaderData()` or
-  `markContainerReady()`.
-- Avoid vague names like `data`, `item`, `temp`, `handle`, `process`, or `doWork` unless the local
-  scope makes the meaning obvious.
 - Keep existing public API names unless the task is intentionally changing the API.
 - Name tests in their reader's words. End-feature tests use product terms, the ones the product's
   users would say. DX and code tests use the terms a typical developer and the codebase use (for
@@ -211,58 +197,33 @@ When a change affects published packages, add a changeset under `.changeset/`.
 
 #### Control Flow
 
-- Prefer early returns for invalid, empty, unsupported, or already-handled cases.
-- Avoid deep nesting when a guard clause can make the main path easier to read.
-- Keep the success path visible at the outer indentation level when possible.
-- Do not use clever boolean expressions when a named condition would be clearer.
-- Keep error and compatibility branches explicit so reviewers can see why they exist.
+- Prefer early returns and guard clauses to nesting, so the main path stays at the outer
+  indentation level.
 
 #### Modularity
 
-- Keep functions focused on one responsibility.
 - Extract a helper only when two or more places call it, or when its name tells the reader
   something the code does not. Code used once that reads clearly stays inline.
 - To name a step used once, prefer a named `const` to a function.
 - Keep helpers close to their first use unless they are shared across files.
-- Prefer local semantic helpers over broad abstractions.
 - Keep consumer- or framework-specific carve-outs (magic values, special cases) at the boundary that
   owns that knowledge; do not push them into a generic lower-level utility that should stay agnostic.
 
-#### Review Standard
-
-Before finishing, read the changed code as if you are new to the package:
-
-1. Can a junior developer explain what each name represents?
-2. Can an AI agent identify the main path without following deeply nested branches?
-3. Are edge cases handled by clear guard clauses or named conditions?
-4. Is the change modular without hiding important state or protocol boundaries?
-
-If the answer is no, simplify the code before calling the task complete.
-
 ### Code Style
 
-Prettier and ESLint define style. Keep semicolons, single quotes, two-space indentation, trailing
-commas where configured, and always use braces for control flow.
+Prettier and ESLint define style. Test file suffixes:
 
-Naming conventions:
-
-| Pattern        | Usage                                   |
-| -------------- | --------------------------------------- |
-| `use*`         | Hooks called in component/task scope    |
-| `*$`           | QRL boundary extracted by the optimizer |
-| `create*`      | Factory functions                       |
-| `*.unit.ts(x)` | Vitest unit files                       |
-| `*.spec.ts(x)` | Vitest spec files                       |
-| `*.e2e.ts`     | Playwright e2e files                    |
+| Pattern        | Usage                |
+| -------------- | -------------------- |
+| `*.unit.ts(x)` | Vitest unit files    |
+| `*.spec.ts(x)` | Vitest spec files    |
+| `*.e2e.ts`     | Playwright e2e files |
 
 ### Security And Supply Chain
 
 Treat security-sensitive changes as behavior changes even when they look like config, dependency,
-or CI maintenance.
-
-#### Security Review Trigger
-
-Pause for a focused security pass when a change touches:
+or CI maintenance. Load the `qwik-security-review` skill and pause for a focused security pass when
+a change touches:
 
 - authentication, authorization, sessions, cookies, redirects, URL parsing, filesystem paths, SSR,
   serialization, HTML/script output, request handling, or server adapters
@@ -270,48 +231,6 @@ Pause for a focused security pass when a change touches:
   build tooling
 - GitHub Actions, reusable workflows, workflow permissions, tokens, secrets, cache keys, artifact
   upload/download, or deployment credentials
-
-Use the changed diff as the starting point. Check directly supporting files when needed, but do not
-turn a small change into a repository-wide security scan unless the user asks.
-
-#### What To Check
-
-- Identify the trust boundary: attacker-controlled input, untrusted dependency code, untrusted CI
-  event data, secrets, tokens, publish credentials, or generated output.
-- Find the closest existing guard and the sink it protects. Do not claim safety from a broad
-  intuition; point to the concrete validation, escaping, permission, or isolation boundary.
-- Prefer fail-closed behavior for malformed input, unknown modes, unsupported hosts, and missing
-  config.
-- Keep secrets out of logs, snapshots, artifacts, caches, generated files, browser output, and error
-  messages.
-- When changing dependencies or build tools, check for new install scripts, binary downloads,
-  network fetches, transitive tool execution, license or provenance surprises, and lockfile drift.
-
-#### GitHub Actions
-
-When editing `.github/workflows/**` or action-related scripts:
-
-- Keep `permissions:` least-privilege at the workflow or job level.
-- Do not introduce `pull_request_target` for code checkout/build/test of untrusted PR content unless
-  the workflow is explicitly designed to avoid running attacker-controlled code with secrets.
-- Avoid passing secrets to forked PRs, third-party actions, shell commands that print env, or
-  generated artifacts.
-- Prefer trusted first-party actions. For new third-party actions, pin to a full commit SHA or
-  document why a moving tag is acceptable.
-- Treat cache restore keys and artifact paths as untrusted input surfaces. Avoid broad paths that can
-  poison future jobs or expose credentials.
-- Quote shell variables and avoid `eval`, curl-piped shells, and unchecked interpolation of GitHub
-  context values into shell commands.
-
-#### Verification
-
-For security-sensitive changes, record the focused security reasoning in the final response:
-
-1. What boundary changed?
-2. What guard or invariant prevents abuse?
-3. What focused test, lint, config check, or manual inspection covered it?
-
-If you cannot verify the security property locally, say exactly what remains unverified.
 
 ### Test Driven Development
 
@@ -334,7 +253,7 @@ Use test-driven development for behavior changes and bug fixes.
 - Use optimizer fixtures and snapshots for Rust transform behavior.
 - Use e2e tests only when the behavior depends on a real browser, navigation, streaming, SSR/CSR
   integration, adapter behavior, or fixture app wiring.
-- For serialization, hydration, streaming, or loader protocol changes, test both the writer and the
+- For serialization, resume, streaming, or loader protocol changes, test both the writer and the
   reader path.
 - For compatibility behavior, test both the current API path and the supported deprecated path.
 
@@ -354,26 +273,14 @@ is resolved.
 - Keep edits scoped to the package, generated-file boundary, and verification surface implied by the
   task.
 - Do not commit `.only` tests.
-- Do not skip tests for behavior changes; use the closest focused test first.
 
 ### No Hydration Terminology
 
-Never describe Qwik or any part of how Qwik works as hydration. Qwik does not hydrate. Qwik is
-resumable: the server serializes application state and listeners into the HTML, and the client
-resumes execution exactly where the server left off, without re-running component code or
-rebuilding the framework state.
+Qwik does not hydrate, it resumes. Never use hydration vocabulary ("hydration", "hydrated",
+"rehydration", "partial hydration") for Qwik or any part of how it works, even casually or by
+analogy. Use Qwik's terms instead: "resumability", "resume", "serialization", "deserialization",
+"lazy execution", "javascript streaming", "JIT preloading". Client startup is Qwik resuming from
+serialized state, not booting, mounting, or hydrating the app.
 
-- Do not call any Qwik mechanism "hydration", "hydrating", "rehydration", "partial hydration",
-  "progressive hydration", "selective hydration", or "island hydration".
-- Do not describe Qwik components, containers, or apps as "hydrated" or "needing to hydrate".
-- Use the Qwik terminilogy instead: "javascript streaming", "JIT preloading", "resumability", "resume", "resuming", "serialization", "deserialization", and "lazy execution".
-- Describe client startup as Qwik resuming from serialized state, not as Qwik booting, mounting,
-  or hydrating the app.
-
-#### Allowed Mentions
-
-The word "hydration" may appear only when explicitly contrasting Qwik with hydration-based
-frameworks, and the sentence must make clear that hydration is what other frameworks do and what
-Qwik avoids. For example: "Unlike frameworks that hydrate on the client, Qwik resumes from
-serialized state." Never use hydration vocabulary, even casually or by analogy, to explain what
-Qwik itself does.
+The word may appear only to contrast Qwik with frameworks that hydrate: "Unlike frameworks that
+hydrate on the client, Qwik resumes from serialized state."

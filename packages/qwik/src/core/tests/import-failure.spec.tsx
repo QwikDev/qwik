@@ -12,6 +12,8 @@ import {
 } from '@qwik.dev/core';
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AsyncSignal } from '../reactive/async-signal';
+import { ComputedFlags } from '../reactive/flags';
 import { qrl as chunkQrl } from '../shared/qrl/qrl';
 import * as logUtils from '../shared/utils/log';
 import { delay } from '../shared/utils/promises';
@@ -25,10 +27,16 @@ const fallback = () => $((error: any) => <p id="fallback">caught: {String(error?
 const failedChunkMessage = (symbol: string) =>
   `Failed to fetch dynamically imported module: /${symbol}.js`;
 
-const failingChunk = <T,>(symbol: string, value: T) => {
-  const load = () => Promise.reject(new TypeError(failedChunkMessage(symbol)));
-  return { qrl: chunkQrl(load, symbol) as any, value };
+const chunkFailingFirst = <T,>(failureCount: number, symbol: string, value: T) => {
+  let loadCount = 0;
+  const load = () =>
+    ++loadCount <= failureCount
+      ? Promise.reject(new TypeError(failedChunkMessage(symbol)))
+      : Promise.resolve({ [symbol]: value });
+  return { qrl: chunkQrl(load, symbol) as any, loadCount: () => loadCount };
 };
+
+const failingChunk = <T,>(symbol: string, value: T) => chunkFailingFirst(Infinity, symbol, value);
 
 const chunkThrowing = (symbol: string, error: Error) =>
   chunkQrl(() => Promise.reject(error), symbol) as any;
@@ -189,7 +197,18 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
       const computed = useComputedQrl<string>(computedQrl);
       return computed.value ? <b id="reader">ready</b> : <i id="reader">empty</i>;
     });
-    const Page = shownOnClick(Reader);
+    // A CSR component is a plain function, so it cannot be a captured `Child`.
+    const Page = component$(() => {
+      const isShown = useSignal(false);
+      return (
+        <div id="wrap">
+          <button id="show" onClick$={() => (isShown.value = true)}>
+            show
+          </button>
+          {isShown.value && <Reader />}
+        </div>
+      );
+    });
     const App = component$(() => (
       <Catch fallback$={fallback()}>
         <Page />
@@ -212,7 +231,17 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
       const computed = useComputedQrl<string>(computedQrl);
       return <b id="reader">{computed.value}</b>;
     });
-    const Page = shownOnClick(Reader);
+    const Page = component$(() => {
+      const isShown = useSignal(false);
+      return (
+        <div id="wrap">
+          <button id="show" onClick$={() => (isShown.value = true)}>
+            show
+          </button>
+          {isShown.value && <Reader />}
+        </div>
+      );
+    });
     const App = component$(() => (
       <Catch fallback$={fallback()}>
         <Page />
@@ -253,8 +282,9 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     ]);
   });
 
-  it('a computed with no reader: fires a qerror on the container element, with no uncaught error', async () => {
-    const computedQrl = failingChunk('s_unreadComputed', () => 'value').qrl;
+  it('a computed nobody reads loads nothing: invalidate() on it fires no qerror and no request', async () => {
+    const chunk = failingChunk('s_unreadComputed', () => 'value');
+    const computedQrl = chunk.qrl;
     const Owner = component$(() => {
       const computed = useComputedQrl<string>(computedQrl);
       return (
@@ -267,10 +297,8 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     await rendering(render(Owner, document, root));
     await click('#invalidate');
 
-    expect(reportedFailures()).toEqual([
-      { importError: 'async', symbol: 's_unreadComputed', element: root.tagName },
-    ]);
-    expect(uncaughtError).not.toHaveBeenCalled();
+    expect(qErrors).toEqual([]);
+    expect(chunk.loadCount()).toBe(0);
   });
 
   it('two tasks waiting on one chunk each fire a qerror', async () => {
@@ -328,6 +356,52 @@ describe.runIf(name === 'csrRender')('a chunk that fails to download', () => {
     expect(root.querySelector('#content')).toBeTruthy();
     expect(unhandledRejections).toEqual([]);
     expect(qErrors).toEqual([]);
+  });
+});
+
+describe.runIf(name === 'csrRender')('an async computed whose chunk fails to download', () => {
+  const resumedAsyncComputed = (computeQrl: any) => {
+    const asyncComputed = new AsyncSignal<number>(computeQrl);
+    asyncComputed.flags = ComputedFlags.Dirty | ComputedFlags.Async;
+    return asyncComputed;
+  };
+
+  it('stops pending: pending is false once the import rejected', async () => {
+    const asyncComputed = resumedAsyncComputed(failingChunk('s_asyncComputed', async () => 42).qrl);
+
+    expect(asyncComputed.untrackedPending).toBe(true);
+    await asyncComputed.promise();
+
+    expect(asyncComputed.untrackedPending).toBe(false);
+    expect(unhandledRejections).toEqual([]);
+  });
+
+  it('holds the failed download as its error: error is the TypeError until a load succeeds', async () => {
+    const chunk = chunkFailingFirst(1, 's_erroredAsyncComputed', async () => 42);
+    const asyncComputed = resumedAsyncComputed(chunk.qrl);
+    await asyncComputed.promise();
+
+    expect(asyncComputed.untrackedError).toBeInstanceOf(TypeError);
+    expect(asyncComputed.untrackedError?.message).toBe(
+      failedChunkMessage('s_erroredAsyncComputed')
+    );
+
+    asyncComputed.invalidate();
+    await asyncComputed.promise();
+
+    expect(asyncComputed.untrackedError).toBeUndefined();
+  });
+
+  it('loads again when invalidated: the chunk fails once, invalidate() and a read give 42 with two loads', async () => {
+    const chunk = chunkFailingFirst(1, 's_recoveredAsyncComputed', async () => 42);
+    const asyncComputed = resumedAsyncComputed(chunk.qrl);
+    await asyncComputed.promise();
+
+    asyncComputed.invalidate();
+    await asyncComputed.promise();
+
+    expect(asyncComputed.untrackedValue).toBe(42);
+    expect(chunk.loadCount()).toBe(2);
   });
 });
 

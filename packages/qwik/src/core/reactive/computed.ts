@@ -457,23 +457,25 @@ export class Computed<T> extends Signal<T> implements ComputedSubscriber<T>, Com
     if (!isPromise(run)) {
       return null;
     }
-    // Importing the body is framework work: the flush must outlast it.
-    (this.container as ContainerContext | undefined)?.scheduler.waitFor(
-      run,
-      getActiveCollector()?.owner ?? getOrCreateContextOwner(getActiveInvokeContextOrNull())
-    );
-    return run.then(
+    const loading = run.then(
       () => {},
       (error) => {
         // a value assigned meanwhile is newer than this failed load
         if (!(this.flags & ComputedFlags.Dirty)) {
           return;
         }
-        // a body that failed to load is a failed computation
+        // its readers wait on this promise and read the error, so no notify
         this.flags &= ~ComputedFlags.Dirty;
-        this.untrackedError = error as Error;
+        this.errorValue = error as Error;
       }
     );
+    // Importing the body is framework work: the flush must outlast it.
+    (this.container as ContainerContext | undefined)?.scheduler.waitFor(
+      loading,
+      getActiveCollector()?.owner ?? getOrCreateContextOwner(getActiveInvokeContextOrNull())
+    );
+    // the retry must follow the end of the flush's wait
+    return loading.then(() => {});
   }
 
   private evaluate(job: AsyncJob<T>, run: ComputeSignalFn<T>): ValueOrPromise<T> {

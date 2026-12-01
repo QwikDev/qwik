@@ -71,6 +71,13 @@ Rolldown never offers its own runtime module to a `codeSplitting` group, so its 
 pinned to a chunk; a group that merges a dynamic import's target into the importer's chunk makes that
 chunk depend on wherever the helper lands.
 
+Chunk grouping under `smart` is decided in the compiler (`planSegmentGroups` in
+`packages/compiler/src/generate/entry-strategy.ts`), not in the plugin. Compiler unit tests only
+see `segment.entry`; whether a click downloads a component shows up only in a build. After changing
+what a client function imports or how a segment is classified, run
+`packages/qwik-vite/src/plugins/rolldown.unit.ts` and `event-qrls.unit.ts` against a rebuilt
+compiler, and count round trips with the preloader e2e suite (`pnpm test.e2e.preloader`).
+
 Vitest's `fsModuleCache` replays cached modules without calling `transform` or `load`, and its key
 ignores plugin options, so the `csr` and `resume` projects collide. Any module the plugin compiles
 or serves from memory must make `isCompiledModule` (in `plugin.ts`) return true, which opts it out of

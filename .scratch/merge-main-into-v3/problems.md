@@ -2,7 +2,7 @@
 
 Merge base `675e25687`, main tip `a8a969930` (439 commits, 107 PRs). v3 before the merge:
 `39f210088`, 0 failing unit tests. After: `tsc.check`, `build.core` and `api.update` pass; 98 unit
-tests fail, all listed below; e2e chromium is 659 passed, 61 skipped, 3 failed (all in the new
+tests failed at the merge (52 since the smart entry rule landed), all listed below; e2e chromium is 659 passed, 61 skipped, 3 failed (all in the new
 `independent-render-commits.e2e.ts`). Not run: `test.e2e.preloader`, other browsers, `test.bench`.
 
 ## Not adopted from main
@@ -25,13 +25,16 @@ tests fail, all listed below; e2e chromium is 659 passed, 61 skipped, 3 failed (
 
 ## Needs a v3 follow-up
 
-- **Smart entry rule in the compiler (#9477, #9480).** `qwik-vite` has main's grouping, but
-  `packages/compiler/src/generate/entry-strategy.ts` still has the old `smart` rule and the
-  event-only analysis (`analyse/event-only.ts`, golden `entry-smart-event-only`). Main's rule is
-  `<origin>_render_<Component>` for `component$`/`useStyles$`/`useStylesScoped$` and
-  `<origin>_entry_<Component>` for the rest. Only the removed `hook`/`component` cases were dropped.
-  Failing until then: `event-qrls.unit.ts` (32), `rolldown.unit.ts` (12), `plugin.unit.ts` (2).
-  `segment-chunking.unit.ts` (6) fails separately: its core stub lacks v3 runtime exports.
+- **Smart entry rule (#9477, #9480): done on 2026-12-01.** The compiler has main's rule
+  (`planSegmentGroups` in `generate/entry-strategy.ts`), client functions print their value
+  builders and value-only content holes instead of importing them, and a render part or lifted
+  function joins whoever uses it. 52 unit tests fail now instead of 98. Left over: two style-hook
+  tests in `rolldown.unit.ts` and four in `segment-chunking.unit.ts` expect a `useStyles$` /
+  `useStylesScoped$` segment v3 never creates (adapt or drop: undecided).
+- **Round trips after a cold click (preloader e2e, run in a worktree without the `streaming`
+  fixture).** `single/*` fixtures take 2 (main: 1) and `tree/*` take 4 (main: 3). The extra one is
+  `inflate.js`, which core imports on the first state read and nothing preloads. In `tree/*` each
+  component level's `_entry_` chunk still loads in its own round trip.
 - **`qerror` from core for a failed chunk download (#9591).** v3 already lets an import error pass
   `<Catch>` (`core/dom/content/catch-boundary.ts`), but only the qwikloader fires `qerror`. Open
   design points: which element the event names (an owner has no DOM element), an async computed
@@ -46,9 +49,11 @@ tests fail, all listed below; e2e chromium is 659 passed, 61 skipped, 3 failed (
 - **`pending.spec.tsx` (2, ssr).** #9631 fails with Q3 (a late segment serializes a local array
   holding a function), #9499 because the render rejects before the other segment settles. Both
   pass a promise as `<Pending>` children, which v3's types do not allow.
-- **`preloader-test` app (#9408).** 117 fixture files and `scripts/generate.ts` call `track`, which
-  v3 tasks do not have, so the app fails SSR; `fixtures/streaming/index.tsx` uses a function as
-  children (`acceptance-sweep.unit.ts`, 2). Fixtures were not edited.
+- **`preloader-test` app (#9408).** `track` calls were replaced by direct reads (`2daecc39b`).
+  `fixtures/streaming/index.tsx` still uses `<SSRStream>` with a function as children, which v3
+  does not have, so the app does not build and `pnpm test.e2e.preloader` cannot run from the main
+  tree (`acceptance-sweep.unit.ts`, 2). Many suite tests pin main's exact round-trip counts or
+  find core by its bundle origin (#9406); they need v3 values before the suite can gate anything.
 - **Insights.** Main's new explorers assume a component body re-runs and use `track`;
   `SymbolSource` uses `useResource$`. Failing: `bundle-explorer.unit.tsx` (7),
   `visualization-explorer.unit.tsx` (13), `source-loading.unit.ts` (1). The two explorer tests need

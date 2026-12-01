@@ -78,5 +78,14 @@ by design.
 - Capture placement follows payload kind: function-payload QRLs (events) carry captures in the
   reference (`.w([...])`) and read them through a `_capturesObj._` prelude; value-payload QRLs
   (expressions) take captures as chunk parameters.
+- A client function never imports a pure-value segment (text, attribute, props, computed event,
+  slot name, branch condition, row key): it prints its own copy through `inlineSymbol`, and the
+  segment file is still emitted for resume. Segments that render (rows, `Pending` and `Catch`
+  content) and lifted locals stay static imports.
+- `smart` entries come from `planSegmentGroups`: components go to `<origin>_render_<root>`,
+  authored QRLs and value builders to `<origin>_entry_<root>`, and a render part or lifted function
+  joins whoever uses it, or gets no entry when render and interaction code both do. A new kind of
+  segment needs its case in `segmentKindOf`; prove the chunks in `rolldown.unit.ts` ("smart chunks
+  on v3"), since a render part in `_entry_` makes every click download components.
 - Emitted functions keep their authored sync/async shape; pending work rides the scheduler or a
   `maybeThen` return.

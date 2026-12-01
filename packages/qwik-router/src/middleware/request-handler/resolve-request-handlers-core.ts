@@ -814,6 +814,7 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
           await stream.close();
         } catch (error) {
           if (!requestEv.signal.aborted) {
+            // eslint-disable-next-line no-unsafe-finally
             throw error;
           }
         } finally {

@@ -310,4 +310,28 @@ describe('runTask', () => {
 
     expect(taskFn).not.toHaveBeenCalled();
   });
+
+  it("runs the body once when a rerun is asked for during the wait: a tracked value changes while total's code is held", async () => {
+    const container = createMockContainer();
+    const total = createComputedQrl(inlinedQrl(() => 1, 's_total'));
+    const release = holdPreloadOf(total);
+    const taskFn = vi.fn();
+    const host = vnode_newVirtual();
+    const task = new Task(
+      TaskFlags.DIRTY | TaskFlags.TASK,
+      0,
+      host,
+      inlinedQrl(taskFn, 's_task', [total]) as QRLInternal<unknown>,
+      null
+    );
+
+    const interruptedRun = runTask(task, container, host);
+    task.$interruptRun$!();
+    await interruptedRun;
+    const rerun = runTask(task, container, host);
+    release();
+    await rerun;
+
+    expect(taskFn).toHaveBeenCalledTimes(1);
+  });
 });

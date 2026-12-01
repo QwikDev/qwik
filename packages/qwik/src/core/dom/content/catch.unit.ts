@@ -18,7 +18,7 @@ import { setEvent } from '../event/event';
 import type { QElement } from '../../shared/types';
 import { createTextNodeEffect } from '../effect/text-effect';
 import { createCatch, createSsrCatch, CatchContentSubscription } from './catch';
-import { createPending, type ContentFn } from './content';
+import { createContentBlock, createPending, type ContentFn } from './content';
 import type { SsrOutput, SsrCatchChunk } from '../../ssr/output';
 import type { SsrRangeScope } from '../../ssr/output';
 import { allocate } from '../../shared/serdes/allocate';
@@ -111,19 +111,53 @@ describe('Catch content', () => {
     expect(host.textContent).toBe('application failed');
   });
 
-  it.each([false, true])('preserves module loading errors, synchronous=%s', async (sync) => {
-    const error = Object.assign(new Error('module transform failed'), { plugin: 'test-transform' });
-    const qrl = createQRL('chunk', `failed-import-${sync}`, null, () => {
-      if (sync) {
-        throw error;
-      }
-      return Promise.reject(error);
-    });
-    await expect(qrl.resolve()).rejects.toBe(error);
-    const { boundary, host } = setup(() => 'content');
-    expect(() => handleError(boundary.block.currentOwner, error)).toThrow(error);
-    expect(boundary.error).toBeUndefined();
-    expect(host.textContent).toBe('content');
+  it.each([false, true])(
+    'keeps a failed download away from the boundary, synchronous=%s',
+    async (sync) => {
+      const error = new TypeError('Failed to fetch dynamically imported module');
+      const qrl = createQRL('chunk', `failed-import-${sync}`, null, () => {
+        if (sync) {
+          throw error;
+        }
+        return Promise.reject(error);
+      });
+      await expect(qrl.resolve()).rejects.toBe(error);
+      const { boundary, host } = setup(() => 'content');
+      expect(() => handleError(boundary.block.currentOwner, error)).toThrow(error);
+      expect(boundary.error).toBeUndefined();
+      expect(host.textContent).toBe('content');
+    }
+  );
+
+  it("shows the fallback for an Error a chunk's own code throws: the import rejects with new Error('chunk boom')", async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { host, scheduler } = setup((ctx: any) => {
+        const element = ctx.document.createElement('div');
+        const start = ctx.document.createComment('start');
+        const end = ctx.document.createComment('end');
+        element.appendChild(start);
+        element.appendChild(end);
+        ctx.scheduler.notify(
+          createContentBlock(
+            ctx,
+            start,
+            end,
+            [],
+            createQRL<ContentFn>('chunk', 'boom', null, () =>
+              Promise.reject(new Error('chunk boom'))
+            )
+          )
+        );
+        return element;
+      });
+      await vi.waitFor(async () => {
+        await scheduler.flushInteraction();
+        expect(host.textContent).toBe('chunk boom');
+      });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('does not retry discarded content after its Promise settles', async () => {
@@ -415,7 +449,7 @@ describe('Catch content', () => {
   });
 
   it('preserves chunk import failures instead of rendering a fallback', async () => {
-    const error = new Error('chunk unavailable');
+    const error = new TypeError('chunk unavailable');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const qrl = createQRL('chunk', 'missing', null, () => Promise.reject(error));

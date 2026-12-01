@@ -7,7 +7,7 @@ import { _regSymbol, inlinedQrl } from './qrl';
 import { _captures, createQRL, withCaptures } from './qrl-class';
 import { getFunctionOrResolve } from '../../utils/qrl';
 import { _qrlSync, type QRL } from './qrl.public';
-import { isQrlImportError, isSyncQrl, qrlOfBody } from './qrl-utils';
+import { getFailedImportSymbol, isQrlImportError, isSyncQrl, qrlOfBody } from './qrl-utils';
 import { allocate } from '../serdes/allocate';
 import { TypeIds } from '../serdes/constants';
 
@@ -53,8 +53,8 @@ describe('types', () => {
 });
 
 describe('serialization', () => {
-  test('marks a synchronous module loading failure as an import error', async () => {
-    const error = new Error('module transform failed');
+  test('marks a synchronous TypeError from the import as a failed download', async () => {
+    const error = new TypeError('Failed to fetch dynamically imported module');
     const qrl = createQRL('chunk', 'handler', null, () => {
       throw error;
     });
@@ -549,28 +549,50 @@ describe('w (with captures)', () => {
 });
 
 describe('QRL import errors', () => {
+  const rejectImport = async (failure: unknown) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const handler = qrl(() => Promise.reject(failure), 's_failedImport');
+      await expect(handler.resolve()).rejects.toBe(failure);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  };
+
   test.each([
-    ['an Error', new Error('import failed'), true],
-    ['a frozen Error', Object.freeze(new Error('import failed')), true],
-    ['an object', {}, true],
-    ['a function', () => {}, true],
+    ['a TypeError', new TypeError('import failed'), true],
+    ['a frozen TypeError', Object.freeze(new TypeError('import failed')), true],
+    ['an Error', new Error('chunk boom'), false],
+    ['an object', {}, false],
+    ['a function', () => {}, false],
     ['null', null, false],
     ['undefined', undefined, false],
     ['a string', 'import failed', false],
     ['a number', 42, false],
     ['a boolean', false, false],
     ['a symbol', Symbol('import failed'), false],
-  ])('preserves %s rejection and only tags objects or functions', async (_, failure, tagged) => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const handler = qrl(() => Promise.reject(failure), 's_failedImport');
+  ])('preserves %s rejection and only tags a TypeError', async (_, failure, tagged) => {
+    expect(isQrlImportError(failure)).toBe(false);
+    await rejectImport(failure);
+    expect(isQrlImportError(failure)).toBe(tagged);
+  });
 
-      expect(isQrlImportError(failure)).toBe(false);
-      await expect(handler.resolve()).rejects.toBe(failure);
-      expect(isQrlImportError(failure)).toBe(tagged);
+  test("remembers which qrl failed: a rejected import of s_failedImport gives getFailedImportSymbol 's_failedImport'", async () => {
+    const failure = new TypeError('Failed to fetch dynamically imported module');
+    await rejectImport(failure);
+    expect(getFailedImportSymbol(failure)).toBe('s_failedImport');
+  });
+
+  test('tags any rejection on the server: an Error with plugin metadata is a failed download there', async () => {
+    const failure = Object.assign(new Error('module transform failed'), { plugin: 'vite:oxc' });
+    const previousPlatform = getPlatform();
+    setPlatform({ ...previousPlatform, isServer: true });
+    try {
+      await rejectImport(failure);
     } finally {
-      errorSpy.mockRestore();
+      setPlatform(previousPlatform);
     }
+    expect(isQrlImportError(failure)).toBe(true);
   });
 
   test.each([false, true])(

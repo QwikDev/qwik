@@ -5,16 +5,22 @@ import type { QRLInternal, SyncQRLInternal } from './qrl-class';
 import type { QRL } from './qrl.public';
 import { qwikSymbol, registerSingleton } from '../singletons';
 
-const importErrors = registerSingleton('qrlImportErrors', () => new WeakSet<object>());
+// A map, not a mark on the error, because the rejection value may be frozen.
+const failedImportSymbols = registerSingleton(
+  'qrlImportSymbols',
+  () => new WeakMap<object, string>()
+);
 
-export function recordQrlImportError(error: unknown): void {
-  if (error !== null && (typeof error === 'object' || typeof error === 'function')) {
-    importErrors.add(error);
-  }
+export function recordQrlImportError(error: object, symbol: string): void {
+  failedImportSymbols.set(error, symbol);
 }
 
 export function isQrlImportError(error: unknown): boolean {
-  return importErrors.has(error as object);
+  return failedImportSymbols.has(error as object);
+}
+
+export function getFailedImportSymbol(error: unknown): string | undefined {
+  return failedImportSymbols.get(error as object);
 }
 
 /** @internal */

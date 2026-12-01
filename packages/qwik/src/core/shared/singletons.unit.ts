@@ -81,8 +81,9 @@ describe('duplicate core copies', async () => {
 
   test('share QRL import errors across copies', () => {
     const error = Object.freeze(new Error('import failed'));
-    first.recordQrlImportError(error);
+    first.recordQrlImportError(error, 's_failedImport');
     expect(second.isQrlImportError(error)).toBe(true);
+    expect(second.getFailedImportSymbol(error)).toBe('s_failedImport');
   });
 
   test('track reads and untrack writes across copies', () => {

@@ -13,7 +13,7 @@ import { QError, qError } from '../error/error';
 import { getQFuncs, QInstanceAttr } from '../utils/markers';
 import { isPromise, maybeThen, promiseAll } from '../utils/promises';
 import { qDev, qTest } from '../utils/qdev';
-import { isFunction, type ValueOrPromise } from '../utils/types';
+import { isFunction, isObject, type ValueOrPromise } from '../utils/types';
 import type { QRLDev } from './qrl';
 import { withCaptures } from './qrl-captures';
 import { getActiveCollector, runWithCollector } from '../../reactive/tracking';
@@ -97,6 +97,16 @@ let getLazyRef: <TYPE>(
   return new LazyRef(chunk, symbol, symbolFn, ref, container);
 };
 
+const tagFailedImport = (error: unknown, symbol: string) => {
+  // Browsers reject a failed download with a TypeError; a server import may reject with anything.
+  if (
+    error instanceof TypeError ||
+    ((qTest ? isServerPlatform() : isServer) && (isObject(error) || isFunction(error)))
+  ) {
+    recordQrlImportError(error, symbol);
+  }
+};
+
 /**
  * Shared lazy-loading reference that holds module loading metadata. Multiple QRLs pointing to the
  * same chunk+symbol can share a single LazyRef, differing only in their captured scope.
@@ -144,7 +154,7 @@ export class LazyRef<TYPE = unknown> {
       ref.then(
         (r) => (this.$ref$ = r),
         (err) => {
-          recordQrlImportError(err);
+          tagFailedImport(err, this.$symbol$);
           const errorMessage = `qrl ${this.$symbol$} failed to load`;
 
           if (qTest ? isServerPlatform() : isServer) {
@@ -195,7 +205,7 @@ export class LazyRef<TYPE = unknown> {
             symbol
           ) as ValueOrPromise<TYPE>);
     } catch (error) {
-      recordQrlImportError(error);
+      tagFailedImport(error, symbol);
       throw error;
     }
 

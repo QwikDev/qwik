@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const createContainer = (buildBase = '/') => {
   const elements: { tagName: string; attrs: Record<string, string> }[] = [];
   let scriptContent = '';
+  let scriptAttrs: Record<string, string> = {};
 
   const container = {
     $buildBase$: buildBase,
@@ -17,6 +18,7 @@ const createContainer = (buildBase = '/') => {
     serializationCtx: {
       $eventQrls$: new Set(),
       $coreHandlerQrls$: new Map(),
+      $eagerPreloads$: new Map(),
     },
     openElement(tagName: string, _key: any, attrs: Record<string, string>) {
       elements.push({ tagName, attrs });
@@ -24,7 +26,8 @@ const createContainer = (buildBase = '/') => {
     write(content: string) {
       scriptContent += content;
     },
-    writeScript(_attrs: Record<string, string>, body = '') {
+    writeScript(attrs: Record<string, string>, body = '') {
+      scriptAttrs = attrs;
       scriptContent += body;
     },
     closeElement() {},
@@ -34,6 +37,7 @@ const createContainer = (buildBase = '/') => {
     container: container as any,
     elements,
     getScriptContent: () => scriptContent,
+    getScriptAttrs: () => scriptAttrs,
   };
 };
 
@@ -42,7 +46,7 @@ const expectDeferredUntilAfterPaint = (
   shouldFetch: boolean,
   supportsIdleCallback = true
 ) => {
-  const fetch = vi.fn();
+  const fetch = vi.fn(() => Promise.resolve({ ok: true }));
   const importModule = vi.fn(() => Promise.resolve({ l: vi.fn(), p: vi.fn() }));
   const idleCallbacks: (() => void)[] = [];
   const requestIdleCallback = vi.fn((callback: () => void) => {
@@ -117,6 +121,52 @@ const expectDeferredUntilAfterPaint = (
   expect(fetch).toHaveBeenCalledTimes(shouldFetch ? 1 : 0);
 };
 
+const runStartScript = (script: string, failingThenWorkingFetch?: ReturnType<typeof vi.fn>) => {
+  const graph = Promise.resolve({ ok: true });
+  const fetch = failingThenWorkingFetch ?? vi.fn(() => graph);
+  const l = vi.fn();
+  const pendingImports: (() => void)[] = [];
+  const importModule = vi.fn(
+    () => new Promise<{ l: typeof l }>((resolve) => pendingImports.push(() => resolve({ l })))
+  );
+  const scheduled: (() => void)[] = [];
+  const schedule = (callback: () => void) => scheduled.push(callback);
+  let onLoad!: () => void;
+  const window: { qPreloadStart?: () => void; addEventListener: unknown } = {
+    addEventListener: (_eventName: string, callback: () => void) => (onLoad = callback),
+  };
+  // eslint-disable-next-line no-new-func
+  new Function(
+    'window',
+    'requestAnimationFrame',
+    'requestIdleCallback',
+    'fetch',
+    'importModule',
+    script.replaceAll('import(', 'importModule(')
+  )(window, schedule, schedule, fetch, importModule);
+
+  return {
+    graph,
+    fetch,
+    importModule,
+    l,
+    start: () => window.qPreloadStart!(),
+    loadThenTwoFramesThenIdle: () => {
+      onLoad();
+      while (scheduled.length) {
+        scheduled.shift()!();
+      }
+    },
+    finishImports: async () => {
+      while (pendingImports.length) {
+        pendingImports.shift()!();
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+  };
+};
+
 describe('preloader', () => {
   afterEach(() => {
     vi.doUnmock('./qwik-copy');
@@ -142,44 +192,206 @@ describe('preloader', () => {
     expect(getScriptContent()).toBe('');
   });
 
-  it('starts the preloader after page paint during idle time', async () => {
-    const { container, elements, getScriptContent } = createContainer();
-    const { preloaderPre } = await import('./preload-impl');
+  describe('the script that starts the preloader', () => {
+    it('starts the preloader after page paint during idle time', async () => {
+      const { container, elements, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
 
-    preloaderPre(container, { maxIdlePreloads: 1 });
+      preloaderPre(container, { maxIdlePreloads: 1 });
 
-    expect(elements).toEqual([
-      { tagName: 'link', attrs: { rel: 'modulepreload', href: '/preloader.js' } },
-      {
-        tagName: 'link',
-        attrs: {
-          rel: 'preload',
-          href: '/assets/bundle-graph.json',
-          as: 'fetch',
-          crossorigin: 'anonymous',
+      expect(elements).toEqual([
+        {
+          tagName: 'link',
+          attrs: { rel: 'modulepreload', href: '/preloader.js', fetchpriority: 'low' },
         },
-      },
-    ]);
+        {
+          tagName: 'link',
+          attrs: {
+            rel: 'preload',
+            href: '/assets/bundle-graph.json',
+            as: 'fetch',
+            crossorigin: 'anonymous',
+            fetchpriority: 'low',
+          },
+        },
+      ]);
 
-    expectDeferredUntilAfterPaint(getScriptContent(), true);
-  });
+      expectDeferredUntilAfterPaint(getScriptContent(), true);
+    });
 
-  it.each([0, 1, 25])('passes a speculative preload limit of %s to the client', async (limit) => {
-    const { container, getScriptContent } = createContainer();
-    const { preloaderPre } = await import('./preload-impl');
+    it('links the preloader chunk and the bundle graph at low priority: both <link>s in the head carry fetchpriority="low"', async () => {
+      const { container, elements } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
 
-    preloaderPre(container, { maxIdlePreloads: limit });
+      preloaderPre(container, {});
 
-    expect(getScriptContent()).toContain(`{P:${limit}}`);
-  });
+      expect(elements.map((element) => element.attrs.fetchpriority)).toEqual(['low', 'low']);
+    });
 
-  it('falls back to the next paint without a fixed delay', async () => {
-    const { container, getScriptContent } = createContainer();
-    const { preloaderPre } = await import('./preload-impl');
+    it.each([0, 1, 25])('passes a speculative preload limit of %s to the client', async (limit) => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
 
-    preloaderPre(container, {});
+      preloaderPre(container, { maxIdlePreloads: limit });
 
-    expectDeferredUntilAfterPaint(getScriptContent(), true, false);
+      expect(getScriptContent()).toContain(`{P:${limit}}`);
+    });
+
+    it('falls back to the next paint without a fixed delay', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+
+      expectDeferredUntilAfterPaint(getScriptContent(), true, false);
+    });
+
+    it('nothing starts before a user event or load: the script alone makes no fetch and no import', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent());
+
+      expect(page.fetch).not.toHaveBeenCalled();
+      expect(page.importModule).not.toHaveBeenCalled();
+    });
+
+    it("a start before load holds speculative preloads: qPreloadStart() calls l('/', graph, {P:0})", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent());
+      page.start();
+      await page.finishImports();
+
+      expect(page.l.mock.calls).toEqual([['/', page.graph, { P: 0 }]]);
+    });
+
+    it('load lets speculative preloads go: with no maxIdlePreloads option, l is called with {P:25} after load, two frames and idle time', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent());
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(page.l.mock.calls).toEqual([['/', page.graph, { P: 25 }]]);
+    });
+
+    it('an undefined limit means the default: maxIdlePreloads: undefined calls l with {P:25} after load', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, { maxIdlePreloads: undefined });
+      const page = runStartScript(getScriptContent());
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(page.l.mock.calls).toEqual([['/', page.graph, { P: 25 }]]);
+    });
+
+    it('a limit of 0 stays 0: maxIdlePreloads: 0 calls l with {P:0} after load', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, { maxIdlePreloads: 0 });
+      const page = runStartScript(getScriptContent());
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(page.l.mock.calls).toEqual([['/', page.graph, { P: 0 }]]);
+    });
+
+    it("a start still pending at load can't hold speculative preloads again: qPreloadStart() resolved after load calls l with {P:25}", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent());
+      page.start();
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(page.l.mock.calls).toEqual([
+        ['/', page.graph, { P: 25 }],
+        ['/', page.graph, { P: 25 }],
+      ]);
+    });
+
+    it('the bundle graph is fetched once: qPreloadStart() twice, then load, makes one fetch', async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent());
+      page.start();
+      page.start();
+      page.loadThenTwoFramesThenIdle();
+
+      expect(page.fetch).toHaveBeenCalledOnce();
+    });
+
+    it("a failed early bundle graph fetch is tried again at load: qPreloadStart()'s fetch rejects, then load fetches again and passes the new request to l", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+      const retried = Promise.resolve({ ok: true });
+      const fetch = vi
+        .fn()
+        .mockReturnValueOnce(Promise.reject(new Error('offline')))
+        .mockReturnValueOnce(retried);
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent(), fetch);
+      page.start();
+      await page.finishImports();
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(page.l.mock.calls.at(-1)).toEqual(['/', retried, { P: 25 }]);
+    });
+
+    it("an early bundle graph response with an HTTP error is fetched again at load: qPreloadStart()'s fetch gives a 503, then load fetches again and passes the new request to l", async () => {
+      const { container, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+      const retried = Promise.resolve({ ok: true });
+      const fetch = vi
+        .fn()
+        .mockReturnValueOnce(Promise.resolve({ ok: false, status: 503 }))
+        .mockReturnValueOnce(retried);
+
+      preloaderPre(container, {});
+      const page = runStartScript(getScriptContent(), fetch);
+      page.start();
+      await page.finishImports();
+      page.loadThenTwoFramesThenIdle();
+      await page.finishImports();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(page.l.mock.calls.at(-1)).toEqual(['/', retried, { P: 25 }]);
+    });
+
+    it("the script runs while the page is parsed: it has no type and no async attribute, and keeps its nonce 'abc'", async () => {
+      const { container, getScriptAttrs } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, {}, 'abc');
+
+      expect(getScriptAttrs()).toEqual({ nonce: 'abc' });
+    });
+
+    it('the preloader turned off defines no start: preloader: false writes no script', async () => {
+      const { container, elements, getScriptContent } = createContainer();
+      const { preloaderPre } = await import('./preload-impl');
+
+      preloaderPre(container, false);
+
+      expect(elements).toEqual([]);
+      expect(getScriptContent()).toBe('');
+    });
   });
 
   it('starts speculative bundle preloads after page paint during idle time', async () => {
@@ -213,6 +425,7 @@ describe('preloader', () => {
     const immediateScript = getScriptContent().split(`window.addEventListener('load'`)[0];
     expect(immediateScript).toContain('route-2.js');
     expect(immediateScript).not.toContain('route-3.js');
+    expect(immediateScript).toContain("fetchPriority='low'");
   });
 
   it('keeps a build base holding </script> inside its scripts, and in the links it adds', async () => {
@@ -238,14 +451,14 @@ describe('preloader', () => {
   it('links what the client preloader would fetch first, not the first bundles in render order', async () => {
     const { initPreloader } = await import('../core/preloader/bundle-graph');
     const { includePreloader } = await import('./preload-impl');
-    // Both bundles statically import shared.js, so the client rates it above either of them.
-    initPreloader(['a.js', 2, 'shared.js', 'b.js', 2]);
+    // a.js only holds a component and b.js holds a handler, so the client fetches b.js first.
+    initPreloader(['a.js', -4, 'b.js', -2]);
     const { container, getScriptContent } = createContainer();
 
     includePreloader(container, { ssrPreloads: 1 }, ['a.js', 'b.js']);
 
     const [linksScript, afterLoad] = getScriptContent().split(`window.addEventListener('load'`);
-    expect(linksScript).toContain('["shared.js"].map(');
+    expect(linksScript).toContain('["b.js"].map(');
     expect(afterLoad).toContain('p(["a.js","b.js"])');
   });
 
@@ -270,8 +483,8 @@ describe('preloader', () => {
     ]);
 
     expect(getPreloadOrder(['a.js', 'b.js', 'c.js'])).toEqual([
-      'core.js',
       'a.js',
+      'core.js',
       'a-dep.js',
       'b.js',
       'b-dep.js',
@@ -280,7 +493,7 @@ describe('preloader', () => {
     ]);
   });
 
-  it("links core first for an event, since _run's and the handler's bundles both import it", async () => {
+  it("links core first for an event, since the handler's bundle imports it", async () => {
     const { getPlatform, setPlatform } = await import('@qwik.dev/core');
     const { setEvent } = await import('../core/ssr/ssr-events');
     const { createQRL } = await import('../core/shared/qrl/qrl-class');
@@ -293,8 +506,7 @@ describe('preloader', () => {
       ...platform,
       chunkForSymbol: (symbol, chunk) => [symbol, symbol === runSymbol ? 'run.js' : chunk!],
     });
-    // Both bundles statically import core.js, so the client rates it above either of them.
-    initPreloader(['run.js', 2, 'core.js', 'handler.js', 2]);
+    initPreloader(['run.js', -3, 3, 'core.js', 'handler.js', -2, 3]);
     try {
       const { container, getScriptContent } = createContainer();
       Object.assign(container.serializationCtx, {
@@ -323,17 +535,21 @@ describe('preloader', () => {
     // run.js and task.js statically import glue.js, which imports core.js; run.js loads lazy.js.
     const bundleGraph = [
       'run.js',
-      8,
-      -9,
+      -3,
       11,
+      -1,
+      14,
       'task.js',
-      8,
+      -3,
+      11,
       'handler.js',
-      10,
+      -2,
+      13,
       'glue.js',
-      10,
+      13,
       'core.js',
       'lazy.js',
+      -3,
     ];
 
     const withCoreHandlerBundles = async (
@@ -383,6 +599,29 @@ describe('preloader', () => {
         expect(script).toContain('document.currentScript.remove()');
       }));
 
+    it('links them at low priority: the script sets fetchPriority to "low" before it adds each modulepreload', () =>
+      withCoreHandlerBundles(async ({ run }) => {
+        const { preloadHandlerBundles } = await import('./preload-impl');
+        const { container, getScriptContent } = createContainerUsing(run);
+        const added: { href: string; fetchPriority: string }[] = [];
+        const document = {
+          createElement: () => ({}),
+          head: {
+            appendChild: (link: { href: string; fetchPriority: string }) => added.push({ ...link }),
+          },
+          currentScript: { remove: () => {} },
+        };
+
+        preloadHandlerBundles(container, undefined);
+        runInNewContext(getScriptContent(), { document });
+
+        expect(added.map((link) => [link.href, link.fetchPriority])).toEqual([
+          ['/core.js', 'low'],
+          ['/glue.js', 'low'],
+          ['/run.js', 'low'],
+        ]);
+      }));
+
     it("links _task's bundle on a page whose only handler is a visible task", () =>
       withCoreHandlerBundles(async ({ task }) => {
         const { preloadHandlerBundles } = await import('./preload-impl');
@@ -398,7 +637,15 @@ describe('preloader', () => {
         const { preloadHandlerBundles } = await import('./preload-impl');
         const { container, getScriptContent } = createContainerUsing(run);
         // run.js and a.js import each other; a.js imports core.js.
-        container.resolvedManifest.manifest.bundleGraph = ['run.js', 2, 'a.js', 0, 5, 'core.js'];
+        container.resolvedManifest.manifest.bundleGraph = [
+          'run.js',
+          -3,
+          3,
+          'a.js',
+          0,
+          6,
+          'core.js',
+        ];
 
         preloadHandlerBundles(container, undefined);
 
@@ -487,6 +734,140 @@ describe('preloader', () => {
       }));
   });
 
+  describe('bundles a library asks for with _eagerPreload', () => {
+    const graphWhereGotoImportsQwikRouter = ['goto.js', -3, 3, 'qwik-router.js'];
+    const graphWhereGotoAndRunImportCore = ['goto.js', -3, 6, 'run.js', -3, 6, 'core.js'];
+    const graphWithFiveOtherBundles = [
+      'goto.js',
+      -3,
+      'a.js',
+      -2,
+      'b.js',
+      -2,
+      'c.js',
+      -2,
+      'd.js',
+      -2,
+      'e.js',
+      -2,
+    ];
+
+    const createQrl = async (bundle: string, symbol: string) => {
+      const { createQRL } = await import('../core/shared/qrl/qrl-class');
+      return createQRL(bundle, symbol, () => {});
+    };
+    const createGotoQrl = () => createQrl('goto.js', 's_goto');
+
+    const askFor = (container: { serializationCtx: any }, qrl: any) =>
+      container.serializationCtx.$eagerPreloads$.set(qrl.$hash$, qrl);
+
+    const createContainerAskingFor = (
+      item: unknown,
+      bundleGraph = graphWhereGotoImportsQwikRouter
+    ) => {
+      const created = createContainer();
+      created.container.resolvedManifest.manifest.bundleGraph = bundleGraph;
+      askFor(created.container, item);
+      return created;
+    };
+
+    it("modulepreloads a QRL's bundle and its static imports mid-stream: gotoQrl gives goto.js and qwik-router.js, before the next element", async () => {
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainerAskingFor(await createGotoQrl());
+
+      preloadHandlerBundles(container, undefined);
+
+      expect(getScriptContent()).toContain('["qwik-router.js","goto.js"].map(');
+    });
+
+    it("a QRL whose bundle the bundle graph doesn't know gets no modulepreload: a QRL in unknown.js gives none", async () => {
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainerAskingFor(
+        await createQrl('unknown.js', 's_unknown')
+      );
+
+      preloadHandlerBundles(container, undefined);
+
+      expect(getScriptContent()).toBe('');
+    });
+
+    it("modulepreloads no bundle twice: goto.js imports core.js, which core's handlers already modulepreloaded, and core.js gets one", async () => {
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainer();
+      container.resolvedManifest.manifest.bundleGraph = graphWhereGotoAndRunImportCore;
+      const coreHandlerQrl = await createQrl('run.js', 's_run');
+      container.serializationCtx.$coreHandlerQrls$.set(coreHandlerQrl.$hash$, coreHandlerQrl);
+      preloadHandlerBundles(container, undefined);
+      const forCoreHandler = getScriptContent();
+
+      askFor(container, await createGotoQrl());
+      preloadHandlerBundles(container, undefined);
+
+      expect(forCoreHandler).toContain('["core.js","run.js"].map(');
+      expect(getScriptContent().slice(forCoreHandler.length)).toContain('["goto.js"].map(');
+    });
+
+    it("the ssrPreloads limit doesn't apply: at 0, gotoQrl still gives goto.js", async () => {
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainerAskingFor(await createGotoQrl());
+
+      preloadHandlerBundles(container, { ssrPreloads: 0 });
+
+      expect(getScriptContent()).toContain('"goto.js"');
+    });
+
+    it('preloader: false turns the modulepreloads off: gotoQrl gives none', async () => {
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainerAskingFor(await createGotoQrl());
+
+      preloadHandlerBundles(container, false);
+
+      expect(getScriptContent()).toBe('');
+    });
+
+    it('dev mode modulepreloads nothing: gotoQrl gives none', async () => {
+      vi.stubEnv('DEV', true);
+      vi.doMock('./qwik-copy', () => ({
+        initPreloader: vi.fn(),
+        qTest: false,
+      }));
+      vi.resetModules();
+      const { preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent } = createContainerAskingFor(await createGotoQrl());
+
+      preloadHandlerBundles(container, undefined);
+
+      expect(getScriptContent()).toBe('');
+    });
+
+    it('the speculative modulepreloads at the end of the page neither repeat nor count a bundle modulepreloaded mid-stream: with ssrPreloads at 5, the page still gets 5, without goto.js', async () => {
+      const { initPreloader } = await import('../core/preloader/bundle-graph');
+      const { includePreloader, preloadHandlerBundles } = await import('./preload-impl');
+      initPreloader(graphWithFiveOtherBundles);
+      const { container, getScriptContent } = createContainerAskingFor(
+        await createGotoQrl(),
+        graphWithFiveOtherBundles
+      );
+      preloadHandlerBundles(container, undefined);
+      const midStream = getScriptContent();
+
+      includePreloader(container, { ssrPreloads: 5 }, [
+        'goto.js',
+        'a.js',
+        'b.js',
+        'c.js',
+        'd.js',
+        'e.js',
+      ]);
+
+      const atTheEnd = getScriptContent().slice(midStream.length);
+      const speculative = JSON.parse(atTheEnd.slice(0, atTheEnd.indexOf('.map(')));
+      expect(midStream).toContain('["goto.js"].map(');
+      expect(speculative).toHaveLength(5);
+      expect(speculative).not.toContain('goto.js');
+    });
+  });
+
   it("ranks each render's hint afresh, since SSR shares the preloader's state", async () => {
     const { initPreloader } = await import('../core/preloader/bundle-graph');
     const { getPreloadOrder } = await import('../core/preloader/queue');
@@ -494,7 +875,7 @@ describe('preloader', () => {
 
     expect(new Set(getPreloadOrder(['a.js']))).toEqual(new Set(['a.js', 'shared.js']));
     expect(new Set(getPreloadOrder(['b.js']))).toEqual(new Set(['b.js', 'shared.js']));
-    // The same page again: its import edges must not remember the first render's probabilities.
+    // The same page again: its import edges must not remember the first render's priorities.
     expect(new Set(getPreloadOrder(['a.js']))).toEqual(new Set(['a.js', 'shared.js']));
   });
 });

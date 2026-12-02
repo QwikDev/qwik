@@ -52,7 +52,6 @@ import {
   QScopedStyle,
   QSlot,
   QSlotParent,
-  QStatePrewarmAttr,
   QStatePatchAttr,
   QStateStreamAttr,
   QStyle,
@@ -739,12 +738,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     containerAttributes[QLocaleAttr] = this.$locale$;
     containerAttributes[QManifestHashAttr] = this.resolvedManifest.manifest.manifestHash;
     containerAttributes[QInstanceAttr] = this.$instanceHash$;
-    const statePrewarm = this.renderOptions.statePrewarm;
-    if (typeof statePrewarm === 'number') {
-      containerAttributes[QStatePrewarmAttr] = String(statePrewarm);
-    } else {
-      delete containerAttributes[QStatePrewarmAttr];
-    }
 
     this.$serverData$.containerAttributes = containerAttributes;
 
@@ -764,15 +757,17 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   private coreHandlersLinked = 0;
 
   linkCoreHandlerBundles(): void {
+    const eagerPreloadCount =
+      this.serializationCtx.$coreHandlerQrls$.size + this.serializationCtx.$eagerPreloads$.size;
     if (
-      this.coreHandlersLinked === this.serializationCtx.$coreHandlerQrls$.size ||
+      this.coreHandlersLinked === eagerPreloadCount ||
       isDev ||
       // Segments stream inside <template>, where scripts don't run; their root links them
       this instanceof SSRSegmentContainer
     ) {
       return;
     }
-    this.coreHandlersLinked = this.serializationCtx.$coreHandlerQrls$.size;
+    this.coreHandlersLinked = eagerPreloadCount;
     preloadHandlerBundles(this, this.renderOptions.preloader, this.renderOptions.serverData?.nonce);
   }
   $errorContentHost$: ISsrNode | null = null;
@@ -2375,6 +2370,9 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     }
     for (const [hash, qrl] of segmentSerializationCtx.$coreHandlerQrls$) {
       rootContainer.serializationCtx.$coreHandlerQrls$.set(hash, qrl);
+    }
+    for (const [hash, qrl] of segmentSerializationCtx.$eagerPreloads$) {
+      rootContainer.serializationCtx.$eagerPreloads$.set(hash, qrl);
     }
   }
 

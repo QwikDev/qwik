@@ -954,35 +954,6 @@ const indexOfAlphanumeric = (id: string, length: number): number => {
   return length;
 };
 
-export const vnode_createErrorDiv = (
-  journal: VNodeJournal,
-  document: Document,
-  host: VNode,
-  err: Error
-) => {
-  const errorDiv = document.createElement('errored-host');
-  if (err && err instanceof Error) {
-    (errorDiv as any).props = { error: err };
-  }
-  errorDiv.setAttribute('q:key', '_error_');
-
-  const vErrorDiv = vnode_newElement(errorDiv, 'errored-host');
-
-  if (vnode_isElementOrTextVNode(host)) {
-    vnode_insertBefore(journal, vErrorDiv, host, null);
-  } else {
-    // first collect all the children, we can't move them while walking the children
-    const children: VNode[] = [];
-    vnode_walkDirectChildren(journal, host, (vNode) => {
-      children.push(vNode);
-    });
-    for (let i = 0; i < children.length; i++) {
-      vnode_insertBefore(journal, vErrorDiv, children[i], null);
-    }
-  }
-  return vErrorDiv;
-};
-
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 export const vnode_journalToString = (journal: VNodeJournal): string => {

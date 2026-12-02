@@ -92,6 +92,7 @@ export interface ClientContainer extends _Container {
     $getForwardRef$(id: number): number | string | undefined;
     // (undocumented)
     $locale$: string;
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
@@ -198,6 +199,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $jobs$: Job<T>[] | undefined;
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
+    $ownerSeq$: unknown[] | number | undefined;
     $pull$(): void;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
@@ -444,6 +446,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     // (undocumented)
     $instanceHash$: string;
     // (undocumented)
+    $peekObjectById$(id: number): unknown;
+    // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
     $qFuncs$: Array<(...args: unknown[]) => unknown>;
@@ -499,6 +503,9 @@ export const _dumpState: (state: unknown[], color?: boolean, prefix?: string, li
 //
 // @public (undocumented)
 export const Each: EachComponent;
+
+// @internal (undocumented)
+export const _eagerPreload: (...qrls: (QRL | null | undefined)[]) => void;
 
 // @internal (undocumented)
 export const _EFFECT_BACK_REF: unique symbol;
@@ -846,9 +853,6 @@ export const _mapArray_get: <T>(array: (T | null)[], key: string, start: number)
 // @internal (undocumented)
 export const _mapArray_set: <T>(array: (T | null)[], key: string, value: T | null, start: number, allowNullValue?: boolean) => void;
 
-// @internal
-export const _markSignalAsExternallyOwned: (signal: ComputedSignal<unknown>) => void;
-
 // @public @deprecated (undocumented)
 export type NativeAnimationEvent = AnimationEvent;
 
@@ -1052,6 +1056,16 @@ export interface QwikDOMAttributes extends DOMAttributes<Element> {
 
 // @public @deprecated (undocumented)
 export type QwikDragEvent<T = Element> = NativeDragEvent;
+
+// @public
+export type QwikErrorEvent = CustomEvent<{
+    importError?: 'sync' | 'async' | 'no-symbol';
+    error: unknown;
+    symbol: string;
+    element: Element;
+    reqTime?: number;
+    qBase?: string;
+}>;
 
 // @public @deprecated (undocumented)
 export type QwikFocusEvent<T = Element> = NativeFocusEvent;
@@ -2140,6 +2154,8 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $flags$: TaskFlags;
     // (undocumented)
     $index$: number;
+    // (undocumented)
+    $interruptRun$?: () => void;
     // (undocumented)
     $qrl$: _QRLInternal<T>;
     // (undocumented)

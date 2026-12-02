@@ -17,8 +17,8 @@ export interface BuildTrieNode {
   /** Rewrite target path (set by rewriteRoutes), e.g. '/about/' or '/blog/_W/' */
   _G?: string;
   /**
-   * Set on a declared `rewrites` source: the destination's route name, then pairs of a destination
-   * param and the literal value the rule gives it.
+   * Set on a `{ source, destination }` rewriteRoutes source: the destination's route name, then
+   * pairs of a destination param and the literal value the rule gives it.
    */
   _X?: string[];
   /** Source files at this directory level */
@@ -181,14 +181,15 @@ export interface PluginOptions {
    * (the default).
    */
   platform?: Record<string, unknown>;
-  /** Configuration to rewrite url paths */
-  rewriteRoutes?: RewriteRouteOption[];
   /**
-   * URLs served by another route, known up front. Server and client both render the destination, so
-   * a client navigation never asks the server where the URL goes (`q-route.json`). Loader data is
-   * still requested under the visible URL, so middleware runs for it as on a page load.
+   * URLs served by another route, known at build time, so server and client both render the target
+   * and a client navigation never asks the server where the URL goes (`q-route.json`).
+   *
+   * - `{ prefix, paths }` renames path segments, for every route that has them (translated URLs).
+   * - `{ source, destination }` serves one URL pattern with a page route. Loader data is still
+   *   requested under the visible URL, so middleware runs for it as on a page load.
    */
-  rewrites?: RewriteRule[];
+  rewriteRoutes?: (RewriteRouteOption | RewriteRule)[];
   /** The serialization strategy for route loaders. Defaults to `auto`. */
   defaultLoadersSerializationStrategy?: SerializationStrategy;
   /**
@@ -214,8 +215,7 @@ export interface MdxPlugins {
   rehypeAutolinkHeadings: boolean;
 }
 
-export type NormalizedPluginOptions = Omit<Required<PluginOptions>, 'trailingSlash' | 'rewrites'> &
-  Pick<PluginOptions, 'rewrites'>;
+export type NormalizedPluginOptions = Omit<Required<PluginOptions>, 'trailingSlash'>;
 
 export interface MarkdownAttributes {
   [name: string]: string;

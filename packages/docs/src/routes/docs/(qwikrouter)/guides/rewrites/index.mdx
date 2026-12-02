@@ -68,11 +68,11 @@ export const onRequest: RequestHandler = async ({ url, rewrite, cacheControl, he
 
 ### Declared rewrites
 
-When the URL alone decides the route, declare the rewrite in the router's options instead. The build adds it to the route table that the server and the client share, so a navigation, back and forward included, renders the destination right away and never asks `q-route.json`. A Link to it preloads the destination's bundles like any other route.
+When the URL alone decides the route, declare the rewrite in the router's `rewriteRoutes` option instead. The build adds it to the route table that the server and the client share, so a navigation, back and forward included, renders the destination right away and never asks `q-route.json`. A Link to it preloads the destination's bundles like any other route.
 
 ```ts title="vite.config.ts"
 qwikRouter({
-  rewrites: [
+  rewriteRoutes: [
     { source: '/artists/[name]/', destination: '/artist-page/lyrics/[name]/' },
     { source: '/artists/[name]/chords/', destination: '/artist-page/chords/[name]/' },
   ],

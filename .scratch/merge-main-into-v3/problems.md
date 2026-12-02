@@ -39,7 +39,11 @@ tests failed at the merge (52 since the smart entry rule landed), all listed bel
   every client path, also after resume; 41 unit tests fail now instead of 52. Differences from
   main: a task or component names the container element, a computed keeps the failed download as
   its `.error`, an unread computed loads nothing. Left over:
-  - `error-handling.e2e.ts` is still skipped, so no browser run covers `qerror`.
+  - `error-handling.e2e.ts` runs again: 24 tests pass, the six `qerror` ones among them. 21 are
+    `fixme`: Catch reset (about 14), the last-resort fallback, the `qErr(` swap script beside a
+    `Pending`, an SSR error in an embedded container, an async error read through `.error`, the
+    redacted SSR error in a prod build, and two render-crash status checks. Its chunk-blocking
+    patterns name v3 segment files by index, so they move when the fixture's QRL order changes.
   - A builder in a batch of bindings that returns a promise rejecting later has no node to report
     on; `Props` and `Event` builders have no failed-download test.
   - A resumed task whose chunk fails makes two requests per run.

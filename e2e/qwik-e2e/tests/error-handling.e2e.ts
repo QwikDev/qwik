@@ -1,8 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { assertNoBrowserErrors, collectPageErrors, releaseDeferred } from './e2e-helpers';
 
-test.skip(true, 'Catch reset, event/task errors and late streaming are deferred in v3');
-
+// fixme tests wait for v3 work: Catch reset, the last-resort fallback, late streaming, crash status.
 export const streamingModes = [
   { mode: 'in-order', outOfOrder: false },
   { mode: 'out-of-order', outOfOrder: true },
@@ -89,7 +88,7 @@ test.describe('Catch + fallback$', () => {
   });
 
   test.describe('last-resort fallback', () => {
-    test('built-in last-resort node renders when the fallback$ chunk fails to load', async ({
+    test.fixme('built-in last-resort node renders when the fallback$ chunk fails to load', async ({
       page,
     }) => {
       const blockedFallbackChunks: string[] = [];
@@ -167,7 +166,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-fallback-count')).toHaveText('1');
     });
 
-    test('qErr swap as a main-flow sibling of a live deferred <Pending> segment stays interactive', async ({
+    test.fixme('qErr swap as a main-flow sibling of a live deferred <Pending> segment stays interactive', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -201,7 +200,7 @@ test.describe('Catch + fallback$', () => {
     });
 
     for (const csp of [false, true]) {
-      test(`in-order mid-stream click on a swapped fallback is queued and replayed after resume${csp ? ' with nonce CSP' : ''}`, async ({
+      test.fixme(`in-order mid-stream click on a swapped fallback is queued and replayed after resume${csp ? ' with nonce CSP' : ''}`, async ({
         page,
         browserName,
       }) => {
@@ -270,7 +269,7 @@ test.describe('Catch + fallback$', () => {
       });
     }
 
-    test('an SSR error inside an embedded container swaps only that container boundary', async ({
+    test.fixme('an SSR error inside an embedded container swaps only that container boundary', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -357,7 +356,7 @@ test.describe('Catch + fallback$', () => {
     });
 
     test.describe('async signals', () => {
-      test('async error read via `.error` is handled inline — the boundary never sees it', async ({
+      test.fixme('async error read via `.error` is handled inline — the boundary never sees it', async ({
         page,
       }) => {
         await page.goto(routeUrl('async-error-inline'), { waitUntil: 'commit' });
@@ -467,7 +466,7 @@ test.describe('qerror (client event channel)', () => {
       });
 
       const blockedRequests: string[] = [];
-      await page.route(/\/build\/.*CatchThrowOnClick.*q_e_click.*\.js/, (route) => {
+      await page.route(/\/build\/catch\.tsx_catch_q_e_click_segment_21_.*\.js/, (route) => {
         blockedRequests.push(route.request().url());
         return route.abort();
       });
@@ -512,7 +511,7 @@ test.describe('qerror (client event channel)', () => {
       });
 
       const blockedRequests: string[] = [];
-      await page.route(/\/build\/.*VisibleTaskThrower.*useVisibleTask.*\.js/, (route) => {
+      await page.route(/\/build\/index\.tsx_index_useVisibleTaskqrl_segment_0_.*\.js/, (route) => {
         blockedRequests.push(route.request().url());
         return route.abort();
       });
@@ -538,7 +537,7 @@ test.describe('qerror (client event channel)', () => {
 
     test.describe('a banner the developer adds with a plain qerror listener', () => {
       test("shows when a click's chunk fails to download", async ({ page }) => {
-        await page.route(/\/build\/.*ChunkFailedContent.*q_e_click.*\.js/, (route) =>
+        await page.route(/\/build\/index\.tsx_index_q_e_click_segment_1_.*\.js/, (route) =>
           route.abort()
         );
         await page.goto(routeUrl('chunk-failed-banner'), { waitUntil: 'commit' });
@@ -553,7 +552,7 @@ test.describe('qerror (client event channel)', () => {
       });
 
       test("shows when a task's chunk fails to download", async ({ page }) => {
-        await page.route(/\/build\/.*ChunkFailedContent.*useVisibleTask.*\.js/, (route) =>
+        await page.route(/\/build\/index\.tsx_index_useVisibleTaskqrl_segment_0_.*\.js/, (route) =>
           route.abort()
         );
         await page.goto(routeUrl('chunk-failed-banner'), { waitUntil: 'commit' });
@@ -610,7 +609,9 @@ test.describe('onError$', () => {
 
 test.describe('Catch reset', () => {
   for (const { mode, outOfOrder } of streamingModes) {
-    test(`${mode}: reset on SSR resume re-executes the children and recovers`, async ({ page }) => {
+    test.fixme(`${mode}: reset on SSR resume re-executes the children and recovers`, async ({
+      page,
+    }) => {
       assertNoBrowserErrors(page);
       await page.goto(routeUrl('reset', { outOfOrder }), { waitUntil: 'commit' });
       await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
@@ -633,7 +634,7 @@ test.describe('Catch reset', () => {
     });
   }
 
-  test('reset on an always-throwing child re-derives the fallback client-side', async ({
+  test.fixme('reset on an always-throwing child re-derives the fallback client-side', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -651,7 +652,7 @@ test.describe('Catch reset', () => {
     await expect.poll(() => page.evaluate(() => (window as any).__catchRederiveRuns ?? 0)).toBe(1);
   });
 
-  test('client error: reset re-supplies the content interactively', async ({ page }) => {
+  test.fixme('client error: reset re-supplies the content interactively', async ({ page }) => {
     assertNoBrowserErrors(page);
     await page.goto(routeUrl('reset-csr'), { waitUntil: 'commit' });
     await expect(page.locator('#catch-content')).toBeVisible({ timeout: 10000 });
@@ -671,7 +672,7 @@ test.describe('Catch reset', () => {
     await expect(page.locator('#catch-content-count')).toHaveText('1');
   });
 
-  test('second reset re-executes children of a Catch inside a Pending (re-error then recover)', async ({
+  test.fixme('second reset re-executes children of a Catch inside a Pending (re-error then recover)', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -689,7 +690,7 @@ test.describe('Catch reset', () => {
     await expect(page.locator('#catch-fallback')).toHaveCount(0);
   });
 
-  test('reset re-executes children of a client-first (SPA-nav) Catch inside a Pending', async ({
+  test.fixme('reset re-executes children of a client-first (SPA-nav) Catch inside a Pending', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -708,7 +709,7 @@ test.describe('Catch reset', () => {
   });
 
   test.describe('nested boundaries', () => {
-    test('SSR resume (real click): reset on a nested inner boundary re-executes its children, outer intact', async ({
+    test.fixme('SSR resume (real click): reset on a nested inner boundary re-executes its children, outer intact', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -728,7 +729,7 @@ test.describe('Catch reset', () => {
       await expect(page.locator('#catch-outer-ok-count')).toHaveText('1');
     });
 
-    test('SSR resume (real click): reset on a boundary nested inside a resumed SSR fallback re-derives the outer and recovers the inner', async ({
+    test.fixme('SSR resume (real click): reset on a boundary nested inside a resumed SSR fallback re-derives the outer and recovers the inner', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -749,7 +750,7 @@ test.describe('Catch reset', () => {
   });
 
   test.describe('through wrapper components', () => {
-    test('reset re-executes async children through a Slot-projecting wrapper component', async ({
+    test.fixme('reset re-executes async children through a Slot-projecting wrapper component', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -762,7 +763,7 @@ test.describe('Catch reset', () => {
       await expect(page.locator('#catch-fallback')).toHaveCount(0);
     });
 
-    test('wrapper key-swap: key bump re-executes the async child through a Slot wrapper', async ({
+    test.fixme('wrapper key-swap: key bump re-executes the async child through a Slot wrapper', async ({
       page,
     }) => {
       assertNoBrowserErrors(page);
@@ -784,7 +785,7 @@ test.describe('Catch in a production build (qDev=false)', () => {
     return response;
   };
 
-  test('an SSR-errored async signal serializes a redacted error, raw message nowhere in the page', async ({
+  test.fixme('an SSR-errored async signal serializes a redacted error, raw message nowhere in the page', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -815,7 +816,7 @@ test.describe('Catch in a production build (qDev=false)', () => {
     await expect(page.locator('#catch-fallback-count')).toHaveText('1');
   });
 
-  test('reset flips a redacted SSR fallback to the raw client-derived message', async ({
+  test.fixme('reset flips a redacted SSR fallback to the raw client-derived message', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -832,7 +833,7 @@ test.describe('Catch in a production build (qDev=false)', () => {
     await expect(page.locator('#catch-fallback-msg')).toHaveText('caught: catch always boom');
   });
 
-  test('reset round-trips through the prod serializer and re-executes the children', async ({
+  test.fixme('reset round-trips through the prod serializer and re-executes the children', async ({
     page,
   }) => {
     assertNoBrowserErrors(page);
@@ -882,7 +883,7 @@ test.describe('Render crash status', () => {
         expect(response.headers()['cache-control']).toBe('no-store');
       });
 
-      test('a sync catch on a public, max-age=300 route answers 200 with no-store', async ({
+      test.fixme('a sync catch on a public, max-age=300 route answers 200 with no-store', async ({
         request,
       }) => {
         const response = await request.get(crashUrl({ scenario: 'caught', cached: '1' }));
@@ -894,7 +895,7 @@ test.describe('Render crash status', () => {
     });
 
     test.describe('after the first flush', () => {
-      test("a crash after a component's await stays at 200", async ({ request }) => {
+      test.fixme("a crash after a component's await stays at 200", async ({ request }) => {
         const response = await request.get(crashUrl({ scenario: 'crash-after-await' }));
 
         expect(response.status()).toBe(200);

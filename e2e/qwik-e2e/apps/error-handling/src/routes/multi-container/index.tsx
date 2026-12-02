@@ -1,18 +1,13 @@
-import { component$, Catch, Resource, useResource$, useSignal } from '@qwik.dev/core';
+import { component$, Catch, useComputed$, useSignal } from '@qwik.dev/core';
 import { CatchFallback, errMsg } from '../../components/catch/catch';
 
 const EmbeddedFragment = component$(() => {
-  const fragmentHtml = useResource$<string>(async () => {
+  const fragmentHtml = useComputed$(async () => {
     const url = `http://localhost:${(globalThis as any).PORT}/error-handling-fragment/`;
     const res = await fetch(url);
     return res.text();
   });
-  return (
-    <Resource
-      value={fragmentHtml}
-      onResolved={(html) => <div id="catch-embed" dangerouslySetInnerHTML={html} />}
-    />
-  );
+  return <div id="catch-embed" dangerouslySetInnerHTML={fragmentHtml.value} />;
 });
 
 export default component$(() => {

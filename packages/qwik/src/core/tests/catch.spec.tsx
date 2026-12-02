@@ -1051,13 +1051,14 @@ describe(`${name}: Catch reset`, () => {
       </main>
     ));
     const { query, click } = drive(await render(App));
-    await click('#retry');
+    // After resume this first reset is server-made and dispatched by qwikloader itself.
+    await click('#retry-direct');
     expect(query('#alive')).toBeTruthy();
     await click('#alive');
     expect(query('#retry')?.textContent).toBe('caught: boom-3');
-    await click('#retry-direct');
+    await click('#retry');
     expect(query('#alive')).toBeTruthy();
-    expect(query('#retry-direct')).toBeFalsy();
+    expect(query('#retry')).toBeFalsy();
   });
 
   describe('nested boundaries', () => {

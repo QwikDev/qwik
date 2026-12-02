@@ -6,7 +6,8 @@ import { Computed } from '../reactive/computed';
 import type { Signal } from '../reactive/signal';
 import { getOrCreateContainerContext } from './container-context';
 
-const withScopeFromQL = <T>(
+/** Runs a core handler with its captures, whether qwikloader dispatched it or a QRL called it. */
+export const withScopeFromQL = <T>(
   captureIds: string | undefined,
   element: Element,
   run: () => T

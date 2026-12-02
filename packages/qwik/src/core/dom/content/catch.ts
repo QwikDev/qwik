@@ -2,6 +2,7 @@ import { isDev, isServer } from '@qwik.dev/core/build';
 import type { QRL } from '../../shared/qrl/qrl.public';
 import { createQRL } from '../../shared/qrl/qrl-class';
 import { _capturesObj } from '../../shared/qrl/qrl-captures';
+import { withScopeFromQL } from '../../runtime/bind-handlers';
 import type { Component } from '../../shared/component.public';
 import type { JSXOutput } from '../../shared/jsx/types/jsx-node';
 import { Brand, brandClass, hasBrand } from '../../shared/utils/brand';
@@ -153,9 +154,16 @@ function discardContentProjections(content: ContentBlock): void {
 }
 
 /** @internal Runs a server-made `reset`: its captures are the boundary and the content. */
-export function catchReset(): ValueOrPromise<unknown> {
-  const [boundary, content] = _capturesObj._!;
-  return (boundary as CatchBoundary).reset(content as ContentBlock['fn']);
+export function catchReset(
+  this: string | undefined,
+  _?: unknown,
+  element?: Element
+): ValueOrPromise<unknown> {
+  // `onClick$={reset}` is dispatched by qwikloader, which passes the captures as `this`.
+  return withScopeFromQL(this, element!, () => {
+    const [boundary, content] = _capturesObj._!;
+    return (boundary as CatchBoundary).reset(content as ContentBlock['fn']);
+  });
 }
 
 export function createCatch(

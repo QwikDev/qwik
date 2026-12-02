@@ -52,7 +52,7 @@ async function _updateRoutingContext(ctx: RoutingContext) {
 
   // Populate _G nodes in the trie for rewrite routes
   if (ctx.opts.rewriteRoutes) {
-    applyRewriteRoutes(routeTrie, ctx.opts.rewriteRoutes);
+    applyRewriteRoutes(routeTrie, ctx.opts.rewriteRoutes.filter(isRenameEntry));
   }
 
   ctx.routeTrie = routeTrie;
@@ -60,8 +60,9 @@ async function _updateRoutingContext(ctx: RoutingContext) {
 
   // Derive flat arrays from the trie for backward compat
   const derived = deriveFromTrie(ctx.opts, routeTrie);
-  if (ctx.opts.rewrites?.length) {
-    applyDeclaredRewrites(routeTrie, ctx.opts.rewrites, derived.routes);
+  const rules = ctx.opts.rewriteRoutes?.filter(isRewriteRule);
+  if (rules?.length) {
+    applyDeclaredRewrites(routeTrie, rules, derived.routes);
   }
   ctx.layouts = derived.layouts;
   ctx.routes = rewriteRoutes(ctx, derived.routes);
@@ -183,7 +184,7 @@ function rewriteRoutes(ctx: RoutingContext, routes: BuiltRoute[]) {
   const translatedRoutes: BuiltRoute[] = [];
 
   let segmentsToTranslate = ctx.opts.rewriteRoutes.flatMap((rewriteConfig) => {
-    return Object.keys(rewriteConfig.paths || {});
+    return isRewriteRule(rewriteConfig) ? [] : Object.keys(rewriteConfig.paths || {});
   });
 
   segmentsToTranslate = Array.from(new Set(segmentsToTranslate));
@@ -198,7 +199,7 @@ function rewriteRoutes(ctx: RoutingContext, routes: BuiltRoute[]) {
 
     if (foundSegmentToTranslate || route.pathname === '/') {
       ctx.opts.rewriteRoutes.forEach((config, configIndex) => {
-        if (route.pathname === '/' && !config.prefix) {
+        if (isRewriteRule(config) || (route.pathname === '/' && !config.prefix)) {
           return;
         }
         const routeToPush = translateRoute(route, config, configIndex);
@@ -397,6 +398,12 @@ function applyRewriteRoutes(root: BuildTrieNode, rewriteConfigs: RewriteRouteOpt
   }
 }
 
+/** `{ source, destination }` entries of `rewriteRoutes`; the others rename path segments. */
+const isRewriteRule = (entry: RewriteRouteOption | RewriteRule): entry is RewriteRule =>
+  'source' in entry;
+const isRenameEntry = (entry: RewriteRouteOption | RewriteRule): entry is RewriteRouteOption =>
+  !isRewriteRule(entry);
+
 const isGroupKey = (key: string) => key.startsWith('(') && key.endsWith(')');
 const splitPath = (path: string) => path.split('/').filter((s) => s.length > 0);
 
@@ -435,7 +442,7 @@ function findPageFile(node: BuildTrieNode): RouteSourceFile | undefined {
 function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes: BuiltRoute[]) {
   for (const { source, destination } of rules) {
     const fail = (why: string): never => {
-      throw new Error(`rewrites: "${source}" -> "${destination}": ${why}`);
+      throw new Error(`rewriteRoutes: "${source}" -> "${destination}": ${why}`);
     };
     const sourceSteps = splitPath(source).map(parseDirName);
     const sourceParams = new Set(sourceSteps.map((step) => step.paramName));

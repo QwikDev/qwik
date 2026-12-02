@@ -666,7 +666,10 @@ export function matchRouteTree(
   params: PathParams;
   routeParts: string[];
   notFound: boolean;
-  /** Matched through a declared rewrite (`rewrites` option): the server would route it the same. */
+  /**
+   * Matched through a declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`): the
+   * server would route it the same.
+   */
   rewritten?: boolean;
   routeBundleNames: string[] | undefined;
   loaderPathsByHash: Record<string, string> | undefined;

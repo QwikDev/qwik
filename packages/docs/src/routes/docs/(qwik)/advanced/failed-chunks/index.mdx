@@ -69,8 +69,8 @@ rendered.
   throws, and then `importError` is not set.
 - `error` is the error the browser gave.
 - `symbol` names the code that failed to download.
-- `element` is the element of the handler, the element around the task or component, or the
-  container element.
+- `element` is the element that needed the chunk: the one with the handler, or the one whose text
+  or attribute was updating. For a task or a component it is the container element.
 
 ## What fires it
 
@@ -80,15 +80,16 @@ that something is:
 - an event handler;
 - a `useTask$()` or `useVisibleTask$()`;
 - a component that renders in the browser;
-- a `useComputed$()`.
+- a `useComputed$()` that something reads;
+- an expression in JSX that updates a text or an attribute.
 
 A chunk that Qwik only preloaded, and never needed, fires nothing when its download fails.
 
 What failed did not run. Qwik does not run it again by itself: the next click, or the next change the
 task tracks, starts the download again.
 
-An async `useComputed$()` whose code failed to download stops pending and keeps its `.error` unset.
-`.error` is for the errors your function throws.
+An async `useComputed$()` whose code failed to download stops pending, and its `.error` holds the
+failed download until a later load succeeds.
 
 <Note>
   A failed download never reaches a [`Catch`](/docs/labs/catch/) boundary, so content that works

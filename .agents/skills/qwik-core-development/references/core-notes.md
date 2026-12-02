@@ -113,6 +113,23 @@ consumers must defer a pending result before using captures.
 Test serialized capture IDs directly in a unit test, then verify the resumed browser path in e2e.
 The Vitest harness has every chunk loaded, so `getFunctionOrResolve` alone does not prove cold resume.
 
+### A Failed Download Must Not Fail Inflation
+
+A chunk import can reject, for example with a 404 after a deploy. Inflation restores state; keep a
+failed code download from rejecting it:
+
+- Hand the restored subscriber back without its code. It then runs, fails where `handleError` holds
+  a node, fires `qerror`, and loads again on the next change.
+- A rejected inflation leaves the root's half-inflated shell in `allocatedSlots`. Every later read
+  gets that shell back with no error and no import, so the binding is dead without a trace.
+- Keep a rejected load cached in `LazySerialized`. The notify that follows a load resolves the lazy
+  entries again, so a forgotten rejection loads in an endless loop.
+- From an effect, throw the error itself to report it. A thrown promise that rejects ends as an
+  uncaught error, not in `handleError`.
+
+Verify in the `resume` project by wrapping the platform's `importSymbol` after the render, so the
+failure enters at the real import.
+
 ### Promise Values Cross The Pipeline Boxed
 
 Deserialization signals "still in flight" by being a thenable, so a deserialized `Promise` must
@@ -170,3 +187,10 @@ Use e2e only for behavior that depends on a real browser, streaming, navigation,
 If a production build removed declaration output, regenerate it with
 `pnpm exec tsc -p tsconfig.dts.json --incremental false`; incremental caches can skip missing files.
 Never use `pnpm test.unit` for agent verification in this repository.
+
+In the `csr` project a `component$` compiles to a plain function. Use it as a JSX tag inside the
+test; passed into a component factory it is a captured function and the capture check throws.
+
+Measure the first-click size after `pnpm build.core`, and read it from
+`e2e/qwik-e2e/tests/core-size.e2e.ts`: it counts only the files the click downloads. Summing every
+file in the build folder counts chunks the click never fetches.

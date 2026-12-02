@@ -28,19 +28,24 @@ tests failed at the merge (52 since the smart entry rule landed), all listed bel
 - **Smart entry rule (#9477, #9480): done on 2026-12-01.** The compiler has main's rule
   (`planSegmentGroups` in `generate/entry-strategy.ts`), client functions print their value
   builders and value-only content holes instead of importing them, and a render part or lifted
-  function joins whoever uses it. 52 unit tests fail now instead of 98. Left over: two style-hook
+  function joins whoever uses it. 52 unit tests failed then instead of 98. Left over: two style-hook
   tests in `rolldown.unit.ts` and four in `segment-chunking.unit.ts` expect a `useStyles$` /
   `useStylesScoped$` segment v3 never creates (adapt or drop: undecided).
 - **Round trips after a cold click (preloader e2e, run in a worktree without the `streaming`
   fixture).** `single/*` fixtures take 2 (main: 1) and `tree/*` take 4 (main: 3). The extra one is
   `inflate.js`, which core imports on the first state read and nothing preloads. In `tree/*` each
   component level's `_entry_` chunk still loads in its own round trip.
-- **`qerror` from core for a failed chunk download (#9591).** v3 already lets an import error pass
-  `<Catch>` (`core/dom/content/catch-boundary.ts`), but only the qwikloader fires `qerror`. Open
-  design points: which element the event names (an owner has no DOM element), an async computed
-  whose chunk failed (`reactive/computed.ts` sets `untrackedError`), and main's "only a `TypeError`
-  is a failed download" rule, which contradicts `core/dom/content/catch.unit.ts` "preserves module
-  loading errors". Failing: `import-failure.spec.tsx` (11).
+- **`qerror` from core for a failed chunk download (#9591): done 2026-12-02.** Core fires it on
+  every client path, also after resume; 41 unit tests fail now instead of 52. Differences from
+  main: a task or component names the container element, a computed keeps the failed download as
+  its `.error`, an unread computed loads nothing. Left over:
+  - `error-handling.e2e.ts` is still skipped, so no browser run covers `qerror`.
+  - A builder in a batch of bindings that returns a promise rejecting later has no node to report
+    on; `Props` and `Event` builders have no failed-download test.
+  - A resumed task whose chunk fails makes two requests per run.
+  - `computed.ts` `loadSyncBody` ends with an extra `.then()` so the reader retries after the
+    scheduler's wait ends. Without it `nested-levels.spec.tsx` loses a row written into a
+    projection range not yet in the document (`dom/for/for.ts`): a bug the order hides.
 - **Render commit ordering (#9475).** `independent-render-commits.spec.tsx` (6) and the e2e file
   (3): siblings are not updated in one flush, a replaced page never swaps in after its gate opens,
   a keyed reorder never lands.

@@ -40,16 +40,13 @@ import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
-import { registerSingleton } from '../singletons';
 import { allocate, beginDeserialization, endDeserialization, resolvers } from './allocate';
 import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
+import { loadingHolder } from './loading-holder';
 import type { SubscriptionPatch } from './subscription-patch';
 
-export const loadingHolder = /*#__PURE__*/ registerSingleton('loadingHolder', () => ({
-  inFlight: 0,
-  preloads: new WeakMap<object, Promise<unknown>>(),
-}));
+export { loadingHolder };
 
 const PRELOAD_RETRY_DELAY_MS = 1_000;
 

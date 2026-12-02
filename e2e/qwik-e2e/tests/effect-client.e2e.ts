@@ -69,6 +69,8 @@ test.describe('effect-client', () => {
     const counter = page.locator('#cleanup-effects-button');
     const nuCleanups = page.locator('#cleanup-effects-count');
     await expect(nuCleanups).toHaveText('0');
+    // A child removed before its visible task ran has nothing to clean up.
+    await page.waitForLoadState('networkidle');
     await counter.click();
     await expect(nuCleanups).toHaveText('1');
     await counter.click();

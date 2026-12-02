@@ -90,6 +90,12 @@ it after closing the context. WebKit's default ephemeral context has no network 
 `fetch()` may hit the server despite a fresh `Cache-Control` response. Keep request routing off
 for cache tests: Playwright interception disables HTTP caching.
 
+A test that clicks right after the page loads races the page's visible tasks: their chunks load
+after the page does, and a component removed before its visible task ran registers no cleanup.
+Wait for `page.waitForLoadState('networkidle')` before a click whose result depends on a visible
+task. Such a race shows only in a full run, when the shared e2e server is busy. Before calling a
+failure a test problem, delay the chunk with `page.route` and compare with main.
+
 Other suites may use named Playwright projects. Check their config before choosing flags:
 
 ```bash

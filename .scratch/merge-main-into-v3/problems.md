@@ -39,17 +39,28 @@ tests failed at the merge (52 since the smart entry rule landed), all listed bel
   every client path, also after resume; 41 unit tests fail now instead of 52. Differences from
   main: a task or component names the container element, a computed keeps the failed download as
   its `.error`, an unread computed loads nothing. Left over:
-  - `error-handling.e2e.ts` runs again: 24 tests pass, the six `qerror` ones among them. 21 are
-    `fixme`: Catch reset (about 14), the last-resort fallback, the `qErr(` swap script beside a
-    `Pending`, an SSR error in an embedded container, an async error read through `.error`, the
-    redacted SSR error in a prod build, and two render-crash status checks. Its chunk-blocking
-    patterns name v3 segment files by index, so they move when the fixture's QRL order changes.
+  - `error-handling.e2e.ts` runs again: 35 tests pass, the six `qerror` ones among them. Ten
+    are `fixme`: the last-resort fallback, the `qErr(` swap script beside a `Pending`, an SSR
+    error in an embedded container, an async error read through `.error`, the redacted SSR
+    error in a prod build, two render-crash status checks, the two mid-stream click tests and
+    the `key` on a `<Catch>` test. Its chunk-blocking patterns name v3 segment files by index,
+    so they move when the fixture's QRL order changes.
   - A builder in a batch of bindings that returns a promise rejecting later has no node to report
     on; `Props` and `Event` builders have no failed-download test.
   - A resumed task whose chunk fails makes two requests per run.
   - `computed.ts` `loadSyncBody` ends with an extra `.then()` so the reader retries after the
     scheduler's wait ends. Without it `nested-levels.spec.tsx` loses a row written into a
     projection range not yet in the document (`dom/for/for.ts`): a bug the order hides.
+- **Catch `reset`: done 2026-12-02.** `fallback$` gets `reset`, ported from the TSRX branch
+  (`4a497a5dc`, `67c5e8ee3`). A projection is published unrendered only for a consumer disposed
+  under a `<Catch>`. The first click now takes 26,734 B of 27,000. Left over:
+  - A mid-stream click runs at once on v3 and `q:container` never becomes `resumed`; main queues
+    the click. Undecided which the tests should expect.
+  - Two loader tests need a reset that re-derives a fallback from serialized loader data.
+  - A slot shown again after its `Pending` fallback was swapped out in the browser is not
+    covered by any test; the spec harness never runs the swap scripts.
+  - Seen once each under full e2e load, not diagnosed: `error-handling` "a real client throw
+    inside the inner boundary" (the click was lost) and `core-size` (`ECONNRESET`).
 - **Render commit ordering (#9475).** `independent-render-commits.spec.tsx` (6) and the e2e file
   (3): siblings are not updated in one flush, a replaced page never swaps in after its gate opens,
   a keyed reorder never lands.

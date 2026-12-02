@@ -33,6 +33,7 @@ export const loadRoute = async (
     params,
     routeParts,
     notFound,
+    rewritten,
     routeBundleNames,
     loaderPathsByHash,
     loaderParamsByHash,
@@ -90,6 +91,7 @@ export const loadRoute = async (
     $params$: params,
     $mods$: modules,
     $menu$: deepFreeze(menu),
+    $rewritten$: rewritten,
     $routeBundleNames$: routeBundleNames,
     $notFound$: notFound,
     $errorLoader$: errorLoader,
@@ -664,6 +666,8 @@ export function matchRouteTree(
   params: PathParams;
   routeParts: string[];
   notFound: boolean;
+  /** Matched through a declared rewrite (`rewrites` option): the server would route it the same. */
+  rewritten?: boolean;
   routeBundleNames: string[] | undefined;
   loaderPathsByHash: Record<string, string> | undefined;
   loaderParamsByHash: Record<string, PathParams> | undefined;
@@ -847,6 +851,12 @@ export function matchRouteTree(
     }
   }
 
+  // A declared rewrite sets the params its destination gives as literal segments.
+  const declared = matched && (done || i >= len) ? node._X : undefined;
+  for (let k = 1; declared && k < declared.length; k += 2) {
+    params[declared[k]] = declared[k + 1];
+  }
+
   // Resolve loaders from _I or _G
   const resolved =
     matched && (done || i >= len) ? resolveLoaders(root, node, layouts, params) : undefined;
@@ -953,13 +963,22 @@ export function matchRouteTree(
   }
 
   collectPageLoaders(resolved!, loaderPathsByHash, loaderParamsByHash, pathname, params);
+  if (declared) {
+    // Under the visible URL, so the server runs its middleware for the loader requests too.
+    for (const hash in loaderPathsByHash) {
+      loaderPathsByHash[hash] = ensureSlash(pathname);
+      loaderParamsByHash[hash] = { ...params };
+    }
+  }
 
   return {
     loaders,
     params,
-    routeParts,
+    // The destination's name: the bundle graph and `q:route` know routes by their own name.
+    routeParts: declared ? declared[0].split('/').filter((p) => p.length > 0) : routeParts,
     notFound: false,
-    routeBundleNames: node._B as string[] | undefined,
+    rewritten: !!declared,
+    routeBundleNames: (declared ? resolved!.node._B : node._B) as string[] | undefined,
     loaderPathsByHash: Object.keys(loaderPathsByHash).length > 0 ? loaderPathsByHash : undefined,
     loaderParamsByHash: Object.keys(loaderParamsByHash).length > 0 ? loaderParamsByHash : undefined,
     menuLoader: menuLoaderRef.v,

@@ -236,6 +236,52 @@ describe(`${name}: slot`, () => {
     cleanup();
   });
 
+  it('a projection hidden and shown again without any Catch keeps its state', async () => {
+    const Toggle = component$(() => {
+      const shown = useSignal(true);
+      return (
+        <section>
+          <button id="toggle" onClick$={() => (shown.value = !shown.value)}>
+            toggle
+          </button>
+          {shown.value && <Slot />}
+        </section>
+      );
+    });
+
+    const Counter = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button id="count" onClick$={() => count.value++}>
+          {count.value}
+        </button>
+      );
+    });
+
+    const App = component$(() => {
+      return (
+        <Toggle>
+          <Counter />
+        </Toggle>
+      );
+    });
+
+    const { container, cleanup, qwikLoader } = await render(App, { debug });
+    const click = (selector: string) =>
+      qwikLoader?.dispatch(container.querySelector(selector)!, 'click');
+
+    await click('#count');
+    await click('#count');
+    expect(container.querySelector('#count')?.textContent).toBe('2');
+
+    await click('#toggle');
+    expect(container.querySelector('#count')).toBeFalsy();
+
+    await click('#toggle');
+    expect(container.querySelector('#count')?.textContent).toBe('2');
+    cleanup();
+  });
+
   it('updates conditional content inside a projection', async () => {
     const Frame = component$(() => {
       return (

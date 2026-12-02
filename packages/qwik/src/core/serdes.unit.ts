@@ -391,6 +391,40 @@ describe('serdes emit-only', () => {
     expect(shown[1][3]).toHaveLength(18);
   });
 
+  it('publishes no projection for a consumer that was only hidden', async () => {
+    const host = createOwner(null);
+    const consumer = createOwner(null);
+    const scope = createSlotScope();
+    const captures = createCaptureContainer({});
+    const container = {
+      scheduler: captures.scheduler,
+      nextId: captures.nextId,
+      addRoot: captures.addRoot,
+    };
+    invoke(newInvokeContext({ owner: host, container, slotScope: scope }), () =>
+      registerProjection(
+        scope,
+        '',
+        createQRL('chunk', 'projected', () => 'body')
+      )
+    );
+    await invoke(newInvokeContext({ owner: consumer, container, slotScope: scope }), () =>
+      renderSsrSlot(container)
+    );
+    // No Catch: the consumer goes away the way a hidden branch or a Pending placeholder does.
+    disposeOwner(consumer);
+
+    const context = createSerializationContext(null, () => '');
+    // As in a streamed page, where only selected subscribers are published.
+    (context as { $selectedSubscribers$?: ReadonlySet<Subscriber> }).$selectedSubscribers$ =
+      new Set();
+    context.$addRoot$(scope);
+    await context.$serialize$();
+    const serialized = JSON.parse(context.$writer$.toString());
+    expect(serialized[0]).toBe(TypeIds.SlotScope);
+    expect(serialized[1].slice(0, 2)).toEqual([TypeIds.Array, []]);
+  });
+
   it('shares the declaring owner between a projection and its restored host', async () => {
     const host = createOwner(null);
     const scope = createSlotScope();

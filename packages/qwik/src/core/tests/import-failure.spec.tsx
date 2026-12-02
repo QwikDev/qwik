@@ -485,7 +485,26 @@ describe.runIf(name === 'csrRender')('a chunk whose top-level code throws', () =
 });
 
 describe.runIf(testTarget === 'resume')('after resume', () => {
-  /** Renders a resumed counter whose click handler chunk then fails to download. */
+  /** Resumes, then fails the chunk imports whose symbol has `part` until `bringBack()`. */
+  const resumeWithFailingChunk = async (resuming: Promise<RenderResult>, part: string) => {
+    rendered = await resuming;
+    recordQErrors(rendered.document);
+    const platform = getPlatform();
+    const chunk = { failedSymbols: [] as string[], isDown: true, bringBack: () => {} };
+    chunk.bringBack = () => (chunk.isDown = false);
+    setPlatform({
+      ...platform,
+      importSymbol: (container, url, symbol) => {
+        if (!chunk.isDown || !symbol.includes(part)) {
+          return platform.importSymbol(container, url, symbol);
+        }
+        chunk.failedSymbols.push(symbol);
+        return Promise.reject(new TypeError(failedChunkMessage(symbol)));
+      },
+    });
+    return chunk;
+  };
+
   const clickCounterWithFailingHandler = async () => {
     const Counter = component$(() => {
       const count = useSignal(0);
@@ -495,23 +514,115 @@ describe.runIf(testTarget === 'resume')('after resume', () => {
         </button>
       );
     });
-    rendered = await testRenderer.render(Counter);
-    recordQErrors(rendered.document);
-    const platform = getPlatform();
-    const failedSymbols: string[] = [];
-    setPlatform({
-      ...platform,
-      importSymbol: (container, url, symbol) => {
-        if (!symbol.includes('click')) {
-          return platform.importSymbol(container, url, symbol);
-        }
-        failedSymbols.push(symbol);
-        return Promise.reject(new TypeError(failedChunkMessage(symbol)));
-      },
-    });
+    const chunk = await resumeWithFailingChunk(testRenderer.render(Counter), 'click');
     await click('#increment');
-    return failedSymbols;
+    return chunk.failedSymbols;
   };
+
+  const CounterWithBuilder = component$(() => {
+    const count = useSignal(0);
+    return (
+      <button id="increment" onClick$={() => count.value++}>
+        {count.value + 1}
+      </button>
+    );
+  });
+
+  it("reports a binding's builder that fails to download: a click that changes count fires one qerror on the button", async () => {
+    const chunk = await resumeWithFailingChunk(testRenderer.render(CounterWithBuilder), 'text');
+    await click('#increment');
+
+    expect(reportedFailures()).toEqual([
+      { importError: 'async', symbol: chunk.failedSymbols[0], element: 'increment' },
+    ]);
+    expect(uncaughtError).not.toHaveBeenCalled();
+    expect(unhandledRejections).toEqual([]);
+  });
+
+  it('updates the binding once the chunk is back: the builder fails once, the second click writes the text', async () => {
+    const chunk = await resumeWithFailingChunk(testRenderer.render(CounterWithBuilder), 'text');
+    await click('#increment');
+    expect(qErrors).toHaveLength(1);
+    expect(rendered!.container.querySelector('#increment')!.textContent).toBe('1');
+
+    chunk.bringBack();
+    await click('#increment');
+
+    expect(qErrors).toHaveLength(1);
+    expect(rendered!.container.querySelector('#increment')!.textContent).toBe('3');
+  });
+
+  it('reports a failed builder among several bindings of one signal: one qerror on its element, the other binding still updates', async () => {
+    const Pair = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button id="increment" class={`n${count.value}`} onClick$={() => count.value++}>
+          <b id="plus">{count.value + 1}</b>
+        </button>
+      );
+    });
+    const chunk = await resumeWithFailingChunk(testRenderer.render(Pair), 'class');
+    await click('#increment');
+
+    expect(reportedFailures()).toEqual([
+      { importError: 'async', symbol: chunk.failedSymbols[0], element: 'increment' },
+    ]);
+    const button = rendered!.container.querySelector('#increment')!;
+    expect(button.querySelector('#plus')!.textContent).toBe('2');
+    expect(button.getAttribute('class')).toBe('n0');
+    expect(uncaughtError).not.toHaveBeenCalled();
+
+    chunk.bringBack();
+    await click('#increment');
+
+    expect(qErrors).toHaveLength(1);
+    expect(button.getAttribute('class')).toBe('n2');
+    expect(button.querySelector('#plus')!.textContent).toBe('3');
+  });
+
+  it("reports an attribute binding's builder that fails to download: one qerror on the element", async () => {
+    const Counter = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button id="increment" class={`n${count.value}`} onClick$={() => count.value++}>
+          ok
+        </button>
+      );
+    });
+    const chunk = await resumeWithFailingChunk(testRenderer.render(Counter), 'class');
+    await click('#increment');
+
+    expect(reportedFailures()).toEqual([
+      { importError: 'async', symbol: chunk.failedSymbols[0], element: 'increment' },
+    ]);
+    expect(uncaughtError).not.toHaveBeenCalled();
+  });
+
+  it('reports a resumed task whose chunk fails: one qerror, the content stays', async () => {
+    const Cart = component$(() => {
+      const count = useSignal(0);
+      useTask$(() => {
+        count.value;
+      });
+      return (
+        <button id="increment" onClick$={() => count.value++}>
+          ok
+        </button>
+      );
+    });
+    const chunk = await resumeWithFailingChunk(testRenderer.render(Cart), 'useTask');
+    await click('#increment');
+
+    expect(reportedFailures()).toEqual([
+      {
+        importError: 'async',
+        symbol: chunk.failedSymbols[0],
+        element: rendered!.document.querySelector('[q\\:container]')!.tagName,
+      },
+    ]);
+    expect(rendered!.container.querySelector('#increment')!.textContent).toBe('ok');
+    expect(uncaughtError).not.toHaveBeenCalled();
+  });
 
   it("reports a handler with captures by its own symbol: symbol is the handler's, not _run, on the clicked element", async () => {
     const failedSymbols = await clickCounterWithFailingHandler();

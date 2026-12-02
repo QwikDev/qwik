@@ -31,6 +31,9 @@ import { toArray } from '../../test-utils';
 import type { QElement } from '../../shared/types';
 import { _capturesObj, setCaptures } from '../qrl/qrl-captures';
 import { logErrorAndThrowAsync } from '../utils/log';
+import { createQRL } from '../qrl/qrl-class';
+import { Phase } from '../../runtime/scheduler';
+import { TaskSubscription } from '../../runtime/task';
 
 vi.mock(import('../utils/log'), async (importOriginal) => {
   const log = await importOriginal();
@@ -214,6 +217,43 @@ describe('inflate(TypeIds.EffectSubscription) text targets', () => {
     expect(toArray(signal.subs).some(isLazySerialized)).toBe(false);
     expect(toArray(signal.subs)[0]).toBeInstanceOf(TextNodeEffect);
     expect(context.element.querySelector('p')?.textContent).toBe('2');
+  });
+
+  it('hands back a task subscriber whose code failed to download: the lazy entry is replaced and notified', async () => {
+    const context = createContext('');
+    const signal = useSignal(1);
+    const failedDownload = new TypeError('Failed to fetch dynamically imported module');
+    const taskQrl = createQRL('chunk', 's_task', null, () => Promise.reject(failedDownload));
+    const run = vi.spyOn(TaskSubscription.prototype, 'run').mockImplementation(() => {});
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const data = [
+      TypeIds.Plain,
+      1,
+      TypeIds.Task,
+      [
+        TypeIds.Plain,
+        Phase.BlockingTask,
+        TypeIds.Plain,
+        taskQrl,
+        TypeIds.Array,
+        [TypeIds.Plain, signal],
+        TypeIds.Plain,
+        createOwner(null),
+        TypeIds.Plain,
+        0,
+      ],
+    ];
+    try {
+      await inflate(context, signal, TypeIds.Signal, data);
+      signal.value = 2;
+      await context.scheduler.flushInteraction();
+
+      expect(toArray(signal.subs)).toEqual([expect.any(TaskSubscription)]);
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      run.mockRestore();
+      logged.mockRestore();
+    }
   });
 
   it('notifies a subscriber root only after its inflation settles', async () => {

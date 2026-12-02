@@ -338,7 +338,14 @@ export class ResumedDomBatchEffect extends DomEffect {
   execute(): ValueOrPromise<void> {
     let pending: Promise<void>[] | undefined;
     for (let i = 0; i < this.effects.length; i++) {
-      const value = this.effects[i].execute();
+      const effect = this.effects[i];
+      let value: ValueOrPromise<void>;
+      try {
+        value = effect.execute();
+      } catch (error) {
+        // the batch has no node of its own, and one failure must not skip the rest
+        value = handleError(this.owner, error, effect.node);
+      }
       if (isPromise(value)) {
         (pending ??= []).push(value);
       }

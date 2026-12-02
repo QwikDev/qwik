@@ -44,7 +44,7 @@ import {
   unwrapStore,
 } from '../../reactive/store';
 import { appendSourceSubscriber, type Source, type SourceSub } from '../../reactive/source';
-import { addDependency } from '../../reactive/tracking';
+import { addDependency, track } from '../../reactive/tracking';
 import {
   getContextScopeForNode,
   setAllocatedSlot,
@@ -144,15 +144,16 @@ function lazySubscriber(
     () =>
       maybeThen(
         maybeThen(load(), (subscriber) => whenRootInflated(container, subscriber)),
-        (subscriber) =>
-          !isSubscriberDisposed(subscriber) &&
-          subscriber instanceof TaskSubscription &&
-          subscriber.task.phase === Phase.BlockingTask
-            ? maybeThen(
-                getFunctionOrResolve(subscriber.task.qrl!, container, false),
-                () => subscriber
-              )
-            : subscriber
+        (subscriber) => {
+          const preload =
+            !isSubscriberDisposed(subscriber) &&
+            subscriber instanceof TaskSubscription &&
+            subscriber.task.phase === Phase.BlockingTask &&
+            getFunctionOrResolve(subscriber.task.qrl!, container, false);
+          const handBack = () => subscriber;
+          // a failed preload loads again, and reports, when the task runs
+          return isPromise(preload) ? preload.then(handBack, handBack) : subscriber;
+        }
       ),
     container.scheduler
   );
@@ -1149,7 +1150,7 @@ async function populateDomEffect(
       }
       const qrl = parts[target.depsIndex + 2] as QRLInternal<TextExpressionFn>;
       const args = parts[target.depsIndex + 1] as unknown[];
-      const fn = await qrl.resolve();
+      const fn = await resolveBuilder(qrl, target.deps);
       const textEffect = effect as Writeable<TextExpressionEffect>;
       textEffect.text = text;
       textEffect.args = args;
@@ -1182,7 +1183,7 @@ async function populateDomEffect(
       const args = parts[target.depsIndex + 2] as unknown[];
       const qrl = parts[target.depsIndex + 3] as QRLInternal<AttrExpressionFn>;
       const styleScopedId = parts[target.depsIndex + 4] as string | null;
-      const fn = await qrl.resolve();
+      const fn = await resolveBuilder(qrl, target.deps);
       const attrEffect = effect as Writeable<AttrExpressionEffect>;
       attrEffect.element = element;
       attrEffect.name = name;
@@ -1202,7 +1203,7 @@ async function populateDomEffect(
       >;
       const args = parts[target.depsIndex + 1] as unknown[];
       const styleScopedId = parts[target.depsIndex + 3] as string | null;
-      const fn = await qrl.resolve();
+      const fn = await resolveBuilder(qrl, target.deps);
       const propsEffect = effect as Writeable<PropsEffect>;
       propsEffect.element = element;
       propsEffect.args = args;
@@ -1221,7 +1222,7 @@ async function populateDomEffect(
       const qrl = parts[target.depsIndex + 3] as QRLInternal<(...args: unknown[]) => unknown>;
       const before = parts[target.depsIndex + 4] as QDispatchHandler[];
       const after = parts[target.depsIndex + 5] as QDispatchHandler[];
-      const fn = await qrl.resolve();
+      const fn = await resolveBuilder(qrl, target.deps);
       const eventEffect = effect as Writeable<EventEffect>;
       eventEffect.element = element;
       eventEffect.name = name;
@@ -1234,6 +1235,33 @@ async function populateDomEffect(
     default:
       throw qError(QError.serializeErrorNotImplemented, [kind]);
   }
+}
+
+/**
+ * Resolves a binding's builder. If its chunk fails to download, the effect gets a stand-in that
+ * loads the builder each time the effect runs, so the next change of the binding retries.
+ */
+function resolveBuilder<T>(qrl: QRLInternal<T>, deps: Source[]): Promise<T> {
+  return qrl.resolve().catch((failure: unknown) => {
+    return function loadBuilderAndRun(this: unknown, ...args: unknown[]) {
+      // Loaded since: run the real builder.
+      if (qrl.resolved) {
+        return (qrl.resolved as (...args: unknown[]) => unknown).apply(this, args);
+      }
+      // The run cleared the effect's subscriptions; without this the next change never reruns it.
+      for (let i = 0; i < deps.length; i++) {
+        track(deps[i]);
+      }
+      // Throwing the failure reports it on the node; a thrown rejection would be uncaught.
+      const error = failure;
+      if (error) {
+        failure = undefined;
+        throw error;
+      }
+      // Not loaded and nothing to report: load again and rerun once that settles.
+      throw qrl.resolve().catch((error) => (failure = error));
+    } as T;
+  });
 }
 
 function readDomEffectTarget(

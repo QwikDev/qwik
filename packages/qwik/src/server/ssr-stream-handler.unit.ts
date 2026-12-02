@@ -11,6 +11,89 @@ const createDeferred = () => {
 };
 
 describe('StreamHandler', () => {
+  it.each(['auto', 'direct'] as const)(
+    'reports a failed background %s write at the final flush',
+    async (strategy) => {
+      const writeError = new Error('response closed');
+      const stream: StreamWriter = { write: vi.fn(() => Promise.reject(writeError)) };
+      const handler = new StreamHandler(
+        {
+          stream,
+          streaming: { inOrder: { strategy, maximumInitialChunk: 1, maximumChunk: 1 } },
+        } as RenderToStreamOptions,
+        { firstFlush: 0, render: 0, snapshot: 0 }
+      );
+
+      handler.stream.write('first');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handler.stream.write('second');
+
+      await expect(handler.flush()).rejects.toBe(writeError);
+      expect(stream.write).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('preserves an undefined background write rejection', async () => {
+    const handler = new StreamHandler(
+      {
+        stream: { write: () => Promise.reject(undefined) },
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+
+    handler.stream.write('first');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await expect(handler.flush()).rejects.toBeUndefined();
+  });
+
+  it('does not leak a rejected flush when its result is ignored', async () => {
+    const handler = new StreamHandler(
+      {
+        stream: { write: () => Promise.reject(undefined) },
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+    const rejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      handler.stream.write('first');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      void handler.flush();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(rejections).toEqual([]);
+  });
+
+  it('drops queued chunks when an in-flight write fails', async () => {
+    const writeError = new Error('response closed');
+    let rejectWrite!: (reason: unknown) => void;
+    const firstWrite = new Promise<void>((_, reject) => (rejectWrite = reject));
+    const stream: StreamWriter = { write: vi.fn(() => firstWrite) };
+    const handler = new StreamHandler(
+      {
+        stream,
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1, maximumChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+
+    handler.stream.write('first');
+    handler.stream.write('queued');
+    const completion = expect(handler.flush()).rejects.toBe(writeError);
+    rejectWrite(writeError);
+    await completion;
+    handler.stream.write('ignored');
+
+    expect(stream.write).toHaveBeenCalledTimes(1);
+  });
+
   it('should clear pendingFlush after a queued synchronous flush completes', async () => {
     const firstWrite = createDeferred();
     const chunks: string[] = [];

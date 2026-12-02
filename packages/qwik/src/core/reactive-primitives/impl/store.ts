@@ -246,23 +246,6 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     }
     return Reflect.ownKeys(target);
   }
-
-  getOwnPropertyDescriptor(
-    target: StoreTarget,
-    prop: string | symbol
-  ): PropertyDescriptor | undefined {
-    const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
-    if (Array.isArray(target) || typeof prop === 'symbol') {
-      return descriptor;
-    }
-    if (descriptor && !descriptor.configurable) {
-      return descriptor;
-    }
-    return {
-      enumerable: true,
-      configurable: true,
-    };
-  }
 }
 brandClass(StoreHandler, Brand.StoreHandler);
 

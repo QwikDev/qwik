@@ -141,7 +141,7 @@ describe('Catch content', () => {
       const { boundary, host } = setup(() => 'content');
       const qErrors = listenForQErrors(host.ownerDocument);
       try {
-        expect(handleError(boundary.block.currentOwner, error, undefined, host)).toBeUndefined();
+        expect(handleError(boundary.block.currentOwner, error, host)).toBeUndefined();
       } finally {
         qErrors.stop();
       }
@@ -163,7 +163,7 @@ describe('Catch content', () => {
     const previousPlatform = getPlatform();
     setPlatform({ ...previousPlatform, isServer: true });
     try {
-      expect(() => handleError(boundary.block.currentOwner, error, undefined, host)).toThrow(error);
+      expect(() => handleError(boundary.block.currentOwner, error, host)).toThrow(error);
     } finally {
       setPlatform(previousPlatform);
       qErrors.stop();
@@ -515,7 +515,7 @@ describe('Catch content', () => {
       const { boundary, host } = setup((ctx: any) => ctx.document.createTextNode('content'));
       const qErrors = listenForQErrors(host.ownerDocument);
       try {
-        handleError(boundary.block.currentOwner, error, undefined, boundary.block.start);
+        handleError(boundary.block.currentOwner, error, boundary.block.start);
       } finally {
         qErrors.stop();
       }

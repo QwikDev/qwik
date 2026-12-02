@@ -79,13 +79,13 @@ export const handleEventError = (
 ): ValueOrPromise<void> =>
   event.type === 'qerror' && isQrlImportError(error)
     ? undefined
-    : handleError(owner, error, CatchPhase.Event, element);
+    : handleError(owner, error, element, CatchPhase.Event);
 
 export function handleError(
   owner: Owner | null,
   error: unknown,
-  phase?: CatchPhase,
-  at?: Node | null
+  at?: Node | null,
+  phase?: CatchPhase
 ): ValueOrPromise<void> {
   if (owner !== null && owner.flags & OwnerFlags.Disposed) {
     return;

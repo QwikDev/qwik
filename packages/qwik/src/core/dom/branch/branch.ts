@@ -119,7 +119,7 @@ export class BranchSubscription implements BranchSubscriber {
           () => this.runPrepared()
         ),
       () => {},
-      (error) => handleError(this.owner, error, undefined, this.branch.start)
+      (error) => handleError(this.owner, error, this.branch.start)
     );
   }
 

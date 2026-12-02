@@ -49,10 +49,10 @@ export abstract class DomEffect implements DomSubscriber {
       }
       const result = runWithCollector1(this, executeDomEffect, this);
       return isPromise(result)
-        ? result.catch((error) => handleError(this.owner, error, undefined, this.node))
+        ? result.catch((error) => handleError(this.owner, error, this.node))
         : result;
     } catch (error) {
-      return handleError(this.owner, error, undefined, this.node);
+      return handleError(this.owner, error, this.node);
     }
   }
 
@@ -70,7 +70,7 @@ export abstract class DomEffect implements DomSubscriber {
         })
         .catch((error) => {
           if (!isSubscriberDisposed(this) && generation === this.asyncGeneration) {
-            return handleError(this.owner, error, undefined, this.node);
+            return handleError(this.owner, error, this.node);
           }
         }),
       invalidation,

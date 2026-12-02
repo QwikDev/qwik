@@ -222,7 +222,7 @@ export class ForBlockSubscription<T = unknown> implements ForBlockSubscriber {
     return safeCall(
       () => this.block.run(this),
       () => {},
-      (error) => handleError(this.owner, error, undefined, this.block.start)
+      (error) => handleError(this.owner, error, this.block.start)
     );
   }
 }

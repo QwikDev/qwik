@@ -136,11 +136,11 @@ export function runSubscriberCleanups(subscriber: Subscriber): ValueOrPromise<vo
       try {
         result = runTaskCleanups(subscriber.task);
       } catch (error) {
-        return handleError(owner, error, CatchPhase.Hook, container?.element);
+        return handleError(owner, error, container?.element, CatchPhase.Hook);
       }
       if (isPromise(result)) {
         const pending = result.catch((error) =>
-          handleError(owner, error, CatchPhase.Hook, container?.element)
+          handleError(owner, error, container?.element, CatchPhase.Hook)
         );
         if (subscriber.flags & SubscriberFlags.Disposed && !isServerPlatform()) {
           container?.scheduler.waitFor(pending, owner);

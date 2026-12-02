@@ -35,7 +35,7 @@ export function _catchError(
 function handleEventError(element: Element, error: unknown): ValueOrPromise<void> {
   const owner = (element as QElement)._qErrorOwner;
   if (owner !== undefined) {
-    return handleError(owner, error, CatchPhase.Event);
+    return handleError(owner, error, undefined, CatchPhase.Event);
   }
   const id = element.getAttribute('q:catch');
   if (!/^\d+$/.test(id!)) {
@@ -54,6 +54,7 @@ function handleEventError(element: Element, error: unknown): ValueOrPromise<void
       return handleError(
         catchBoundary.block.currentOwner ?? catchBoundary.owner,
         error,
+        undefined,
         CatchPhase.Event
       );
     })

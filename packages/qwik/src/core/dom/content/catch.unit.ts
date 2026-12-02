@@ -4,7 +4,13 @@ import { OwnerFlags } from '../../reactive/flags';
 import { useSignal } from '../../reactive/public-api';
 import { createQRL } from '../../shared/qrl/qrl-class';
 import { createContainerContext } from '../../runtime/container-context';
-import { getActiveInvokeContext, invoke, newInvokeContext } from '../../runtime/invoke-context';
+import {
+  getActiveInvokeContext,
+  getActiveInvokeContextOrNull,
+  invoke,
+  newInvokeContext,
+} from '../../runtime/invoke-context';
+import { disposeSubscriber } from '../../reactive/cleanup';
 import {
   createOwner,
   disposeOwner,
@@ -17,7 +23,12 @@ import { useTask, useVisibleTask } from '../../runtime/task';
 import { setEvent } from '../event/event';
 import type { QElement } from '../../shared/types';
 import { createTextNodeEffect } from '../effect/text-effect';
-import { createCatch, createSsrCatch, CatchContentSubscription } from './catch';
+import {
+  createCatch,
+  createSsrCatch,
+  CatchContentSubscription,
+  SSRCatchContentSubscription,
+} from './catch';
 import { createContentBlock, createPending, type ContentFn } from './content';
 import type { SsrOutput, SsrCatchChunk } from '../../ssr/output';
 import type { SsrRangeScope } from '../../ssr/output';
@@ -627,6 +638,71 @@ describe('Catch content', () => {
   });
 });
 
+describe('Catch reset', () => {
+  /** A boundary whose content throws `boom` while `state.failing`; the fallback keeps each reset. */
+  function setupResettable() {
+    const state = { failing: true, runs: 0, owners: [] as (Owner | null)[] };
+    const resets: QRL<() => unknown>[] = [];
+    const rendered = setup(
+      () => {
+        state.runs++;
+        state.owners.push(getActiveInvokeContextOrNull()!.owner);
+        if (state.failing) {
+          throw new Error('boom');
+        }
+        return 'content';
+      },
+      createQRL<ContentFn>('chunk', 'fallback', (_ctx, error, reset) => {
+        resets.push(reset as QRL<() => unknown>);
+        return (error as Error).message;
+      })
+    );
+    return { ...rendered, state, resets };
+  }
+
+  it('re-renders the content in place of the fallback when reset is called', async () => {
+    const { boundary, host, state, resets } = setupResettable();
+    expect(host.textContent).toBe('boom');
+    expect(isQrl(resets[0])).toBe(true);
+    state.failing = false;
+    await resets[0]();
+    expect(host.textContent).toBe('content');
+    expect(boundary.error).toBeUndefined();
+  });
+
+  it('gives the reset content a fresh owner', async () => {
+    const { state, resets } = setupResettable();
+    state.failing = false;
+    await resets[0]();
+    expect(state.owners).toHaveLength(2);
+    const [first, second] = state.owners;
+    expect(second).not.toBe(first);
+    expect(first!.flags & OwnerFlags.Disposed).toBeTruthy();
+  });
+
+  it('catches again after a reset whose content throws', async () => {
+    const { host, resets } = setupResettable();
+    await resets[0]();
+    expect(host.textContent).toBe('boom');
+    expect(resets).toHaveLength(2);
+    expect(resets[1]).not.toBe(resets[0]);
+  });
+
+  it('ignores reset while the content shows or once the boundary is disposed', async () => {
+    const { boundary, state, resets } = setupResettable();
+    state.failing = false;
+    await resets[0]();
+    expect(state.runs).toBe(2);
+    await resets[0]();
+    expect(state.runs).toBe(2);
+    state.failing = true;
+    boundary.catchError(new Error('boom'));
+    disposeSubscriber(boundary);
+    await resets[1]();
+    expect(state.runs).toBe(2);
+  });
+});
+
 describe('buffered SSR Catch', () => {
   it('settles ordinary async output while retaining Pending deferral', async () => {
     let scope!: SsrRangeScope;
@@ -677,6 +753,57 @@ describe('buffered SSR Catch', () => {
       )
     ).toContain('async failed');
     expect(caught).toBe(true);
+  });
+});
+
+describe('Catch on the server', () => {
+  /** Renders a server boundary whose content fails with `thrown`; resolves to the fallback's error. */
+  async function catchOnServer(thrown: unknown): Promise<{
+    seen: Error & { digest?: string };
+    reset: QRL<() => unknown>;
+    content: QRL<ContentFn>;
+  }> {
+    let seen!: Error & { digest?: string };
+    let reset!: QRL<() => unknown>;
+    const content = createQRL<ContentFn>('chunk', 'content', () => {
+      throw thrown;
+    });
+    const host = {
+      scheduler: new Scheduler(() => {}),
+      wrapRange: (_id: number, output: any) => output,
+      registerCatchErrorHandler: () => {},
+      createRangeScope: () => Object.assign(Object.create(host), { reparentRanges: () => {} }),
+    };
+    await invoke(newInvokeContext({ owner: createOwner(null) }), () =>
+      createSsrCatch(
+        host as any,
+        0,
+        content as any,
+        createQRL('chunk', 'fallback', (_ctx, error: any, resetQrl: any) => {
+          seen = error;
+          reset = resetQrl;
+          return 'fallback';
+        })
+      )
+    );
+    return { seen, reset, content };
+  }
+
+  it('passes the server fallback a reset that captures its boundary and the content', async () => {
+    const { seen, reset, content } = await catchOnServer(new Error('boom'));
+    expect(isQrl(reset)).toBe(true);
+    expect((reset as any).$symbol$).toBe('_caR');
+    const [boundary, captured] = (reset as any).$captures$;
+    expect(boundary).toBeInstanceOf(SSRCatchContentSubscription);
+    expect(boundary.error).toBe(seen);
+    expect(captured).toBe(content);
+  });
+
+  it('ignores reset on the server', async () => {
+    const { seen, reset } = await catchOnServer(new Error('boom'));
+    const [boundary] = (reset as any).$captures$;
+    await expect(reset()).resolves.toBeUndefined();
+    expect(boundary.error).toBe(seen);
   });
 });
 

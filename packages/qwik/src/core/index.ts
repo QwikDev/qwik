@@ -507,7 +507,7 @@ export {
 } from './handlers';
 export { _chk, _res, _val } from './runtime/bind-handlers';
 export { _catchError } from './dom/content/catch-event';
-export { CatchContentSubscription as _Catch } from './dom/content/catch';
+export { CatchContentSubscription as _Catch, catchReset as _caR } from './dom/content/catch';
 export type { ServerDataContext } from './runtime/use-server-data';
 export {
   createContainerContext,

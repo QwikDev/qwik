@@ -1079,7 +1079,7 @@ export function createQwikPlugin(
     if (id === QWIK_CATCH_HANDLERS_ID) {
       return {
         moduleSideEffects: false,
-        code: `export { _catchError, _Catch } from '@qwik.dev/core';`,
+        code: `export { _catchError, _Catch, _caR } from '@qwik.dev/core';`,
       };
     }
     if (id === QWIK_HANDLERS_ID) {

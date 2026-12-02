@@ -188,9 +188,10 @@ export function contentFunctionEmission(
     const allocateName = createNameAllocator(authored);
     const ctx = allocateName('ctx');
     const error = allocateName('error');
-    emission.params = [ctx, error];
+    const reset = allocateName('reset');
+    emission.params = [ctx, error, reset];
     emission.imports.add(helper);
-    emission.value = `${helper}((0, ${emission.value})(${error}), ${ctx})`;
+    emission.value = `${helper}((0, ${emission.value})(${error}, ${reset}), ${ctx})`;
   }
   return emission;
 }

@@ -402,7 +402,7 @@ export function generateManifestFromBundles(
   }
   requireHandlerExports(qwikHandlersName, outputBundles, canonPath);
   // We need to find our QRL exports
-  const qrlNames = new Set([...segments.map((h) => h.name), '_catchError', '_Catch']);
+  const qrlNames = new Set([...segments.map((h) => h.name), '_catchError', '_Catch', '_caR']);
   const bundleByModuleId = new Map<string, string>();
   for (const outputBundle of Object.values(outputBundles)) {
     if (outputBundle.type === 'chunk') {
@@ -523,7 +523,7 @@ export function generateManifestFromBundles(
   }
   if (qwikHandlersName) {
     const coreSymbols = [...extraSymbols];
-    for (const symbol of ['_catchError', '_Catch']) {
+    for (const symbol of ['_catchError', '_Catch', '_caR']) {
       if (manifest.mapping[symbol] !== undefined) {
         coreSymbols.push(symbol);
       }

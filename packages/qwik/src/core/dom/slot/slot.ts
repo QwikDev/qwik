@@ -459,6 +459,7 @@ function renderSsrProjections(
 export class ProjectionBlock extends ContentBlock<[]> {
   host: Owner | null = null;
   renderOwner: Owner | null = null;
+  declare subscription: ProjectionSubscription;
 
   setRenderOwner(owner: Owner | null): void {
     if (this.currentOwner !== null) {
@@ -557,13 +558,14 @@ function projectRestored(
   container: ContainerContext,
   parentInvokeContext: RuntimeInvokeContext | null
 ): ValueOrPromise<readonly Node[]> {
-  if (projection.subscription !== null && isSubscriberDisposed(projection.subscription)) {
+  // Only a disposed declaring component ends a projection; a discarded one renders afresh.
+  if (projection.host !== null && projection.host.flags & OwnerFlags.Disposed) {
     return EMPTY_NODES;
   }
   const consumer = getOrCreateContextOwner(parentInvokeContext);
   markShowsProjection(consumer, projection.host);
   const subscription = projection.subscription;
-  if (subscription instanceof ProjectionSubscription) {
+  if (subscription instanceof ProjectionSubscription && !isSubscriberDisposed(subscription)) {
     subscription.block.setRenderOwner(consumer);
     const shown = subscription.block.take();
     if (shown !== null) {
@@ -591,6 +593,7 @@ function projectRestored(
     projection.host ?? getOrCreateContextOwner(parentInvokeContext)
   );
   block.host = projection.host;
+  block.subscription = projection.subscription;
   block.setRenderOwner(consumer);
   container.scheduler.notify(projection.subscription);
   return [holder];

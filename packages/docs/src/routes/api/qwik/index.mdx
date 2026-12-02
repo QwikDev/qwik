@@ -381,9 +381,11 @@ fallback$
 
 </td><td>
 
-[QRL](#qrl)&lt;(error: Error &amp; \{ digest?: string; }) =&gt; [JSXOutput](#jsxoutput)&gt;
+[QRL](#qrl)&lt;(error: Error &amp; \{ digest?: string; }, reset: [QRL](#qrl)&lt;() =&gt; void&gt;) =&gt; [JSXOutput](#jsxoutput)&gt;
 
 </td><td>
+
+Wrap `reset` in a handler, `onClick$={() => reset()}`, to keep it wired when streamed.
 
 </td></tr>
 <tr><td>

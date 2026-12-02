@@ -2,7 +2,7 @@ import { _regSymbol } from '@qwik.dev/core';
 import { expect, test, vi } from 'vitest';
 import { createPlatform } from './platform';
 
-test.each(['_catchError', '_Catch'])('maps %s to the development core facade', (symbol) => {
+test.each(['_catchError', '_Catch', '_caR'])('maps %s to the development core facade', (symbol) => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const platform = createPlatform({}, { mapper: {} } as any);

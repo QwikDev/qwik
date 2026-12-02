@@ -8,6 +8,7 @@ import { Computed } from '../../reactive/computed';
 import { Signal } from '../../reactive/signal';
 import { isStore, StorePropSource } from '../../reactive/store';
 import { VisibleTaskSubscription } from '../../runtime/task';
+import { isCatchBoundary } from '../../dom/content/catch-boundary';
 import { _constants } from './constants';
 import { getPropsProxyState, getPropsSources, PropSource } from '../../component/props';
 import { qwikSymbol, registerSingleton } from '../singletons';
@@ -167,6 +168,7 @@ const isKnownSerializableValue = (value: unknown): boolean => {
   return (
     isPromise(value) ||
     value instanceof VisibleTaskSubscription ||
+    isCatchBoundary(value) ||
     value instanceof Error ||
     value instanceof URL ||
     value instanceof Date ||

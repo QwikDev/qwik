@@ -1,4 +1,5 @@
 import { OwnerFlags } from '../../reactive/flags';
+import { disposeSubscriber } from '../../reactive/cleanup';
 import { isDev } from '@qwik.dev/core/build';
 import type { ContainerContext } from '../../runtime/container-context';
 import { whenRootInflated } from '../../runtime/container-context';
@@ -83,38 +84,56 @@ async function restoreProjectionRanges(
 
 export function parkProjections(owner: Owner | null): void {
   if (showsProjection(owner)) {
-    parkOwnerProjections(owner!, owner!);
+    releaseOwnerProjections(owner!, owner!, false);
   }
 }
 
-function parkOwnerProjections(owner: Owner, removedOwner: Owner): void {
+/** Projections `owner` shows render afresh when shown again; only a catch reset wants that. */
+export function discardProjections(owner: Owner | null): void {
+  if (showsProjection(owner)) {
+    releaseOwnerProjections(owner!, owner!, true);
+  }
+}
+
+function releaseOwnerProjections(owner: Owner, removedOwner: Owner, isDiscarded: boolean): void {
   const projections = owner.shownProjections;
   if (Array.isArray(projections)) {
     for (let i = projections.length - 1; i >= 0; i--) {
-      parkProjection(projections[i], removedOwner);
+      releaseProjection(projections[i], removedOwner, isDiscarded);
     }
   } else if (projections !== undefined) {
-    parkProjection(projections, removedOwner);
+    releaseProjection(projections, removedOwner, isDiscarded);
   }
   const items = owner.items;
   if (items instanceof Owner) {
-    parkOwnerProjections(items, removedOwner);
+    releaseOwnerProjections(items, removedOwner, isDiscarded);
   } else if (Array.isArray(items)) {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item instanceof Owner) {
-        parkOwnerProjections(item, removedOwner);
+        releaseOwnerProjections(item, removedOwner, isDiscarded);
       }
     }
   }
 }
 
-function parkProjection(block: import('../slot/slot').ProjectionBlock, removedOwner: Owner): void {
+/** A projection declared inside the removed owner goes with it; one declared outside survives. */
+function releaseProjection(
+  block: import('../slot/slot').ProjectionBlock,
+  removedOwner: Owner,
+  isDiscarded: boolean
+): void {
   let host = block.host;
   while (host !== null && host !== removedOwner) {
     host = host.parent;
   }
-  if (host !== removedOwner) {
+  if (host === removedOwner) {
+    return;
+  }
+  if (isDiscarded) {
+    // The next slot that shows it renders it afresh.
+    disposeSubscriber(block.subscription);
+  } else {
     block.park();
   }
 }

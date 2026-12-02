@@ -46,10 +46,9 @@ export const enum CatchPhase {
 
 // @public (undocumented)
 export interface CatchProps {
-    // (undocumented)
     readonly fallback$: QRL<(error: Error & {
         digest?: string;
-    }) => JSXOutput>;
+    }, reset: QRL<() => void>) => JSXOutput>;
     readonly onError$?: QRL<(error: Error, info: CatchInfo) => void>;
 }
 

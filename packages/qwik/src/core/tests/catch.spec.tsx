@@ -8,9 +8,19 @@ import {
   useTask$,
   type Signal,
   useVisibleTask$,
+  Pending,
+  type QRL,
 } from '@qwik.dev/core';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { testRenderer } from '../test-utils';
+
+const build = vi.hoisted(() => ({ isDev: true }));
+vi.mock('@qwik.dev/core/build', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get isDev() {
+    return build.isDev;
+  },
+}));
 
 const { name, render } = testRenderer;
 
@@ -789,6 +799,56 @@ describe(`${name}: Catch onError$`, () => {
     ]);
   });
 
+  it('reports once per catch and not on a reset', async () => {
+    resetReports();
+    const ThrowsOnOddRuns = component$(() => {
+      const run = ++(globalThis as any).__catchRenders;
+      if (run % 2 === 1) {
+        throw new Error(`render ${run}`);
+      }
+      return (
+        <button
+          id="content"
+          onClick$={() => {
+            throw new Error('event failed');
+          }}
+        >
+          throw
+        </button>
+      );
+    });
+    const App = component$(() => (
+      <Catch
+        fallback$={(error, reset) => (
+          <button id="retry" onClick$={() => reset()}>
+            {error.message}
+          </button>
+        )}
+        onError$={(error, info) => (globalThis as any).__catchReport(error, info)}
+      >
+        <ThrowsOnOddRuns />
+      </Catch>
+    ));
+    const { container, cleanup, qwikLoader } = await render(App);
+    onTestFinished(cleanup);
+    const click = (selector: string) =>
+      qwikLoader!.dispatch(container.querySelector(selector)!, 'click');
+    expect(container.querySelector('#retry')?.textContent).toBe('render 1');
+    expect(catchReports()).toHaveLength(1);
+
+    await click('#retry');
+    expect(container.querySelector('#content')).toBeTruthy();
+    expect(catchReports()).toHaveLength(1);
+
+    await click('#content');
+    expect(container.querySelector('#retry')?.textContent).toBe('event failed');
+    expect(catchReports()).toMatchObject([
+      { message: 'render 1', phase: 'render' },
+      { message: 'event failed', phase: 'event' },
+    ]);
+    expect(catchReports()[1].boundaryId).toBe(catchReports()[0].boundaryId);
+  });
+
   it.each(['throwing', 'rejecting'] as const)(
     'a %s onError$ neither breaks the fallback nor reaches the outer boundary',
     async (kind) => {
@@ -817,4 +877,595 @@ describe(`${name}: Catch onError$`, () => {
       expect(catchReports()).toHaveLength(1);
     }
   );
+});
+
+/** Render counters shared by the server and client halves of a resumed render. */
+const resetRuns = () => ((globalThis as any).__resetRuns ??= {}) as Record<string, number>;
+const countRun = (key: string) => (resetRuns()[key] = (resetRuns()[key] ?? 0) + 1);
+
+const ResetFlake = component$(() => {
+  if (countRun('flake') === 1) {
+    throw new Error('boom');
+  }
+  return <div id="ok">ok</div>;
+});
+const ResetToggle = component$(() => {
+  const run = countRun('toggle');
+  if (run % 2 === 1) {
+    throw new Error(`boom-${run}`);
+  }
+  return (
+    <button
+      id="alive"
+      onClick$={() => {
+        throw new Error(`boom-${countRun('toggle')}`);
+      }}
+    >
+      alive
+    </button>
+  );
+});
+const PersistentThrower = component$(() => {
+  countRun('persistent');
+  throw new Error('persistent');
+  return null;
+});
+const resetFallback = $((e: Error, reset: QRL<() => void>) => (
+  <button id="retry" onClick$={() => reset()}>
+    caught: {e.message}
+  </button>
+));
+const ResetBoundary = component$(() => (
+  <main>
+    <Catch fallback$={resetFallback}>
+      <Slot />
+    </Catch>
+  </main>
+));
+
+describe(`${name}: Catch reset`, () => {
+  beforeEach(() => {
+    (globalThis as any).__resetRuns = {};
+    onTestFinished(() => {
+      delete (globalThis as any).__resetRuns;
+    });
+  });
+
+  function drive(result: Awaited<ReturnType<typeof render>>) {
+    onTestFinished(result.cleanup);
+    const query = (selector: string) => result.container.querySelector(selector);
+    const click = (selector: string) => result.qwikLoader!.dispatch(query(selector)!, 'click');
+    return { query, click, flush: result.flush, html: result.html };
+  }
+
+  it('re-executes a flaky child and recovers', async () => {
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={resetFallback}>
+          <ResetFlake />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#retry')?.textContent).toBe('caught: boom');
+    expect(query('#ok')).toBeFalsy();
+    await click('#retry');
+    expect(query('#ok')?.textContent).toBe('ok');
+    expect(query('#retry')).toBeFalsy();
+  });
+
+  it('a still-throwing child shows the fallback again without looping', async () => {
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={resetFallback}>
+          <PersistentThrower />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(resetRuns().persistent).toBe(1);
+    await click('#retry');
+    expect(query('#retry')?.textContent).toBe('caught: persistent');
+    expect(resetRuns().persistent).toBe(2);
+    await click('#retry');
+    expect(query('#retry')?.textContent).toBe('caught: persistent');
+    expect(resetRuns().persistent).toBe(3);
+  });
+
+  it('recovers a child that throws on odd runs', async () => {
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={resetFallback}>
+          <ResetToggle />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#retry')?.textContent).toBe('caught: boom-1');
+    await click('#retry');
+    expect(query('#alive')).toBeTruthy();
+  });
+
+  it('a boundary healthy on the server resets after a client error', async () => {
+    const Healthy = component$(() => (
+      <button
+        id="target"
+        onClick$={() => {
+          throw new Error('client boom');
+        }}
+      >
+        x
+      </button>
+    ));
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={resetFallback}>
+          <Healthy />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#target')).toBeTruthy();
+    await click('#target');
+    expect(query('#retry')?.textContent).toBe('caught: client boom');
+    await click('#retry');
+    expect(query('#target')).toBeTruthy();
+    expect(query('#retry')).toBeFalsy();
+  });
+
+  it('a second error after a recovery shows its message and a second reset recovers', async () => {
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={resetFallback}>
+          <ResetToggle />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#retry')?.textContent).toBe('caught: boom-1');
+    await click('#retry');
+    expect(query('#alive')).toBeTruthy();
+    await click('#alive');
+    expect(query('#retry')?.textContent).toBe('caught: boom-3');
+    await click('#retry');
+    expect(query('#alive')).toBeTruthy();
+    expect(query('#retry')).toBeFalsy();
+  });
+
+  it('reset works wrapped in a handler and as the handler itself', async () => {
+    const bothFallback = $((e: Error, reset: QRL<() => void>) => (
+      <>
+        <button id="retry" onClick$={() => reset()}>
+          caught: {e.message}
+        </button>
+        <button id="retry-direct" onClick$={reset}>
+          direct
+        </button>
+      </>
+    ));
+    const App = component$(() => (
+      <main>
+        <Catch fallback$={bothFallback}>
+          <ResetToggle />
+        </Catch>
+      </main>
+    ));
+    const { query, click } = drive(await render(App));
+    await click('#retry');
+    expect(query('#alive')).toBeTruthy();
+    await click('#alive');
+    expect(query('#retry')?.textContent).toBe('caught: boom-3');
+    await click('#retry-direct');
+    expect(query('#alive')).toBeTruthy();
+    expect(query('#retry-direct')).toBeFalsy();
+  });
+
+  describe('nested boundaries', () => {
+    const innerResetFallback = $((e: Error, reset: QRL<() => void>) => (
+      <button id="retry-inner" onClick$={() => reset()}>
+        caught: {e.message}
+      </button>
+    ));
+    const outerFallback = $((e: Error) => <p id="fb-outer">outer: {e.message}</p>);
+
+    it('after a server-side error: reset on a nested inner boundary re-executes its children, outer intact', async () => {
+      const App = component$(() => (
+        <main>
+          <Catch fallback$={outerFallback}>
+            <div id="outer-sibling">outer sibling</div>
+            <Catch fallback$={innerResetFallback}>
+              <ResetFlake />
+            </Catch>
+          </Catch>
+        </main>
+      ));
+      const { query, click } = drive(await render(App));
+      expect(query('#retry-inner')).toBeTruthy();
+      expect(query('#ok')).toBeFalsy();
+      expect(query('#outer-sibling')).toBeTruthy();
+      await click('#retry-inner');
+      expect(query('#ok')?.textContent).toBe('ok');
+      expect(query('#retry-inner')).toBeFalsy();
+      expect(query('#fb-outer')).toBeFalsy();
+      expect(query('#outer-sibling')).toBeTruthy();
+    });
+
+    const outerResetFallback = $((e: Error, reset: QRL<() => void>) => (
+      <button id="retry-outer" onClick$={() => reset()}>
+        outer: {e.message}
+      </button>
+    ));
+    const escalatingFallback = $(() => {
+      if (countRun('innerFallback') === 1) {
+        throw new Error('inner fallback boom');
+      }
+      return <p id="fb-inner">inner recovered</p>;
+    });
+
+    it('reset after escalation: the outer boundary resets and re-attempts the whole subtree', async () => {
+      const App = component$(() => (
+        <Catch fallback$={outerResetFallback}>
+          <Catch fallback$={escalatingFallback}>
+            <PersistentThrower />
+          </Catch>
+        </Catch>
+      ));
+      const { query, click } = drive(await render(App));
+      expect(query('#retry-outer')?.textContent).toBe('outer: inner fallback boom');
+      await click('#retry-outer');
+      expect(query('#fb-inner')?.textContent).toBe('inner recovered');
+      expect(query('#retry-outer')).toBeFalsy();
+    });
+
+    describe('reset inside the outer fallback', () => {
+      const NestedFlake = component$(() => {
+        if (countRun('nestedFlake') === 1) {
+          throw new Error('inner-boom');
+        }
+        return <div id="ssr-inner-ok">inner ok</div>;
+      });
+
+      it('after a server-side error: re-derives the outer and recovers the inner', async () => {
+        const App = component$(() => (
+          <main>
+            <Catch
+              fallback$={(e) => (
+                <>
+                  <p id="ssr-outer-fb">outer: {e.message}</p>
+                  <Catch fallback$={innerResetFallback}>
+                    <NestedFlake />
+                  </Catch>
+                </>
+              )}
+            >
+              <PersistentThrower />
+            </Catch>
+          </main>
+        ));
+        const { query, click } = drive(await render(App));
+        expect(query('#ssr-outer-fb')).toBeTruthy();
+        expect(query('#retry-inner')).toBeTruthy();
+        expect(query('#ssr-inner-ok')).toBeFalsy();
+        await click('#retry-inner');
+        expect(query('#ssr-outer-fb')).toBeTruthy();
+        expect(query('#ssr-inner-ok')?.textContent).toBe('inner ok');
+        expect(query('#retry-inner')).toBeFalsy();
+      });
+
+      const OuterOnce = component$(() => {
+        if (countRun('outerOnce') === 1) {
+          throw new Error('outer-boom');
+        }
+        return <div id="outer-child-ok">outer child ok</div>;
+      });
+      const nestedOuterFallback = $((e: Error) => (
+        <>
+          <p id="outer-fb">outer: {e.message}</p>
+          <Catch fallback$={innerResetFallback}>
+            <ResetFlake />
+          </Catch>
+        </>
+      ));
+
+      it('after a client-side error: re-executes its child, outer intact', async () => {
+        const App = component$(() => (
+          <main>
+            <Catch fallback$={nestedOuterFallback}>
+              <OuterOnce />
+            </Catch>
+          </main>
+        ));
+        const { query, click } = drive(await render(App));
+        expect(query('#outer-fb')).toBeTruthy();
+        expect(query('#retry-inner')).toBeTruthy();
+        expect(query('#ok')).toBeFalsy();
+        await click('#retry-inner');
+        expect(query('#ok')?.textContent).toBe('ok');
+        expect(query('#retry-inner')).toBeFalsy();
+        expect(query('#outer-fb')).toBeTruthy();
+      });
+    });
+  });
+
+  it('through a Slot wrapper re-executes the projected children', async () => {
+    const App = component$(() => (
+      <ResetBoundary>
+        <ResetFlake />
+      </ResetBoundary>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#retry')).toBeTruthy();
+    await click('#retry');
+    expect(query('#ok')?.textContent).toBe('ok');
+    expect(resetRuns().flake).toBe(2);
+    expect(query('#retry')).toBeFalsy();
+  });
+
+  describe('projected children', () => {
+    const Counter = component$((props: { id: string }) => {
+      const count = useSignal(0);
+      return (
+        <button id={props.id} onClick$={() => count.value++}>
+          {count.value}
+        </button>
+      );
+    });
+    const ThrowsOnClick = component$(() => (
+      <button
+        id="throw"
+        onClick$={() => {
+          throw new Error('clicked');
+        }}
+      >
+        throw
+      </button>
+    ));
+
+    it('reset gives projected and inline children the same fresh state', async () => {
+      const App = component$(() => (
+        <>
+          <section id="inline">
+            <Catch fallback$={resetFallback}>
+              <Counter id="count" />
+              <ThrowsOnClick />
+            </Catch>
+          </section>
+          <section id="projected">
+            <ResetBoundary>
+              <Counter id="count" />
+              <ThrowsOnClick />
+            </ResetBoundary>
+          </section>
+        </>
+      ));
+      const { query, click } = drive(await render(App));
+      const forms = ['#inline', '#projected'];
+      for (let i = 0; i < forms.length; i++) {
+        const form = forms[i];
+        await click(`${form} #count`);
+        expect(query(`${form} #count`)?.textContent).toBe('1');
+        await click(`${form} #throw`);
+        expect(query(`${form} #retry`)?.textContent).toBe('caught: clicked');
+        await click(`${form} #retry`);
+        expect(query(`${form} #count`)?.textContent).toBe('0');
+        expect(query(`${form} #throw`)).toBeTruthy();
+      }
+    });
+
+    const SplitBoundary = component$(() => (
+      <>
+        <div id="outside">
+          <Slot name="outside" />
+        </div>
+        <Catch fallback$={resetFallback}>
+          <Slot />
+        </Catch>
+      </>
+    ));
+
+    it('keeps the state of a projection shown outside the boundary that resets', async () => {
+      const App = component$(() => (
+        <SplitBoundary>
+          <Counter q:slot="outside" id="outer-count" />
+          <Counter id="count" />
+          <ThrowsOnClick />
+        </SplitBoundary>
+      ));
+      const { query, click } = drive(await render(App));
+      await click('#outer-count');
+      await click('#count');
+      expect(query('#outer-count')?.textContent).toBe('1');
+      expect(query('#count')?.textContent).toBe('1');
+      await click('#throw');
+      await click('#retry');
+      expect(query('#outer-count')?.textContent).toBe('1');
+      expect(query('#count')?.textContent).toBe('0');
+    });
+
+    const InnerBoundary = component$(() => (
+      <Catch fallback$={innerResetFallback}>
+        <Slot />
+      </Catch>
+    ));
+    const innerResetFallback = $((e: Error, reset: QRL<() => void>) => (
+      <button id="retry-inner" onClick$={() => reset()}>
+        caught: {e.message}
+      </button>
+    ));
+
+    it('an inner reset keeps the projections only the outer boundary shows', async () => {
+      const App = component$(() => (
+        <ResetBoundary>
+          <Counter id="outer-count" />
+          <InnerBoundary>
+            <Counter id="count" />
+            <ThrowsOnClick />
+          </InnerBoundary>
+        </ResetBoundary>
+      ));
+      const { query, click } = drive(await render(App));
+      await click('#outer-count');
+      await click('#count');
+      expect(query('#outer-count')?.textContent).toBe('1');
+      expect(query('#count')?.textContent).toBe('1');
+      await click('#throw');
+      expect(query('#retry')).toBeFalsy();
+      await click('#retry-inner');
+      expect(query('#outer-count')?.textContent).toBe('1');
+      expect(query('#count')?.textContent).toBe('0');
+    });
+
+    const NamedBoundary = component$(() => (
+      <Catch fallback$={resetFallback}>
+        <Slot name="body" />
+      </Catch>
+    ));
+
+    it('re-executes a named slot inside the boundary', async () => {
+      const App = component$(() => (
+        <NamedBoundary>
+          <ResetFlake q:slot="body" />
+        </NamedBoundary>
+      ));
+      const { query, click } = drive(await render(App));
+      expect(query('#retry')?.textContent).toBe('caught: boom');
+      await click('#retry');
+      expect(query('#ok')?.textContent).toBe('ok');
+      expect(resetRuns().flake).toBe(2);
+    });
+  });
+
+  const ThrowsOnce = component$(() => {
+    if (countRun('throwsOnce') === 1) {
+      throw new Error('boom');
+    }
+    return null;
+  });
+  const ProjectedRun = component$(() => <p id="projected">run {countRun('projected')}</p>);
+  const SlotBeforeThrower = component$(() => (
+    <Catch fallback$={resetFallback}>
+      <Slot />
+      <ThrowsOnce />
+    </Catch>
+  ));
+
+  it('re-executes a projection the failed render had already shown', async () => {
+    const App = component$(() => (
+      <SlotBeforeThrower>
+        <ProjectedRun />
+      </SlotBeforeThrower>
+    ));
+    const { query, click } = drive(await render(App));
+    expect(query('#retry')).toBeTruthy();
+    const runsBeforeReset = resetRuns().projected ?? 0;
+    await click('#retry');
+    expect(query('#projected')?.textContent).toBe(`run ${runsBeforeReset + 1}`);
+  });
+
+  const SecretProjected = component$((props: { token: string }) => {
+    const derived = useSignal(`COMPUTED_${props.token.length}`);
+    return <p id="secret-projected">{derived.value}</p>;
+  });
+  const devAfterServerFallback = $((e: Error, reset: QRL<() => void>) => {
+    // The resume harness serializes QRLs only in dev; the server render before this stays production.
+    (globalThis as any).__catchToDev();
+    return (
+      <button id="retry" onClick$={() => reset()}>
+        caught: {e.message}
+      </button>
+    );
+  });
+  const ProductionSlotBoundary = component$(() => (
+    <Catch fallback$={devAfterServerFallback}>
+      <Slot />
+      <ThrowsOnce />
+    </Catch>
+  ));
+
+  it.runIf(name === 'ssrRender')(
+    'publishes a discarded projection with its inputs, without what its server render computed',
+    async () => {
+      build.isDev = false;
+      (globalThis as any).__catchToDev = () => (build.isDev = true);
+      onTestFinished(() => {
+        build.isDev = true;
+        delete (globalThis as any).__catchToDev;
+      });
+      const App = component$(() => {
+        const token = useSignal('INPUT_5d2e');
+        return (
+          <ProductionSlotBoundary>
+            <SecretProjected token={token.value} />
+          </ProductionSlotBoundary>
+        );
+      });
+      const { query, click, html } = drive(await render(App));
+      expect(query('#retry')?.textContent).toBe('caught: An error occurred');
+      expect(html).toContain('INPUT_5d2e');
+      expect(html).not.toContain('COMPUTED_');
+      await click('#retry');
+      expect(query('#secret-projected')?.textContent).toBe('COMPUTED_10');
+    }
+  );
+
+  const WrapperProjector = component$(() => (
+    <div data-wrapper="">
+      <Slot />
+    </div>
+  ));
+
+  // On the client this Pending is still waiting when `render` resolves, so the row needs a server error.
+  it.skipIf(name === 'csrRender')(
+    'inside a Pending and a Slot wrapper re-executes the children',
+    async () => {
+      const App = component$(() => (
+        <Pending fallback$={(() => <span id="skel">loading</span>) as any}>
+          <WrapperProjector>
+            <Catch fallback$={resetFallback}>
+              <ResetFlake />
+            </Catch>
+          </WrapperProjector>
+        </Pending>
+      ));
+      const { query, click } = drive(await render(App));
+      expect(query('#retry')).toBeTruthy();
+      expect(query('#ok')).toBeFalsy();
+      await click('#retry');
+      expect(query('#ok')?.textContent).toBe('ok');
+      expect(query('#retry')).toBeFalsy();
+    }
+  );
+
+  it('a Catch first rendered on the client inside a Pending resets', async () => {
+    const App = component$(() => {
+      const shown = useSignal(false);
+      return (
+        <>
+          <button id="show" onClick$={() => (shown.value = true)}>
+            show
+          </button>
+          {shown.value && (
+            <Pending fallback$={(() => <span id="skel">loading</span>) as any}>
+              <Catch fallback$={resetFallback}>
+                <ResetFlake />
+              </Catch>
+            </Pending>
+          )}
+        </>
+      );
+    });
+    const { query, click, flush } = drive(await render(App));
+    expect(query('#retry')).toBeFalsy();
+    await click('#show');
+    // A client Pending can settle after the click's scheduler drain, which nothing flushes again.
+    await expect
+      .poll(async () => {
+        await flush();
+        return query('#retry')?.textContent;
+      })
+      .toBe('caught: boom');
+    await click('#retry');
+    expect(query('#ok')?.textContent).toBe('ok');
+    expect(query('#retry')).toBeFalsy();
+  });
 });

@@ -137,7 +137,8 @@ function normalizeContentOutput(document: Document, output: ContentOutput): Mayb
 export class ContentBlock<TArgs extends unknown[] = unknown[]> {
   currentOwner: Owner | null = null;
   private generation = 0;
-  private pendingContext: RuntimeInvokeContext | null = null;
+  /** The render attempt in flight, whose owner a catch boundary also discards. */
+  pendingContext: RuntimeInvokeContext | null = null;
 
   constructor(
     readonly start: Comment,

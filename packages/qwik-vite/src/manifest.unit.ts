@@ -6,10 +6,16 @@ import type { QwikBundle } from './types';
 describe('generateManifestFromBundles', () => {
   test('maps the Catch error handler from the handlers facade', () => {
     const manifest = generate({
-      'q-core.js': chunk('qwik-core', 'q-core.js', [], [...HANDLERS, '_catchError', '_Catch']),
+      'q-core.js': chunk(
+        'qwik-core',
+        'q-core.js',
+        [],
+        [...HANDLERS, '_catchError', '_Catch', '_caR']
+      ),
     });
     expect(manifest.mapping._catchError).toBe('q-core.js');
     expect(manifest.mapping._Catch).toBe('q-core.js');
+    expect(manifest.mapping._caR).toBe('q-core.js');
   });
 
   const HANDLERS = ['_chk', '_res', '_run', '_tagProps', '_val', '_visibleTask'];

@@ -927,6 +927,7 @@ async function restoreContentSubscription(
   if (isProjection) {
     const block = subscription.block as ProjectionBlock;
     block.host = subscription.owner;
+    block.subscription = subscription;
     block.setRenderOwner(readOwner(parts[6]));
   }
   if (pending != null) {

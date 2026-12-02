@@ -1,5 +1,7 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
 import type { QRL } from '../../shared/qrl/qrl.public';
+import { createQRL } from '../../shared/qrl/qrl-class';
+import { _capturesObj } from '../../shared/qrl/qrl-captures';
 import type { Component } from '../../shared/component.public';
 import type { JSXOutput } from '../../shared/jsx/types/jsx-node';
 import { Brand, brandClass, hasBrand } from '../../shared/utils/brand';
@@ -18,6 +20,7 @@ import type { Scheduler } from '../../runtime/scheduler';
 import { isSubscriberDisposed } from '../../runtime/subscriber';
 import { createSsrNodeId, type SsrOutput, type SsrCatchController } from '../../ssr/output';
 import { EMPTY_NODES } from '../../utils/consts';
+import { discardProjections } from '../range/range';
 import {
   ContentBlock,
   ContentSubscription,
@@ -26,7 +29,12 @@ import {
   type ContentFn,
   type SsrContentFn,
 } from './content';
-import { CatchPhase, registerCatchBoundary, handleError } from './catch-boundary';
+import {
+  CatchPhase,
+  registerCatchBoundary,
+  handleError,
+  type CatchBoundary,
+} from './catch-boundary';
 import type { SsrRangeHost } from '../../ssr/output';
 import { logError } from '../../shared/utils/log';
 import { CONTENT_OPEN } from '../../runtime/node-walker';
@@ -45,7 +53,10 @@ export interface CatchInfo {
 
 /** @public */
 export interface CatchProps {
-  readonly fallback$: QRL<(error: Error & { digest?: string }) => JSXOutput>;
+  /** Wrap `reset` in a handler, `onClick$={() => reset()}`, to keep it wired when streamed. */
+  readonly fallback$: QRL<
+    (error: Error & { digest?: string }, reset: QRL<() => void>) => JSXOutput
+  >;
   /**
    * Called when the boundary catches, for reporting only. A non-Error throw arrives wrapped, with
    * the thrown value as `cause`. An error caught during SSR is reported on the server only.
@@ -85,16 +96,33 @@ export class CatchContentSubscription extends ContentSubscription {
       return EMPTY_NODES;
     }
     this.error = toCatchError(error);
-    const previous = this.block;
     if (this.onError !== undefined) {
       // A resumed boundary keeps the range id the server reported; one rendered here has none.
       reportCatchError(
         this.onError,
         this.error,
         phase,
-        previous.start.data.slice(CONTENT_OPEN.length)
+        this.block.start.data.slice(CONTENT_OPEN.length)
       );
     }
+    discardContentProjections(this.block);
+    const content = this.block.fn;
+    // The client never serializes this reset, so it may close over a plain content function.
+    const reset = createQRL(null, '_caR', () => this.reset(content));
+    return this.replaceBlock(this.fallbackQrl, [this.error, reset]);
+  }
+
+  /** Shows `content` again in place of the fallback; a no-op unless the fallback is showing. */
+  reset(content: ContentBlock['fn']): ValueOrPromise<readonly Node[]> {
+    if (isSubscriberDisposed(this) || this.error === undefined) {
+      return EMPTY_NODES;
+    }
+    this.error = undefined;
+    return this.replaceBlock(content, []);
+  }
+
+  private replaceBlock(fn: ContentBlock['fn'], args: unknown[]): ValueOrPromise<readonly Node[]> {
+    const previous = this.block;
     try {
       previous.dispose();
     } finally {
@@ -102,8 +130,8 @@ export class CatchContentSubscription extends ContentSubscription {
       this.block = new ContentBlock<unknown[]>(
         previous.start,
         previous.end,
-        [this.error],
-        this.fallbackQrl,
+        args,
+        fn,
         previous.invokeContext,
         previous.container,
         false,
@@ -116,6 +144,18 @@ export class CatchContentSubscription extends ContentSubscription {
     }
     return output;
   }
+}
+
+/** Reset shows the content afresh, so what it projected must render again. */
+function discardContentProjections(content: ContentBlock): void {
+  discardProjections(content.currentOwner);
+  discardProjections(content.pendingContext?.owner ?? null);
+}
+
+/** @internal Runs a server-made `reset`: its captures are the boundary and the content. */
+export function catchReset(): ValueOrPromise<unknown> {
+  const [boundary, content] = _capturesObj._!;
+  return (boundary as CatchBoundary).reset(content as ContentBlock['fn']);
 }
 
 export function createCatch(
@@ -172,6 +212,9 @@ export class SSRCatchContentSubscription extends SSRContentSubscription {
     }
     return this.controller.catchError(error, phase);
   }
+
+  // A server fallback's reset does nothing: only the client re-renders content.
+  reset(): void {}
 }
 
 export function createSsrCatch(
@@ -209,8 +252,10 @@ export function createSsrCatch(
       }
       host.markCaughtError?.();
       scope = host.createRangeScope(rangeId);
-      boundary = createBoundary(fallbackQrl, [displayed], scope);
+      const args: unknown[] = [displayed];
+      boundary = createBoundary(fallbackQrl, args, scope);
       boundary.error = displayed;
+      args.push(createQRL(null, '_caR', catchReset, null, [boundary, contentQrl]));
       const fallback = render();
       const wrapped = maybeThen(fallback, (output) => host.wrapRange(rangeId, output));
       controller.output = isPromise(wrapped) ? Promise.resolve(wrapped) : wrapped;

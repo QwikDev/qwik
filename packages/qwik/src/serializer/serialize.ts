@@ -1342,9 +1342,20 @@ function serializeUseOnScopes(context: RuntimeInvokeContext | null): unknown {
 function serializeSlotScope(scope: SlotScope, context: SerializationContext): unknown[] {
   const projections = scope.projections.filter(
     (projection) =>
-      projection.subscription === null || context.$isSubscriberSelected$(projection.subscription)
+      projection.subscription === null ||
+      context.$isSubscriberSelected$(projection.subscription) ||
+      isDiscardedProjection(projection.subscription)
   );
   return [projections, scope.slotContentQrl, scope.children];
+}
+
+/** A catch discarded the content that showed it, so a reset renders it afresh. */
+function isDiscardedProjection(subscription: Projection['subscription']): boolean {
+  const consumer =
+    subscription instanceof SSRProjectionSubscription ? subscription.renderOwner : null;
+  // Only a consumer under a Catch can be discarded; pages without one publish as before.
+  const discardedUnderCatch = OwnerFlags.Disposed | OwnerFlags.HasCatch;
+  return consumer !== null && (consumer.flags & discardedUnderCatch) === discardedUnderCatch;
 }
 
 function serializeProjection(projection: Projection, context: SerializationContext): unknown[] {

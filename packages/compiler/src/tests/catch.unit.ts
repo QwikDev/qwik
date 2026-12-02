@@ -30,7 +30,16 @@ export default component$(() => { const label = useSignal('failed'); const exist
     expect(code).toContain(mode === 'csr' ? 'createCatch' : 'createSsrCatch');
     expect(code).not.toContain('Catch as Boundary');
     expect(code).toContain(mode === 'csr' ? 'createDynamicContent' : 'renderSsrDynamicContent');
-    expect(code).toMatch(/\(ctx\d*, error\d*\)/);
+    expect(code).toMatch(/\(ctx\d*, error\d*, reset\d*\)/);
+  });
+
+  test('passes reset to an inline fallback$', async () => {
+    const output = await compile(
+      '<Boundary fallback$={(error, reset) => <button onClick$={() => reset()}>{error.message}</button>}><span>ready</span></Boundary>'
+    );
+    expect(output.diagnostics).toEqual([]);
+    const code = output.modules.map((module) => module.code).join('\n');
+    expect(code).toMatch(/\(0, \w+\)\(error\d*, reset\d*\)/);
   });
 
   test.each([

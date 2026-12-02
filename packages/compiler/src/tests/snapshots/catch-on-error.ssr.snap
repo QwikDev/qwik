@@ -18,8 +18,8 @@ export { default_component_3rg6kq1so9aio as default };
 import { renderSsrDynamicContent } from '@qwik.dev/core';
 import { fallback } from './fallback';
 
-export const component_catch_fallback_segment_0_3ik9bd623jcyx = (ctx0, error0) => {
-  return renderSsrDynamicContent((0, fallback)(error0), ctx0);
+export const component_catch_fallback_segment_0_3ik9bd623jcyx = (ctx0, error0, reset0) => {
+  return renderSsrDynamicContent((0, fallback)(error0, reset0), ctx0);
 };
 /*
 {
@@ -118,8 +118,8 @@ const q_component_catch_content_segment_2_nktmzxt3gs0k = /*#__PURE__*/ _noopQrl(
   'component_catch_content_segment_2_nktmzxt3gs0k'
 );
 q_component_catch_content_segment_2_nktmzxt3gs0k.s(component_catch_content_segment_2_nktmzxt3gs0k);
-const component_catch_fallback_segment_0_3ik9bd623jcyx = (ctx0, error0) => {
-  return renderSsrDynamicContent((0, fallback)(error0), ctx0);
+const component_catch_fallback_segment_0_3ik9bd623jcyx = (ctx0, error0, reset0) => {
+  return renderSsrDynamicContent((0, fallback)(error0, reset0), ctx0);
 };
 const q_component_catch_fallback_segment_0_3ik9bd623jcyx = /*#__PURE__*/ _noopQrl(
   'component_catch_fallback_segment_0_3ik9bd623jcyx'

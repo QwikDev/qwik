@@ -75,6 +75,32 @@ describe('devtools plugin transform', () => {
     expect(activate).toHaveBeenCalledWith('qwik-devtools');
   });
 
+  test('keeps the overlay when the dock cannot be registered', () => {
+    const plugin = devtoolsPlugin();
+    const setup = plugin.devtools?.setup;
+    if (!setup || !plugin.transform || typeof plugin.transform !== 'object') {
+      throw new Error('DevTools setup or transform is missing');
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const hostStatic = vi.fn(() => {
+      throw new Error('unsupported host');
+    });
+    Reflect.apply(setup, undefined, [
+      {
+        views: { hostStatic },
+        docks: { register: vi.fn() },
+        commands: { register: vi.fn() },
+        viteConfig: { base: '/' },
+      },
+    ]);
+
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+    const root = `import { component$ } from '@qwik.dev/core'; export default component$(() => <body></body>);`;
+    const { code } = Reflect.apply(plugin.transform.handler, {}, [root, '/app/root.tsx']);
+    expect(code).toContain('<QwikDevtools />');
+  });
+
   test('does not register the dock in overlay mode', () => {
     const plugin = devtoolsPlugin({ mode: 'overlay' });
     const register = vi.fn();

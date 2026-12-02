@@ -117,22 +117,29 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
         if (mode === 'overlay') {
           return;
         }
-        const clientPath = fileURLToPath(new URL('../client/', import.meta.url));
-        ctx.views.hostStatic('/__qwik_devtools__/', clientPath);
-        ctx.docks.register({
-          id: 'qwik-devtools',
-          title: 'Qwik',
-          icon,
-          type: 'iframe',
-          url: `/__qwik_devtools__/?base=${encodeURIComponent(ctx.viteConfig.base)}`,
-        });
-        ctx.commands.register({
-          id: 'qwik-devtools:open',
-          title: 'Open Qwik DevTools',
-          icon,
-          handler: () => ctx.docks.activate('qwik-devtools'),
-        });
-        unifiedDockActive = true;
+        // A host that rejects registration must not stop the dev server.
+        try {
+          const clientPath = fileURLToPath(new URL('../client/', import.meta.url));
+          ctx.views.hostStatic('/__qwik_devtools__/', clientPath);
+          ctx.docks.register({
+            id: 'qwik-devtools',
+            title: 'Qwik',
+            icon,
+            type: 'iframe',
+            url: `/__qwik_devtools__/?base=${encodeURIComponent(ctx.viteConfig.base)}`,
+          });
+          ctx.commands.register({
+            id: 'qwik-devtools:open',
+            title: 'Open Qwik DevTools',
+            icon,
+            handler: () => ctx.docks.activate('qwik-devtools'),
+          });
+          unifiedDockActive = true;
+        } catch (error) {
+          (resolvedConfig?.logger ?? console).warn(
+            `[Qwik DevTools] Could not register the Vite DevTools dock: ${error}`
+          );
+        }
       },
     },
   } satisfies PluginWithDevTools;

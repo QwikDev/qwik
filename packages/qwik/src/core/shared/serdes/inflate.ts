@@ -52,6 +52,7 @@ const PRELOAD_RETRY_DELAY_MS = 1_000;
 
 export const trackPreload = (owner: object, load: () => Promise<unknown>): void => {
   loadingHolder.inFlight++;
+  loadingHolder.stateVersion++;
   const tracked = load()
     .catch(() => delay(PRELOAD_RETRY_DELAY_MS).then(load))
     .finally(() => {

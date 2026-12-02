@@ -228,7 +228,9 @@ Out-of-order (OOOS) invariants:
   is being preloaded (`shared/qrl/reachable-preloads.ts`, counted in `inflate.ts`); renders
   don't wait and retry on the thrown promise instead. A run that waits over 10 seconds, or whose
   preload fails twice, doesn't start: handlers and tasks fire `qerror`, a `$()` call rejects. A new
-  place that runs user code with side effects needs the same wait.
+  place that runs user code with side effects needs the same wait. The walk keeps its answer per
+  value until `loadingHolder.stateVersion` moves, so a new place where an object enters a signal, a
+  store or props must call `noteWrite` (`shared/serdes/loading-holder.ts`).
 - Core ships as a Qwik library: `dist/core*.qwik.mjs`, which app optimizers transform. They declare
   each core QRL at module level, eagerly, right before the first top-level statement referencing
   it (even when the `$()` sits in a lazy arrow), or at the very top when a function declaration

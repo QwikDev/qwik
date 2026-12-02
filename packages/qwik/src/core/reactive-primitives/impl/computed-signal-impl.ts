@@ -41,6 +41,7 @@ import {
 } from '../utils';
 import { SignalImpl } from './signal-impl';
 import { Brand, brandClass } from '../../shared/utils/brand';
+import { noteWrite } from '../../shared/serdes/loading-holder';
 
 const DEBUG = false;
 // eslint-disable-next-line no-console
@@ -314,6 +315,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
+    noteWrite(value);
   }
 
   /**

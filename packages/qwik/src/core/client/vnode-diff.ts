@@ -98,6 +98,7 @@ import {
 import { isObjectEmpty } from '../shared/utils/objects';
 import { EMPTY_OBJ } from '../shared/utils/flyweight';
 import { setInlineComponentData } from '../shared/cursor/chore-execution';
+import { noteWrite } from '../shared/serdes/loading-holder';
 import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
@@ -1868,6 +1869,7 @@ function handleChangedProps(
             // so effects see the new value
             // Note: Value is not triggering effects, because we are modyfing direct VAR_PROPS object
             dst[key] = newValue;
+            noteWrite(newValue);
           }
           const didTigger = triggerPropsProxyEffect(propsHandler, key);
           if (!didTigger) {

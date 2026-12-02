@@ -17,6 +17,7 @@ import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
 import { isServerPlatform } from '../../shared/platform/platform';
 import { Brand, brandClass } from '../../shared/utils/brand';
+import { noteWrite } from '../../shared/serdes/loading-holder';
 
 const DEBUG = false;
 // eslint-disable-next-line no-console
@@ -55,6 +56,7 @@ export class SignalImpl<T = any> implements Signal<T> {
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
+    noteWrite(value);
   }
 
   get value() {
@@ -118,6 +120,7 @@ export class SignalImpl<T = any> implements Signal<T> {
           this.$effects$ ? 'subs: ' + this.$effects$.size : 'no subs'
         );
       this.$untrackedValue$ = value;
+      noteWrite(value);
       scheduleEffects(this.$container$, this, this.$effects$);
     }
   }

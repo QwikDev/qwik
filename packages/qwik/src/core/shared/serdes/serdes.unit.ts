@@ -58,7 +58,7 @@ import { _serializationWeakRef, shouldSkipComponentProps } from '../../../serial
 import { SubscriptionPatch, SubscriptionPatchChannel } from './subscription-patch';
 import type { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
 import type { DeserializeContainer } from '../types';
-import { eagerDeserializeStateIterator } from './inflate';
+import { eagerDeserializeStateIterator, trackPreload } from './inflate';
 
 const DEBUG = false;
 
@@ -2697,6 +2697,290 @@ describe('shared-serialization', () => {
         await handlerWithoutCaptures()(map);
         expect(ownEntries).not.toHaveBeenCalled();
         expect(ran).toEqual(['s_handler']);
+      });
+    });
+
+    const callQrl = (qrl: unknown, ...args: unknown[]) =>
+      (qrl as (...args: unknown[]) => unknown)(...args);
+    const inlinedComputed = (symbol: string) => createComputedQrl(inlinedQrl(() => 1, symbol));
+    const holdPreloadOf = (computed: object) => {
+      let release!: () => void;
+      trackPreload(computed, () => new Promise<void>((resolve) => (release = resolve)));
+      pendingReleases.push(release);
+      return release;
+    };
+    const clickHandler = (captures: unknown[]) => {
+      const runs = { count: 0 };
+      return { runs, handler: inlinedQrl(() => runs.count++, 's_click', captures) };
+    };
+    const expectNextCallToWaitFor = async (
+      release: () => void,
+      { runs, handler }: ReturnType<typeof clickHandler>
+    ) => {
+      const runsBefore = runs.count;
+      const waiting = callQrl(handler);
+      expect(runs.count).toBe(runsBefore);
+      release();
+      await waiting;
+      expect(runs.count).toBe(runsBefore + 1);
+    };
+
+    describe('looking through a value once', () => {
+      const countLooks = () => {
+        const looks = { count: 0 };
+        const watched = new Proxy(
+          {},
+          {
+            ownKeys: (target) => {
+              looks.count++;
+              return Reflect.ownKeys(target);
+            },
+          }
+        );
+        return { looks, watched };
+      };
+
+      beforeEach(() => {
+        mockModules({});
+      });
+
+      it("reuses a store's answer for every QRL that reaches it: 1,000 row QRLs sharing one store look through it once", () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const { looks, watched } = countLooks();
+        const store = createStore(null, { watched, rows: [{ id: 1 }] }, StoreFlags.RECURSIVE);
+        let runs = 0;
+        const rowQrls = Array.from({ length: 1000 }, (_, index) =>
+          inlinedQrl(() => runs++, 's_row', [{ index, store }])
+        );
+        looks.count = 0;
+
+        for (let index = 0; index < rowQrls.length; index++) {
+          callQrl(rowQrls[index]);
+        }
+
+        expect(runs).toBe(1000);
+        expect(looks.count).toBe(1);
+      });
+
+      it('reuses the answer on later calls: a handler that writes a string into its store looks through it on the first call only', () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const { looks, watched } = countLooks();
+        const store = createStore(null, { watched, query: '' }, StoreFlags.RECURSIVE);
+        const handler = inlinedQrl((query: string) => (store.query = query), 's_input', [store]);
+        looks.count = 0;
+
+        callQrl(handler, 'a');
+        callQrl(handler, 'ab');
+        callQrl(handler, 'abc');
+
+        expect(store.query).toBe('abc');
+        expect(looks.count).toBe(1);
+      });
+
+      it('looks again after an object is written into a signal: a handler that writes a new array on each call looks through its store each time', () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const { looks, watched } = countLooks();
+        const store = createStore(null, { watched }, StoreFlags.RECURSIVE);
+        const results = createSignal<number[]>([]);
+        const handler = inlinedQrl((id: number) => (results.value = [id]), 's_input', [
+          store,
+          results,
+        ]);
+        looks.count = 0;
+
+        callQrl(handler, 1);
+        callQrl(handler, 2);
+        callQrl(handler, 3);
+
+        expect(looks.count).toBe(3);
+      });
+
+      it('looks again after an object is written into a store: store.picked = { total } makes the next call wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const store = createStore<{ picked: object | null }>(
+          null,
+          { picked: null },
+          StoreFlags.RECURSIVE
+        );
+        const click = clickHandler([store]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        store.picked = { total };
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it('looks again after a computed starts loading: a store looked through before total started loading makes the next call wait for total', async () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const total = inlinedComputed('s_total');
+        const store = createStore(null, { total }, StoreFlags.RECURSIVE);
+        const click = clickHandler([store]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        const release = holdPreloadOf(total);
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it('looks again after untrackedValue is written: picked.untrackedValue = { total } makes the next call wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const picked = createSignal<object>({ label: 'a' });
+        const click = clickHandler([picked]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        picked.untrackedValue = { total };
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it('looks again after a component writes its own props: props.item = { total } makes the next call wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const props = createComponentProps({ item: null }, null) as { item: object | null };
+        const click = clickHandler([props]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        props.item = { total };
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it('looks again after an async computed gets a new value: results resolving to { total } makes the next call wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const results = createAsyncSignal(
+          inlinedQrl(() => Promise.resolve({ total }), 's_results', [])
+        );
+        const click = clickHandler([results]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        await (results as any).promise();
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it('looks again after untrackedValue is written on an async computed: results.untrackedValue = { total } makes the next call wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const results = createAsyncSignal(
+          inlinedQrl(() => Promise.resolve({ label: 'a' } as object), 's_results', [])
+        );
+        await (results as any).promise();
+        const click = clickHandler([results]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        results.untrackedValue = { total };
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it("doesn't wait for a computed whose code has landed since it was found: a second call after total's code arrives runs at once", async () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const total = inlinedComputed('s_total');
+        const store = createStore(null, { total }, StoreFlags.RECURSIVE);
+        const click = clickHandler([store]);
+        await expectNextCallToWaitFor(holdPreloadOf(total), click);
+
+        callQrl(click.handler);
+
+        expect(click.runs.count).toBe(2);
+      });
+
+      it("keeps waiting for a computed a string write cut off: store.item = 'none' still waits for total", async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const store = createStore<{ item: unknown }>(
+          null,
+          { item: { total } },
+          StoreFlags.RECURSIVE
+        );
+        const click = clickHandler([store]);
+        const first = callQrl(click.handler);
+        expect(click.runs.count).toBe(0);
+
+        store.item = 'none';
+
+        const second = callQrl(click.handler);
+        expect(click.runs.count).toBe(0);
+        release();
+        await Promise.all([first, second]);
+        expect(click.runs.count).toBe(2);
+      });
+
+      it("doesn't see a computed pushed in place into a plain array: rows.value.push({ total }) starts the handler before total's code", () => {
+        const total = inlinedComputed('s_total');
+        holdPreloadOf(total);
+        const rows = createSignal<object[]>([{ label: 'a' }]);
+        const click = clickHandler([rows]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        rows.value.push({ label: 'c', total });
+        callQrl(click.handler);
+
+        expect(click.runs.count).toBe(2);
+      });
+    });
+
+    describe('values that reach each other', () => {
+      const expectEveryCallToWaitFor = async (
+        release: () => void,
+        clicks: ReturnType<typeof clickHandler>[]
+      ) => {
+        const countRuns = () => clicks.reduce((sum, click) => sum + click.runs.count, 0);
+        const waiting = clicks.map((click) => callQrl(click.handler));
+        expect(countRuns()).toBe(0);
+        release();
+        await Promise.all(waiting);
+        expect(countRuns()).toBe(clicks.length);
+      };
+
+      beforeEach(() => {
+        mockModules({});
+      });
+
+      it('finds a computed through a store that reaches itself: both calls wait for total', async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const target: Record<string, unknown> = { total };
+        const store = createStore(null, target, StoreFlags.RECURSIVE);
+        target.self = store;
+
+        await expectEveryCallToWaitFor(release, [clickHandler([store]), clickHandler([{ store }])]);
+      });
+
+      it("finds a computed for a QRL that enters a cycle from its other end: two stores reaching each other, a QRL capturing the second waits for the first one's total", async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const firstTarget: Record<string, unknown> = { total };
+        const secondTarget: Record<string, unknown> = {};
+        const first = createStore(null, firstTarget, StoreFlags.RECURSIVE);
+        const second = createStore(null, secondTarget, StoreFlags.RECURSIVE);
+        firstTarget.second = second;
+        secondTarget.first = first;
+
+        await expectEveryCallToWaitFor(release, [clickHandler([first]), clickHandler([second])]);
+      });
+
+      it("finds a computed in a part two stores share: a QRL capturing the second store waits for the shared object's total", async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const shared = { total };
+        const first = createStore(null, { shared }, StoreFlags.RECURSIVE);
+        const second = createStore(null, { shared }, StoreFlags.RECURSIVE);
+
+        await expectEveryCallToWaitFor(release, [
+          clickHandler([first, second]),
+          clickHandler([second]),
+        ]);
       });
     });
 

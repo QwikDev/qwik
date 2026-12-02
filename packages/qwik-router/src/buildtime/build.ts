@@ -8,6 +8,7 @@ import { routeSortCompare } from './routing/sort-routes';
 import { walkRoutes } from './routing/walk-routes-dir';
 import { walkServerPlugins } from './routing/walk-server-plugins';
 import { parseRoutePathname } from './routing/parse-pathname';
+import { parseDirName } from './routing/walk-routes-dir';
 import type {
   BuildTrieNode,
   BuiltEntry,
@@ -16,6 +17,7 @@ import type {
   BuiltRoute,
   NormalizedPluginOptions,
   RewriteRouteOption,
+  RewriteRule,
   RouteSourceFile,
   RoutingContext,
 } from './types';
@@ -58,6 +60,9 @@ async function _updateRoutingContext(ctx: RoutingContext) {
 
   // Derive flat arrays from the trie for backward compat
   const derived = deriveFromTrie(ctx.opts, routeTrie);
+  if (ctx.opts.rewrites?.length) {
+    applyDeclaredRewrites(routeTrie, ctx.opts.rewrites, derived.routes);
+  }
   ctx.layouts = derived.layouts;
   ctx.routes = rewriteRoutes(ctx, derived.routes);
   ctx.entries = derived.entries;
@@ -389,6 +394,108 @@ function applyRewriteRoutes(root: BuildTrieNode, rewriteConfigs: RewriteRouteOpt
       // Set _G on the leaf to point to the original route
       current._G = originalKeyPath;
     }
+  }
+}
+
+const isGroupKey = (key: string) => key.startsWith('(') && key.endsWith(')');
+const splitPath = (path: string) => path.split('/').filter((s) => s.length > 0);
+
+/** A child by trie key, looking inside pathless groups as the runtime matcher does. */
+function findTrieChild(node: BuildTrieNode, key: string): BuildTrieNode | undefined {
+  const child = node.children.get(key);
+  if (child) {
+    return child;
+  }
+  for (const [k, group] of node.children) {
+    const found = isGroupKey(k) ? findTrieChild(group, key) : undefined;
+    if (found) {
+      return found;
+    }
+  }
+}
+
+/** The page file of a trie node, also when it sits in a pathless group (`(common)/index.tsx`). */
+function findPageFile(node: BuildTrieNode): RouteSourceFile | undefined {
+  const file = node._files.find((f) => f.type === 'route' && !isErrorName(f.extlessName));
+  if (file) {
+    return file;
+  }
+  for (const [key, child] of node.children) {
+    const found = isGroupKey(key) ? findPageFile(child) : undefined;
+    if (found) {
+      return found;
+    }
+  }
+}
+
+/**
+ * Add each declared rewrite's `source` to the trie, with `_G` pointing at its `destination` page
+ * (the same re-walk `rewriteRoutes` uses) and `_X` marking it as declared.
+ */
+function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes: BuiltRoute[]) {
+  for (const { source, destination } of rules) {
+    const fail = (why: string): never => {
+      throw new Error(`rewrites: "${source}" -> "${destination}": ${why}`);
+    };
+    const sourceSteps = splitPath(source).map(parseDirName);
+    const sourceParams = new Set(sourceSteps.map((step) => step.paramName));
+
+    // A static segment follows the route's own folder; elsewhere it is the value of the param there.
+    const keys: string[] = [];
+    const values: string[] = [];
+    let node = root;
+    for (const segment of splitPath(destination)) {
+      const step = parseDirName(segment);
+      const staticChild = step.paramName ? undefined : findTrieChild(node, step.key!);
+      const key = staticChild ? step.key! : step.key === '_A' ? '_A' : '_W';
+      const child =
+        staticChild ?? findTrieChild(node, key) ?? fail(`no route has "${segment}" there`);
+      if (step.paramName) {
+        if (child._P !== step.paramName || child._0 !== step.prefix || child._9 !== step.suffix) {
+          fail(`the route has a different param where it says "${segment}"`);
+        }
+        if (!sourceParams.has(step.paramName)) {
+          fail(`"${segment}" is not in the source`);
+        }
+      } else if (!staticChild) {
+        values.push(child._P!, segment);
+      }
+      keys.push(key);
+      node = child;
+    }
+    const page = findPageFile(node);
+    const route = page && routes.find((r) => r.filePath === page.filePath);
+    if (!route) {
+      fail('the destination is not a page route');
+    }
+
+    let current = root;
+    for (const step of sourceSteps) {
+      const key = step.key ?? fail('a source cannot have a (group)');
+      let child = current.children.get(key);
+      if (!child) {
+        child = {
+          _files: [],
+          children: new Map(),
+          _P: step.paramName,
+          _0: step.prefix,
+          _9: step.suffix,
+        };
+        current.children.set(key, child);
+      } else if (
+        child._P !== step.paramName ||
+        child._0 !== step.prefix ||
+        child._9 !== step.suffix
+      ) {
+        fail(`a route has a different param at "${step.paramName}"`);
+      }
+      current = child;
+    }
+    if (findPageFile(current) || current._G != null) {
+      fail('the source already has a page');
+    }
+    current._G = keys.join('/');
+    current._X = [route!.routeName, ...values];
   }
 }
 

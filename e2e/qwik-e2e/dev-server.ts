@@ -196,6 +196,13 @@ export { router }
             },
           },
         ],
+        rewrites:
+          appName === 'qwikrouter-test'
+            ? [
+                { source: '/rewrite-spa/declared/', destination: '/rewrite-spa/target/' },
+                { source: '/rewrite-spa/declared-elsewhere/', destination: '/rewrite-spa/target/' },
+              ]
+            : undefined,
         // Legacy e2e tests rely on actions re-running all loaders
         strictLoaders: false,
       }) as PluginOption

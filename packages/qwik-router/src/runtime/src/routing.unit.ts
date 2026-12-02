@@ -760,6 +760,45 @@ test('loadRoute — _G empty string rewrite resolves prefix root to index', asyn
   assert.equal(resultDe.$mods$.length, 2);
 });
 
+test('matchRouteTree — a declared rewrite renders its destination under the visible URL', () => {
+  const routes: RouteData = {
+    _R: ['root-loader'],
+    home: { _I: makeLoader(), _D: ['home-loader'] },
+    'artist-page': {
+      _W: {
+        _P: 'view',
+        _W: { _P: 'name', _I: makeLoader(), _D: ['artist-loader'], _B: ['artist-bundle'] },
+      },
+    },
+    _G: '/home/',
+    _X: ['home/'],
+    אומנים: {
+      _W: {
+        _P: 'name',
+        אקורדים: {
+          _G: '/artist-page/_W/_W/',
+          _X: ['artist-page/[view]/[name]/', 'view', 'chords'],
+        },
+      },
+    },
+  };
+  const visible = '/' + ['אומנים', 'עידן_עמדי', 'אקורדים'].map(encodeURIComponent).join('/');
+  const artist = matchRouteTree(routes, visible);
+  assert.isTrue(artist.rewritten);
+  assert.deepEqual(artist.params, { name: 'עידן_עמדי', view: 'chords' });
+  assert.equal('/' + artist.routeParts.join('/'), '/artist-page/[view]/[name]');
+  assert.deepEqual(artist.routeBundleNames, ['artist-bundle']);
+  assert.deepEqual(artist.loaderPathsByHash, {
+    'root-loader': visible + '/',
+    'artist-loader': visible + '/',
+  });
+
+  const home = matchRouteTree(routes, '/');
+  assert.isTrue(home.rewritten);
+  assert.isFalse(home.notFound);
+  assert.equal('/' + home.routeParts.join('/'), '/home');
+});
+
 test('loadRoute — _G target not found returns 404', async () => {
   const routes: RouteData = {
     es: {

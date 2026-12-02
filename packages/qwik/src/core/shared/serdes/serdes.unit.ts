@@ -19,7 +19,12 @@ import type { SerializerSignalImpl } from '../../reactive-primitives/impl/serial
 import { type SignalImpl } from '../../reactive-primitives/impl/signal-impl';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import type { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
-import { createStore, getStoreHandler, unwrapStore } from '../../reactive-primitives/impl/store';
+import {
+  createStore,
+  forceStoreEffects,
+  getStoreHandler,
+  unwrapStore,
+} from '../../reactive-primitives/impl/store';
 import { createAsyncSignal } from '../../reactive-primitives/signal-api';
 import { SubscriptionData } from '../../reactive-primitives/subscription-data';
 import {
@@ -2878,6 +2883,37 @@ describe('shared-serialization', () => {
         expect(click.runs.count).toBe(1);
 
         results.untrackedValue = { total };
+
+        await expectNextCallToWaitFor(release, click);
+      });
+
+      it.each(['trigger', 'force'] as const)(
+        'looks again after %s(): rows.value.push({ total }) then that call makes the next call wait for total',
+        async (notify) => {
+          const total = inlinedComputed('s_total');
+          const release = holdPreloadOf(total);
+          const rows = createSignal<object[]>([{ label: 'a' }]);
+          const click = clickHandler([rows]);
+          callQrl(click.handler);
+          expect(click.runs.count).toBe(1);
+
+          rows.value.push({ label: 'c', total });
+          (rows as SignalImpl<object[]>)[notify]();
+
+          await expectNextCallToWaitFor(release, click);
+        }
+      );
+
+      it("looks again after forceStoreEffects: store.byId.set('c', { total }) then forceStoreEffects(store, 'byId') makes the next call wait for total", async () => {
+        const total = inlinedComputed('s_total');
+        const release = holdPreloadOf(total);
+        const store = createStore(null, { byId: new Map<string, object>() }, StoreFlags.RECURSIVE);
+        const click = clickHandler([store]);
+        callQrl(click.handler);
+        expect(click.runs.count).toBe(1);
+
+        store.byId.set('c', { total });
+        forceStoreEffects(store, 'byId');
 
         await expectNextCallToWaitFor(release, click);
       });

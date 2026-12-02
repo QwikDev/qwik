@@ -1684,4 +1684,70 @@ describe('a handler whose props a parent render points at a computed being prelo
       (globalThis as any).rowRenders = undefined;
     }
   });
+
+  it('waits for a computed reached through a constant prop: <Row item={cart} /> replaced by <Row item={wishlist} /> under the same key logs wishlist.count once', async () => {
+    (globalThis as any).log = [];
+    type Item = { label: string; count: { value: number } };
+    const Row = component$((props: { item: Item }) => (
+      <button
+        id="row"
+        onClick$={() => {
+          (globalThis as any).log.push('click');
+          (globalThis as any).log.push(props.item.count.value);
+        }}
+      >
+        {props.item.label}
+      </button>
+    ));
+    const Lists = component$(() => {
+      const mode = useSignal('cart');
+      const size = useSignal(1);
+      const cartCount = useComputed$(() => size.value * 10, { serializationStrategy: 'never' });
+      const wishlistCount = useComputed$(() => size.value * 100, {
+        serializationStrategy: 'never',
+      });
+      const cart = useStore({ label: 'cart', count: cartCount });
+      const wishlist = useStore({ label: 'wishlist', count: wishlistCount });
+      return (
+        <>
+          {mode.value === 'cart' ? (
+            <Row key="row" item={cart} />
+          ) : (
+            <Row key="row" item={wishlist} />
+          )}
+          <button id="switch" onClick$={() => (mode.value = 'wishlist')}>
+            Switch
+          </button>
+        </>
+      );
+    });
+    const { document } = await ssrRenderToDom(<Lists />, { debug });
+    const wishlistCountCode = holdCodeOf((symbol) =>
+      symbol.includes('_wishlistCount_useComputed_')
+    );
+    try {
+      const container = _getDomContainer(document.body) as any;
+      for (let id = 0; id < container.$stateData$.length; id++) {
+        container.$getObjectById$(id);
+      }
+      await delay(20);
+      await trigger(document.body, '#row', 'click');
+      expect((globalThis as any).log).toEqual(['click', 10]);
+      expect(loadingHolder.inFlight).toBe(1);
+
+      await trigger(document.body, '#switch', 'click');
+      expect(document.querySelector('#row')!.textContent).toBe('wishlist');
+
+      const clickOnTheWishlistRow = trigger(document.body, '#row', 'click');
+      await delay(20);
+      expect((globalThis as any).log).toEqual(['click', 10]);
+      wishlistCountCode.release();
+      await clickOnTheWishlistRow;
+      await delay(20);
+      expect((globalThis as any).log).toEqual(['click', 10, 'click', 100]);
+    } finally {
+      wishlistCountCode.restore();
+      (globalThis as any).log = undefined;
+    }
+  });
 });

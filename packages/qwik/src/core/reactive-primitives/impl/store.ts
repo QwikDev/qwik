@@ -52,6 +52,7 @@ export const getStoreTarget = <T extends StoreTarget>(value: T): T | null => {
 export const forceStoreEffects = (value: StoreTarget, prop: keyof StoreTarget): void => {
   const handler = getStoreHandler(value);
   if (handler) {
+    noteWrite(getStoreTarget(value)?.[prop]);
     handler.force(prop);
   }
 };

@@ -1800,6 +1800,9 @@ function handleProps(
       false
     );
     shouldRender ||= constPropsDifferent;
+    if (constPropsDifferent) {
+      noteWrite(jsxProps[_CONST_PROPS]);
+    }
     if (vNodeProps[_VAR_PROPS] === EMPTY_OBJ && !isPropsEmpty(jsxProps[_VAR_PROPS])) {
       // The shared empty var props object is frozen, so new props need their own.
       vNodeProps[_VAR_PROPS] = {};

@@ -43,10 +43,12 @@ export class SignalImpl<T = any> implements Signal<T> {
    * remained the same object
    */
   trigger() {
+    noteWrite(this.$untrackedValue$);
     scheduleEffects(this.$container$, this, this.$effects$);
   }
   /** @deprecated Use `trigger()` instead */
   force() {
+    noteWrite(this.$untrackedValue$);
     scheduleEffects(this.$container$, this, this.$effects$);
   }
 

@@ -22,7 +22,7 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
   let resolvedConfig: ResolvedConfig;
   const qwikData = new Map<string, any>();
   let preloadStarted = false;
-  let unifiedDockActive = false;
+  let dockRegistration: 'not-attempted' | 'registered' | 'failed' = 'not-attempted';
   const mode = opts.mode ?? 'auto';
   const virtualModuleRegistry = createVirtualModuleRegistry();
 
@@ -60,10 +60,14 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
           transformed = transformComponentFile(transformed, id);
         }
         if (id.endsWith('root.tsx')) {
+          const shouldInjectOverlay =
+            mode === 'overlay' ||
+            dockRegistration === 'failed' ||
+            (mode === 'auto' && dockRegistration === 'not-attempted');
           transformed = transformRootFile(
             transformed,
             opts,
-            mode === 'overlay' || (mode === 'auto' && !unifiedDockActive),
+            shouldInjectOverlay,
             resolvedConfig?.base
           );
         }
@@ -104,7 +108,7 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
       createServerRpc(rpcFunctions);
 
       return () => {
-        if (mode === 'dock' && !unifiedDockActive) {
+        if (mode === 'dock' && dockRegistration !== 'registered') {
           server.config.logger.warn(
             '[Qwik DevTools] Dock mode requires an enabled Vite DevTools host.'
           );
@@ -134,8 +138,9 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
             icon,
             handler: () => ctx.docks.activate('qwik-devtools'),
           });
-          unifiedDockActive = true;
+          dockRegistration = 'registered';
         } catch (error) {
+          dockRegistration = 'failed';
           (resolvedConfig?.logger ?? console).warn(
             `[Qwik DevTools] Could not register the Vite DevTools dock: ${error}`
           );

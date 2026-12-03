@@ -600,6 +600,9 @@ const $resolve$ = <TYPE>(
     return;
   }
 
+  // Decode captures first: a throw after the import starts leaves its rejection unhandled
+  const capturedPromise = shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl);
+
   // Capture context while still sync
   const start = now();
   const ctx = tryGetInvokeContext();
@@ -620,8 +623,6 @@ const $resolve$ = <TYPE>(
       start
     );
   }
-
-  const capturedPromise = shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl);
 
   if (capturedPromise) {
     return capturedPromise.then(() => maybePromise);

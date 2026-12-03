@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { _deserialize, _EFFECT_BACK_REF, _fnSignal, _wrapProp } from '../../internal';
 import { _serialize, createSerializationContext } from '../../../serializer';
 import { isBinaryState } from './binary-state';
+import { getPlatform, setPlatform } from '../platform/platform';
 import type { SerializerSignalImpl } from '../../reactive-primitives/impl/serializer-signal-impl';
 import { type SignalImpl } from '../../reactive-primitives/impl/signal-impl';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
@@ -2768,6 +2769,22 @@ describe('serializer - internal', () => {
     await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
       `Code(Q${QError.invalidSerializedPayload})`
     );
+  });
+  it.each(['1#1#x', '1#1#3'])('handles the failed import of computed qrl %s', async (qrl) => {
+    const platform = getPlatform();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    setPlatform({ ...platform, importSymbol: () => Promise.reject(new Error('no import')) });
+    const pending = [TypeIds.ComputedSignal, [TypeIds.QRL, '1#1']];
+    const data = [TypeIds.ComputedSignal, [TypeIds.QRL, qrl], 0, 'chunk', 0, 's_X', ...pending];
+    try {
+      await _deserialize(JSON.stringify(data)).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      setPlatform(platform);
+      process.off('unhandledRejection', unhandled);
+    }
   });
   it('rejects a signal effect that is not an EffectSubscription', async () => {
     const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];

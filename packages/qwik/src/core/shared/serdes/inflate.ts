@@ -35,6 +35,7 @@ import { Fragment, Props } from '../jsx/jsx-runtime';
 import { PropsProxy } from '../jsx/props-proxy';
 import { isServerPlatform } from '../platform/platform';
 import type { QRLInternal } from '../qrl/qrl-class';
+import { isQrl } from '../qrl/qrl-utils';
 import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
@@ -414,6 +415,10 @@ function* inflateRestoredIterator(
         unknown?,
         number?,
       ];
+      // A forged object here would have its own `resolve` called below
+      if (!isQrl(d[0])) {
+        throw qError(QError.invalidSerializedPayload, ['ComputedSignal']);
+      }
       computed.$computeQrl$ = d[0];
       /**
        * If we try to compute value and the qrl is not resolved, then system throws an error with

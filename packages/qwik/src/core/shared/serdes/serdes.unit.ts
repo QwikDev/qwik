@@ -32,7 +32,7 @@ import {
 import { Task, TaskFlags } from '../../use/use-task';
 import { QError } from '../error/error';
 import { SERIALIZABLE_STATE } from '../component.public';
-import { _qrlWithChunk, inlinedQrl } from '../qrl/qrl';
+import { _qrlWithChunk, _regSymbol, inlinedQrl } from '../qrl/qrl';
 import { createQRL, type QRLInternal } from '../qrl/qrl-class';
 import { isQrl, SYNC_QRL } from '../qrl/qrl-utils';
 import { EMPTY_ARRAY, EMPTY_OBJ } from '../utils/flyweight';
@@ -2785,6 +2785,16 @@ describe('serializer - internal', () => {
       setPlatform(platform);
       process.off('unhandledRejection', unhandled);
     }
+  });
+  it('rejects a computed signal whose compute qrl is not a qrl', async () => {
+    const registered = _regSymbol(vi.fn(), 'forged');
+    const forged = [TypeIds.Object, [TypeIds.Plain, 'resolve', TypeIds.QRL, '1#1']];
+    const data = [TypeIds.ComputedSignal, forged, 0, 'chunk', 0, 's_forged'];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(registered).not.toHaveBeenCalled();
   });
   it('rejects a signal effect that is not an EffectSubscription', async () => {
     const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];

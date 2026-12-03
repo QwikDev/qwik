@@ -53,6 +53,26 @@ describe('the check for uncounted writes', () => {
     expect(reported).toEqual(['props holds a new Object']);
   });
 
+  it("never runs a getter on a component's props: a prop defined as a getter that returns a new object is neither read nor reported", () => {
+    let reads = 0;
+    const varProps = Object.defineProperty({}, 'item', {
+      enumerable: true,
+      get: () => {
+        reads++;
+        return { label: 'a' };
+      },
+    });
+    const props = createPropsProxy(new JSXNodeImpl(Fragment, varProps, null, null, 0, null));
+    const handler = inlinedQrl(() => {}, 's_click', [props]) as unknown as () => unknown;
+    reads = 0;
+
+    handler();
+    handler();
+
+    expect(reads).toBe(0);
+    expect(takeUncountedWrites()).toEqual([]);
+  });
+
   it('reports nothing for a counted write: picked.value = { label } between two calls', () => {
     const picked = createSignal<object>({ label: 'a' });
 

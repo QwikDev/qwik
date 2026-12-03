@@ -54,7 +54,10 @@ const checkLook = (value: object, heldNow: readonly unknown[]) => {
     } else if (isObject(entry)) {
       const keys = Object.keys(entry);
       for (let j = 0; j < keys.length; j++) {
-        hold((entry as Record<string, unknown>)[keys[j]]);
+        const field = Object.getOwnPropertyDescriptor(entry, keys[j]);
+        if (field && 'value' in field) {
+          hold(field.value);
+        }
       }
     }
   }

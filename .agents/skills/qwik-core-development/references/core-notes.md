@@ -229,8 +229,10 @@ Out-of-order (OOOS) invariants:
   don't wait and retry on the thrown promise instead. A run that waits over 10 seconds, or whose
   preload fails twice, doesn't start: handlers and tasks fire `qerror`, a `$()` call rejects. A new
   place that runs user code with side effects needs the same wait. The walk keeps its answer per
-  value until `loadingHolder.stateVersion` moves, so a new place where an object enters a signal, a
-  store or props must call `noteWrite` (`shared/serdes/loading-holder.ts`).
+  value until `loadingHolder.stateVersion` moves, so set a signal's value with `writeSignalValue`,
+  and call `noteWrite` (`shared/serdes/loading-holder.ts`) where an object enters a store or props.
+  Keep `writeUncountedSignalValue` for a restore, or for a value derived from args the walk reads.
+  When the walk learns to read a new kind of holder, count that holder's writes too.
 - Core ships as a Qwik library: `dist/core*.qwik.mjs`, which app optimizers transform. They declare
   each core QRL at module level, eagerly, right before the first top-level statement referencing
   it (even when the `$()` sits in a lazy arrow), or at the very top when a function declaration

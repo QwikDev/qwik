@@ -36,6 +36,7 @@ import {
 import { runTask, Task, TaskFlags } from '../../use/use-task';
 import { createDocument } from '../../../testing/document';
 import { getTestPlatform } from '../../../testing/platform';
+import { stopWalkCheck } from '../../../testing/uncounted-writes.unit-util';
 import { getPlatform, setPlatform } from '../platform/platform';
 import { QError } from '../error/error';
 import { SERIALIZABLE_STATE } from '../component.public';
@@ -2578,6 +2579,7 @@ describe('shared-serialization', () => {
 
     describe('looking through its values', () => {
       it("doesn't happen while no computed is being preloaded", async () => {
+        stopWalkCheck();
         let looks = 0;
         const watched = new Proxy(
           {},
@@ -2779,6 +2781,27 @@ describe('shared-serialization', () => {
         callQrl(handler, 'abc');
 
         expect(store.query).toBe('abc');
+        expect(looks.count).toBe(1);
+      });
+
+      it("reuses the answer after a wrapped signal computes a new object: a wrapped { active: on.value } read after on flips doesn't make the handler look through its store again", () => {
+        holdPreloadOf(inlinedComputed('s_unrelated'));
+        const { looks, watched } = countLooks();
+        const store = createStore(null, { watched }, StoreFlags.RECURSIVE);
+        const on = createSignal(false);
+        const wrapped = _fnSignal(
+          (p0: { value: boolean }) => ({ active: p0.value }),
+          [on],
+          '(p0)=>({active:p0.value})'
+        );
+        const click = clickHandler([store, wrapped]);
+        looks.count = 0;
+        callQrl(click.handler);
+
+        on.value = true;
+        expect(wrapped.value).toEqual({ active: true });
+        callQrl(click.handler);
+
         expect(looks.count).toBe(1);
       });
 

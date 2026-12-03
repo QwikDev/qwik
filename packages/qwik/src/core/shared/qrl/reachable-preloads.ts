@@ -3,11 +3,12 @@ import type { SignalImpl } from '../../reactive-primitives/impl/signal-impl';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import { getStoreTarget } from '../../reactive-primitives/impl/store';
 import { isPropsProxy, type PropsProxy } from '../jsx/props-proxy';
-import { loadingHolder } from '../serdes/loading-holder';
+import { loadingHolder, walkCheck } from '../serdes/loading-holder';
 import { fastSkipSerialize } from '../serdes/verify';
 import { Brand, hasBrand } from '../utils/brand';
 import { _CONST_PROPS, _VAR_PROPS } from '../utils/constants';
 import { EMPTY_ARRAY } from '../utils/flyweight';
+import { qTest } from '../utils/qdev';
 import { isObject, isSerializableObject } from '../utils/types';
 
 const SKIPPED_BRANDS =
@@ -35,7 +36,8 @@ type OpenValue = {
 
 export const waitForReachablePreloads = (
   values: readonly unknown[] | null | undefined,
-  moreValues?: readonly unknown[]
+  moreValues?: readonly unknown[],
+  isCheckOnly?: boolean
 ): Promise<unknown> | undefined => {
   const stateVersion = loadingHolder.stateVersion;
   const pending: unknown[] = [];
@@ -113,7 +115,7 @@ export const waitForReachablePreloads = (
     const isProps = !isSignal && isPropsProxy(node);
     if (isCaptured || storeTarget || isSignal || isProps) {
       const answer = keptAnswers.get(node);
-      if (answer && answer.stateVersion === stateVersion) {
+      if (answer && answer.stateVersion === stateVersion && !(qTest && isCheckOnly)) {
         reusedAnswer = answer.loadingComputeds;
         reusedAnswerAt = loadingComputeds.length;
         for (let i = 0; i < reusedAnswer.length; i++) {
@@ -130,6 +132,7 @@ export const waitForReachablePreloads = (
       });
     }
 
+    const heldFrom = qTest ? pending.length : 0;
     if (isSignal) {
       if (hasBrand(node, Brand.ComputedSignal) && !hasBrand(node, Brand.AsyncSignal)) {
         if (loadingHolder.preloads.get(node)) {
@@ -163,6 +166,9 @@ export const waitForReachablePreloads = (
           pending.push(field.value);
         }
       }
+    }
+    if (qTest && walkCheck.onLook) {
+      walkCheck.onLook(value, pending.slice(heldFrom));
     }
   };
 

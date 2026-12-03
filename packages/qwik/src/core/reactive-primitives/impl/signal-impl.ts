@@ -25,7 +25,7 @@ const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToStr
 
 /** @internal */
 export class SignalImpl<T = any> implements Signal<T> {
-  $untrackedValue$: T;
+  readonly $untrackedValue$: T;
 
   /** Store a list of effects which are dependent on this signal. */
   $effects$: undefined | Set<EffectSubscription> = undefined;
@@ -57,8 +57,7 @@ export class SignalImpl<T = any> implements Signal<T> {
     return this.$untrackedValue$;
   }
   set untrackedValue(value: T) {
-    this.$untrackedValue$ = value;
-    noteWrite(value);
+    writeSignalValue(this, value);
   }
 
   get value() {
@@ -121,8 +120,7 @@ export class SignalImpl<T = any> implements Signal<T> {
           pad('\n' + this.toString(), '  '),
           this.$effects$ ? 'subs: ' + this.$effects$.size : 'no subs'
         );
-      this.$untrackedValue$ = value;
-      noteWrite(value);
+      writeSignalValue(this, value);
       scheduleEffects(this.$container$, this, this.$effects$);
     }
   }
@@ -155,3 +153,13 @@ export class SignalImpl<T = any> implements Signal<T> {
   }
 }
 brandClass(SignalImpl, Brand.Signal);
+
+export const writeSignalValue = <T>(signal: SignalImpl<T>, value: T): void => {
+  (signal as { $untrackedValue$: T }).$untrackedValue$ = value;
+  noteWrite(value);
+};
+
+// Only for a restore, or a value derived from args the walk reads.
+export const writeUncountedSignalValue = <T>(signal: SignalImpl<T>, value: T): void => {
+  (signal as { $untrackedValue$: T }).$untrackedValue$ = value;
+};

@@ -491,6 +491,10 @@ function* inflateRestoredIterator(
         owner.varProps = d[1];
         owner.constProps = d[2];
       }
+      // Any other owner, such as the shared Fragment, would keep the proxy for good
+      if (!(owner instanceof JSXNodeImpl)) {
+        throw qError(QError.invalidSerializedPayload, ['PropsProxy']);
+      }
       owner._proxy ||= propsProxy;
       propsProxy[_OWNER] = owner;
       const propsHandler = propsProxy[_PROPS_HANDLER];

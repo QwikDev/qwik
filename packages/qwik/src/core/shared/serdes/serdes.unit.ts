@@ -2796,6 +2796,17 @@ describe('serializer - internal', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(registered).not.toHaveBeenCalled();
   });
+  it('rejects a props proxy whose owner is not a JSX node', async () => {
+    const data = [TypeIds.PropsProxy, [TypeIds.Constant, Constants.Fragment]];
+    try {
+      await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+      expect(Object.hasOwn(Fragment, '_proxy')).toBe(false);
+    } finally {
+      delete (Fragment as any)._proxy;
+    }
+  });
   it('rejects a signal effect that is not an EffectSubscription', async () => {
     const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];
     await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(

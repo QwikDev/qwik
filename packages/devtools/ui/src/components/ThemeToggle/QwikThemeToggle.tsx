@@ -2,19 +2,24 @@ import { component$, event$, isServer } from '@qwik.dev/core';
 import { themeStorageKey } from '../router-head/theme-script';
 import { IconMoonOutline, IconSparkles, IconSunOutline } from '../Icons/Icons';
 import './themeToggle.css';
+
 type ThemeName = 'dark' | 'light' | 'auto';
 
-export const getTheme = (): ThemeName => {
-  if (isServer) {
-    return 'auto';
+let activeTheme: ThemeName = 'auto';
+let themeWriteFailed = false;
+
+export const getTheme = (): ThemeName => (isServer ? 'auto' : getBrowserTheme());
+
+export const getBrowserTheme = (): ThemeName => {
+  if (themeWriteFailed) {
+    return activeTheme;
   }
-  let theme;
   try {
-    theme = localStorage.getItem(themeStorageKey);
+    const storedTheme = localStorage.getItem(themeStorageKey) as ThemeName | null;
+    return storedTheme || 'auto';
   } catch {
-    //
+    return activeTheme;
   }
-  return (theme as ThemeName) || 'auto';
 };
 
 export const setTheme = (theme: ThemeName) => {
@@ -24,9 +29,12 @@ export const setTheme = (theme: ThemeName) => {
     document.firstElementChild?.setAttribute('data-theme', theme!);
   }
 
+  activeTheme = theme;
   try {
     localStorage.setItem(themeStorageKey, theme);
+    themeWriteFailed = false;
   } catch (error) {
+    themeWriteFailed = true;
     console.warn('[Qwik DevTools] Failed to persist theme preference:', error);
   }
 };

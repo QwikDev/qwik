@@ -670,7 +670,8 @@ const makeQrlFn = <TYPE>(qrl: QRLClass<TYPE>): QRLInternal<TYPE> => {
 const EMITTED = /*#__PURE__*/ new Set();
 
 export const emitUsedSymbol = (symbol: string, element: Element | undefined, reqTime: number) => {
-  if (!EMITTED.has(symbol)) {
+  // On the server the names come from requests and would pile up
+  if (!isServerPlatform() && !EMITTED.has(symbol)) {
     EMITTED.add(symbol);
     emitEvent('qsymbol', {
       symbol,

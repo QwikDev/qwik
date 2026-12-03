@@ -2807,6 +2807,23 @@ describe('serializer - internal', () => {
       delete (Fragment as any)._proxy;
     }
   });
+  it('does not remember the symbols of a request on the server', async () => {
+    const platform = getPlatform();
+    const add = vi.spyOn(Set.prototype, 'add');
+    setPlatform({
+      ...platform,
+      isServer: true,
+      importSymbol: () => Promise.reject(new Error('no import')),
+    });
+    const data = [TypeIds.ComputedSignal, [TypeIds.QRL, '1#1'], 0, 'chunk', 0, 's_fromRequest'];
+    try {
+      await _deserialize(JSON.stringify(data));
+      expect(add).not.toHaveBeenCalledWith('s_fromRequest');
+    } finally {
+      setPlatform(platform);
+      add.mockRestore();
+    }
+  });
   it('rejects a signal effect that is not an EffectSubscription', async () => {
     const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];
     await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(

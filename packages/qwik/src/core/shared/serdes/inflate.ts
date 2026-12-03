@@ -40,7 +40,13 @@ import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
 import { registerSingleton } from '../singletons';
-import { allocate, beginDeserialization, endDeserialization, resolvers } from './allocate';
+import {
+  allocate,
+  beginDeserialization,
+  endDeserialization,
+  resolvers,
+  toRootId,
+} from './allocate';
 import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
@@ -124,7 +130,7 @@ export function* eagerDeserializeStateIterator(
     return output[index];
   };
 
-  container.$getObjectById$ = (id) => allocateRoot(typeof id === 'string' ? parseInt(id, 10) : id);
+  container.$getObjectById$ = (id) => allocateRoot(toRootId(id));
   try {
     for (let i = 0; i < length; i++) {
       allocateRoot(i);

@@ -2,6 +2,7 @@ import { assertTrue } from '../error/assert';
 import type { DeserializeContainer } from '../types';
 import { BinaryStateReader, isBinaryState } from './binary-state';
 import { qTest } from '../utils/qdev';
+import { toRootId } from './allocate';
 import { wrapBinaryPayloadProxy, wrapDeserializerProxy } from './deser-proxy';
 import { eagerDeserializeStateIterator } from './inflate';
 import { preprocessState } from './preprocess-state';
@@ -65,11 +66,7 @@ const runDeserializeIterator = <T>(iterator: Generator<void, T, void>): Promise<
 };
 
 export function getObjectById(id: number | string, stateData: unknown[]): unknown {
-  if (typeof id === 'string') {
-    id = parseInt(id, 10);
-    // This return statement is needed to prevent the function from turning megamorphic
-    return stateData[id];
-  }
+  id = toRootId(id);
   isDev && assertTrue(id < stateData.length, `Invalid reference ${id} >= ${stateData.length}`);
   return stateData[id];
 }

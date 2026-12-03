@@ -69,6 +69,17 @@ export const endDeserialization = (
   }
 };
 
+/** Request bodies choose root ids, so only an integer may index the roots. */
+export const toRootId = (id: number | string): number => {
+  if (typeof id === 'string') {
+    id = parseInt(id, 10);
+  }
+  if (!Number.isInteger(id)) {
+    throw qError(QError.invalidSerializedPayload, ['RootRef']);
+  }
+  return id;
+};
+
 export const allocate = (container: DeserializeContainer, typeId: number, value: unknown): any => {
   switch (typeId) {
     case TypeIds.Plain:

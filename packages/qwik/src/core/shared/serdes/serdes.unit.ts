@@ -2750,6 +2750,25 @@ describe('serializer - internal', () => {
       );
     }
   );
+  const invalidRootIds = [['__proto__'], ['constructor'], '__proto__', 1.5];
+  it.each(invalidRootIds)('rejects invalid RootRef id %j', async (id) => {
+    const data = [TypeIds.Array, [TypeIds.RootRef, id]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each(invalidRootIds)('rejects invalid RootRef id %j when resumed lazily', (id) => {
+    const container = _createDeserializeContainer([TypeIds.Array, [TypeIds.RootRef, id]]);
+    expect(() => (container.$state$![0] as unknown[])[0]).toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects a ForwardRef that points to an invalid root', async () => {
+    const data = [TypeIds.Array, [TypeIds.ForwardRef, 0], TypeIds.ForwardRefs, [['__proto__']]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
   it('rejects a signal effect that is not an EffectSubscription', async () => {
     const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];
     await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(

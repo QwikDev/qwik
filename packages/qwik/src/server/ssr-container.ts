@@ -247,6 +247,8 @@ const noopStreamHandler: IStreamHandler = {
   waitForPendingFlush() {},
   streamBlockStart() {},
   streamBlockEnd() {},
+  markHeadSlot() {},
+  addToHeadSlot: () => false,
 };
 
 /**

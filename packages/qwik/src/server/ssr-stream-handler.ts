@@ -20,6 +20,8 @@ export class StreamHandler implements IStreamHandler {
   private streamBlockDepth = 0;
   private streamBlockBuffer: string = '';
   private streamBlockBufferSize = 0;
+  private headSlotOffset: number | undefined;
+  private headSlotHtml = '';
   private nativeStream: StreamWriter;
   private firstFlushTimer = createTimer();
   private pendingFlush: Promise<void> | undefined;
@@ -145,9 +147,33 @@ export class StreamHandler implements IStreamHandler {
     }
   }
 
+  markHeadSlot() {
+    if (
+      this.isFirstFlushHeld &&
+      this.streamBlockDepth === 0 &&
+      this.inOrderStreaming.strategy !== 'direct'
+    ) {
+      this.headSlotOffset = this.buffer.length;
+    }
+  }
+
+  addToHeadSlot(html: string): boolean {
+    if (this.headSlotOffset === undefined) {
+      return false;
+    }
+    this.headSlotHtml += html;
+    return true;
+  }
+
   private flushBuffer() {
     this.notifyFirstWrite();
-    const chunk = this.buffer;
+    let chunk = this.buffer;
+    if (this.headSlotOffset !== undefined) {
+      chunk =
+        chunk.slice(0, this.headSlotOffset) + this.headSlotHtml + chunk.slice(this.headSlotOffset);
+      this.headSlotOffset = undefined;
+      this.headSlotHtml = '';
+    }
     this.buffer = '';
     this.bufferSize = 0;
     this.networkFlushes++;

@@ -224,6 +224,8 @@ export interface IStreamHandler {
   waitForPendingFlush(): ValueOrPromise<void>;
   streamBlockStart(): void;
   streamBlockEnd(): ValueOrPromise<void>;
+  markHeadSlot(): void;
+  addToHeadSlot(html: string): boolean;
 }
 
 /** @public */

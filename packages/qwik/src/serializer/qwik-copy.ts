@@ -5,6 +5,7 @@
  *   these resolve to core's own modules, the same ones `@qwik.dev/core/internal` exports.
  */
 
+export { isConstantWrappedSignal } from '../core/reactive-primitives/impl/wrapped-signal-impl';
 export {
   AsyncSignalFlags,
   ComputedSignalFlags,
@@ -13,6 +14,12 @@ export {
 } from '../core/reactive-primitives/types';
 export { qError, qErrorWithoutStop, QError } from '../core/shared/error/error';
 export { isQrl } from '../core/shared/qrl/qrl-utils';
+export {
+  BINARY_STATE_PREFIX,
+  BINARY_VNODE_PREFIX,
+  BinaryCode,
+  unitToCharCode,
+} from '../core/shared/serdes/binary-state';
 export { Constants, TypeIds } from '../core/shared/serdes/constants';
 export {
   BRACKET_CLOSE,

@@ -16,7 +16,7 @@ import type {
   TransformModule,
 } from '../types';
 import { type BundleGraphAdder } from './bundle-graph';
-import { configurePreviewServer, getViteIndexTags } from './dev';
+import { configurePreviewServer, getViteIndexTags, isViteErrorOverlayEnabled } from './dev';
 import { getImageSizeServer } from './dev/image-size-server';
 import {
   createQwikPlugin,
@@ -144,6 +144,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
   let viteCommand: 'build' | 'serve' = 'serve';
   let clientOutDir: string | null = null;
   let basePathname: string = '/';
+  let isErrorOverlayEnabled = true;
   let clientPublicOutDir: string | null = null;
   let srcDir: string | null = null;
   let rootDir: string | null = null;
@@ -195,8 +196,14 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     configureVitest({ defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
       // vitest 5 renamed the 4.x experimental API; earlier versions have no fs module cache.
       const defineGenerator = defineCacheKeyGenerator ?? experimental_defineCacheKeyGenerator;
-      // Cache hits skip transform/load, which register QRL segments in memory.
-      defineGenerator?.(({ id }) => (qwikPlugin.isCompiledModule(id) ? false : undefined));
+      defineGenerator?.(({ id }) => {
+        // Cache hits skip transform/load, which register QRL segments in memory.
+        if (qwikPlugin.isCompiledModule(id)) {
+          return false;
+        }
+        // The transform turns `__EXPERIMENTAL__.x` reads into literals.
+        return JSON.stringify(qwikPlugin.getOptions().experimental ?? {});
+      });
     },
 
     async config(viteConfig, viteEnv) {
@@ -466,6 +473,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
 
     async configResolved(config) {
       basePathname = config.base;
+      isErrorOverlayEnabled = isViteErrorOverlayEnabled(config.server.hmr);
       if (!(basePathname.startsWith('/') && basePathname.endsWith('/'))) {
         throw new Error(`vite's config.base must begin and end with /`);
       }
@@ -727,7 +735,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       if (viteCommand !== 'serve') {
         return;
       }
-      return getViteIndexTags(qwikPlugin.getOptions(), basePathname);
+      return getViteIndexTags(qwikPlugin.getOptions(), basePathname, isErrorOverlayEnabled);
     },
     configureServer(server: ViteDevServer) {
       viteServer = server;

@@ -60,11 +60,7 @@ export { SignalImpl as _SignalImpl } from './reactive-primitives/impl/signal-imp
 export { ComputedSignalImpl as _ComputedSignalImpl } from './reactive-primitives/impl/computed-signal-impl';
 export { WrappedSignalImpl as _WrappedSignalImpl } from './reactive-primitives/impl/wrapped-signal-impl';
 export { SerializerSignalImpl as _SerializerSignalImpl } from './reactive-primitives/impl/serializer-signal-impl';
-export {
-  _markSignalAsExternallyOwned,
-  isSerializerObj as _isSerializerObj,
-  isSignal,
-} from './reactive-primitives/utils';
+export { isSerializerObj as _isSerializerObj, isSignal } from './reactive-primitives/utils';
 export {
   isQwikComponent as _isQwikComponent,
   SERIALIZABLE_STATE as _SERIALIZABLE_STATE,
@@ -91,6 +87,8 @@ export {
   canSerialize as _canSerialize,
   preprocessState as _preprocessState,
 } from './shared/serdes/index';
+export { isBinaryState as _isBinaryState } from './shared/serdes/binary-state';
+export { binaryStateRootsToJson as _binaryStateToJson } from './shared/serdes/binary-state-dump';
 export { _setDomRefCheck } from './shared/serdes/can-serialize';
 export {
   BIGINT_PAYLOAD_REGEXP as _BIGINT_PAYLOAD_REGEXP,
@@ -141,7 +139,7 @@ export {
   StoreFlags as _StoreFlags,
   type AsyncSignalOptions,
 } from './reactive-primitives/types';
-export { setEvent as _setEvent } from './ssr/ssr-events';
+export { eagerPreload as _eagerPreload, setEvent as _setEvent } from './ssr/ssr-events';
 export { _useHmr, _hmr } from './use/use-hmr';
 export {
   _addProjection,

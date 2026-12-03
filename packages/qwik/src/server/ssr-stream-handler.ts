@@ -24,6 +24,8 @@ export class StreamHandler implements IStreamHandler {
   private firstFlushTimer = createTimer();
   private pendingFlush: Promise<void> | undefined;
   private flushQueued = false;
+  private hasFlushError = false;
+  private flushError: unknown;
   public stream: SSRInternalStreamWriter;
 
   constructor(
@@ -45,7 +47,7 @@ export class StreamHandler implements IStreamHandler {
     switch (this.inOrderStreaming.strategy) {
       case 'disabled':
         stream = createStringStreamWriter((chunk: string) => {
-          if (chunk === undefined || chunk === null) {
+          if (chunk === undefined || chunk === null || handler.hasFlushError) {
             return;
           }
           handler.enqueue(chunk);
@@ -54,7 +56,7 @@ export class StreamHandler implements IStreamHandler {
       case 'direct': {
         const originalStream = this.nativeStream;
         stream = createStringStreamWriter((chunk: string) => {
-          if (chunk === undefined || chunk === null) {
+          if (chunk === undefined || chunk === null || handler.hasFlushError) {
             return;
           }
           handler.notifyFirstWrite();
@@ -71,7 +73,7 @@ export class StreamHandler implements IStreamHandler {
         const minimumChunkSize = this.inOrderStreaming.maximumChunk ?? 0;
         const initialChunkSize = this.inOrderStreaming.maximumInitialChunk ?? 0;
         stream = createStringStreamWriter((chunk) => {
-          if (chunk === undefined || chunk === null) {
+          if (chunk === undefined || chunk === null || handler.hasFlushError) {
             return;
           }
 
@@ -110,13 +112,30 @@ export class StreamHandler implements IStreamHandler {
       return;
     }
 
-    const pending = Promise.resolve(result).finally(() => {
-      if (this.pendingFlush === pending) {
-        this.pendingFlush = undefined;
-      }
-    });
+    const pending = Promise.resolve(result)
+      .catch((error) => {
+        this.recordFlushError(error);
+        throw error;
+      })
+      .finally(() => {
+        if (this.pendingFlush === pending) {
+          this.pendingFlush = undefined;
+        }
+      });
+    void pending.catch(() => {});
     this.pendingFlush = pending;
     return pending;
+  }
+
+  private recordFlushError(error: unknown) {
+    if (!this.hasFlushError) {
+      this.hasFlushError = true;
+      this.flushError = error;
+      this.buffer = '';
+      this.bufferSize = 0;
+      this.streamBlockBuffer = '';
+      this.streamBlockBufferSize = 0;
+    }
   }
 
   private notifyFirstWrite() {
@@ -140,6 +159,11 @@ export class StreamHandler implements IStreamHandler {
   }
 
   flush(): Promise<void> | void {
+    if (this.hasFlushError) {
+      const failedFlush = Promise.reject<void>(this.flushError);
+      void failedFlush.catch(() => {});
+      return failedFlush;
+    }
     if (!this.buffer || this.isFirstFlushHeld) {
       return this.waitForPendingFlush();
     }
@@ -152,11 +176,7 @@ export class StreamHandler implements IStreamHandler {
           this.pendingFlush = undefined;
           return this.flush();
         });
-        this.pendingFlush = queued.finally(() => {
-          if (this.pendingFlush === queued) {
-            this.pendingFlush = undefined;
-          }
-        });
+        this.trackPendingFlush(queued);
       }
       return this.pendingFlush;
     }

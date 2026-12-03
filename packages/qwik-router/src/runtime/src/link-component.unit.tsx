@@ -4,14 +4,24 @@ import { QwikRouterMockProvider } from '@qwik.dev/router';
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { Link, type PrefetchStrategy } from './link-component';
 
-const { prefetchRouteMock, preloadRouteBundlesMock, getClientNavPathMock, gotoMock } = vi.hoisted(
-  () => ({
-    prefetchRouteMock: vi.fn(),
-    preloadRouteBundlesMock: vi.fn(),
-    getClientNavPathMock: vi.fn(),
-    gotoMock: vi.fn(),
-  })
-);
+const {
+  prefetchRouteMock,
+  preloadRouteBundlesMock,
+  getClientNavPathMock,
+  gotoMock,
+  eagerPreloadMock,
+} = vi.hoisted(() => ({
+  prefetchRouteMock: vi.fn(),
+  preloadRouteBundlesMock: vi.fn(),
+  getClientNavPathMock: vi.fn(),
+  gotoMock: vi.fn(),
+  eagerPreloadMock: vi.fn(),
+}));
+
+vi.mock('@qwik.dev/core/internal', async (importOriginal) => ({
+  ...((await importOriginal()) as object),
+  _eagerPreload: eagerPreloadMock,
+}));
 
 vi.mock('./prefetch-route', () => ({
   prefetchRoute: prefetchRouteMock,
@@ -114,8 +124,28 @@ describe.each([
 
     await trigger(document.body, anchor, 'pointerenter');
 
-    expect(prefetchRouteMock).toHaveBeenCalledTimes(1);
+    expect(prefetchRouteMock).toHaveBeenCalledTimes(2);
     expectPrefetchRouteCall(0, '/test', true, 0.8, 'dev', false);
+    expectPrefetchRouteCall(1, '/test', false, 0.9);
+  });
+
+  it('hints the bundles of a link that prefetches when visible again on intent', async () => {
+    const { document, anchor } = await renderLink(render, {
+      prefetchBundles: 'visible',
+      prefetchData: 'off',
+    });
+    prefetchRouteMock.mockClear();
+
+    await trigger(document.body, anchor, 'pointerdown');
+    await trigger(document.body, anchor, 'keydown', { key: 'Enter' });
+    expect(prefetchRouteMock).not.toHaveBeenCalled();
+
+    await trigger(document.body, anchor, 'pointerenter');
+    await trigger(document.body, anchor, 'focus');
+
+    expect(prefetchRouteMock).toHaveBeenCalledTimes(2);
+    expectPrefetchRouteCall(0, '/test', false, 0.9);
+    expectPrefetchRouteCall(1, '/test', false, 0.9);
   });
 
   it('renders the route name of the link target on every client-side link', async () => {
@@ -149,7 +179,10 @@ describe.each([
   });
 
   it('prefetches route data on intent', async () => {
-    const { document, anchor } = await renderLink(render, { prefetchData: 'intent' });
+    const { document, anchor } = await renderLink(render, {
+      prefetchBundles: 'off',
+      prefetchData: 'intent',
+    });
     prefetchRouteMock.mockClear();
 
     await trigger(document.body, anchor, 'pointerdown');
@@ -165,7 +198,10 @@ describe.each([
   });
 
   it('prefetches route data on commit', async () => {
-    const { document, anchor } = await renderLink(render, { prefetchData: 'commit' });
+    const { document, anchor } = await renderLink(render, {
+      prefetchBundles: 'off',
+      prefetchData: 'commit',
+    });
     prefetchRouteMock.mockClear();
 
     await trigger(document.body, anchor, 'pointerenter');
@@ -196,8 +232,8 @@ describe.each([
     await trigger(document.body, anchor, 'focus');
 
     expect(prefetchRouteMock).toHaveBeenCalledTimes(2);
-    expectPrefetchRouteCall(0, '/test', false, 0.8);
-    expectPrefetchRouteCall(1, '/test', false, 0.8);
+    expectPrefetchRouteCall(0, '/test', false, 0.9);
+    expectPrefetchRouteCall(1, '/test', false, 0.9);
   });
 
   it('prefetches route bundles on commit', async () => {
@@ -216,8 +252,8 @@ describe.each([
     await trigger(document.body, anchor, 'keydown', { key: 'Enter' });
 
     expect(prefetchRouteMock).toHaveBeenCalledTimes(2);
-    expectPrefetchRouteCall(0, '/test', false, 0.8);
-    expectPrefetchRouteCall(1, '/test', false, 0.8);
+    expectPrefetchRouteCall(0, '/test', false, 0.9);
+    expectPrefetchRouteCall(1, '/test', false, 0.9);
   });
 
   it('prefetches route bundles and data on commit', async () => {
@@ -232,9 +268,9 @@ describe.each([
 
     expect(prefetchRouteMock).toHaveBeenCalledTimes(4);
     expectPrefetchRouteCall(0, '/test', true, 0.8, 'dev', false);
-    expectPrefetchRouteCall(1, '/test', false, 0.8);
+    expectPrefetchRouteCall(1, '/test', false, 0.9);
     expectPrefetchRouteCall(2, '/test', true, 0.8, 'dev', false);
-    expectPrefetchRouteCall(3, '/test', false, 0.8);
+    expectPrefetchRouteCall(3, '/test', false, 0.9);
   });
 
   it('prefetches route data when visible strategy is enabled', async () => {
@@ -282,7 +318,10 @@ describe.each([
   });
 
   it('does not prefetch route data when data prefetching is off', async () => {
-    const { document, anchor } = await renderLink(render, { prefetchData: 'off' });
+    const { document, anchor } = await renderLink(render, {
+      prefetchBundles: 'off',
+      prefetchData: 'off',
+    });
     prefetchRouteMock.mockClear();
 
     await trigger(document.body, anchor, 'pointerenter');
@@ -421,6 +460,48 @@ describe.each([
         process.removeAllListeners('unhandledRejection');
         vitestListeners.forEach((listener) => process.on('unhandledRejection', listener));
       }
+    });
+  });
+
+  describe('what a <Link> asks core to preload eagerly', () => {
+    const LinkRoot = component$((props: { href: string; reload?: boolean }) => {
+      return (
+        <QwikRouterMockProvider goto={$(() => gotoMock())}>
+          <Link href={props.href} reload={props.reload}>
+            Test Link
+          </Link>
+        </QwikRouterMockProvider>
+      );
+    });
+
+    beforeEach(async () => {
+      const { getClientNavPath } = await vi.importActual<typeof import('./utils')>('./utils');
+      getClientNavPathMock.mockImplementation(getClientNavPath);
+      eagerPreloadMock.mockClear();
+      gotoMock.mockReset();
+    });
+
+    it('a <Link> that navigates client-side asks for what its click runs: <Link href="/about/"> on the server asks for its two click handlers and nav', async () => {
+      await render(<LinkRoot href="/about/" />, { debug });
+
+      const [preloadHandler, navigationHandler, nav, ...others] = eagerPreloadMock.mock.calls[0];
+      expect(preloadHandler.getSymbol()).toContain('handlePreload');
+      expect(navigationHandler.getSymbol()).toContain('handleClientSideNavigation');
+      await nav();
+      expect(gotoMock).toHaveBeenCalledOnce();
+      expect(others).toEqual([]);
+    });
+
+    it('a <Link> that leaves the app asks for nothing: <Link href="https://example.com/">', async () => {
+      await render(<LinkRoot href="https://example.com/" />, { debug });
+
+      expect(eagerPreloadMock).not.toHaveBeenCalled();
+    });
+
+    it('a <Link> that reloads the page asks for nothing: <Link href="/about/" reload>', async () => {
+      await render(<LinkRoot href="/about/" reload />, { debug });
+
+      expect(eagerPreloadMock).not.toHaveBeenCalled();
     });
   });
 

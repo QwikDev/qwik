@@ -37,6 +37,9 @@ export type AsyncSignalOptions<T> = ComputedOptions<T>;
 // @internal (undocumented)
 export const _BIGINT_PAYLOAD_REGEXP: RegExp;
 
+// @internal
+export const _binaryStateToJson: (rootScript: string | null | undefined, patchScripts?: string[]) => unknown[];
+
 // @internal (undocumented)
 export const _canSerialize: (value: unknown, seen?: WeakSet<any>) => boolean;
 
@@ -92,6 +95,7 @@ export interface ClientContainer extends _Container {
     $getForwardRef$(id: number): number | string | undefined;
     // (undocumented)
     $locale$: string;
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
@@ -198,6 +202,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $jobs$: Job<T>[] | undefined;
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
+    $ownerSeq$: unknown[] | number | undefined;
     $pull$(): void;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
@@ -310,11 +315,14 @@ export interface _Container {
 export interface _ContainerElement extends HTMLElement {
     // (undocumented)
     qContainer?: ClientContainer;
+    qDecodedVNodeScripts?: WeakSet<Element>;
     // (undocumented)
     qDestroy?: () => void;
     qSegmentVnodeData?: Map<string, string>;
     qVnodeData?: string;
     qVNodeRefs?: Map<number, Element | _VNode>;
+    qVNodeSourceSlots?: Map<string | Element, number>;
+    qVNodeTableSlots?: number[];
 }
 
 // @public
@@ -444,6 +452,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     // (undocumented)
     $instanceHash$: string;
     // (undocumented)
+    $peekObjectById$(id: number): unknown;
+    // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
     $qFuncs$: Array<(...args: unknown[]) => unknown>;
@@ -499,6 +509,9 @@ export const _dumpState: (state: unknown[], color?: boolean, prefix?: string, li
 //
 // @public (undocumented)
 export const Each: EachComponent;
+
+// @internal (undocumented)
+export const _eagerPreload: (...qrls: (QRL | null | undefined)[]) => void;
 
 // @internal (undocumented)
 export const _EFFECT_BACK_REF: unique symbol;
@@ -701,6 +714,9 @@ export const inlinedQrlDEV: <T = any>(symbol: T, symbolName: string, opts: QRLDe
 // @internal
 export function _invoke<FN extends (...args: any[]) => any>(this: unknown, context: InvokeContext | undefined, fn: FN, ...args: Parameters<FN>): ReturnType<FN>;
 
+// @internal
+export const _isBinaryState: (text: string) => boolean;
+
 export { isBrowser }
 
 export { isDev }
@@ -846,9 +862,6 @@ export const _mapArray_get: <T>(array: (T | null)[], key: string, start: number)
 // @internal (undocumented)
 export const _mapArray_set: <T>(array: (T | null)[], key: string, value: T | null, start: number, allowNullValue?: boolean) => void;
 
-// @internal
-export const _markSignalAsExternallyOwned: (signal: ComputedSignal<unknown>) => void;
-
 // @public @deprecated (undocumented)
 export type NativeAnimationEvent = AnimationEvent;
 
@@ -970,12 +983,14 @@ export interface _QDocument extends Document {
     qProcessOOOS?: (boundaryId: number, revealNode: Element | null) => void;
     qProcessVNodeDataPatch?: (script: Element | null) => void;
     // (undocumented)
-    qVNodeData: WeakMap<Element, string>;
+    qVNodeData: WeakMap<Element, string | number>;
     qVNodeDataCallbacks?: Array<() => void>;
     qVNodeDataProcessed?: boolean;
     qVNodeDataReady?: boolean;
     qVNodeDataStarted?: boolean;
     qVNodeDataState?: unknown;
+    qVNodeFreeSlots?: number[];
+    qVNodeTables?: unknown[][];
 }
 
 // Warning: (ae-forgotten-export) The symbol "BivariantQrlFn" needs to be exported by the entry point index.d.ts
@@ -1052,6 +1067,16 @@ export interface QwikDOMAttributes extends DOMAttributes<Element> {
 
 // @public @deprecated (undocumented)
 export type QwikDragEvent<T = Element> = NativeDragEvent;
+
+// @public
+export type QwikErrorEvent = CustomEvent<{
+    importError?: 'sync' | 'async' | 'no-symbol';
+    error: unknown;
+    symbol: string;
+    element: Element;
+    reqTime?: number;
+    qBase?: string;
+}>;
 
 // @public @deprecated (undocumented)
 export type QwikFocusEvent<T = Element> = NativeFocusEvent;
@@ -2140,6 +2165,8 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $flags$: TaskFlags;
     // (undocumented)
     $index$: number;
+    // (undocumented)
+    $interruptRun$?: () => void;
     // (undocumented)
     $qrl$: _QRLInternal<T>;
     // (undocumented)

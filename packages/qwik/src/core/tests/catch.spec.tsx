@@ -31,6 +31,7 @@ import { qrl } from '../shared/qrl/qrl';
 import { dispatch } from '../../testing/element-fixture';
 import {
   emulateExecutionOfStreamingOutOfOrderScripts,
+  parseStateScript,
   rerenderComponent,
 } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
@@ -328,7 +329,7 @@ describe('Catch + fallback$', () => {
         expect(contentHost.style.display).toBe('none');
         expect(contentHost.contains(el.querySelector('#fb-inner'))).toBe(true);
         const state = el.querySelector('script[type="qwik/state"]')!;
-        const rootCount = (JSON.parse(state.textContent!) as unknown[]).length / 2;
+        const rootCount = (parseStateScript(state) as unknown[]).length / 2;
         for (let i = 0; i < rootCount; i++) {
           container.$getObjectById$(i);
         }
@@ -1408,7 +1409,7 @@ describe('Catch + fallback$', () => {
         );
         const el = container.element;
         const state = el.querySelector('script[type="qwik/state"]')!;
-        const rootCount = (JSON.parse(state.textContent!) as unknown[]).length / 2;
+        const rootCount = (parseStateScript(state) as unknown[]).length / 2;
         let store: Record<string, unknown> | undefined;
         for (let i = 0; i < rootCount; i++) {
           const root = container.$getObjectById$(i);
@@ -2015,7 +2016,7 @@ describe('qerror (client event channel)', () => {
     });
 
     it('a failed handler-chunk import in core dispatch is reported as an importError qerror, not routed to the boundary (#8962)', async () => {
-      const importFailure = new Error('Failed to fetch dynamically imported module: /q-h.js');
+      const importFailure = new TypeError('Failed to fetch dynamically imported module: /q-h.js');
       const failingHandler = qrl(() => Promise.reject(importFailure), 's_failingHandler') as any;
       const { container } = await domRender(
         <Catch fallback$={fb()}>
@@ -2052,7 +2053,7 @@ describe('qerror (client event channel)', () => {
     });
 
     it("a failed chunk import of a qerror listener doesn't fire qerror again", async () => {
-      const importFailure = new Error('Failed to fetch dynamically imported module: /q-l.js');
+      const importFailure = new TypeError('Failed to fetch dynamically imported module: /q-l.js');
       const failingListener = qrl(() => Promise.reject(importFailure), 's_failingListener') as any;
       const { container } = await domRender(
         <div id="listener" document:onQError$={failingListener} />,

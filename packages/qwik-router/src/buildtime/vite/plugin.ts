@@ -38,6 +38,7 @@ import { getServerExcludedRoutes } from '../runtime-generation/server-exclude';
 import type { RoutingContext } from '../types';
 import { bundleServiceWorkerChunks } from './bundle-service-worker';
 import { getRouteImports } from './get-route-imports';
+import { addRouterChunkGroup } from './router-chunk';
 import { imagePlugin } from './image-jsx';
 import { collectServerFnModuleIds } from './server-fns';
 import type {
@@ -659,6 +660,13 @@ function qwikRouterPlugin(
       }
 
       return null;
+    },
+
+    outputOptions(output) {
+      if (this.environment.config.consumer !== 'client') {
+        return null;
+      }
+      return addRouterChunkGroup(output);
     },
 
     async generateBundle(_, bundles) {

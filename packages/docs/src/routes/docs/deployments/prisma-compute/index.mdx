@@ -1,0 +1,175 @@
+---
+title: Prisma Compute | Deployments
+contributors:
+  - ankur-arch
+updated_at: '2026-12-02T00:00:00Z'
+created_at: '2026-12-02T00:00:00Z'
+---
+
+import PackageManagerTabs from '~/components/package-manager-tabs/index.tsx';
+
+# Prisma Compute
+
+[Prisma Compute](https://www.prisma.io/compute?utm_source=qwik&utm_medium=docs&utm_campaign=ecosystem&utm_content=deploy-prisma-compute) hosts TypeScript servers and gives each one a public HTTPS URL. It starts your server with Bun, which runs the output of the Node server adapter as it is, so your Qwik Router app keeps server-side rendering, `routeLoader$` and `routeAction$`. You build the app on your machine, describe the server in three small TypeScript files, and deploy it with the Prisma CLI.
+
+## Installation
+
+Add the Node server adapter with the `add` command:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run qwik add node-server
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run qwik add node-server
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run qwik add node-server
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run qwik add node-server
+```
+</span>
+</PackageManagerTabs>
+
+Then install the Prisma CLI and the two Prisma Composer packages. Composer is the library you describe the deployment with:
+
+```shell
+npm install @prisma/composer @prisma/composer-prisma-cloud
+npm install -D prisma
+```
+
+## Describe the server
+
+Create three files in the root of your project.
+
+`service.ts` declares the server. `dir` is the folder that gets uploaded, and `entry` is the file inside it that Compute starts:
+
+```ts title="service.ts"
+import node from "@prisma/composer/node";
+import { compute } from "@prisma/composer-prisma-cloud";
+
+export default compute({
+  name: "web",
+  deps: {},
+  build: node({
+    module: import.meta.url,
+    dir: "./.output",
+    entry: "server/entry.node-server.js",
+  }),
+});
+```
+
+`module.ts` is the app. Its name becomes the name of the project on Compute:
+
+```ts title="module.ts"
+import { appRoot } from "@prisma/composer";
+import web from "./service.ts";
+
+export default appRoot("my-qwik-app", ({ provision }) => {
+  provision(web);
+});
+```
+
+`prisma.config.ts` tells the CLI where the app is. The first deploy creates the project in the `region` you set here:
+
+```ts title="prisma.config.ts"
+import { defineConfig as composer } from "@prisma/composer/config";
+import { nodeBuild } from "@prisma/composer/node/control";
+import { prismaCloud, prismaState } from "@prisma/composer-prisma-cloud/control";
+import { definePrismaConfig } from "prisma/config";
+
+export default definePrismaConfig({
+  composer: composer({
+    entry: "./module.ts",
+    extensions: [prismaCloud({ region: "us-east-1" }), nodeBuild()],
+    state: prismaState(),
+  }),
+});
+```
+
+## Origin
+
+Compute handles HTTPS in front of your server. The server receives plain HTTP requests, with the protocol the browser used in the `X-Forwarded-Proto` header. Left alone, the server works out an `http://` origin for itself, and Qwik Router then answers every form and `routeAction$` submission with a `403` response, because that origin does not match the `Origin` header the browser sends.
+
+Add a `getOrigin` function to `createQwikRouter()` in `src/entry.node-server.tsx` so the server reads the protocol from that header:
+
+```tsx {6-9} title="src/entry.node-server.tsx"
+const { router, staticFile } = createQwikRouter({
+  render,
+  static: {
+    cacheControl: "public, max-age=31536000, immutable",
+  },
+  getOrigin(req) {
+    const protocol = req.headers["x-forwarded-proto"] ?? "http";
+    return `${protocol}://${req.headers.host}`;
+  },
+});
+```
+
+The Cloud Run adapter sets the origin the same way. The [Origin section](/docs/deployments/index.mdx#origin) of the deployments overview explains what the origin is used for.
+
+## Production build
+
+Compute does not build your app. Build it yourself with the `build` command, which runs `build.client` and `build.server`:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run build
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run build
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run build
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run build
+```
+</span>
+</PackageManagerTabs>
+
+The build writes the static files to `dist` and the server to `server`. The server looks for `dist` next to its own folder, so copy both into the `.output` folder that `service.ts` points at:
+
+```shell
+rm -rf .output && mkdir .output && cp -R dist server .output
+```
+
+Add `.output` to your `.gitignore`.
+
+## Production deploy
+
+Sign in to your Prisma account once. The command opens your browser:
+
+```shell
+npx prisma auth login
+```
+
+Then deploy from the root of your project:
+
+```shell
+npx prisma deploy
+```
+
+The first deploy creates the project and prints the URL of your app:
+
+```shell
+my-qwik-app.web: https://fuz93m9lle6dqecte4wuza6l.ewr.prisma.build
+✔ Deployed my-qwik-app to production in 25.5s.
+```
+
+After each change, run the build, the copy and `npx prisma deploy` again.

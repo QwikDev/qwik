@@ -41,6 +41,12 @@ describe('v2/store', () => {
     expect(target instanceof Object).toEqual(true);
   });
 
+  it('returns a store as is instead of wrapping it in another store', () => {
+    const store = getOrCreateStore({ count: 1 }, StoreFlags.RECURSIVE, container);
+    expect(getOrCreateStore(store, StoreFlags.RECURSIVE, container)).toBe(store);
+    expect(createStore(container, store, StoreFlags.NONE)).toBe(store);
+  });
+
   it('reads a descriptor through nested stores once', () => {
     let descriptorReads = 0;
     const target = new Proxy(

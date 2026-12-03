@@ -5,6 +5,8 @@ const createContainer = (buildBase = '/') => {
   const elements: { tagName: string; attrs: Record<string, string> }[] = [];
   let scriptContent = '';
   let scriptAttrs: Record<string, string> = {};
+  let isHeadSlotOpen = false;
+  let headSlotHtml = '';
 
   const container = {
     $buildBase$: buildBase,
@@ -31,6 +33,17 @@ const createContainer = (buildBase = '/') => {
       scriptContent += body;
     },
     closeElement() {},
+    streamHandler: {
+      markHeadSlot() {
+        isHeadSlotOpen = true;
+      },
+      addToHeadSlot(html: string) {
+        if (isHeadSlotOpen) {
+          headSlotHtml += html;
+        }
+        return isHeadSlotOpen;
+      },
+    },
   };
 
   return {
@@ -38,6 +51,8 @@ const createContainer = (buildBase = '/') => {
     elements,
     getScriptContent: () => scriptContent,
     getScriptAttrs: () => scriptAttrs,
+    getHeadSlotHtml: () => headSlotHtml,
+    sendFirstChunk: () => (isHeadSlotOpen = false),
   };
 };
 
@@ -622,6 +637,110 @@ describe('preloader', () => {
         ]);
       }));
 
+    describe('before the first chunk goes out', () => {
+      it('links them in the head, with no script: _run gives core.js, glue.js and run.js as <link>s', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getScriptContent, getHeadSlotHtml } = createContainerUsing(
+            run,
+            '/build/'
+          );
+          preloaderPre(container, undefined);
+          const startScript = getScriptContent();
+
+          preloadHandlerBundles(container, undefined);
+
+          expect(getHeadSlotHtml()).toBe(
+            '<link rel="modulepreload" href="/build/core.js" fetchpriority="low">' +
+              '<link rel="modulepreload" href="/build/glue.js" fetchpriority="low">' +
+              '<link rel="modulepreload" href="/build/run.js" fetchpriority="low">'
+          );
+          expect(getScriptContent()).toBe(startScript);
+        }));
+
+      it('leaves the ":" attribute off the head links, so the client skips them: core.js\'s <link> has none', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getHeadSlotHtml } = createContainerUsing(run);
+          preloaderPre(container, undefined);
+
+          preloadHandlerBundles(container, undefined);
+
+          expect(getHeadSlotHtml()).toContain('core.js');
+          expect(getHeadSlotHtml()).not.toMatch(/\s:[\s>=]/);
+        }));
+
+      it('gives each head link the page\'s nonce: nonce "abc" gives nonce="abc" on core.js, glue.js and run.js', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getHeadSlotHtml } = createContainerUsing(run);
+          preloaderPre(container, undefined, 'abc');
+
+          preloadHandlerBundles(container, undefined, 'abc');
+
+          expect(getHeadSlotHtml().match(/ nonce="abc">/g)).toHaveLength(3);
+        }));
+
+      it('escapes the build base in the head links: a base of /a"<b>/ gives href="/a&quot;&lt;b&gt;/core.js"', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getHeadSlotHtml } = createContainerUsing(run, '/a"<b>/');
+          preloaderPre(container, undefined);
+
+          preloadHandlerBundles(container, undefined);
+
+          expect(getHeadSlotHtml()).toContain('href="/a&quot;&lt;b&gt;/core.js"');
+        }));
+
+      it('links nothing twice across the head and a later script: core.js in the head, then _task after the first chunk gives a script with task.js only', () =>
+        withCoreHandlerBundles(async ({ run, task }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getScriptContent, getHeadSlotHtml, sendFirstChunk } =
+            createContainerUsing(run);
+          preloaderPre(container, undefined);
+          preloadHandlerBundles(container, undefined);
+          sendFirstChunk();
+          const beforeTask = getScriptContent();
+
+          use(container, task);
+          preloadHandlerBundles(container, undefined);
+
+          expect(getScriptContent().slice(beforeTask.length)).toContain('["task.js"].map(');
+          expect(getHeadSlotHtml()).not.toContain('task.js');
+        }));
+
+      it('leaves bundles linked in the head out of the links at the end: with ssrPreloads at 1, run.js in the head and handler.js referenced, the end links handler.js only', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { initPreloader } = await import('../core/preloader/bundle-graph');
+          const { includePreloader, preloaderPre, preloadHandlerBundles } =
+            await import('./preload-impl');
+          const { container, getScriptContent } = createContainerUsing(run);
+          preloaderPre(container, undefined);
+          initPreloader(bundleGraph);
+          preloadHandlerBundles(container, undefined);
+          const startScript = getScriptContent();
+
+          includePreloader(container, { ssrPreloads: 1 }, ['run.js', 'handler.js']);
+
+          const [linksAtTheEnd] = getScriptContent()
+            .slice(startScript.length)
+            .split(`window.addEventListener('load'`);
+          expect(linksAtTheEnd).toContain('["handler.js"].map(');
+        }));
+
+      it('keeps the links out of the head with the preloader off: preloader: false gives no head <link> and no script', () =>
+        withCoreHandlerBundles(async ({ run }) => {
+          const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+          const { container, getScriptContent, getHeadSlotHtml } = createContainerUsing(run);
+          preloaderPre(container, false);
+
+          preloadHandlerBundles(container, false);
+
+          expect(getHeadSlotHtml()).toBe('');
+          expect(getScriptContent()).toBe('');
+        }));
+    });
+
     it("links _task's bundle on a page whose only handler is a visible task", () =>
       withCoreHandlerBundles(async ({ task }) => {
         const { preloadHandlerBundles } = await import('./preload-impl');
@@ -778,6 +897,23 @@ describe('preloader', () => {
       preloadHandlerBundles(container, undefined);
 
       expect(getScriptContent()).toContain('["qwik-router.js","goto.js"].map(');
+    });
+
+    it("modulepreloads a QRL's bundle and its static imports in the head before the first chunk goes out: gotoQrl gives qwik-router.js and goto.js as <link>s, and no script", async () => {
+      const { preloaderPre, preloadHandlerBundles } = await import('./preload-impl');
+      const { container, getScriptContent, getHeadSlotHtml } = createContainerAskingFor(
+        await createGotoQrl()
+      );
+      preloaderPre(container, undefined);
+      const startScript = getScriptContent();
+
+      preloadHandlerBundles(container, undefined);
+
+      expect(getHeadSlotHtml()).toBe(
+        '<link rel="modulepreload" href="/qwik-router.js" fetchpriority="low">' +
+          '<link rel="modulepreload" href="/goto.js" fetchpriority="low">'
+      );
+      expect(getScriptContent()).toBe(startScript);
     });
 
     it("a QRL whose bundle the bundle graph doesn't know gets no modulepreload: a QRL in unknown.js gives none", async () => {

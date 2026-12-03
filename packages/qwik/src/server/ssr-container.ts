@@ -1206,6 +1206,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     const shouldFlushShell =
       !isStreamingDisabled ||
       (__EXPERIMENTAL__.pendingBoundary && this.outOfOrderStreaming && this.outOfOrderUsed);
+    this.linkCoreHandlerBundles();
     // TODO first emit state, then only emit slots where the parent is serialized (so they could rerender)
     return maybeThen(
       maybeThen(shouldFlushShell ? this.streamHandler.flush() : undefined, () =>

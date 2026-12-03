@@ -1,5 +1,5 @@
 import { getPlatform } from '@qwik.dev/core';
-import { getPreloadOrder, initPreloader, qTest } from './qwik-copy';
+import { escapeHTML, getPreloadOrder, initPreloader, qTest } from './qwik-copy';
 import type { QRLInternal, SSRContainer } from './qwik-types';
 import type { PreloaderOptions, RenderOptions, RenderToStreamOptions } from './types';
 
@@ -26,6 +26,14 @@ const getBase = (container: SSRContainer) => container.$buildBase$!;
 
 /** A JS literal for an inline script: `</script>` in a value would end the script element. */
 const toScriptLiteral = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003C');
+
+const lowPriorityModulePreload = (href: string, nonce?: string) => {
+  const attrs: Record<string, string> = { rel: 'modulepreload', href, fetchpriority: 'low' };
+  if (nonce) {
+    attrs['nonce'] = nonce;
+  }
+  return attrs;
+};
 
 const afterPagePaint = (task: string) =>
   `window.addEventListener('load',f=>{` +
@@ -63,15 +71,14 @@ export const preloaderPre = (
     );
 
     // Fetch early so the deferred start does not pay a request chain
-    const preloaderLinkAttrs: Record<string, string> = {
-      rel: 'modulepreload',
-      href: preloaderBundle,
-      fetchpriority: 'low',
-    };
-    if (nonce) {
-      preloaderLinkAttrs['nonce'] = nonce;
-    }
-    container.openElement('link', null, preloaderLinkAttrs, null, null, null);
+    container.openElement(
+      'link',
+      null,
+      lowPriorityModulePreload(preloaderBundle, nonce),
+      null,
+      null,
+      null
+    );
     container.closeElement();
     container.openElement(
       'link',
@@ -88,6 +95,7 @@ export const preloaderPre = (
       null
     );
     container.closeElement();
+    container.streamHandler.markHeadSlot();
 
     const script =
       `{let b,o={P:0},s=window.qPreloadStart=_=>(` +
@@ -111,6 +119,15 @@ const createLinksScript = (base: string, links: string[]) =>
   `e.fetchPriority='low';` +
   `document.head.appendChild(e)` +
   `});`;
+
+const createHeadLink = (attrs: Record<string, string>) => {
+  let html = '<link';
+  const names = Object.keys(attrs);
+  for (let i = 0; i < names.length; i++) {
+    html += ` ${names[i]}="${escapeHTML(attrs[names[i]])}"`;
+  }
+  return html + '>';
+};
 
 /**
  * A bundle and everything it imports statically, imports first. After a bundle's name and its kind
@@ -186,12 +203,17 @@ export const preloadHandlerBundles = (
     return;
   }
   handlerBundlesLinked.set(container, [...linked, ...links]);
+  const base = getBase(container);
+  let headLinks = '';
+  for (let i = 0; i < links.length; i++) {
+    headLinks += createHeadLink(lowPriorityModulePreload(base + links[i], nonce));
+  }
+  if (container.streamHandler.addToHeadSlot(headLinks)) {
+    return;
+  }
   const attrs: Record<string, string> = nonce ? { nonce } : {};
   // Inside the app's elements, so it must not stay in their DOM.
-  container.writeScript(
-    attrs,
-    createLinksScript(getBase(container), links) + 'document.currentScript.remove()'
-  );
+  container.writeScript(attrs, createLinksScript(base, links) + 'document.currentScript.remove()');
 };
 
 export const includePreloader = (

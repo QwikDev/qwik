@@ -2718,6 +2718,63 @@ describe('serializer - internal', () => {
     const des = await _deserialize(ser);
     expect(des).toEqual({ a: 1 });
   });
+  const arrayPayloadTypes = [
+    ['Array', TypeIds.Array],
+    ['Error', TypeIds.Error],
+    ['Set', TypeIds.Set],
+    ['Map', TypeIds.Map],
+    ['FormData', TypeIds.FormData],
+  ] as const;
+  it.each(arrayPayloadTypes)('rejects non-array %s payloads', async (_name, typeId) => {
+    await expect(_deserialize(JSON.stringify([typeId, { length: 20 }]))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each(arrayPayloadTypes)(
+    'rejects non-array %s payloads when resumed lazily',
+    (_name, typeId) => {
+      const container = _createDeserializeContainer([typeId, { length: 20 }]);
+      expect(() => container.$state$![0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
+    }
+  );
+  it('deserializes FormData entries from an array payload', async () => {
+    const data = [TypeIds.FormData, [TypeIds.Plain, 'name', TypeIds.Plain, 'value']];
+    const formData = await _deserialize<FormData>(JSON.stringify(data));
+    expect([...formData]).toEqual([['name', 'value']]);
+  });
+  it.each(['__proto__', 'constructor', 'length', -1, _constants.length])(
+    'rejects invalid Constant index %s',
+    async (index) => {
+      await expect(_deserialize(JSON.stringify([TypeIds.Constant, index]))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+    }
+  );
+  it('rejects a signal effect that is not an EffectSubscription', async () => {
+    const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects a shared function as an effect consumer', async () => {
+    const previousBackRef = Object.getOwnPropertyDescriptor(Fragment, _EFFECT_BACK_REF);
+    const data = [
+      TypeIds.EffectSubscriptionNoData,
+      [TypeIds.Constant, Constants.Fragment, TypeIds.Plain, 'key'],
+    ];
+    try {
+      await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+      expect(Object.hasOwn(Fragment, _EFFECT_BACK_REF)).toBe(false);
+    } finally {
+      if (previousBackRef) {
+        Object.defineProperty(Fragment, _EFFECT_BACK_REF, previousBackRef);
+      } else {
+        delete (Fragment as any)[_EFFECT_BACK_REF];
+      }
+    }
+  });
   it('_deserialize filters callable Error properties before Promise resolution', async () => {
     const error = await _deserialize<Error & { then?: unknown }>(
       JSON.stringify([
@@ -2763,7 +2820,7 @@ describe('serializer - internal', () => {
   it('rejects non-array Object payloads', async () => {
     const value = { 0: TypeIds.Plain, 1: 'key', 2: TypeIds.Plain, 3: 'value', length: 4 };
     await expect(_deserialize(JSON.stringify([TypeIds.Object, value]))).rejects.toThrow(
-      'Invalid Object payload'
+      `Code(Q${QError.invalidSerializedPayload})`
     );
   });
   it('rejects FormData entries that are not strings', async () => {

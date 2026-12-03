@@ -85,9 +85,20 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
     case TypeIds.ForwardRefs:
       return value;
     case TypeIds.Constant:
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value >= _constants.length
+      ) {
+        throw qError(QError.invalidSerializedPayload, ['Constant']);
+      }
       return _constants[value as Constants];
     case TypeIds.Array:
-      return Array((value as any[]).length / 2);
+      if (!Array.isArray(value)) {
+        throw qError(QError.invalidSerializedPayload, ['Array']);
+      }
+      return Array(value.length / 2);
     case TypeIds.Object:
       return {};
     case TypeIds.QRL: {

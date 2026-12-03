@@ -20,14 +20,14 @@ import {
   EffectProperty,
   NEEDS_COMPUTATION,
   ComputedSignalFlags,
+  EffectSubscription,
   type AllSignalFlags,
   type AsyncQRL,
   type Consumer,
   type EffectBackRef,
-  type EffectSubscription,
   type StoreFlags,
 } from '../../reactive-primitives/types';
-import type { Task } from '../../use/use-task';
+import { Task } from '../../use/use-task';
 import { SERIALIZABLE_STATE } from '../component.public';
 import { qError, QError } from '../error/error';
 import { JSXNodeImpl } from '../jsx/jsx-node';
@@ -243,7 +243,7 @@ function* inflateRestoredIterator(
         break;
       }
       if (!Array.isArray(data)) {
-        throw new Error('Invalid Object payload');
+        throw qError(QError.invalidSerializedPayload, ['Object']);
       }
       for (let i = 0; i < (data as any[]).length; i += 2) {
         const key = (data as unknown[])[i];
@@ -255,6 +255,9 @@ function* inflateRestoredIterator(
       }
       break;
     case TypeIds.Set: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Set']);
+      }
       const set = target as Set<unknown>;
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
@@ -264,6 +267,9 @@ function* inflateRestoredIterator(
       break;
     }
     case TypeIds.Map: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Map']);
+      }
       const map = target as Map<unknown, unknown>;
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
@@ -288,6 +294,9 @@ function* inflateRestoredIterator(
       break;
     }
     case TypeIds.Error: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Error']);
+      }
       const d = data as string[];
       (target as Error).message = d[0] as string;
       for (let i = 1; i < d.length; i += 2) {
@@ -426,6 +435,9 @@ function* inflateRestoredIterator(
       break;
     }
     case TypeIds.FormData: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['FormData']);
+      }
       const formData = target as FormData;
       const d = data as any[];
       for (let i = 0; i < d.length; i += 2) {
@@ -614,6 +626,13 @@ function restoreEffectBackRefForConsumer(effect: EffectSubscription): void {
     // on browser, we don't serialize for example VNodes, so then on server side we don't have consumer
     return;
   }
+  if (
+    !(consumerBackRef instanceof Task) &&
+    !(consumerBackRef instanceof SignalImpl) &&
+    !vnode_isVNode(consumerBackRef)
+  ) {
+    throw qError(QError.invalidSerializedPayload, ['effect consumer']);
+  }
   consumerBackRef[_EFFECT_BACK_REF] ||= new Map();
   consumerBackRef[_EFFECT_BACK_REF].set(effect.property, effect);
 }
@@ -624,6 +643,9 @@ function restoreEffectBackRefForEffects(
 ): void {
   if (effects) {
     for (const effect of effects) {
+      if (!(effect instanceof EffectSubscription)) {
+        throw qError(QError.invalidSerializedPayload, ['effect subscription']);
+      }
       effect.backRef ||= new Set();
       effect.backRef.add(consumer);
     }

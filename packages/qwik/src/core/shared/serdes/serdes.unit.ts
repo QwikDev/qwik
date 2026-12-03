@@ -1339,6 +1339,16 @@ describe('shared-serialization', () => {
         null
       );
 
+    it.each([
+      ['array', TypeIds.Array],
+      ['set', TypeIds.Set],
+    ])('yields rarely inside a long nested %s', (_name, typeId) => {
+      const items = Array.from({ length: 10000 }, (_, i) => (i % 2 ? i : TypeIds.Plain));
+      const { state, yields } = eagerDeserialize([TypeIds.Array, [typeId, items]]);
+      expect((state[0] as unknown[]).length).toBe(1);
+      expect(yields).toBeGreaterThan(0);
+      expect(yields).toBeLessThan(500);
+    });
     it('restores arrays, objects, maps, sets, and root refs', async () => {
       const shared = { value: 1 };
       const root = [

@@ -98,6 +98,10 @@ export const inflate = (
   }
 };
 
+let itemSteps = 0;
+/** A yield climbs every enclosing generator, so items yield only once in 64. */
+const isYieldStep = () => (itemSteps = (itemSteps + 1) & 63) === 0;
+
 function* eagerDeserializeArrayIterator(
   container: DeserializeContainer,
   data: unknown[],
@@ -105,7 +109,9 @@ function* eagerDeserializeArrayIterator(
 ): Generator<void, unknown[], void> {
   for (let i = 0; i < data.length; i += 2) {
     output[i / 2] = yield* deserializeDataIterator(container, data[i] as TypeIds, data[i + 1]);
-    yield;
+    if (isYieldStep()) {
+      yield;
+    }
   }
   return output;
 }
@@ -269,7 +275,9 @@ function* inflateRestoredIterator(
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
         set.add(d[i]);
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -281,7 +289,9 @@ function* inflateRestoredIterator(
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
         map.set(d[i++], d[i]);
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -312,7 +322,9 @@ function* inflateRestoredIterator(
         if (isSafeObjectKV(key, value)) {
           (target as any)[key] = value;
         }
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -459,7 +471,9 @@ function* inflateRestoredIterator(
           throw new Error('Invalid FormData payload');
         }
         formData.append(name, value);
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -552,7 +566,7 @@ function* inflateRestoredIterator(
       const buf = atob(data as string);
       for (let j = 0; j < buf.length; j++) {
         bytes[j] = buf.charCodeAt(j);
-        if ((j & 31) === 31) {
+        if ((j & 31) === 31 && isYieldStep()) {
           yield;
         }
       }

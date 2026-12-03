@@ -17,8 +17,7 @@ import { initLazyRefDev, initQrlClassDev, setupHmr } from './qrl-class-dev';
 import { getSymbolHash, SYNC_QRL } from './qrl-utils';
 import type { QRL, QrlArgs, QrlReturn } from './qrl.public';
 import { DomContainer } from '../../client/dom-container';
-import { beginDeserialization, endDeserialization } from '../serdes/allocate';
-import { loadingHolder } from '../serdes/inflate';
+import { beginDeserialization, endDeserialization, loadingHolder } from '../serdes/inflate';
 import type { Container, DeserializeContainer } from '../types';
 import { ElementVNode } from '../vnode/element-vnode';
 

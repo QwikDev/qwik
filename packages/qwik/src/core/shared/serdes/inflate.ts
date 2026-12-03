@@ -46,6 +46,8 @@ import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
 
+export { beginDeserialization, endDeserialization };
+
 interface LoadingHolder {
   p: Promise<void>;
 }

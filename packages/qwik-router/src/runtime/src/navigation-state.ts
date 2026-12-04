@@ -11,7 +11,6 @@ export const REFRESH_HEAD = Symbol();
 // Gets populated by registerPreventNav on the client
 export const preventNav: {
   $cbs$?: Set<QRL<PreventNavigateCallback>> | undefined;
-  $handler$?: (event: BeforeUnloadEvent) => void;
 } = {};
 
 // Track navigations during prevent so we don't overwrite.
@@ -22,32 +21,32 @@ export const internalState: {
   currentTransition?: ViewTransition;
 } = { navCount: 0, attemptCount: 0 };
 
+/** Shows the browser's leave prompt when a `usePreventNavigate$` callback asks for it. */
+export const preventUnload = (event: BeforeUnloadEvent): void => {
+  // track navigations during prevent so we don't overwrite
+  internalState.attemptCount++;
+  if (!preventNav.$cbs$) {
+    return;
+  }
+  // beforeunload is synchronous, so only callbacks whose code has loaded can answer
+  const prevents = [...preventNav.$cbs$.values()].map((cb) => cb.resolved?.());
+  // this catches both true and Promise<any>
+  // we assume a Promise means to prevent the navigation
+  if (prevents.some(Boolean)) {
+    event.preventDefault();
+    // legacy support
+    event.returnValue = true;
+  }
+};
+
 export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {
   if (!isBrowser) {
     return;
   }
-  preventNav.$handler$ ||= (event: BeforeUnloadEvent) => {
-    // track navigations during prevent so we don't overwrite
-    internalState.attemptCount++;
-    if (!preventNav.$cbs$) {
-      return;
-    }
-    const prevents = [...preventNav.$cbs$.values()].map((cb) =>
-      cb.resolved ? cb.resolved() : cb()
-    );
-    // this catches both true and Promise<any>
-    // we assume a Promise means to prevent the navigation
-    if (prevents.some(Boolean)) {
-      event.preventDefault();
-      // legacy support
-      event.returnValue = true;
-    }
-  };
-
   (preventNav.$cbs$ ||= new Set()).add(fn$);
   // we need the QRLs to be synchronous if possible, for the beforeunload event
   fn$.resolve();
-  window.addEventListener('beforeunload', preventNav.$handler$);
+  window.addEventListener('beforeunload', preventUnload);
 
   return () => {
     if (preventNav.$cbs$) {
@@ -55,7 +54,7 @@ export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {
       if (!preventNav.$cbs$.size) {
         preventNav.$cbs$ = undefined;
         // unregister the event listener if no more callbacks, to make older Firefox happy
-        window.removeEventListener('beforeunload', preventNav.$handler$!);
+        window.removeEventListener('beforeunload', preventUnload);
       }
     }
   };

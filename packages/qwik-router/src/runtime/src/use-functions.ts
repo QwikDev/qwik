@@ -86,6 +86,9 @@ export const usePreventNavigateQrl = (fn: QRL<PreventNavigateCallback>): void =>
  * during the callback, the browser won't allow it. If you return a Promise, it will be considered
  * as `true`.
  *
+ * The callback's code starts loading when the component becomes visible. Until it has loaded, the
+ * browser can't ask it, so browser navigation is not prevented.
+ *
  * When the callback is called from the browser, no url will be provided. Use this to know whether
  * you can show a dialog or just return `true` to prevent the navigation.
  *

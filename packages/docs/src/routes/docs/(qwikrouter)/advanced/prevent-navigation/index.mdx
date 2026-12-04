@@ -19,6 +19,8 @@ However, in some cases the browser will navigate without calling qwik-router, su
 
 You can tell the difference between qwik-router and browser navigation by looking at the provided URL. If the URL is `undefined`, the browser is navigating away, and you must respond synchronously.
 
+Your callback's code starts loading when the component becomes visible. If the browser navigates away before it has loaded, the callback can't answer in time, so the navigation is not prevented.
+
 Examples:
 
 - using a modal library:

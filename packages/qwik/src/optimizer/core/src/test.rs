@@ -777,6 +777,33 @@ export const Works = component$((props) => {
 }
 
 #[test]
+fn only_server_dollar_registers_rpc_symbols() {
+	for (marker, expected) in [("server$", 1), ("serverCokolwiek$", 0)] {
+		let output = test_input_fn(TestInput {
+			code: format!(
+				"import {{ {marker} }} from './marker'; export const call = {marker}(() => 'run');"
+			),
+			entry_strategy: EntryStrategy::Hoist,
+			reg_ctx_name: Some(vec!["server".into()]),
+			transpile_ts: true,
+			..TestInput::default()
+		})
+		.unwrap();
+		let code = output
+			.modules
+			.iter()
+			.map(|module| module.code.as_str())
+			.collect::<Vec<_>>()
+			.join("\n");
+		assert_eq!(
+			code.matches("_regSymbol(").count(),
+			expected,
+			"{marker}: {code}"
+		);
+	}
+}
+
+#[test]
 fn example_reg_ctx_name_segments_inlined() {
 	test_input!(TestInput {
 		code: r#"

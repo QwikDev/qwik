@@ -1684,7 +1684,7 @@ impl<'a> QwikTransform<'a> {
 		if let Some(strip_ctx_name) = self.options.reg_ctx_name {
 			if strip_ctx_name
 				.iter()
-				.any(|v| ctx_name.starts_with(v.as_ref()))
+				.any(|v| ctx_name.strip_suffix('$') == Some(v.as_ref()))
 			{
 				return true;
 			}

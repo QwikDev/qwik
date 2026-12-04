@@ -28,6 +28,7 @@ import {
   vnode_locate,
   vnode_remove,
   vnode_setProp,
+  vnode_walkDirectChildren,
   vnode_walkVNode,
   type VNodeJournal,
 } from './vnode-utils';
@@ -79,8 +80,13 @@ export function cleanup(
         propagateToCursorRoot(vCursor, cursorRoot!);
       }
     }
+    // Read before a kept projection leaves the tree below.
+    const vCursorParent = vCursor.parent;
     const type = vCursor.flags;
-    if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
+    if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK && isProjectionKeptByHost(container, vCursor)) {
+      // Only the Slot goes away; the author still owns the content.
+      leaveTreeKeptByHost(journal, vCursor);
+    } else if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
       clearAllEffects(container, vCursor);
       markVNodeAsDeleted(vCursor);
 
@@ -192,7 +198,7 @@ export function cleanup(
     }
 
     // Out of siblings, go to parent
-    vParent = vCursor.parent;
+    vParent = vCursorParent;
     while (vParent) {
       if (vParent === vNode) {
         // We are back where we started, we are done.
@@ -210,6 +216,30 @@ export function cleanup(
       return;
     }
   } while (true as boolean);
+}
+
+/** A projection its host still references stays alive when its Slot is removed. */
+function isProjectionKeptByHost(container: ClientContainer, vNode: VNode): boolean {
+  const host = vNode.slotParent;
+  if (!host || host.flags & VNodeFlags.Deleted || !vnode_isProjection(vNode)) {
+    return false;
+  }
+  container.ensureProjectionResolved(host as VirtualVNode);
+  const slotName = vnode_getProp<string>(vNode, QSlot, null);
+  return slotName !== null && vnode_getProp(host, slotName, null) === vNode;
+}
+
+/** Detaches a projection like one no Slot has placed yet. */
+function leaveTreeKeptByHost(journal: VNodeJournal, projection: VNode) {
+  // Register state-referenced vnodes before the content leaves the document.
+  let child = vnode_getFirstChild(projection);
+  while (child) {
+    vnode_walkVNode(child);
+    child = child.nextSibling as VNode | null;
+  }
+  // Split SSR-shared text while the projection is still linked to its siblings.
+  vnode_walkDirectChildren(journal, projection);
+  projection.parent = null;
 }
 
 function clearProjectionFromSlotParent(container: ClientContainer, vNode: VNode) {

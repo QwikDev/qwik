@@ -966,13 +966,6 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     return null;
   };
 
-  const getCoreChunkName = (id: string) =>
-    /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/.test(
-      id
-    )
-      ? 'qwik-core'
-      : null;
-
   let theManifest: string | null | undefined;
   let transformCount = 0;
   const transform = async function (
@@ -1171,7 +1164,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               type: 'chunk',
               // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
               preserveSignature:
-                isReExportSegment(mod.code) && !getCoreChunkName(key)
+                isReExportSegment(mod.code) && !CORE_CHUNK_MODULE.test(key)
                   ? 'strict'
                   : 'allow-extension',
             });
@@ -1478,7 +1471,7 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           includeDependenciesRecursively: false,
-          name: getCoreChunkName,
+          name: (id) => (CORE_CHUNK_MODULE.test(id) ? 'qwik-core' : null),
           priority: 1,
         },
       ],
@@ -1752,6 +1745,9 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const CORE_CHUNK_MODULE =
+  /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
 
 /** Re-exported styles hold a live binding; only computed styles read imports on load. */
 const isStylesValueSegment = (segment: SegmentAnalysis, code: string | null) =>

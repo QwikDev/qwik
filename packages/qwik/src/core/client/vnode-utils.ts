@@ -1385,7 +1385,15 @@ export const vnode_remove = (
   vToRemove: VNode,
   removeDOM: boolean
 ) => {
-  isDev && assertEqual(vParent, vToRemove.parent, 'Parent mismatch.');
+  isDev &&
+    assertTrue(
+      vToRemove.parent === vParent ||
+        // cleanup() already took a projection its host keeps out of the tree.
+        (vToRemove.parent === null &&
+          vToRemove.slotParent !== null &&
+          vnode_isProjection(vToRemove)),
+      'Parent mismatch.'
+    );
   if (vnode_isTextVNode(vToRemove)) {
     vnode_ensureTextInflated(journal, vToRemove);
   }

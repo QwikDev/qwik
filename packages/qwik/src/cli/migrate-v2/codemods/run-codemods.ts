@@ -1,4 +1,5 @@
 import { log } from '@clack/prompts';
+import { readFileSync } from 'fs';
 import {
   IndentationText,
   Project,
@@ -22,6 +23,12 @@ export const createProject = (options: ProjectOptions = {}) =>
   });
 
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const QWIK_MODULE =
+  /@builder\.io\/qwik|@qwik\.dev\/|@qwik-city-|@qwik-router-|@qwik-client-manifest/;
+
+// A codemod that matches files another way never sees them.
+export const isQwikSourceFile = (path: string, text: string) =>
+  /\.(tsx|jsx)$/.test(path) || /(^|\/)routes\//.test(path) || QWIK_MODULE.test(text);
 
 /** Transforms the whole project, e.g. moves files. */
 export type ProjectCodemod = (project: Project) => void;
@@ -29,7 +36,11 @@ export type ProjectCodemod = (project: Project) => void;
 export function runCodemods(codemods: Codemod[], projectCodemods: ProjectCodemod[] = []) {
   const project = createProject();
   visitNotIgnoredFiles('.', (path) => {
-    if (SOURCE_FILE.test(path) && !path.endsWith('.d.ts')) {
+    if (
+      SOURCE_FILE.test(path) &&
+      !path.endsWith('.d.ts') &&
+      isQwikSourceFile(path, readFileSync(path, 'utf-8'))
+    ) {
       project.addSourceFileAtPath(path);
     }
   });

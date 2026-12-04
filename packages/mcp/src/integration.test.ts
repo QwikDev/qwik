@@ -399,6 +399,15 @@ for (const mode of ['csr', 'ssr']) {
       expect(await call('get_project_info')).not.toHaveProperty('isError', true);
 
       expect((await fetch(discovery.url, { method: 'POST' })).status).toBe(403);
+      const wrongToken = '0'.repeat(discovery.token.length);
+      expect(
+        (
+          await fetch(discovery.url, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${wrongToken}` },
+          })
+        ).status
+      ).toBe(403);
       expect(
         (
           await fetch(discovery.url, {

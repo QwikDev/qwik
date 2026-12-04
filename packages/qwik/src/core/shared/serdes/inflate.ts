@@ -12,7 +12,7 @@ import { _EFFECT_BACK_REF } from '../../internal';
 import type { BackRef } from '../../reactive-primitives/backref';
 import type { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
 import type { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
-import { SignalImpl } from '../../reactive-primitives/impl/signal-impl';
+import { SignalImpl, writeUncountedSignalValue } from '../../reactive-primitives/impl/signal-impl';
 import { getStoreHandler, unwrapStore } from '../../reactive-primitives/impl/store';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import type { SubscriptionData } from '../../reactive-primitives/subscription-data';
@@ -40,21 +40,19 @@ import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
-import { registerSingleton } from '../singletons';
 import { allocate, beginDeserialization, endDeserialization, resolvers } from './allocate';
 import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
+import { loadingHolder } from './loading-holder';
 import type { SubscriptionPatch } from './subscription-patch';
 
-export const loadingHolder = /*#__PURE__*/ registerSingleton('loadingHolder', () => ({
-  inFlight: 0,
-  preloads: new WeakMap<object, Promise<unknown>>(),
-}));
+export { loadingHolder };
 
 const PRELOAD_RETRY_DELAY_MS = 1_000;
 
 export const trackPreload = (owner: object, load: () => Promise<unknown>): void => {
   loadingHolder.inFlight++;
+  loadingHolder.stateVersion++;
   const tracked = load()
     .catch(() => delay(PRELOAD_RETRY_DELAY_MS).then(load))
     .finally(() => {
@@ -327,7 +325,7 @@ function* inflateRestoredIterator(
     case TypeIds.Signal: {
       const signal = target as SignalImpl<unknown>;
       const d = data as [unknown, ...EffectSubscription[]];
-      signal.$untrackedValue$ = d[0];
+      writeUncountedSignalValue(signal, d[0]);
       signal.$effects$ = new Set(d.slice(1) as EffectSubscription[]);
       restoreEffectBackRefForEffects(signal.$effects$, signal);
       break;
@@ -337,7 +335,7 @@ function* inflateRestoredIterator(
       const d = data as [number, unknown[], AllSignalFlags, HostElement, ...EffectSubscription[]];
       signal.$func$ = container.getSyncFn(d[0]);
       signal.$args$ = d[1];
-      signal.$untrackedValue$ = NEEDS_COMPUTATION;
+      writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
       signal.$flags$ = d[2];
       signal.$flags$ |= ComputedSignalFlags.INVALID;
       signal.$hostElement$ = d[3];
@@ -383,7 +381,7 @@ function* inflateRestoredIterator(
 
       const hasValue = d.length > 6 && d[6] !== _UNINITIALIZED;
       if (hasValue) {
-        asyncSignal.$untrackedValue$ = d[6];
+        writeUncountedSignalValue(asyncSignal, d[6]);
       }
       // can happen when never serialize etc
       if (asyncSignal.$untrackedValue$ === NEEDS_COMPUTATION) {
@@ -430,7 +428,7 @@ function* inflateRestoredIterator(
       }
       const hasValue = d.length > 2 && d[2] !== _UNINITIALIZED;
       if (hasValue) {
-        computed.$untrackedValue$ = d[2];
+        writeUncountedSignalValue(computed, d[2]);
       }
       if (typeId !== TypeIds.SerializerSignal && computed.$untrackedValue$ !== NEEDS_COMPUTATION) {
         // If we have a value after SSR, it will always be mean the signal was not invalid
@@ -581,7 +579,7 @@ export function inflateWrappedSignalValue(signal: WrappedSignalImpl<unknown>) {
           // This is an attribute name, try to read its value
           const attrValue = vnode_getProp(hostVNode, key, null);
           if (attrValue !== null) {
-            signal.$untrackedValue$ = attrValue;
+            writeUncountedSignalValue(signal, attrValue);
             hasAttrValue = true;
             break; // Take first non-null attribute value
           }
@@ -597,7 +595,7 @@ export function inflateWrappedSignalValue(signal: WrappedSignalImpl<unknown>) {
         hostVNode.firstChild === hostVNode.lastChild &&
         vnode_isTextVNode(firstChild)
       ) {
-        signal.$untrackedValue$ = vnode_getText(firstChild);
+        writeUncountedSignalValue(signal, vnode_getText(firstChild));
       }
     }
   }

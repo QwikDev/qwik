@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { scheduleEffects, throwIfQRLNotResolved } from '../utils';
 import { ComputedSignalImpl } from './computed-signal-impl';
+import { writeSignalValue } from './signal-impl';
 import { Brand, brandClass } from '../../shared/utils/brand';
 
 const DEBUG = false;
@@ -71,7 +72,7 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
       (this.$didInitialize$ && untrackedValue !== 'undefined') ||
       untrackedValue !== this.$untrackedValue$;
     if (didChange) {
-      this.$untrackedValue$ = untrackedValue as T;
+      writeSignalValue(this, untrackedValue as T);
       scheduleEffects(this.$container$, this, this.$effects$);
     }
   }

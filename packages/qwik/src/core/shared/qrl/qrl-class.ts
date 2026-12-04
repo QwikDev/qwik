@@ -18,6 +18,7 @@ import { getSymbolHash, SYNC_QRL } from './qrl-utils';
 import type { QRL, QrlArgs, QrlReturn } from './qrl.public';
 import { DomContainer } from '../../client/dom-container';
 import { loadingHolder } from '../serdes/inflate';
+import { walkCheck } from '../serdes/loading-holder';
 import { waitForReachablePreloads } from './reachable-preloads';
 import type { Container } from '../types';
 import { ElementVNode } from '../vnode/element-vnode';
@@ -596,6 +597,10 @@ const findPreloadsReachableFrom = (
     qrl.$lazy$.$chunk$ === '' ||
     (qTest ? isServerPlatform() : isServer)
   ) {
+    if (qTest && walkCheck.onLook && !isServerPlatform()) {
+      const captures = qrl.$captures$;
+      waitForReachablePreloads(typeof captures === 'string' ? null : captures, args, true);
+    }
     return;
   }
   if (typeof qrl.$captures$ === 'string' && qrl.$container$) {

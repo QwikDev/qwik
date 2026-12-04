@@ -24,17 +24,22 @@ test('MCP and DevTools reuse a single component collector', () => {
 
 /** Runs configureServer against the smallest Vite surface it touches. */
 const configureServer = () => {
+  const warnings: string[] = [];
   const handlers = new Map<string, (...args: unknown[]) => void>();
   (qwikMcp().configureServer as (vite: object) => void)({
     httpServer: { once() {} },
-    config: { root: process.cwd(), server: {} },
+    config: {
+      root: process.cwd(),
+      server: {},
+      logger: { warn: (message: string) => warnings.push(message) },
+    },
     ws: {
       on: (event: string, handler: (...args: unknown[]) => void) => handlers.set(event, handler),
     },
     middlewares: { use() {} },
   });
   const emit = (event: string, ...args: unknown[]) => handlers.get(event)?.(...args);
-  return { emit };
+  return { warnings, emit };
 };
 
 describe('page registration', () => {
@@ -66,5 +71,50 @@ describe('page registration', () => {
     expect(longUrl.socket.once).not.toHaveBeenCalled();
     expect(longId.socket.once).not.toHaveBeenCalled();
     expect(page.socket.once).toHaveBeenCalledWith('close', expect.any(Function));
+  });
+
+  test('warns once per address about a page off loopback: two pages from 192.168.1.20 log one warning naming that address', () => {
+    const { warnings, emit } = configureServer();
+    const remote = connect(emit, '192.168.1.20');
+    emit('qwik:mcp:page', { pageId: 'home', url: 'http://192.168.1.20:5173/' }, remote);
+    emit('qwik:mcp:page', { pageId: 'about', url: 'http://192.168.1.20:5173/about' }, remote);
+    expect(warnings).toEqual([expect.stringContaining('connected from 192.168.1.20:')]);
+  });
+
+  test('names the connection address, not the page url: a page from 192.168.1.20 claiming a long spoofed url with a token logs only the address', () => {
+    const { warnings, emit } = configureServer();
+    const remote = connect(emit, '192.168.1.20');
+    const url = `http://${'spoofed'.repeat(1000)}.example/reset?token=secret#\u001b[2J`;
+    emit('qwik:mcp:page', { pageId: 'reset', url }, remote);
+    expect(warnings).toEqual([expect.stringContaining('192.168.1.20')]);
+    for (const part of ['spoofed', 'reset', 'secret', '\u001b']) {
+      expect(warnings[0]).not.toContain(part);
+    }
+  });
+
+  test('caps the warnings from pages off loopback: pages from 60 addresses log 20 warnings', () => {
+    const { warnings, emit } = configureServer();
+    for (let index = 0; index < 60; index++) {
+      const remote = connect(emit, `192.168.1.${index}`);
+      emit('qwik:mcp:page', { pageId: `p${index}`, url: 'http://192.168.1.20:5173/' }, remote);
+    }
+    expect(warnings).toHaveLength(20);
+  });
+
+  test('ignores a page off loopback: a page from 192.168.1.20 does not register, one from 127.0.0.1 does', () => {
+    const { emit } = configureServer();
+    const remote = connect(emit, '192.168.1.20');
+    const local = connect(emit, '127.0.0.1');
+    emit('qwik:mcp:page', { pageId: 'remote', url: 'http://192.168.1.20:5173/' }, remote);
+    emit('qwik:mcp:page', { pageId: 'local', url: 'http://127.0.0.1:5173/' }, local);
+    expect(remote.socket.once).not.toHaveBeenCalled();
+    expect(local.socket.once).toHaveBeenCalledWith('close', expect.any(Function));
+  });
+
+  test('stays silent for a loopback page: a page from 127.0.0.1 logs nothing', () => {
+    const { warnings, emit } = configureServer();
+    const local = connect(emit, '127.0.0.1');
+    emit('qwik:mcp:page', { pageId: 'local', url: 'http://127.0.0.1:5173/' }, local);
+    expect(warnings).toEqual([]);
   });
 });

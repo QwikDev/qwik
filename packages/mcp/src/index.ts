@@ -16,12 +16,14 @@ const endpoint = '/__qwik_mcp';
 // Any local page can register, so bound what each one stores.
 const pageUrlLimit = 8192;
 const pageIdLimit = 200;
+// Remote pages are unauthenticated, so they must not fill the log.
+const ignoredAddressReports = 20;
 /** Read-only inspection for local development, independent of the DevTools UI. */
 export function qwikMcp(): Plugin {
   let server: ViteDevServer;
   const token = randomBytes(32).toString('hex');
   const pages = new Map<string, { url: string; client: WebSocketClient }>();
-  const localSockets = new WeakSet<object>();
+  const socketAddresses = new WeakMap<object, string | undefined>();
   const pending = new Map<
     string,
     {
@@ -34,6 +36,21 @@ export function qwikMcp(): Plugin {
   let devUrl = '';
   let endpointUrl = '';
   const trackedClients = new WeakSet<WebSocketClient>();
+  const ignoredAddresses = new Set<string>();
+  // Logs the socket's address, since the page chooses its own url.
+  const reportIgnoredPage = (address: string | undefined) => {
+    if (
+      !address ||
+      ignoredAddresses.has(address) ||
+      ignoredAddresses.size >= ignoredAddressReports
+    ) {
+      return;
+    }
+    ignoredAddresses.add(address);
+    server.config.logger.warn(
+      `Qwik MCP is ignoring pages connected from ${address}: page tools only see pages connected from a loopback address.`
+    );
+  };
   const version = (name: string) => {
     const require = createRequire(join(server.config.root, 'package.json'));
     try {
@@ -188,13 +205,15 @@ export function qwikMcp(): Plugin {
         void unlink(discoveryFile).catch(() => {});
       });
       server.ws.on('connection', (socket, request) => {
-        if (isLoopback(request.socket.remoteAddress)) {
-          localSockets.add(socket);
-        }
+        socketAddresses.set(socket, request.socket.remoteAddress);
       });
       server.ws.on('qwik:mcp:page', (page: { pageId: string; url: string }, client) => {
+        const address = socketAddresses.get(client.socket);
+        if (!isLoopback(address)) {
+          reportIgnoredPage(address);
+          return;
+        }
         if (
-          !localSockets.has(client.socket) ||
           typeof page?.pageId !== 'string' ||
           typeof page.url !== 'string' ||
           page.pageId.length > pageIdLimit ||

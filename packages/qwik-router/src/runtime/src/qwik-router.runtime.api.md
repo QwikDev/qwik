@@ -536,6 +536,7 @@ export interface RouteData {
     _N?: MenuModuleLoader;
     _P?: string;
     _R?: string[];
+    _X?: string[];
 }
 
 // Warning: (ae-forgotten-export) The symbol "LoaderConstructor" needs to be exported by the entry point index.d.ts

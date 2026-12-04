@@ -76,6 +76,29 @@ test.describe('Sandbox smoke tests', () => {
       expect(errors).toEqual([]);
     });
 
+    test('choosing an example builds it once', async ({ page }) => {
+      await page.addInitScript(() => {
+        const postMessage = Worker.prototype.postMessage;
+        (window as any).builds = 0;
+        Worker.prototype.postMessage = function (this: Worker, ...args: any) {
+          if (args[0]?.type === 'bundle') {
+            (window as any).builds++;
+          }
+          return postMessage.apply(this, args);
+        };
+      });
+      const getBuilds = () => page.evaluate(() => (window as any).builds as number);
+      await page.goto('/playground/');
+      const preview = page.locator('iframe').contentFrame().locator('body');
+      await expect(preview).toContainText('Hello World');
+      const buildsBefore = await getBuilds();
+      await page.getByLabel('Choose an example').selectOption('counter');
+      await expect(preview).toContainText('Count');
+      // A second build would start after the editor's 200ms change debounce.
+      await page.waitForTimeout(500);
+      expect(await getBuilds()).toBe(buildsBefore + 1);
+    });
+
     test('bundler failures appear in the preview', async ({ page }) => {
       await page.addInitScript(() => {
         const NativeWorker = window.Worker;

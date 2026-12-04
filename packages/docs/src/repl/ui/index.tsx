@@ -61,7 +61,8 @@ export const Repl = component$((props: ReplProps) => {
 
   const onInputChange$ = $((path: string, code: string) => {
     const file = input.files.find((i) => i.path === path);
-    if (file) {
+    // The editor also reports the code it was just given, e.g. on choosing an example.
+    if (file && file.code !== code) {
       file.code = code;
 
       store.instance!.markDirty();

@@ -68,6 +68,141 @@ test.describe('nav', () => {
   });
 
   function spaOnlyTests() {
+    test.describe('same-page fragment navigation', () => {
+      for (const initialized of [false, true]) {
+        test(`updates targets and fires native hashchange with SPA initialized=${initialized}`, async ({
+          page,
+        }) => {
+          await page.goto('/qwikrouter-test/same-page-links/');
+          await page.waitForFunction(() => !!(window as any)._qRouterInitAnchors);
+          if (initialized) {
+            await page.locator('#to-other').click();
+            await expect(page.locator('h1')).toHaveText('Other Page');
+            await page.locator('#to-same-page-links').click();
+            await expect(page.locator('h1')).toHaveText('Same Page Links');
+          }
+          expect(await page.evaluate(() => !!(window as any)._qRouterSPA)).toBe(initialized);
+          await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
+          await page.evaluate(() => {
+            (window as any).hashChanges = [];
+            window.addEventListener('hashchange', (event) => {
+              (window as any).hashChanges.push({
+                hash: new URL(event.newURL).hash,
+                trusted: event.isTrusted,
+              });
+            });
+            document.body.insertAdjacentHTML(
+              'beforeend',
+              `<style>#fragment-hidden:not(:target) { display: none }</style>
+              <a id="unicode-link" href="#ヘラクレス">Unicode target</a>
+              <a id="prevented-link" href="#fragment-hidden" preventdefault:click>Hidden target</a>
+              <a id="empty-link" href="#">Top</a>
+              <div style="height: 1500px"></div>
+              <h2 id="ヘラクレス">Unicode target</h2>
+              <h2 id="fragment-hidden">Hidden target</h2>
+              <div style="height: 1500px"></div>`
+            );
+          });
+
+          const historyLength = await page.evaluate(() => history.length);
+          const hashes = ['#target', '#ヘラクレス', '#fragment-hidden', ''];
+          const links = ['hash', 'unicode-link', 'prevented-link', 'empty-link'];
+          for (let index = 0; index < links.length; index++) {
+            await page
+              .locator(`#${links[index]}`)
+              .evaluate((link: HTMLAnchorElement) => link.click());
+            await expect
+              .poll(() => page.evaluate(() => (window as any).hashChanges))
+              .toEqual(
+                hashes.slice(0, index + 1).map((hash) => ({
+                  hash: new URL(`http://qwik.dev/${hash}`).hash,
+                  trusted: true,
+                }))
+              );
+            await expect
+              .poll(() => page.evaluate(() => document.querySelector(':target')?.id ?? ''))
+              .toBe(decodeURIComponent(hashes[index].slice(1)));
+            expect(await page.evaluate(() => history.length)).toBe(historyLength + index + 1);
+            if (index === 1 || index === 2) {
+              await expect
+                .poll(() =>
+                  page.evaluate(() =>
+                    Math.abs(document.querySelector(':target')!.getBoundingClientRect().top)
+                  )
+                )
+                .toBeLessThan(1);
+            }
+            if (index === 1) {
+              await page.evaluate(() => window.scrollTo(0, 450));
+            }
+          }
+
+          await expect(page).toHaveURL('/qwikrouter-test/same-page-links/#');
+          await page.goBack();
+          await expect(page.locator('#fragment-hidden')).toBeVisible();
+          await expect
+            .poll(() => page.evaluate(() => document.querySelector(':target')?.id))
+            .toBe('fragment-hidden');
+          await page.goBack();
+          await expect
+            .poll(() => page.evaluate(() => document.querySelector(':target')?.id))
+            .toBe('ヘラクレス');
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(450);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.locator('#unicode-link').evaluate((link: HTMLAnchorElement) => link.click());
+          await expect
+            .poll(() =>
+              page.evaluate(() =>
+                Math.abs(document.getElementById('ヘラクレス')!.getBoundingClientRect().top)
+              )
+            )
+            .toBeLessThan(1);
+
+          const loaded = page.waitForEvent('load');
+          await page.locator('#same-path').evaluate((link: HTMLAnchorElement) => link.click());
+          await loaded;
+          await expect(page).toHaveURL('/qwikrouter-test/same-page-links/');
+          await expect(page.locator('#unicode-link')).toHaveCount(0);
+        });
+      }
+
+      test('Link updates targets and removes hashes with one history entry', async ({ page }) => {
+        await page.goto('/qwikrouter-test/scroll-restoration/hash/');
+        await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
+        await page.evaluate(() => {
+          (window as any).hashChanges = [];
+          window.addEventListener('hashchange', (event) => {
+            (window as any).hashChanges.push({
+              hash: new URL(event.newURL).hash,
+              trusted: event.isTrusted,
+            });
+          });
+        });
+        const historyLength = await page.evaluate(() => history.length);
+        for (const [index, id] of ['hash-1', 'hash-2', 'no-hash'].entries()) {
+          await page.locator(`#${id}`).click();
+          await expect
+            .poll(() => page.evaluate(() => (window as any).hashChanges.length))
+            .toBe(index + 1);
+          expect(await page.evaluate(() => history.length)).toBe(historyLength + index + 1);
+        }
+        await expect
+          .poll(() => page.evaluate(() => (window as any).hashChanges))
+          .toEqual([
+            { hash: '#hash-2', trusted: true },
+            { hash: '#hash-1', trusted: true },
+            { hash: '', trusted: true },
+          ]);
+        await expect(page).toHaveURL('/qwikrouter-test/scroll-restoration/hash/');
+        await expect(page.locator(':target')).toHaveCount(0);
+        await page.goBack();
+        await expect(page).toHaveURL('/qwikrouter-test/scroll-restoration/hash/#hash-1');
+        await expect
+          .poll(() => page.evaluate(() => document.querySelector(':target')?.id))
+          .toBe('hash-1');
+      });
+    });
+
     test('issue4100', async ({ page }) => {
       await page.goto('/qwikrouter-test/issue4100/');
       const increment = page.locator('button');

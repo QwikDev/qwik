@@ -2,7 +2,7 @@ import { isBrowser } from '@qwik.dev/core';
 import { _requestPreload as preload } from '@qwik.dev/core/internal';
 import { ensureSlash } from '../../utils/pathname';
 import type { NavigationType, ScrollState } from './types';
-import { isSamePath, toPath } from './utils';
+import { toPath } from './utils';
 
 export const clientNavigate = (
   win: Window,
@@ -12,8 +12,9 @@ export const clientNavigate = (
   replaceState = false
 ) => {
   if (navType !== 'popstate') {
-    const samePath = isSamePath(fromURL, toURL);
-    const sameHash = fromURL.hash === toURL.hash;
+    const samePath = fromURL.pathname === toURL.pathname && fromURL.search === toURL.search;
+    const sameHash =
+      fromURL.hash === toURL.hash && fromURL.href.endsWith('#') === toURL.href.endsWith('#');
 
     // TODO Refactor, some of this is redundant now.
 
@@ -22,10 +23,18 @@ export const clientNavigate = (
         _qRouterScroll: newScrollState(),
       };
 
-      if (replaceState) {
+      if (samePath) {
+        if (replaceState) {
+          win.location.replace(toURL.hash || '#');
+        } else {
+          win.location.assign(toURL.hash || '#');
+        }
+        // Native fragment navigation creates an entry without router scroll state.
+        win.history.replaceState(newState, '', toURL.href);
+      } else if (replaceState) {
         win.history.replaceState(newState, '', toPath(toURL));
       } else {
-        // push to history for path or hash changes
+        // push to history for path changes
         win.history.pushState(newState, '', toPath(toURL));
       }
     }

@@ -27,7 +27,14 @@ export const restoreScroll = (
 const hashScroll = (toUrl: URL, fromUrl: URL) => {
   const elmId = toUrl.hash.slice(1);
   // Firefox complains about empty ids.
-  const elm = elmId && document.getElementById(elmId);
+  let elm = elmId && document.getElementById(elmId);
+  if (!elm && elmId) {
+    try {
+      elm = document.getElementById(decodeURIComponent(elmId));
+    } catch {
+      // Malformed percent escapes may not identify an element.
+    }
+  }
 
   if (elm) {
     elm.scrollIntoView();

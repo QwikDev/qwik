@@ -89,7 +89,7 @@ import {
   restoreScroll,
   saveScrollHistory,
 } from './scroll-restoration';
-import spaInit, { isPlainPrimaryClick } from './spa-init';
+import spaInit, { isPlainPrimaryClick, shouldHandleAnchorClick } from './spa-init';
 import {
   clearNavFetchCache,
   abortRouteLoaderNavigation,
@@ -583,15 +583,19 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           (isSamePath(navResolver.dest, dest) && navResolver.dest.href === dest.href))
       ) {
         if (isBrowser) {
+          const prevUrl = new URL(location.href);
+          const scroller = getScroller();
           // Use `location.href` because the lastDest signal is only updated on page navigates.
           if (type === 'link' && dest.href !== location.href) {
-            history.pushState(null, '', dest);
+            saveScrollHistory(currentScrollState(scroller));
+            clientNavigate(window, type, prevUrl, dest, replaceState);
           }
 
           // Always scroll on same-page popstates, #hash clicks, or links.
-          const scroller = getScroller();
-
-          restoreScroll(type, dest, new URL(location.href), scroller, getScrollHistory());
+          restoreScroll(type, dest, prevUrl, scroller, getScrollHistory());
+          if (type === 'link') {
+            saveScrollHistory(currentScrollState(scroller));
+          }
 
           if (type === 'popstate') {
             window._qRouterScrollEnabled = true;
@@ -1448,19 +1452,15 @@ function initializeSPA(goto: Navigate, scroller: HTMLElement) {
       };
     }
 
-    // Chromium and WebKit fire popstate+hashchange for all #anchor clicks,
-    // ... even if the URL is already on the #hash.
-    // Firefox only does it once and no more, but will still scroll. It also sets state to null.
-    // Any <a> tags w/ #hash href will break SPA state in Firefox.
-    // We patch these events and direct them to Link pipeline during SPA.
+    // Route same-page anchors while preserving native fragment navigation.
     document.addEventListener('click', (event) => {
-      if (event.defaultPrevented || !isPlainPrimaryClick(event)) {
+      if (!isPlainPrimaryClick(event)) {
         return;
       }
 
       const target = (event.target as HTMLElement).closest('a[href]');
 
-      if (target && !target.hasAttribute('preventdefault:click')) {
+      if (target && shouldHandleAnchorClick(event, target)) {
         const href = target.getAttribute('href')!;
         const prev = new URL(location.href);
         const dest = new URL(href, prev);
@@ -1471,6 +1471,9 @@ function initializeSPA(goto: Navigate, scroller: HTMLElement) {
           // Simulate same-page (no hash) anchor reload.
           // history.scrollRestoration = 'manual' makes these not scroll.
           if (!dest.hash && !dest.href.endsWith('#')) {
+            if (target.hasAttribute('preventdefault:click')) {
+              return;
+            }
             if (dest.href !== prev.href) {
               history.pushState(null, '', dest);
             }

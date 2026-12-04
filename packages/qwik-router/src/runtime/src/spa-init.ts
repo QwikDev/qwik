@@ -36,6 +36,11 @@ export const dispatchRouterPopstate = (document: Document, href: string) => {
 export const isPlainPrimaryClick = (event: MouseEvent) =>
   event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
+export const shouldHandleAnchorClick = (event: MouseEvent, target: Element) =>
+  target.hasAttribute('preventdefault:click')
+    ? !target.hasAttribute('q-e:click') && !(target as any)._qDispatch?.['e:click']
+    : !event.defaultPrevented;
+
 // TODO Dedupe handler code from here and QwikRouterProvider?
 // TODO Navigation API; check for support & simplify.
 
@@ -147,13 +152,13 @@ export default event$((_: Event, el: Element) => {
 
     // We need this handler in init because Firefox destroys states w/ anchor tags.
     window._qRouterInitAnchors = (event: MouseEvent) => {
-      if (window._qRouterSPA || event.defaultPrevented || !isPlainPrimaryClick(event)) {
+      if (window._qRouterSPA || !isPlainPrimaryClick(event)) {
         return;
       }
 
       const target = (event.target as HTMLElement).closest('a[href]');
 
-      if (target && !target.hasAttribute('preventdefault:click')) {
+      if (target && shouldHandleAnchorClick(event, target)) {
         const href = target.getAttribute('href')!;
         const prev = new URL(location.href);
         const dest = new URL(href, prev);
@@ -161,6 +166,16 @@ export default event$((_: Event, el: Element) => {
         const samePath = dest.pathname + dest.search === prev.pathname + prev.search;
         // Patch only same-page anchors.
         if (sameOrigin && samePath) {
+          if (dest.hash || dest.href.endsWith('#')) {
+            event.preventDefault();
+            saveScrollState();
+            location.assign(dest.hash || '#');
+            saveScrollState();
+            return;
+          }
+          if (target.hasAttribute('preventdefault:click')) {
+            return;
+          }
           event.preventDefault();
 
           // Check href because empty hashes don't register.
@@ -168,24 +183,12 @@ export default event$((_: Event, el: Element) => {
             history.pushState(null, '', dest);
           }
 
-          if (!dest.hash) {
-            if (dest.href.endsWith('#')) {
-              window.scrollTo(0, 0);
-            } else {
-              // Simulate same-page (no hash) anchor reload.
-              // history.scrollRestoration = 'manual' makes these not scroll.
-              window._qRouterScrollEnabled = false;
-              clearTimeout(window._qRouterScrollDebounce);
-              saveScrollState({ ...currentScrollState(), x: 0, y: 0 });
-              location.reload();
-            }
-          } else {
-            const elmId = dest.hash.slice(1);
-            const elm = document.getElementById(elmId);
-            if (elm) {
-              elm.scrollIntoView();
-            }
-          }
+          // Simulate same-page (no hash) anchor reload.
+          // history.scrollRestoration = 'manual' makes these not scroll.
+          window._qRouterScrollEnabled = false;
+          clearTimeout(window._qRouterScrollDebounce);
+          saveScrollState({ ...currentScrollState(), x: 0, y: 0 });
+          location.reload();
         }
       }
     };

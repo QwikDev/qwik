@@ -1,4 +1,4 @@
-import { assert, test } from 'vitest';
+import { assert, test, vi } from 'vitest';
 import { clientNavigate, newScrollState } from './client-navigate';
 
 test('initialize and push empty scroll history state on navigate', () => {
@@ -53,7 +53,7 @@ test('when passing replaceState', () => {
   assert.equal(win.history.length, length);
 });
 
-test('pushState for different hash', () => {
+test('pushState for different routes with hashes', () => {
   const [win, urlOf] = createTestWindow('http://qwik.dev/page-a?search=123#hash-1');
   assert.equal(win.history.state, null);
 
@@ -67,14 +67,67 @@ test('pushState for different hash', () => {
   );
   assert.deepEqual(win.history.state, { _qRouterScroll: scrollState });
   assert.deepEqual(win.events(), []);
+});
 
-  clientNavigate(
-    win,
-    'link',
-    urlOf('/page-b?search=123#hash-2'),
-    urlOf('/page-b?search=123#hash-3')
-  );
-  assert.deepEqual(win.history.state, { _qRouterScroll: scrollState });
+test.each([false, true])('uses native fragment navigation with replaceState=%s', (replace) => {
+  const [win, urlOf] = createTestWindow('http://qwik.dev/page-a#one');
+  const assign = vi.fn();
+  const nativeReplace = vi.fn();
+  Object.assign(win.location, { assign, replace: nativeReplace });
+  const push = vi.spyOn(win.history, 'pushState');
+
+  clientNavigate(win, 'link', urlOf('/page-a#one'), urlOf('/page-a#two'), replace);
+
+  assert.deepEqual(assign.mock.calls, replace ? [] : [['#two']]);
+  assert.deepEqual(nativeReplace.mock.calls, replace ? [['#two']] : []);
+  assert.equal(push.mock.calls.length, 0);
+  assert.deepEqual(win.history.state, { _qRouterScroll: newScrollState() });
+});
+
+test('removes the fragment without adding an extra history entry', () => {
+  const [win, urlOf] = createTestWindow('http://qwik.dev/page-a#one');
+  const nativeNavigation = vi.fn();
+  Object.assign(win.location, { assign: nativeNavigation });
+
+  clientNavigate(win, 'link', urlOf('/page-a#one'), urlOf('/page-a'));
+
+  assert.deepEqual(nativeNavigation.mock.calls, [['#']]);
+  assert.equal(win.location.href, urlOf('/page-a').href);
+  assert.equal(win.history.length, 1);
+});
+
+test('leaves popstate fragment navigation to the browser', () => {
+  const [win, urlOf] = createTestWindow('http://qwik.dev/page-a#two');
+  const nativeNavigation = vi.fn();
+  Object.assign(win.location, { assign: nativeNavigation, replace: nativeNavigation });
+
+  clientNavigate(win, 'popstate', urlOf('/page-a#one'), urlOf('/page-a#two'));
+
+  assert.equal(nativeNavigation.mock.calls.length, 0);
+  assert.equal(win.history.state, null);
+});
+
+test('navigates from no fragment to an empty fragment natively', () => {
+  const [win, urlOf] = createTestWindow('http://qwik.dev/page-a');
+  const assign = vi.fn();
+  Object.assign(win.location, { assign });
+
+  clientNavigate(win, 'link', urlOf('/page-a'), urlOf('/page-a#'));
+
+  assert.deepEqual(assign.mock.calls, [['#']]);
+  assert.equal(win.location.href, urlOf('/page-a#').href);
+});
+
+test.each(['#one', '#two'])('preserves a trailing-slash path change to /page-a/%s', (hash) => {
+  const [win, urlOf] = createTestWindow('http://qwik.dev/page-a#one');
+  const assign = vi.fn();
+  Object.assign(win.location, { assign });
+
+  clientNavigate(win, 'link', urlOf('/page-a#one'), urlOf(`/page-a/${hash}`));
+
+  assert.equal(assign.mock.calls.length, 0);
+  assert.equal(win.location.href, urlOf(`/page-a/${hash}`).href);
+  assert.equal(win.history.length, 2);
 });
 
 function createTestWindow<T>(href: string): [testWindow: TestWindow, urlOf: (path: string) => URL] {

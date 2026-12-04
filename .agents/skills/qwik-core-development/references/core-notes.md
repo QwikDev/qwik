@@ -279,7 +279,7 @@ Out-of-order (OOOS) invariants:
   every page needs in that group. An event attribute's QRLs go into
   `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the handler,
   and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links apart.
-  The manifest's `eagerBundles` (core's chunk, then any chunk a plugin names with
+  The manifest's `core` chunk and its `eagerBundles` (any chunk a plugin names with
   `registerEagerChunk`, as the router does unless `noSPA` is set) are linked with their static
   imports when the head opens, whatever `ssrPreloads` is. Only `preloader: false` turns these links
   off. Register a chunk only when every page needs it at start-up, since every page fetches it.

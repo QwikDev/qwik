@@ -127,7 +127,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
-  const eagerChunkNames = new Set(['qwik-core']);
+  const eagerChunkNames = new Set<string>();
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -1389,6 +1389,7 @@ export const isDev = ${JSON.stringify(isDev)};
         manifestHash: manifest.manifestHash,
         preloader: manifest.preloader,
         qwikLoader: manifest.qwikLoader,
+        core: manifest.core,
         eagerBundles: manifest.eagerBundles,
         bundleGraphAsset: manifest.bundleGraphAsset,
         injections: manifest.injections,

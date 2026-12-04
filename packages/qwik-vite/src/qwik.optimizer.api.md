@@ -205,6 +205,7 @@ export interface QwikManifest {
     bundles: {
         [fileName: string]: QwikBundle;
     };
+    core?: string;
     eagerBundles?: string[];
     injections?: GlobalInjections[];
     manifestHash: string;
@@ -373,7 +374,7 @@ export interface SegmentEntryStrategy {
 }
 
 // @public
-export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'mapping' | 'preloader' | 'qwikLoader' | 'eagerBundles'>;
+export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'mapping' | 'preloader' | 'qwikLoader' | 'core' | 'eagerBundles'>;
 
 // @public (undocumented)
 export interface SingleEntryStrategy {

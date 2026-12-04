@@ -529,7 +529,7 @@ describe('preloader', () => {
     }
   });
 
-  describe('eager bundles linked when the head opens', () => {
+  describe('core and the eager bundles linked when the head opens', () => {
     // qwik-router.js imports core.js, which imports glue.js; a.js and b.js import each other;
     // handler.js imports core.js.
     const bundleGraph = [
@@ -550,17 +550,23 @@ describe('preloader', () => {
       0,
     ];
 
-    const createContainerLinking = (eagerBundles?: string[], buildBase = '/build/') => {
+    const createContainerLinking = (
+      named: { core?: string; eagerBundles?: string[] },
+      buildBase = '/build/'
+    ) => {
       const created = createContainer(buildBase);
-      Object.assign(created.container.resolvedManifest.manifest, { bundleGraph, eagerBundles });
+      Object.assign(created.container.resolvedManifest.manifest, { bundleGraph, ...named });
       return created;
     };
     const eagerHrefs = (elements: { attrs: Record<string, string> }[]) =>
       elements.slice(2).map((element) => element.attrs.href);
 
-    it("links each eager bundle and its static imports at low priority: eagerBundles ['core.js', 'qwik-router.js'] gives a fetchpriority=\"low\" modulepreload for core.js, glue.js and qwik-router.js", async () => {
+    it("links core and each eager bundle with their static imports at low priority: core 'core.js' and eagerBundles ['qwik-router.js'] give a fetchpriority=\"low\" modulepreload for glue.js, core.js and qwik-router.js", async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js', 'qwik-router.js']);
+      const { container, elements } = createContainerLinking({
+        core: 'core.js',
+        eagerBundles: ['qwik-router.js'],
+      });
 
       preloaderPre(container, {});
 
@@ -572,9 +578,18 @@ describe('preloader', () => {
       );
     });
 
-    it("writes the eager links before the script that starts the preloader: core.js's <link> comes before the script", async () => {
+    it("links core alone when no plugin registered a chunk: core 'core.js' without eagerBundles gives glue.js and core.js", async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js']);
+      const { container, elements } = createContainerLinking({ core: 'core.js' });
+
+      preloaderPre(container, {});
+
+      expect(eagerHrefs(elements)).toEqual(['/build/glue.js', '/build/core.js']);
+    });
+
+    it("writes core's link before the script that starts the preloader: core.js's <link> comes before the script", async () => {
+      const { preloaderPre } = await import('./preload-impl');
+      const { container, elements } = createContainerLinking({ core: 'core.js' });
       let hrefsBeforeScript: string[] = [];
       const writeScript = container.writeScript;
       container.writeScript = (...args: unknown[]) => {
@@ -589,7 +604,10 @@ describe('preloader', () => {
 
     it('links a bundle once: qwik-router.js imports core.js, and core.js gets one <link>', async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js', 'qwik-router.js']);
+      const { container, elements } = createContainerLinking({
+        core: 'core.js',
+        eagerBundles: ['qwik-router.js'],
+      });
 
       preloaderPre(container, {});
 
@@ -598,16 +616,18 @@ describe('preloader', () => {
 
     it("never links the preloader's chunk again: an eager bundle that imports preloader.js gives it no second <link>", async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['uses-preloader.js']);
+      const { container, elements } = createContainerLinking({
+        eagerBundles: ['uses-preloader.js'],
+      });
 
       preloaderPre(container, {});
 
       expect(eagerHrefs(elements)).toEqual(['/build/uses-preloader.js']);
     });
 
-    it('gives each eager link the page\'s nonce: nonce "abc" gives nonce="abc" on core.js', async () => {
+    it('gives core\'s links the page\'s nonce: nonce "abc" gives nonce="abc" on glue.js and core.js', async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js']);
+      const { container, elements } = createContainerLinking({ core: 'core.js' });
 
       preloaderPre(container, {}, 'abc');
 
@@ -616,7 +636,7 @@ describe('preloader', () => {
 
     it('follows a static import cycle once: a.js and b.js import each other, and each gets one <link>', async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['a.js']);
+      const { container, elements } = createContainerLinking({ eagerBundles: ['a.js'] });
 
       preloaderPre(container, {});
 
@@ -625,16 +645,16 @@ describe('preloader', () => {
 
     it("skips a name the bundle graph doesn't know: eagerBundles ['unknown.js'] gives no <link> for it", async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['unknown.js']);
+      const { container, elements } = createContainerLinking({ eagerBundles: ['unknown.js'] });
 
       preloaderPre(container, {});
 
       expect(eagerHrefs(elements)).toEqual([]);
     });
 
-    it("links nothing eagerly for a manifest with no eager list: a manifest without eagerBundles gives the preloader's two <link>s alone", async () => {
+    it("links nothing eagerly for a manifest that names neither: a manifest without core and eagerBundles gives the preloader's two <link>s alone", async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(undefined);
+      const { container, elements } = createContainerLinking({});
 
       preloaderPre(container, {});
 
@@ -646,28 +666,28 @@ describe('preloader', () => {
 
     it('links nothing with the preloader off: preloader: false gives no <link>', async () => {
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js']);
+      const { container, elements } = createContainerLinking({ core: 'core.js' });
 
       preloaderPre(container, false);
 
       expect(elements).toEqual([]);
     });
 
-    it("links nothing in dev mode: eagerBundles ['core.js'] gives no <link>", async () => {
+    it("links nothing in dev mode: core 'core.js' gives no <link>", async () => {
       vi.stubEnv('DEV', true);
       vi.doMock('./qwik-copy', () => ({ initPreloader: vi.fn(), qTest: false }));
       vi.resetModules();
       const { preloaderPre } = await import('./preload-impl');
-      const { container, elements } = createContainerLinking(['core.js']);
+      const { container, elements } = createContainerLinking({ core: 'core.js' });
 
       preloaderPre(container, {});
 
       expect(elements).toEqual([]);
     });
 
-    it('leaves eager bundles out of the links at the end, without counting them: with ssrPreloads at 1, core.js eager and handler.js referenced, the end links handler.js only', async () => {
+    it('leaves core out of the links at the end, without counting it: with ssrPreloads at 1, core.js linked and handler.js referenced, the end links handler.js only', async () => {
       const { includePreloader, preloaderPre } = await import('./preload-impl');
-      const { container, getScriptContent } = createContainerLinking(['core.js']);
+      const { container, getScriptContent } = createContainerLinking({ core: 'core.js' });
 
       preloaderPre(container, {});
       const startScript = getScriptContent();
@@ -679,19 +699,22 @@ describe('preloader', () => {
       expect(linksAtTheEnd).toContain('["handler.js"].map(');
     });
 
-    it('leaves eager bundles out of the chunks the page hands the preloader: with core.js eager, a page that references core.js and handler.js gives p(["handler.js"])', async () => {
+    it('leaves core and the eager bundles out of the chunks the page hands the preloader: with core.js and qwik-router.js linked, a page that references both and handler.js gives p(["handler.js"])', async () => {
       const { includePreloader, preloaderPre } = await import('./preload-impl');
-      const { container, getScriptContent } = createContainerLinking(['core.js']);
+      const { container, getScriptContent } = createContainerLinking({
+        core: 'core.js',
+        eagerBundles: ['qwik-router.js'],
+      });
 
       preloaderPre(container, {});
-      includePreloader(container, undefined, ['core.js', 'handler.js']);
+      includePreloader(container, undefined, ['core.js', 'qwik-router.js', 'handler.js']);
 
       expect(getScriptContent()).toContain('p(["handler.js"])');
     });
 
-    it('writes no preloader script for a page that only references eager bundles: core.js eager and alone referenced gives no script', async () => {
+    it('writes no preloader script for a page that only references core: core.js linked and alone referenced gives no script', async () => {
       const { includePreloader, preloaderPre } = await import('./preload-impl');
-      const { container, getScriptContent } = createContainerLinking(['core.js']);
+      const { container, getScriptContent } = createContainerLinking({ core: 'core.js' });
 
       preloaderPre(container, {});
       const startScript = getScriptContent();

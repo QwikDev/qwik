@@ -96,14 +96,15 @@ export const preloaderPre = (
     );
     container.closeElement();
     const manifest = resolvedManifest!.manifest;
-    const eagerBundles = manifest.eagerBundles ?? [];
+    const eagerBundles = [manifest.core, ...(manifest.eagerBundles ?? [])];
     const linked: string[] = [];
     for (let i = 0; i < eagerBundles.length; i++) {
+      const eagerBundle = eagerBundles[i];
       // Skip names the bundle graph doesn't know: they may not be files
-      if (!bundleGraph?.includes(eagerBundles[i])) {
+      if (!eagerBundle || !bundleGraph?.includes(eagerBundle)) {
         continue;
       }
-      const closure = getStaticClosure(bundleGraph, eagerBundles[i]);
+      const closure = getStaticClosure(bundleGraph, eagerBundle);
       for (let j = 0; j < closure.length; j++) {
         const bundle = closure[j];
         if (bundle !== manifest.preloader && !linked.includes(bundle)) {

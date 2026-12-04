@@ -42,7 +42,8 @@ const createPage = (
         preloader: 'preloader.js',
         bundleGraphAsset: 'assets/bundle-graph.json',
         bundleGraph: ['core.js', 'qwik-router.js', 0, 'handler.js', -2, 0],
-        eagerBundles: ['core.js', 'qwik-router.js'],
+        core: 'core.js',
+        eagerBundles: ['qwik-router.js'],
       },
     } as any,
     renderOptions: options,
@@ -66,8 +67,8 @@ const createDocumentPage = (renderOptions?: Partial<RenderToStreamOptions>, buil
   return page;
 };
 
-describe("modulepreloads for the page's eager bundles", () => {
-  it('a document links its eager bundles in the head, above the stylesheet: core.js and qwik-router.js come before /app.css', () => {
+describe("modulepreloads for core and the page's eager bundles", () => {
+  it('a document links core and its eager bundles in the head, above the stylesheet: core.js and qwik-router.js come before /app.css', () => {
     const { streamHandler, sent } = createDocumentPage();
 
     streamHandler.flush();
@@ -95,7 +96,7 @@ describe("modulepreloads for the page's eager bundles", () => {
     ]);
   });
 
-  it('a container that isn\'t a document links its eager bundles at its first element: a "div" container starts with core.js\'s <link>', () => {
+  it('a container that isn\'t a document links core at its first element: a "div" container starts with core.js\'s <link>', () => {
     const { container, streamHandler, sent, openElement, closeElement } = createPage('div');
     container.openContainer();
     preloaderPre(container, undefined);
@@ -109,7 +110,7 @@ describe("modulepreloads for the page's eager bundles", () => {
     expect(html.indexOf(CORE_LINK)).toBeLessThan(html.indexOf('<p'));
   });
 
-  it('direct streaming links the eager bundles in the head too: strategy "direct" gives core.js\'s <link> before </head>', () => {
+  it('direct streaming links core in the head too: strategy "direct" gives core.js\'s <link> before </head>', () => {
     const { sent } = createDocumentPage({ streaming: { inOrder: { strategy: 'direct' } } });
 
     const html = sent();
@@ -131,7 +132,7 @@ describe("modulepreloads for the page's eager bundles", () => {
     expect(sent()).not.toContain('createElement');
   });
 
-  it('escapes the build base in an eager link: a base of /a"<b>/ gives href="/a&quot;&lt;b&gt;/core.js"', () => {
+  it('escapes the build base in core\'s link: a base of /a"<b>/ gives href="/a&quot;&lt;b&gt;/core.js"', () => {
     const { streamHandler, sent } = createDocumentPage(undefined, '/a"<b>/');
 
     streamHandler.flush();

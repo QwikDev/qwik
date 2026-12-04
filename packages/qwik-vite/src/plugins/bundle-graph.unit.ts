@@ -101,19 +101,29 @@ describe('convertManifestToBundleGraph', () => {
       expect(kindOfChunkWith([])).toBeUndefined();
     });
 
-    test("gives an eager bundle no kind marker: core's chunk, which holds an inline QRL, is followed by its imports alone", () => {
-      const graph = convertManifestToBundleGraph({
+    const graphWhereCoreAndRouterHoldQrls = (manifest: Partial<QwikManifest>) =>
+      convertManifestToBundleGraph({
         bundles: {
-          'page.js': { size, total, imports: ['core.js'] },
+          'page.js': { size, total, imports: ['qwik-router.js'] },
+          'qwik-router.js': { size, total, imports: ['core.js'], symbols: ['click_CLICK'] },
           'core.js': { size, total, imports: ['runtime.js'], symbols: ['inline_INLINE'] },
           'runtime.js': { size, total },
         },
         mapping: {},
         symbols,
-        eagerBundles: ['core.js'],
+        ...manifest,
       } as unknown as QwikManifest);
 
+    test("gives core's chunk no kind marker: core.js, which holds an inline QRL, is followed by its imports alone", () => {
+      const graph = graphWhereCoreAndRouterHoldQrls({ core: 'core.js' });
+
       expect(graph[graph.indexOf('core.js') + 1]).toBe(graph.indexOf('runtime.js'));
+    });
+
+    test('gives an eager bundle no kind marker: qwik-router.js, which holds a handler, is followed by its imports alone', () => {
+      const graph = graphWhereCoreAndRouterHoldQrls({ eagerBundles: ['qwik-router.js'] });
+
+      expect(graph[graph.indexOf('qwik-router.js') + 1]).toBe(graph.indexOf('core.js'));
     });
   });
 

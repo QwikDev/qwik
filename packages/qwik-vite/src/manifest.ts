@@ -323,6 +323,7 @@ export function generateManifestFromBundles(
     },
     preloader: undefined,
     qwikLoader: undefined,
+    core: undefined,
     eagerBundles: [],
     bundleGraphAsset: undefined,
     injections,
@@ -353,6 +354,9 @@ export function generateManifestFromBundles(
     if (outputBundle.name === 'qwik-preloader') {
       preloaderBundleName = bundleFileName;
       manifest.preloader = bundleFileName;
+    }
+    if (outputBundle.name === 'qwik-core') {
+      manifest.core = bundleFileName;
     }
   }
   for (const chunkName of eagerChunkNames) {

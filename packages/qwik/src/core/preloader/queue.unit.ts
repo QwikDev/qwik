@@ -1781,6 +1781,27 @@ describe('a second start, after one before the page loaded', () => {
     expect(linkNames(document)).toEqual(['a.js']);
   });
 
+  test('keeps waiting for the latest graph after an older request fails: graph A rejects while graph B loads', async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const graphB = deferredGraphResponseOf(['b.js', 2, 'b-import.js']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    loadBundleGraph('/a/', Promise.reject(new Error('stale')), { P: 1 });
+    loadBundleGraph('/b/', graphB.response, { P: 1 });
+    preload('b.js', 0.8);
+    await vi.runAllTimersAsync();
+
+    expect(linkNames(document)).toEqual([]);
+    graphB.arrive();
+    await vi.runAllTimersAsync();
+
+    expect(linkNames(document)).toEqual(['b.js']);
+    loadLinks(document);
+    await vi.runAllTimersAsync();
+
+    expect(linkNames(document)).toEqual(['b-import.js']);
+  });
+
   test('handlers are watched once speculative preloads may go: {P:0} starts no in-view scan and no pointerover listener, then {P:1} starts both', async () => {
     const { document, loadBundleGraph } = await importPreloaderInBrowser();
     const { response } = graphResponseOf(['a.js']);

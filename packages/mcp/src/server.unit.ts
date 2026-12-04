@@ -16,6 +16,7 @@ test('advertises read-only tools and workflow instructions', async () => {
   await client.connect(clientTransport);
   try {
     expect(client.getInstructions()).toContain('search_docs');
+    expect(client.getInstructions()).toContain('search_api');
     expect(client.getInstructions()).toContain(
       'Before porting Qwik v1 code, search the docs for "upgrade"'
     );
@@ -30,6 +31,8 @@ test('advertises read-only tools and workflow instructions', async () => {
       'search_docs',
       'get_doc',
       'get_best_practices',
+      'search_api',
+      'get_api',
     ]);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint && tool.outputSchema)).toBe(true);
     expect(

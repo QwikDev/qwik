@@ -98,6 +98,8 @@ If the client cannot find `node`, set `command` to the absolute path of your Nod
 | `search_docs`        | `{ query, limit? }`                                                                                                      | Ranked documentation page IDs, titles, snippets and snapshot version             |
 | `get_doc`            | `{ id }`                                                                                                                 | Full Markdown page, source URL and snapshot version                              |
 | `get_best_practices` | `{}`                                                                                                                     | Short Qwik coding guide and its bundled version                                  |
+| `search_api`         | `{ query, limit? }`                                                                                                      | Ranked API report declarations, with signatures, import paths and `supported`    |
+| `get_api`            | `{ name }`                                                                                                               | Every declaration of one exported name, with import paths and `supported`        |
 
 `includeHtml` and `includeSignalValues` default to `false`. `selector` scopes the HTML fragment; component metadata still describes the page. HTML is current DOM, marked `source: "live-dom"`, limited to 64 KiB of UTF-8, with `truncated` indicating an incomplete fragment. It is not the original SSR response.
 
@@ -113,9 +115,9 @@ With several pages connected, provide the exact page URL. Duplicate tabs with th
 
 ## Offline documentation
 
-`get_best_practices`, `search_docs` and `get_doc` work without Vite, an open browser or network access. The short guide and documentation snapshot are bundled with the MCP package and carry its version. The snapshot is generated from all Qwik documentation and API pages during the MCP build. MCP uses the same complete manifest as `llms.txt`; new documentation pages are discovered automatically during the build. It describes that release, which may differ from the Qwik version installed in your application.
+`get_best_practices`, `search_docs`, `get_doc`, `search_api` and `get_api` work without Vite, an open browser or network access. The short guide, documentation snapshot and API snapshot are bundled with the MCP package and carry its version. The documentation snapshot is generated from all Qwik documentation and API pages during the MCP build. MCP uses the same complete manifest as `llms.txt`; new documentation pages are discovered automatically during the build. It describes that release, which may differ from the Qwik version installed in your application.
 
-The MCP server also sends workflow instructions during initialization: read the guide for Qwik code, search for specific topics, then fetch the full page. Before porting Qwik v1 code, search the documentation for the upgrade guide. The instructions describe which live tools require Vite and a connected browser.
+The MCP server also sends workflow instructions during initialization: read the guide for Qwik code, look up exact signatures with the API tools, search the documentation for specific topics, then fetch the full page. Before porting Qwik v1 code, search the documentation for the upgrade guide. The instructions describe which live tools require Vite and a connected browser.
 
 `get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false` and `devUrl` is absent until Vite starts. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
 
@@ -130,6 +132,12 @@ Search first, then use a returned page ID to read the full document:
 ```
 
 Search matches words in page titles, descriptions and Markdown content, with title matches ranked first. `limit` defaults to 5 and accepts 1–20. An unknown page ID returns a tool error.
+
+## API lookup
+
+`search_api` and `get_api` read every declaration from the API Extractor reports of `@qwik.dev/core`, `@qwik.dev/router` and their subpaths, such as `@qwik.dev/core/optimizer`; CI fails when a report drifts from the source types. Each declaration carries its signature, `importPath`, the module the published types export it from, and `supported`. A name the published `@qwik.dev/core` types leave out imports from `@qwik.dev/core/internal`; like every `/internal` path, it compiles but is outside the stable API. `importPath` is absent when the published types of the declaration's entry point leave the name out, so code cannot import it from there. `supported` is `false` for both, and for `@internal` declarations. `get_api` returns one entry per overload and per entry point that exports the name.
+
+Search matches words in names, report names and signatures. Exact names rank first, matching case first, then supported declarations, names that contain more query words, and shorter names. A server type that `@qwik.dev/core/testing` repeats ranks below the original. `limit` defaults to 10 and accepts 1–50. An unknown name returns a tool error.
 
 ## Local access
 

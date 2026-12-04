@@ -16,6 +16,9 @@ test('advertises read-only tools and workflow instructions', async () => {
   await client.connect(clientTransport);
   try {
     expect(client.getInstructions()).toContain('search_docs');
+    expect(client.getInstructions()).toContain(
+      'Before porting Qwik v1 code, search the docs for "upgrade"'
+    );
     expect(client.getInstructions()).toContain('inspect_page');
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([

@@ -1473,6 +1473,11 @@ export const isDev = ${JSON.stringify(isDev)};
           includeDependenciesRecursively: false,
           name: (id) => (CORE_CHUNK_MODULE.test(id) ? 'qwik-core' : null),
           priority: 1,
+          minSize: 0,
+          minModuleSize: 0,
+          minShareCount: 1,
+          maxSize: Infinity,
+          maxModuleSize: Infinity,
         },
       ],
     };

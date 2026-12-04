@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import type { OutputChunk } from 'rolldown';
+import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { SegmentAnalysis } from '../types';
@@ -44,6 +44,7 @@ const withBundledFixture = async (
     entry: string;
     /** Other modules of the app, by file name. */
     files: Record<string, string>;
+    codeSplitting?: CodeSplittingOptions;
   },
   inspect: (bundled: BundledFixture) => void
 ) => {
@@ -94,7 +95,9 @@ const withBundledFixture = async (
   });
   const outDir = mkdtempSync(join(tmpdir(), 'segment-chunking-'));
   try {
-    const { output } = await build.write(normalizeRolldownOutputObject(plugin, {}, outDir));
+    const { output } = await build.write(
+      normalizeRolldownOutputObject(plugin, { codeSplitting: fixture.codeSplitting }, outDir)
+    );
     inspect({
       outDir,
       chunks: output.filter((file) => file.type === 'chunk'),
@@ -231,4 +234,26 @@ test.each(optimizers)(
       expect(resChunks).toHaveLength(1);
       expect(resChunks[0]).not.toBe(coreChunk);
     })
+);
+
+test.each(
+  optimizers.flatMap((tsOptimizer) =>
+    [
+      { minSize: 1e9 },
+      { minModuleSize: 1e6 },
+      { minShareCount: 5 },
+      { maxSize: 10 },
+      { maxModuleSize: 10 },
+    ].map((limits) => ({ tsOptimizer, limits }))
+  )
+)(
+  "an app's chunk size limits don't take core's handlers out of core's chunk: with codeSplitting $limits, one chunk holds core and exports s_runHash (TS=$tsOptimizer)",
+  ({ tsOptimizer, limits }) =>
+    withBundledFixture(
+      { tsOptimizer, ...coreWithHandlers, codeSplitting: limits },
+      ({ chunks }) => {
+        const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+        expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+      }
+    )
 );

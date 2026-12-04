@@ -86,6 +86,10 @@ export function convertManifestToBundleGraph(
 
   // Remove unused bundles
   const notUsed = new Set(Object.keys(graph));
+  notUsed.delete(manifest.core!);
+  for (const eagerBundle of manifest.eagerBundles ?? []) {
+    notUsed.delete(eagerBundle);
+  }
   for (const bundleName of Object.keys(graph)) {
     for (const dep of graph[bundleName].imports!) {
       notUsed.delete(dep);

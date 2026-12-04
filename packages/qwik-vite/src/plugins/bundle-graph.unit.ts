@@ -307,6 +307,22 @@ describe('convertManifestToBundleGraph', () => {
     ]);
   });
 
+  test("keeps core's bundle and a registered eager bundle that nothing imports and that imports nothing, and still prunes an unregistered one: with core.js as core and bootstrap.js in eagerBundles, both stay and leaf.js goes", () => {
+    const graph = convertManifestToBundleGraph({
+      bundles: {
+        'core.js': { size, total },
+        'bootstrap.js': { size, total },
+        'leaf.js': { size, total },
+      },
+      mapping: {},
+      symbols: {},
+      core: 'core.js',
+      eagerBundles: ['bootstrap.js'],
+    } as unknown as QwikManifest);
+
+    expect(graph.filter((item) => typeof item === 'string')).toEqual(['core.js', 'bootstrap.js']);
+  });
+
   describe('added layout entry', () => {
     const entryOf = (graph: (string | number)[], name: string) => {
       const start = graph.indexOf(name);

@@ -45,6 +45,7 @@ export async function submoduleTesting(config: BuildConfig) {
     define: {
       'globalThis.MODULE_EXT': `"mjs"`,
       'globalThis.RUNNER': `false`,
+      'globalThis.QWIK_VERSION': JSON.stringify(config.distVersion),
     },
     target: 'es2020' /* needed for import.meta */,
   });

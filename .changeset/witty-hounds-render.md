@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: keep `ssrRenderToDom` working for dev hmr components
+fix: keep `ssrRenderToDom` and hmr working in dev tests

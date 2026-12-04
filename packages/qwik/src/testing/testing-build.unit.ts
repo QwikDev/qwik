@@ -46,7 +46,7 @@ export default defineConfig({ plugins: [qwikVite({ tsOptimizer: true })] });
     writeFileSync(
       join(fixtureDir, 'src', 'counter.test.tsx'),
       `import { component$, useSignal } from '@qwik.dev/core';
-import { ssrRenderToDom } from '@qwik.dev/core/testing';
+import { ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { expect, test } from 'vitest';
 
 const Counter = component$(() => {
@@ -55,8 +55,33 @@ const Counter = component$(() => {
 });
 
 test('ssrRenderToDom renders a component', async () => {
-  const { document } = await ssrRenderToDom(<Counter />);
+  const { container, document } = await ssrRenderToDom(<Counter />);
   expect(document.querySelector('button')?.textContent).toBe('0');
+
+  await trigger(container.element, 'button', 'click');
+  expect(document.querySelector('button')?.textContent).toBe('1');
+
+  const hmrScript = Array.from(document.querySelectorAll('script[type="qwik/vnode"]')).find(
+    (script) => script.hasAttribute('q:hmr-targets')
+  );
+  const targets = JSON.parse(hmrScript?.getAttribute('q:hmr-targets') ?? '[]') as [
+    string,
+    number[],
+  ][];
+  const sourceFile = targets
+    .map(([file]) => file)
+    .find((file) => file.includes('counter.test.tsx'));
+  expect(sourceFile).toBeTruthy();
+
+  const t = 123456789;
+  await trigger(document.documentElement, null, 'd:q-hmr', {
+    detail: { files: [sourceFile], t },
+  });
+  await true;
+  await waitForDrain(container);
+
+  expect((document as any).__hmrDone).toBe(t);
+  expect(document.querySelector('button')?.textContent).toBe('1');
 });
 `
     );

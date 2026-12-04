@@ -1,4 +1,6 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
+import { VNodeFlags } from '../client/types';
+import { vnode_isVNode } from '../client/vnode-utils';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -207,12 +209,16 @@ export const runTask = (
         handleError(error);
       }
     };
-    const taskFn = task.$qrl$.getFn(iCtx, () => {
-      if (invalidated) {
-        return false;
-      }
-      clearAllEffects(container, task);
-    }) as TaskFn;
+    const taskFn = task.$qrl$.getFn(
+      iCtx,
+      () => {
+        if (invalidated || (vnode_isVNode(host) && host.flags & VNodeFlags.Deleted)) {
+          return false;
+        }
+        clearAllEffects(container, task);
+      },
+      true
+    ) as TaskFn;
 
     const track = trackFn(task, container, isCurrent);
     const [cleanup, registerDestroy] = cleanupFn(task, handleError);
@@ -327,7 +333,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     // Load first, so the body runs right after the render it observes commits.
     // A failed load still schedules the task, so runTask retries and reports it.
-    const loaded = task.$qrl$.resolve().then(markTaskDirty, markTaskDirty);
+    const loaded = task.$qrl$.$resolveCode$().then(markTaskDirty, markTaskDirty);
     // qwikloader would hold the element's other handlers until it loads; tests await it.
     return qTest ? loaded : undefined;
   });

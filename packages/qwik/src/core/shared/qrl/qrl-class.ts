@@ -5,7 +5,7 @@ import { getPlatform, isServerPlatform } from '../platform/platform';
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
 import { invokeApply, tryGetInvokeContext, type InvokeContext } from '../../use/use-core';
 import { assertDefined } from '../error/assert';
-import { QError, qError } from '../error/error';
+import { QError, qError, qErrorWithoutStop } from '../error/error';
 import { registerSingleton, qwikSymbol } from '../singletons';
 import { getQFuncs } from '../utils/markers';
 import { isPromise, maybeThen } from '../utils/promises';
@@ -18,6 +18,7 @@ import { getSymbolHash, SYNC_QRL } from './qrl-utils';
 import type { QRL, QrlArgs, QrlReturn } from './qrl.public';
 import { DomContainer } from '../../client/dom-container';
 import { loadingHolder } from '../serdes/inflate';
+import { waitForReachablePreloads } from './reachable-preloads';
 import type { Container } from '../types';
 import { ElementVNode } from '../vnode/element-vnode';
 
@@ -48,8 +49,10 @@ export const getFailedImportSymbol = (err: unknown): string | undefined =>
 
 /** Starts the download early. A failure is reported when the QRL runs. */
 export const resolveQrlAhead = (qrl: QRL<any>): void => {
-  qrl.resolve().catch(() => {});
+  (qrl as QRLInternal).$resolveCode$().catch(() => {});
 };
+
+const PRELOAD_WAIT_LIMIT_MS = 10_000;
 
 export type QrlCaptures = Readonly<unknown[]> | string | null;
 
@@ -67,6 +70,7 @@ export type QRLInternalMethods<TYPE> = {
   dev?: QRLDev | null;
 
   resolve(container?: Container): Promise<TYPE>;
+  $resolveCode$(container?: Container): Promise<TYPE>;
   resolved: undefined | TYPE;
 
   getSymbol(): string;
@@ -75,7 +79,8 @@ export type QRLInternalMethods<TYPE> = {
   getFn(
     currentCtx?: InvokeContext,
     /** If this returns false, the function execution will be skipped */
-    beforeFn?: () => void | false
+    beforeFn?: () => void | false,
+    waitsForReachablePreloads?: boolean
   ): TYPE extends (...args: any) => any
     ? (...args: Parameters<TYPE>) => ValueOrPromise<ReturnType<TYPE> | undefined>
     : // unknown instead of never so we allow assigning function QRLs to any
@@ -303,18 +308,17 @@ const qrlCallFn = function <TYPE>(
   ...args: QrlArgs<TYPE>
 ): ValueOrPromise<QrlReturn<TYPE>> {
   const qrl = getInstance<TYPE>(this);
-  if (qrl.resolved) {
+  const preloads = qrl.resolved && waitForPreloadsReachableFrom(qrl, args);
+  if (qrl.resolved && !preloads) {
     return (qrl.resolved as any).apply(withThis, args);
   }
-
-  // Not resolved yet: we'll return a promise
-
-  // grab the context while we are sync
   const ctx = tryGetInvokeContext();
-
-  return qrlResolve
-    .call(qrl, ctx?.$container$)
-    .then(() => invokeApply.call(withThis, ctx, qrl.resolved as any, args));
+  const run = () => invokeApply.call(withThis, ctx, qrl.resolved as any, args);
+  return preloads
+    ? preloads.then(run)
+    : qrlResolveCode
+        .call(qrl, ctx?.$container$)
+        .then(() => maybeThen(waitForPreloadsReachableFrom(qrl, args), run));
 };
 
 const qrlWithCaptures = function <TYPE>(
@@ -344,12 +348,22 @@ const qrlSetRef = function <TYPE>(
   qrl.resolved = bindCaptures(qrl, ref as TYPE);
 };
 
-const qrlResolve = async function <TYPE>(
+const qrlResolveCode = async function <TYPE>(
   this: QRLClass<TYPE> | QRLCallable<TYPE>,
   container?: Container
 ): Promise<TYPE> {
   const qrl = getInstance<TYPE>(this);
   return maybeThen($resolve$(qrl, container), () => qrl.resolved!);
+};
+
+const qrlResolve = async function <TYPE>(
+  this: QRLClass<TYPE> | QRLCallable<TYPE>,
+  container?: Container
+): Promise<TYPE> {
+  const qrl = getInstance<TYPE>(this);
+  return maybeThen($resolve$(qrl, container), () =>
+    maybeThen(waitForPreloadsReachableFrom(qrl), () => qrl.resolved!)
+  );
 };
 
 const qrlGetSymbol = function <TYPE>(this: QRLClass<TYPE> | QRLCallable<TYPE>): string {
@@ -369,25 +383,33 @@ const qrlGetCaptured = function <TYPE>(this: QRLClass<TYPE> | QRLCallable<TYPE>)
 const qrlGetFn = function <TYPE>(
   this: QRLClass<TYPE> | QRLCallable<TYPE>,
   currentCtx?: InvokeContext,
-  beforeFn?: () => void | false
+  beforeFn?: () => void | false,
+  waitsForReachablePreloads?: boolean
 ): TYPE extends (...args: any) => any
   ? (...args: Parameters<TYPE>) => ValueOrPromise<ReturnType<TYPE> | undefined>
   : // unknown instead of never so we allow assigning function QRLs to any
     unknown {
   const qrl = getInstance<TYPE>(this);
+  const runResolved = (args: QrlArgs<TYPE>): unknown => {
+    if (beforeFn && beforeFn() === false) {
+      return undefined;
+    }
+    return invokeApply(currentCtx, qrl.resolved as any, args);
+  };
   const bound = (...args: QrlArgs<TYPE>): unknown => {
     if (!qrl.resolved) {
-      return qrlResolve.call(qrl).then((fn) => {
+      return qrlResolveCode.call(qrl).then((fn) => {
         if (qDev && !isFunction(fn)) {
           throw qError(QError.qrlIsNotFunction);
         }
         return bound(...args);
       });
     }
-    if (beforeFn && beforeFn() === false) {
-      return undefined;
+    const preloads = waitsForReachablePreloads && waitForPreloadsReachableFrom(qrl);
+    if (preloads) {
+      return preloads.then(() => runResolved(args));
     }
-    return invokeApply(currentCtx, qrl.resolved as any, args);
+    return runResolved(args);
   };
   return bound as any;
 };
@@ -471,6 +493,9 @@ const QRL_FUNCTION_PROTO: QRLInternalMethods<any> = Object.create(Function.proto
   resolve: {
     value: qrlResolve,
   },
+  $resolveCode$: {
+    value: qrlResolveCode,
+  },
   getSymbol: {
     value: qrlGetSymbol,
   },
@@ -546,10 +571,7 @@ const deserializeQrlCaptureDeltas = (container: Container, qrlString: string) =>
   return deserializeCaptureDeltas(container, qrlString, secondHash + 1, previousRootId);
 };
 
-/**
- * Puts the qrl captures into `_capturesObj`, and returns a Promise that should be awaited if
- * possible
- */
+/** Puts the qrl captures into `_capturesObj` */
 const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
   // We read the captures once, synchronously, so no need to keep previous
   const serializedCaptures = qrl.$captures$;
@@ -558,16 +580,61 @@ const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
     if (!container) {
       throw qError(QError.qrlMissingContainer);
     }
-    const prevLoading = loadingHolder.p;
     const captures = (qrl.$captures$ = deserializeQrlCaptureDeltas(container, serializedCaptures));
     setCaptures(captures);
-    if (loadingHolder.p !== prevLoading) {
-      // return the loading promise so callers can await it
-      return loadingHolder.p;
-    }
   } else {
     setCaptures(serializedCaptures || null);
   }
+};
+
+const findPreloadsReachableFrom = (
+  qrl: QRLClass<unknown>,
+  args?: readonly unknown[]
+): Promise<unknown> | undefined => {
+  if (
+    !loadingHolder.inFlight ||
+    qrl.$lazy$.$chunk$ === '' ||
+    (qTest ? isServerPlatform() : isServer)
+  ) {
+    return;
+  }
+  if (typeof qrl.$captures$ === 'string' && qrl.$container$) {
+    ensureQrlCaptures(qrl);
+  }
+  const captures = qrl.$captures$;
+  return waitForReachablePreloads(typeof captures === 'string' ? null : captures, args);
+};
+
+const waitForPreloadsReachableFrom = (
+  qrl: QRLClass<unknown>,
+  args?: readonly unknown[]
+): Promise<unknown> | undefined => {
+  const preloads = findPreloadsReachableFrom(qrl, args);
+  if (!preloads) {
+    return;
+  }
+  return new Promise<void>((resolve, reject) => {
+    const fail = (cause?: unknown) => {
+      clearTimeout(timer);
+      const error = qErrorWithoutStop(QError.codeNotPreloaded);
+      if (cause !== undefined) {
+        (error as Error & { cause?: unknown }).cause = cause;
+      }
+      failedImportSymbols.set(error, getFailedImportSymbol(cause) ?? qrl.$lazy$.$symbol$);
+      reject(error);
+    };
+    const timer = setTimeout(fail, PRELOAD_WAIT_LIMIT_MS);
+    const checkAgain = () => {
+      const next = findPreloadsReachableFrom(qrl, args);
+      if (next) {
+        next.then(checkAgain, fail);
+      } else {
+        clearTimeout(timer);
+        resolve();
+      }
+    };
+    preloads.then(checkAgain, fail);
+  });
 };
 
 // Wrap functions to provide their lexical scope
@@ -621,10 +688,8 @@ const $resolve$ = <TYPE>(
     );
   }
 
-  const capturedPromise = shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl);
-
-  if (capturedPromise) {
-    return capturedPromise.then(() => maybePromise);
+  if (shouldDeserialize && qrl.$container$) {
+    ensureQrlCaptures(qrl);
   }
   return maybePromise;
 };

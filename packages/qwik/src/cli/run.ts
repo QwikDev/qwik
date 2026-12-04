@@ -8,6 +8,7 @@ import { note, panic, pmRunCmd, printHeader, bye } from './utils/utils';
 import { runBuildCommand } from './utils/run-build-command';
 import { intro, isCancel, select, confirm } from '@clack/prompts';
 import { runV2Migration } from './migrate-v2/run-migration';
+import { relaunchWithLargerHeap } from './migrate-v2/tools/heap';
 import { runQwikClientCommand } from './check-client';
 
 const SPACE_TO_HINT = 18;
@@ -78,6 +79,12 @@ const COMMANDS = [
 ];
 
 export async function runCli() {
+  if (process.argv[2] === 'migrate-v2') {
+    const exitCode = await relaunchWithLargerHeap();
+    if (exitCode !== undefined) {
+      return process.exit(exitCode);
+    }
+  }
   printHeader();
 
   try {

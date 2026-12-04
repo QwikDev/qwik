@@ -1449,6 +1449,9 @@ export const isDev = ${JSON.stringify(isDev)};
         return null;
       }
       const segment = info.meta.segment as SegmentAnalysis | undefined;
+      if (segment && info.code && isReExportSegment(info.code)) {
+        return null;
+      }
       return segment ? getSegmentGroupName(segment) : getValueImportGroupName(info, ctx);
     };
     return {

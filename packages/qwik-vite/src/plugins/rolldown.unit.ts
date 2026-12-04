@@ -266,6 +266,29 @@ test.each([undefined, { click123: 'manual_click', visible123: 'manual_visible' }
   }
 );
 
+const getSegmentGroupName = async (code: string) => {
+  const plugin = qwikRolldown({
+    optimizerOptions: mockOptimizerOptions(),
+    entryStrategy: { type: 'smart' },
+  });
+  await plugin.options!({});
+  const output = (await plugin.outputOptions!({})) as Rolldown.OutputOptions;
+  const name = (output.codeSplitting as CodeSplitting).groups![1]
+    .name as Rolldown.CodeSplittingNameFunction;
+  const segment = { hash: 'track123', ctxName: 'useVisibleTask$', entry: 'app.tsx_entry_App' };
+  return name('/src/app.tsx_track123.js', {
+    getModuleInfo: () => ({ meta: { segment }, code }),
+  } as any);
+};
+
+test('leaves a qrl of an imported function out of the segment groups: a segment whose code is `export { track as s_x } from "./analytics.js"` gets no group name', async () => {
+  expect(await getSegmentGroupName('export { track as s_x } from "./analytics.js";')).toBeNull();
+});
+
+test("keeps a qrl that holds its own code in its group: a segment whose code is `export const s_x = () => {}` gets its entry's group name", async () => {
+  expect(await getSegmentGroupName('export const s_x = () => {};')).toBe('app.tsx_entry_App');
+});
+
 test('smart rendering never imports a future interaction library through bundler helpers', async () => {
   const plugin = qwikRolldown({
     optimizerOptions: mockOptimizerOptions(),

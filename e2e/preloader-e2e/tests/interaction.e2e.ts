@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { defineColdClickTest } from '../utils/click-tests';
 import {
+  APP_DIR,
+  bundleFile,
   chunkComesFrom,
   chunkHasComponent,
   chunkHasScopedStyles,
@@ -8,6 +12,8 @@ import {
 } from '../utils/app';
 import {
   BARREL,
+  IMPORTED_HANDLER_ONLY,
+  IMPORTED_HANDLER_SHARED,
   MATRIX,
   MODAL,
   NEVER_SHOWS_RESULT,
@@ -190,5 +196,29 @@ test.describe('component re-exported by a barrel file', () => {
       ])
     );
     expect(otherComponents).toEqual([]);
+  });
+});
+
+test.describe('handler imported from another module', () => {
+  const holdsCode = (url: string) =>
+    readFileSync(join(APP_DIR, 'dist/build', bundleFile(url)), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+      .trim() !== '';
+
+  test("a cold click runs a handler that only the button uses in one round trip: on /imported-handler/only/ the click requests the handler's file alone, and the result shows", async ({
+    page,
+  }) => {
+    const roundTrips = await coldClick(page, IMPORTED_HANDLER_ONLY);
+    const urls = requestedUrls(roundTrips);
+    expect(roundTrips).toHaveLength(1);
+    expect(urls).toHaveLength(1);
+    expect(chunkComesFrom(urls[0], IMPORTED_HANDLER_ONLY.sources)).toBe(true);
+  });
+
+  test('a cold click runs a handler that other code imports too: on /imported-handler/shared/ the result shows, and no requested chunk is empty', async ({
+    page,
+  }) => {
+    const roundTrips = await coldClick(page, IMPORTED_HANDLER_SHARED);
+    expect(requestedUrls(roundTrips).filter((url) => !holdsCode(url))).toEqual([]);
   });
 });

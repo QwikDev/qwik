@@ -536,6 +536,11 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileJsx: true,
     regCtxName: ['server'],
   },
+  only_server_dollar_registers_rpc_symbols: {
+    entryStrategy: { type: 'hoist' },
+    transpileTs: true,
+    regCtxName: ['server'],
+  },
 
   example_props_optimization: {
     transpileJsx: true,

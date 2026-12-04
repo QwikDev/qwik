@@ -27,7 +27,7 @@ import {
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import type { ComputedSignal } from '../reactive-primitives/signal.public';
+import type { ComputedSignal, ReadonlySignal } from '../reactive-primitives/signal.public';
 import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
 import { EffectProperty, NEEDS_COMPUTATION } from '../reactive-primitives/types';
@@ -377,6 +377,32 @@ describe.each([
   });
 
   describe('async', () => {
+    it('updates a child computed that reads an async computed prop', async () => {
+      const Child = component$(({ input }: { input: ReadonlySignal<number> }) => {
+        const result = useComputed$(() => input.value + 1);
+        return <output>{result.value}</output>;
+      });
+      const Parent = component$(() => {
+        const count = useSignal(0);
+        const input = useComputed$(() => count.value + 1);
+        const result = useComputed$(async ({ track }) => track(input) + 1);
+        return (
+          <>
+            <button onClick$={() => count.value++}>Increment</button>
+            <Child input={result} />
+          </>
+        );
+      });
+
+      const { container } = await render(<Parent />, { debug });
+      const output = container.document.querySelector('output')!;
+      expect(output.textContent).toBe('3');
+
+      await trigger(container.element, 'button', 'click');
+      await waitForDrain(container);
+      expect(output.textContent).toBe('4');
+    });
+
     it('should auto-track synchronous reads', async () => {
       const Counter = component$(() => {
         const explicitlyTracked = useSignal(1);

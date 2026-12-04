@@ -5,6 +5,9 @@ import { readPackageJson, writePackageJson } from './package-json.ts';
 
 const PACKAGE = 'eslint-plugin-qwik';
 
+/** Packages the published plugin requires at runtime instead of bundling. */
+export const eslintExternals = ['eslint', 'espree', '@typescript-eslint/utils', 'typescript'];
+
 export async function buildEslint(config: BuildConfig) {
   const eslintDir = join(config.packagesDir, PACKAGE);
   const eslintOutput = join(eslintDir, 'dist');
@@ -17,7 +20,7 @@ export async function buildEslint(config: BuildConfig) {
     target: nodeTarget,
     platform: 'node',
     minify: !config.dev,
-    external: ['eslint', 'espree', '@typescript-eslint/utils', 'typescript'],
+    external: eslintExternals,
   });
 
   console.log(`📐 ${PACKAGE}`);

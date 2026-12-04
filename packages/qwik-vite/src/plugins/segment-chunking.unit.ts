@@ -40,6 +40,7 @@ const withBundledFixture = async (
   fixture: {
     tsOptimizer: boolean;
     component: string;
+    componentId?: string;
     entry: string;
     /** Other modules of the app, by file name. */
     files: Record<string, string>;
@@ -59,11 +60,11 @@ const withBundledFixture = async (
   const transformed = await plugin.transform(
     { addWatchFile() {}, emitFile: (file: any) => segmentEntries.push(file) } as any,
     fixture.component,
-    componentId
+    fixture.componentId ?? componentId
   );
   const modules = new Map<string, any>([
     [entryId, { code: fixture.entry }],
-    [componentId, transformed],
+    [fixture.componentId ?? componentId, transformed],
     ['@qwik.dev/core', { code: coreStub }],
   ]);
   for (const [fileName, code] of Object.entries(fixture.files)) {
@@ -176,4 +177,58 @@ export const App = component$(() => {
         expect(symbolNames.filter((name) => !exportNames.has(name))).toEqual([]);
       }
     )
+);
+
+const coreId = root + '/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs';
+const coreWithHandlers = {
+  component: `import { inlinedQrl as _inlinedQrl } from '@qwik.dev/core';
+export function run() { return 'ran'; }
+export function res() { return 'resumed'; }
+export const runQrl = /*#__PURE__*/ _inlinedQrl(run, "run_qrl_run_runHash");
+export const resQrl = /*#__PURE__*/ _inlinedQrl(res, "bind_handlers_res_resHash");`,
+  componentId: coreId,
+  entry: `export { run, res, runQrl, resQrl } from '${coreId}';`,
+  files: {},
+};
+
+test.each(optimizers)(
+  'core\'s chunk exports the handlers grouped with it under their symbol names: a core.min.qwik.mjs with inlinedQrl(run, "run_qrl_run_runHash") gives one chunk that holds core and exports s_runHash (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
+      const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+      expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+    })
+);
+
+test.each(optimizers)(
+  'a handler grouped with core loads when it is imported before core: importing the chunk and reading s_runHash gives the run function (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ outDir, chunks }) => {
+      const entryChunk = chunks.find((chunk) => chunk.facadeModuleId === entryId)!;
+      const handlerChunk = chunks.find((chunk) => chunk.exports.includes('s_runHash'))!;
+      const toUrl = (fileName: string) =>
+        JSON.stringify(pathToFileURL(join(outDir, fileName)).href);
+      const results = execFileSync(process.execPath, [
+        '--input-type=module',
+        '-e',
+        `const handlers = await import(${toUrl(handlerChunk.fileName)});
+         console.log(handlers.s_runHash());
+         const { runQrl } = await import(${toUrl(entryChunk.fileName)});
+         console.log((await runQrl.load())[runQrl.symbol]());`,
+      ])
+        .toString()
+        .trim();
+      expect(results).toBe('ran\nran');
+    })
+);
+
+test.each(optimizers)(
+  'a core QRL outside the group keeps its own file: inlinedQrl(res, "bind_handlers_res_resHash") is exported by a chunk other than core\'s (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
+      const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+      const resChunks = chunks.filter((chunk) => chunk.exports.includes('s_resHash'));
+      expect(resChunks).toHaveLength(1);
+      expect(resChunks[0]).not.toBe(coreChunk);
+    })
 );

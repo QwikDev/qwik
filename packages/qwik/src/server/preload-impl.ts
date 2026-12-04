@@ -1,5 +1,5 @@
 import { getPlatform } from '@qwik.dev/core';
-import { escapeHTML, getPreloadOrder, initPreloader, qTest } from './qwik-copy';
+import { getPreloadOrder, initPreloader, qTest } from './qwik-copy';
 import type { QRLInternal, SSRContainer } from './qwik-types';
 import type { PreloaderOptions, RenderOptions, RenderToStreamOptions } from './types';
 
@@ -95,7 +95,32 @@ export const preloaderPre = (
       null
     );
     container.closeElement();
-    container.streamHandler.markHeadSlot();
+    const manifest = resolvedManifest!.manifest;
+    const eagerBundles = manifest.eagerBundles ?? [];
+    const linked: string[] = [];
+    for (let i = 0; i < eagerBundles.length; i++) {
+      // Skip names the bundle graph doesn't know: they may not be files
+      if (!bundleGraph?.includes(eagerBundles[i])) {
+        continue;
+      }
+      const closure = getStaticClosure(bundleGraph, eagerBundles[i]);
+      for (let j = 0; j < closure.length; j++) {
+        const bundle = closure[j];
+        if (bundle !== manifest.preloader && !linked.includes(bundle)) {
+          linked.push(bundle);
+          container.openElement(
+            'link',
+            null,
+            lowPriorityModulePreload(base + bundle, nonce),
+            null,
+            null,
+            null
+          );
+          container.closeElement();
+        }
+      }
+    }
+    eagerBundlesLinked.set(container, linked);
 
     const script =
       `{let b,o={P:0},s=window.qPreloadStart=_=>(` +
@@ -119,15 +144,6 @@ const createLinksScript = (base: string, links: string[]) =>
   `e.fetchPriority='low';` +
   `document.head.appendChild(e)` +
   `});`;
-
-const createHeadLink = (attrs: Record<string, string>) => {
-  let html = '<link';
-  const names = Object.keys(attrs);
-  for (let i = 0; i < names.length; i++) {
-    html += ` ${names[i]}="${escapeHTML(attrs[names[i]])}"`;
-  }
-  return html + '>';
-};
 
 /**
  * A bundle and everything it imports statically, imports first. After a bundle's name and its kind
@@ -163,58 +179,7 @@ const getStaticClosure = (bundleGraph: (string | number)[] | undefined, bundle: 
   return closure;
 };
 
-const handlerBundlesLinked = new WeakMap<SSRContainer, string[]>();
-
-/**
- * Links core and the bundles of core's handlers (`_run`, `_task`, …) that the page's events run
- * through, with their static imports, as each handler first appears instead of when the page has
- * finished streaming. Every interaction needs them, so `ssrPreloads` doesn't limit these links.
- * Libraries add to them with `_eagerPreload`.
- */
-export const preloadHandlerBundles = (
-  container: SSRContainer,
-  options: RenderToStreamOptions['preloader'],
-  nonce?: string
-): void => {
-  if (options === false || (import.meta.env?.DEV && !qTest)) {
-    return;
-  }
-  const manifest = container.resolvedManifest?.manifest;
-  const handlerBundles = getBundles([
-    ...container.serializationCtx.$coreHandlerQrls$.values(),
-    ...container.serializationCtx.$eagerPreloads$.values(),
-  ] as QRLInternal[]);
-  const linked = handlerBundlesLinked.get(container) ?? [];
-  const links: string[] = [];
-  for (let i = 0; i < handlerBundles.length; i++) {
-    // Like the links at the end, skip names the bundle graph doesn't know: they may not be files
-    if (!manifest?.bundleGraph?.includes(handlerBundles[i])) {
-      continue;
-    }
-    const closure = getStaticClosure(manifest.bundleGraph, handlerBundles[i]);
-    for (let j = 0; j < closure.length; j++) {
-      const bundle = closure[j];
-      if (bundle !== manifest.preloader && !linked.includes(bundle) && !links.includes(bundle)) {
-        links.push(bundle);
-      }
-    }
-  }
-  if (!links.length) {
-    return;
-  }
-  handlerBundlesLinked.set(container, [...linked, ...links]);
-  const base = getBase(container);
-  let headLinks = '';
-  for (let i = 0; i < links.length; i++) {
-    headLinks += createHeadLink(lowPriorityModulePreload(base + links[i], nonce));
-  }
-  if (container.streamHandler.addToHeadSlot(headLinks)) {
-    return;
-  }
-  const attrs: Record<string, string> = nonce ? { nonce } : {};
-  // Inside the app's elements, so it must not stay in their DOM.
-  container.writeScript(attrs, createLinksScript(base, links) + 'document.currentScript.remove()');
-};
+const eagerBundlesLinked = new WeakMap<SSRContainer, string[]>();
 
 export const includePreloader = (
   container: SSRContainer,
@@ -222,7 +187,9 @@ export const includePreloader = (
   referencedBundles: string[],
   nonce?: string
 ) => {
-  if (referencedBundles.length === 0 || options === false) {
+  const linkedEarly = eagerBundlesLinked.get(container) ?? [];
+  const hintedBundles = referencedBundles.filter((bundle) => !linkedEarly.includes(bundle));
+  if (hintedBundles.length === 0 || options === false) {
     return null;
   }
   const { ssrPreloads } = normalizePreLoaderOptions(
@@ -232,16 +199,15 @@ export const includePreloader = (
   const base = getBase(container);
 
   const links: string[] = [];
-  const linkedEarly = handlerBundlesLinked.get(container) ?? [];
 
   const { resolvedManifest } = container;
   if (ssrPreloads) {
     const preloaderBundle = resolvedManifest?.manifest.preloader;
     // With the bundle graph, link what the client preloader would fetch first for this hint.
-    const ranked = getPreloadOrder(referencedBundles);
-    const candidates = ranked.length ? ranked : referencedBundles;
+    const ranked = getPreloadOrder(hintedBundles);
+    const candidates = ranked.length ? ranked : hintedBundles;
     for (let i = 0; i < candidates.length && links.length < ssrPreloads; i++) {
-      // we already preload the preloader bundle and the handler bundles linked mid-stream
+      // we already preload the preloader bundle and the eager bundles
       if (candidates[i] !== preloaderBundle && !linkedEarly.includes(candidates[i])) {
         links.push(candidates[i]);
       }
@@ -254,7 +220,7 @@ export const includePreloader = (
   let script = insertLinks;
   if (preloaderBundle) {
     script += afterPagePaint(
-      `import(${toScriptLiteral(preloaderBundle)}).then(({p})=>p(${toScriptLiteral(referencedBundles)}))`
+      `import(${toScriptLiteral(preloaderBundle)}).then(({p})=>p(${toScriptLiteral(hintedBundles)}))`
     );
   }
   if (script) {
@@ -278,7 +244,6 @@ export const preloaderPost = (ssrContainer: SSRContainer, opts: RenderOptions, n
     return;
   }
   if (opts.preloader !== false) {
-    preloadHandlerBundles(ssrContainer, opts.preloader, nonce);
     const qrls = Array.from(ssrContainer.serializationCtx.$eventQrls$) as QRLInternal[];
     const preloadBundles = getBundles(qrls);
     includePreloader(ssrContainer, opts.preloader, preloadBundles, nonce);

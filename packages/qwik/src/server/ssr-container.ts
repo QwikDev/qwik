@@ -131,7 +131,7 @@ import {
   recordExternalRootEffect,
   type SubscriptionPatchRecord,
 } from './ooos-utils';
-import { preloaderPost, preloaderPre, preloadHandlerBundles } from './preload-impl';
+import { preloaderPost, preloaderPre } from './preload-impl';
 import {
   getQwikBackpatchExecutorScript,
   getQwikLoaderScript,
@@ -247,8 +247,6 @@ const noopStreamHandler: IStreamHandler = {
   waitForPendingFlush() {},
   streamBlockStart() {},
   streamBlockEnd() {},
-  markHeadSlot() {},
-  addToHeadSlot: () => false,
 };
 
 /**
@@ -791,22 +789,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   }
 
   $noScriptHere$: number = 0;
-  private coreHandlersLinked = 0;
-
-  linkCoreHandlerBundles(): void {
-    const eagerPreloadCount =
-      this.serializationCtx.$coreHandlerQrls$.size + this.serializationCtx.$eagerPreloads$.size;
-    if (
-      this.coreHandlersLinked === eagerPreloadCount ||
-      isDev ||
-      // Segments stream inside <template>, where scripts don't run; their root links them
-      this instanceof SSRSegmentContainer
-    ) {
-      return;
-    }
-    this.coreHandlersLinked = eagerPreloadCount;
-    preloadHandlerBundles(this, this.renderOptions.preloader, this.renderOptions.serverData?.nonce);
-  }
   $errorContentHost$: ISsrNode | null = null;
 
   /** Renders opening tag for DOM element */
@@ -836,7 +818,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         // We waited long enough, on slow connections the page is already partially visible
         this.emitQwikLoaderInline();
       }
-      this.linkCoreHandlerBundles();
       if (this.emittedQwikEventNames.size !== this.serializationCtx.$eventNames$.size) {
         // Lets qwikloader catch interactions while the rest of the page streams in
         this.emitNewQwikEvents(false, true);
@@ -1206,7 +1187,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     const shouldFlushShell =
       !isStreamingDisabled ||
       (__EXPERIMENTAL__.pendingBoundary && this.outOfOrderStreaming && this.outOfOrderUsed);
-    this.linkCoreHandlerBundles();
     // TODO first emit state, then only emit slots where the parent is serialized (so they could rerender)
     return maybeThen(
       maybeThen(shouldFlushShell ? this.streamHandler.flush() : undefined, () =>
@@ -2561,12 +2541,6 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     }
     for (const qrl of segmentSerializationCtx.$eventQrls$) {
       rootContainer.serializationCtx.$eventQrls$.add(qrl);
-    }
-    for (const [hash, qrl] of segmentSerializationCtx.$coreHandlerQrls$) {
-      rootContainer.serializationCtx.$coreHandlerQrls$.set(hash, qrl);
-    }
-    for (const [hash, qrl] of segmentSerializationCtx.$eagerPreloads$) {
-      rootContainer.serializationCtx.$eagerPreloads$.set(hash, qrl);
     }
   }
 

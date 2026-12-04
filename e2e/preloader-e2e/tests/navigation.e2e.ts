@@ -246,26 +246,15 @@ const routerChunksModulepreloaded = async (page: Page) => {
 };
 
 test.describe('router chunks modulepreloaded at page load', () => {
-  test('a page with a <Link> modulepreloads the router as one chunk: qwik-router.js and no other router chunk', async ({
-    page,
-  }) => {
-    await openFixture(page, FROM.off, 'cold');
+  for (const from of [FROM.off, FROM.nav]) {
+    test(`every page modulepreloads the router as one chunk: ${from.path} gets qwik-router.js and no other router chunk`, async ({
+      page,
+    }) => {
+      await openFixture(page, from, 'cold');
 
-    expect(await routerChunksModulepreloaded(page)).toEqual(['qwik-router.js']);
-  });
-
-  test("the router's modulepreloads are written before the first <Link>, not at the end of the page: the HTML names goto's chunk ahead of the first <a q:link>", async ({
-    request,
-  }) => {
-    const html = await (await request.get(FROM.off.path)).text();
-    const gotoChunk = Object.keys(getManifest().bundles).find((file) =>
-      isRouterNavigationCode(`${ORIGIN}/build/${file}`)
-    );
-
-    const gotoModulepreload = html.indexOf(`/build/${gotoChunk}"`);
-    expect(gotoModulepreload).toBeGreaterThan(-1);
-    expect(gotoModulepreload).toBeLessThan(html.search(/<a\s[^>]*q:link/));
-  });
+      expect(await routerChunksModulepreloaded(page)).toEqual(['qwik-router.js']);
+    });
+  }
 
   test("core and the router are <link>s in the head, where the browser's preload scanner finds them: the <head> of /navigation/from/off/ has a low-priority modulepreload for core and for qwik-router.js", async ({
     request,
@@ -273,7 +262,7 @@ test.describe('router chunks modulepreloaded at page load', () => {
     const html = await (await request.get(FROM.off.path)).text();
     const head = html.slice(0, html.indexOf('</head>'));
     const headLink = (file: string) =>
-      `<link rel="modulepreload" href="/build/${file}" fetchpriority="low">`;
+      `<link rel="modulepreload" href="/build/${file}" fetchpriority="low"`;
 
     expect(head).toContain(headLink(getCoreBundle()));
     expect(head).toContain(headLink('qwik-router.js'));
@@ -325,12 +314,12 @@ test.describe('router chunks modulepreloaded at page load', () => {
     expect(await routerChunksModulepreloaded(page)).toEqual(['qwik-router.js']);
   });
 
-  test('a page with no <Link> modulepreloads no router chunk: /navigation/from/nav/, which only has a nav() button, gets none', async ({
-    page,
+  test('the page has no script that adds modulepreloads: the HTML of /navigation/from/off/ holds no inline script that creates a <link>', async ({
+    request,
   }) => {
-    await openFixture(page, FROM.nav, 'cold');
+    const html = await (await request.get(FROM.off.path)).text();
 
-    expect(await routerChunksModulepreloaded(page)).toEqual([]);
+    expect(html).not.toContain("createElement('link')");
   });
 });
 

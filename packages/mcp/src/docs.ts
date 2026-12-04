@@ -12,10 +12,14 @@ export interface DocumentationSnapshot {
 }
 
 let snapshot: Promise<DocumentationSnapshot> | undefined;
-export function loadDocs() {
-  return (snapshot ??= readFile(new URL('../dist/docs.json', import.meta.url), 'utf8').then(
-    (content) => JSON.parse(content) as DocumentationSnapshot
-  ));
+export function loadDocs(): Promise<DocumentationSnapshot> {
+  return (snapshot ??= readFile(new URL('../dist/docs.json', import.meta.url), 'utf8')
+    .then((content) => JSON.parse(content) as DocumentationSnapshot)
+    .catch((error: unknown) => {
+      // A cached failure would disable the docs tools for the rest of the session.
+      snapshot = undefined;
+      throw error;
+    }));
 }
 
 export function searchDocs(snapshot: DocumentationSnapshot, query: string, limit = 5) {

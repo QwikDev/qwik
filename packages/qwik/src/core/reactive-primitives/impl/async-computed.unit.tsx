@@ -1,7 +1,6 @@
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getDomContainer } from '../../client/dom-container';
-import { setPreloader } from '../../preloader/bridge';
+import { getDomContainer, type DomContainer } from '../../client/dom-container';
 import { implicit$FirstArg } from '../../shared/qrl/implicit_dollar';
 import { createQRL, type QRLInternal } from '../../shared/qrl/qrl-class';
 import type { QRL } from '../../shared/qrl/qrl.public';
@@ -218,24 +217,20 @@ describe('async computed', () => {
     });
   });
 
-  it('hints at unresolved async computed code at low priority while checking sources', () => {
+  it('preloads unresolved async computed code at low priority while checking sources', () => {
     withContainer(() => {
-      const preload = vi.fn();
       const load = vi.fn(async () => ({ compute: async () => 42 }));
-      setPreloader(preload);
-      try {
-        const qrl = createQRL('async-computed.js', 'compute', null, load);
-        const signal = createComputedQrl(qrl) as ComputedSignalImpl<number>;
-        signal.$flags$ = AsyncSignalFlags.ASYNC_MODE | ComputedSignalFlags.CHECK;
-        preload.mockClear();
+      const qrl = createQRL('async-computed.js', 'compute', null, load);
+      const signal = createComputedQrl(qrl) as ComputedSignalImpl<number>;
+      signal.$flags$ = AsyncSignalFlags.ASYNC_MODE | ComputedSignalFlags.CHECK;
 
-        signal.$pull$();
+      signal.$pull$();
 
-        expect(preload.mock.calls).toEqual([['async-computed.js', 0.8]]);
-        expect(load).not.toHaveBeenCalled();
-      } finally {
-        setPreloader(undefined);
-      }
+      const document = (container as DomContainer).element.ownerDocument;
+      const link = document.head.querySelector<HTMLLinkElement>('link[rel="modulepreload"]');
+      expect(link?.href).toBe(new URL('async-computed.js', document.baseURI).href);
+      expect(link?.fetchPriority).toBe('low');
+      expect(load).not.toHaveBeenCalled();
     });
   });
 

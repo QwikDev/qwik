@@ -1,10 +1,11 @@
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
+import type { DomContainer } from '../../client/dom-container';
 import { qwikDebugToString } from '../../debug';
-import { requestPreload } from '../../preloader/bridge';
+import { modulepreloadAtLowPriority } from '../../preloader/bridge';
 import { assertTrue } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import { toBoundaryError } from '../../shared/error/error-handling';
-import { isServerPlatform } from '../../shared/platform/platform';
+import { isServerPlatform, toImportUrl } from '../../shared/platform/platform';
 import type { QRLInternal } from '../../shared/qrl/qrl-class';
 import { SubscriptionPatchChannel } from '../../shared/serdes/subscription-patch';
 import type { Container } from '../../shared/types';
@@ -228,8 +229,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         ? () => {
             if (this.$flags$ & ComputedSignalFlags.CHECK) {
               const { $chunk$, resolved } = this.$computeQrl$;
-              if ($chunk$ && !resolved && (qTest ? !isServerPlatform() : isBrowser)) {
-                requestPreload($chunk$, 0.8);
+              const element = (this.$container$ as DomContainer | null)?.element;
+              if ($chunk$ && !resolved && element && (qTest ? !isServerPlatform() : isBrowser)) {
+                modulepreloadAtLowPriority(element.ownerDocument, toImportUrl(element, $chunk$));
               }
               pullSourcesIfCheck(this);
             }

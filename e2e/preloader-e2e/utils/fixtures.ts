@@ -149,8 +149,6 @@ const JSX_ONLY =
   'one round trip on main: the signal is only read in JSX, so the click only needs its handler';
 const COMPUTEDS_WITH_HANDLER =
   'one round trip on main: the computed chunks go out with the click handler';
-const COMPUTEDS_FOUND_LEVEL_BY_LEVEL =
-  'over the 2-round-trip cap on main: each async computed level loads once the previous level has run';
 const NO_HANDLER_TO_FETCH =
   'one round trip: a scroll has no handler to fetch first, and every visible task chunk goes out at once';
 const TASKS_WITH_HANDLER =
@@ -181,8 +179,6 @@ export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {
   'single/store-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
   'single/task-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
   'single/all': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
-  'tree/async-computed-chain': { roundTrips: 3, reason: COMPUTEDS_FOUND_LEVEL_BY_LEVEL },
-  'tree-context/async-computed-chain': { roundTrips: 3, reason: COMPUTEDS_FOUND_LEVEL_BY_LEVEL },
   'tree/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
   'tree/task-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
   'tree-context/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },

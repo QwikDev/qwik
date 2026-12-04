@@ -1,3 +1,4 @@
+import type { QwikVitePlugin } from '@qwik.dev/core/optimizer';
 import type { Rolldown } from 'vite';
 import { QWIK_ROUTER_CONFIG_ID } from './plugin';
 
@@ -23,4 +24,10 @@ export const addRouterChunkGroup = (output: Rolldown.OutputOptions): Rolldown.Ou
       groups: [...(codeSplitting.groups ?? []), { name: getRouterChunkName, priority: 1 }],
     },
   };
+};
+
+export const registerRouterChunkAsEager = (api: QwikVitePlugin['api']) => {
+  if (!api.getOptions().experimental?.noSPA) {
+    api.registerEagerChunk?.(ROUTER_CHUNK_NAME);
+  }
 };

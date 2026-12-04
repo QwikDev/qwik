@@ -100,6 +100,21 @@ describe('convertManifestToBundleGraph', () => {
     test('leaves a chunk with no QRL unmarked', () => {
       expect(kindOfChunkWith([])).toBeUndefined();
     });
+
+    test("gives an eager bundle no kind marker: core's chunk, which holds an inline QRL, is followed by its imports alone", () => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'page.js': { size, total, imports: ['core.js'] },
+          'core.js': { size, total, imports: ['runtime.js'], symbols: ['inline_INLINE'] },
+          'runtime.js': { size, total },
+        },
+        mapping: {},
+        symbols,
+        eagerBundles: ['core.js'],
+      } as unknown as QwikManifest);
+
+      expect(graph[graph.indexOf('core.js') + 1]).toBe(graph.indexOf('runtime.js'));
+    });
   });
 
   test('trivial example', () => {

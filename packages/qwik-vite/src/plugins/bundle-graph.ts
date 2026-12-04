@@ -113,7 +113,8 @@ export function convertManifestToBundleGraph(
   for (const bundleName of names) {
     const bundle = graph[bundleName];
     const deps = new Set<string>();
-    const kindMarker = getKindMarker(bundle, manifest);
+    const kindMarker =
+      !manifest.eagerBundles?.includes(bundleName) && getKindMarker(bundle, manifest);
     if (kindMarker) {
       deps.add(kindMarker as any as string);
     }

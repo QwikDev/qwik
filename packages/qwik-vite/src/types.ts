@@ -29,6 +29,8 @@ export interface QwikManifest {
   preloader?: string;
   /** The Qwik loader bundle fileName */
   qwikLoader?: string;
+  /** The bundle fileNames every page links when its head opens */
+  eagerBundles?: string[];
   /** CSS etc to inject in the document head */
   injections?: GlobalInjections[];
   /** The version of the manifest */
@@ -56,6 +58,7 @@ export type ServerQwikManifest = Pick<
   | 'mapping'
   | 'preloader'
   | 'qwikLoader'
+  | 'eagerBundles'
 >;
 
 /**

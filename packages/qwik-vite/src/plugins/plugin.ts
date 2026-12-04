@@ -127,6 +127,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
+  const eagerChunkNames = new Set([CORE_CHUNK_NAME]);
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -1259,7 +1260,8 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         canonPath,
         getModuleInfo,
         qwikLoaderFileName,
-        preloaderFileName
+        preloaderFileName,
+        eagerChunkNames
       );
       if (extra) {
         Object.assign(manifest, extra);
@@ -1380,6 +1382,7 @@ export const isDev = ${JSON.stringify(isDev)};
         manifestHash: manifest.manifestHash,
         preloader: manifest.preloader,
         qwikLoader: manifest.qwikLoader,
+        eagerBundles: manifest.eagerBundles,
         bundleGraphAsset: manifest.bundleGraphAsset,
         injections: manifest.injections,
         mapping: manifest.mapping,
@@ -1467,7 +1470,7 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           includeDependenciesRecursively: false,
-          name: (id) => (CORE_CHUNK_MODULE.test(id) ? 'qwik-core' : null),
+          name: (id) => (CORE_CHUNK_MODULE.test(id) ? CORE_CHUNK_NAME : null),
           priority: 1,
         },
       ],
@@ -1552,6 +1555,7 @@ export const isDev = ${JSON.stringify(isDev)};
     onDiagnostics,
     resolveId,
     segmentCallbacks,
+    eagerChunkNames,
     transform,
     validateSource,
     setSourceMapSupport,
@@ -1741,6 +1745,7 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
 
+const CORE_CHUNK_NAME = 'qwik-core';
 const CORE_CHUNK_MODULE =
   /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
 

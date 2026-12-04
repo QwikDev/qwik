@@ -178,6 +178,9 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     getClientOutDir: () => clientOutDir,
     getClientPublicOutDir: () => clientPublicOutDir,
     registerBundleGraphAdder: (adder: BundleGraphAdder) => bundleGraphAdders.add(adder),
+    registerEagerChunk: (name: string) => {
+      qwikPlugin.eagerChunkNames.add(name);
+    },
     onSegment: (callback: SegmentCallback) => {
       qwikPlugin.segmentCallbacks.add(callback);
     },
@@ -1390,6 +1393,8 @@ export interface QwikVitePluginApi {
   getClientOutDir: () => string | null;
   getClientPublicOutDir: () => string | null;
   registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
+  /** Name a `codeSplitting` group whose chunk every page links when its head opens. */
+  registerEagerChunk: (name: string) => void;
   /** Register a callback that fires for each segment emitted during transform. */
   onSegment: (callback: SegmentCallback) => void;
   /** @internal */

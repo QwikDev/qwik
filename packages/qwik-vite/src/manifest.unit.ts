@@ -19,7 +19,8 @@ describe('generateManifestFromBundles', () => {
   const generate = (
     bundles: Record<string, ReturnType<typeof chunk>>,
     qwikLoaderFileName?: string,
-    preloaderFileName?: string
+    preloaderFileName?: string,
+    eagerChunkNames?: string[]
   ) =>
     generateManifestFromBundles(
       path as any,
@@ -31,7 +32,8 @@ describe('generateManifestFromBundles', () => {
       (p) => p,
       () => null,
       qwikLoaderFileName,
-      preloaderFileName
+      preloaderFileName,
+      eagerChunkNames
     );
 
   test('identifies the preloader by group name and the loader by its emit file name', () => {
@@ -153,6 +155,64 @@ describe('generateManifestFromBundles', () => {
     );
     expect(manifest.bundles['page.js'].qrlImports).toEqual(['seg-entry.js']);
     expect(manifest.bundles['seg-entry.js'].origins).toEqual([path.join('app', 'page.tsx_seg.js')]);
+  });
+
+  test('maps a handler to the chunk that exports it with core: a chunk exporting run_qrl_run_x among other names gets the mapping, not a one-export file', () => {
+    const manifest = generateManifestFromBundles(
+      path as any,
+      [{ name: 'run_qrl_run_x' }] as any,
+      [],
+      {
+        'q-core.js': { ...chunk('qwik-core', 'q-core.js'), exports: ['a', 'run_qrl_run_x'] },
+        'q-run-entry.js': { ...chunk('run', 'q-run-entry.js'), exports: ['run_qrl_run_x'] },
+      } as any,
+      { rootDir: '/', outDir: '/' } as any,
+      () => {},
+      (p) => p,
+      () => null
+    );
+
+    expect(manifest.mapping['run_qrl_run_x']).toBe('q-core.js');
+  });
+
+  describe('eagerBundles', () => {
+    const core = chunk('qwik-core', 'q-core.js');
+    const router = chunk('qwik-router', 'q-router.js');
+    const app = chunk('app', 'q-app.js');
+
+    test("lists core's chunk: a chunk named 'qwik-core' in q-core.js gives ['q-core.js']", () => {
+      const manifest = generate({ 'q-app.js': app, 'q-core.js': core }, undefined, undefined, [
+        'qwik-core',
+      ]);
+
+      expect(manifest.eagerBundles).toEqual(['q-core.js']);
+    });
+
+    test("lists a chunk another plugin registered, after core's: 'qwik-router' registered gives core's file, then the router's", () => {
+      const manifest = generate(
+        { 'q-router.js': router, 'q-app.js': app, 'q-core.js': core },
+        undefined,
+        undefined,
+        ['qwik-core', 'qwik-router']
+      );
+
+      expect(manifest.eagerBundles).toEqual(['q-core.js', 'q-router.js']);
+    });
+
+    test("skips a registered name with no chunk: 'qwik-router' registered in a build without the router gives core's file alone", () => {
+      const manifest = generate({ 'q-app.js': app, 'q-core.js': core }, undefined, undefined, [
+        'qwik-core',
+        'qwik-router',
+      ]);
+
+      expect(manifest.eagerBundles).toEqual(['q-core.js']);
+    });
+
+    test('is empty without a core chunk: a build whose own groups took core gives []', () => {
+      const manifest = generate({ 'q-app.js': app }, undefined, undefined, ['qwik-core']);
+
+      expect(manifest.eagerBundles).toEqual([]);
+    });
   });
 
   test('leaves out dynamic imports that tree-shaking removed from the code', () => {

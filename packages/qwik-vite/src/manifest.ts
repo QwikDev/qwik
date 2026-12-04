@@ -308,7 +308,8 @@ export function generateManifestFromBundles(
   canonPath: (p: string) => string,
   getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
   qwikLoaderFileName?: string,
-  preloaderFileName?: string
+  preloaderFileName?: string,
+  eagerChunkNames: Iterable<string> = []
 ) {
   // Note that this will be the order of the JSON file
   const manifest: QwikManifest = {
@@ -322,6 +323,7 @@ export function generateManifestFromBundles(
     },
     preloader: undefined,
     qwikLoader: undefined,
+    eagerBundles: [],
     bundleGraphAsset: undefined,
     injections,
     mapping: {},
@@ -351,6 +353,14 @@ export function generateManifestFromBundles(
     if (outputBundle.name === 'qwik-preloader') {
       preloaderBundleName = bundleFileName;
       manifest.preloader = bundleFileName;
+    }
+  }
+  for (const chunkName of eagerChunkNames) {
+    const eagerBundle = Object.values(outputBundles).find(
+      (outputBundle) => outputBundle.type === 'chunk' && outputBundle.name === chunkName
+    );
+    if (eagerBundle) {
+      manifest.eagerBundles!.push(getBundleName(eagerBundle.fileName)!);
     }
   }
   // Facades keep export names; a merged facade leaves no file.

@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { addRouterChunkGroup, getRouterChunkName } from './router-chunk';
+import {
+  addRouterChunkGroup,
+  getRouterChunkName,
+  registerRouterChunkAsEager,
+} from './router-chunk';
 
 const INSTALLED = '/app/node_modules/@qwik.dev/router/lib';
 
@@ -93,5 +97,24 @@ describe('addRouterChunkGroup', () => {
       dir: 'out-a',
       codeSplitting: { groups: [routerChunkGroup] },
     });
+  });
+});
+
+describe('registerRouterChunkAsEager', () => {
+  const registeredWith = (experimental?: Record<string, boolean>) => {
+    const registered: string[] = [];
+    registerRouterChunkAsEager({
+      getOptions: () => ({ experimental }),
+      registerEagerChunk: (name: string) => registered.push(name),
+    } as any);
+    return registered;
+  };
+
+  test("registers the router's chunk as eager: the default options register 'qwik-router'", () => {
+    expect(registeredWith()).toEqual(['qwik-router']);
+  });
+
+  test("leaves the router's chunk to speculative preloads with SPA off: experimental noSPA registers nothing", () => {
+    expect(registeredWith({ noSPA: true })).toEqual([]);
   });
 });

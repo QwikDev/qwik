@@ -1238,15 +1238,15 @@ describe('shared-serialization', () => {
           {number} 1
           EffectSubscriptionNoData [
             RootRef 1
-            Constant ':'
+            Constant '.'
           ]
           EffectSubscriptionNoData [
             RootRef 2
-            Constant ':'
+            Constant '.'
           ]
           EffectSubscriptionNoData [
             RootRef 3
-            Constant ':'
+            Constant '.'
           ]
         ]
         8 {string} "mock-chunk"

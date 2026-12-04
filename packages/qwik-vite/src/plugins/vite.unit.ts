@@ -1186,7 +1186,7 @@ describe('qwik libraries as server externals', () => {
     }
   };
 
-  test('only builds that bundle the development core bundle the libraries', async () => {
+  test('bundles JSR sources in production and every Qwik library in development', async () => {
     const fs = await import('node:fs');
     const os = await import('node:os');
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qwik-vite-externals-'));
@@ -1195,7 +1195,12 @@ describe('qwik libraries as server externals', () => {
         path.join(root, 'package.json'),
         JSON.stringify({
           name: 'app',
-          dependencies: { 'core-lib': '*', 'plain-dep': '*' },
+          dependencies: {
+            'core-lib': '*',
+            'plain-dep': '*',
+            '@jsr/example__built': '*',
+            '@yozora-tech/qfluent': 'npm:@jsr/yozora-tech__qfluent@^0.1.4',
+          },
           devDependencies: { 'dev-lib': '*' },
         })
       );
@@ -1206,18 +1211,101 @@ describe('qwik libraries as server externals', () => {
         devDependencies: { '@qwik.dev/core': '*' },
       });
       await writeInstalledPackage(fs, root, 'plain-dep', { qwik: undefined });
-      const libraries = ['core-lib', 'dev-lib'];
+      await fs.promises.mkdir(path.join(root, 'node_modules', 'core-lib', 'src'));
+      await writeInstalledPackage(fs, root, '@jsr/example__built', {
+        peerDependencies: { '@qwik.dev/core': '*' },
+      });
+      const jsrPackageDir = path.join(root, 'node_modules', '@jsr', 'yozora-tech__qfluent');
+      await fs.promises.mkdir(path.join(jsrPackageDir, 'src'), { recursive: true });
+      await fs.promises.writeFile(
+        path.join(jsrPackageDir, 'package.json'),
+        JSON.stringify({
+          name: '@jsr/yozora-tech__qfluent',
+          peerDependencies: { '@qwik.dev/core': '*', '@qwik.dev/router': '*' },
+        })
+      );
+      await fs.promises.writeFile(path.join(jsrPackageDir, 'src', 'index.js'), 'export {};');
+      const aliasPath = path.join(root, 'node_modules', '@yozora-tech', 'qfluent');
+      await fs.promises.mkdir(path.dirname(aliasPath), { recursive: true });
+      await fs.promises.symlink(
+        path.relative(path.dirname(aliasPath), jsrPackageDir),
+        aliasPath,
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      const libraries = ['@jsr/example__built', '@yozora-tech/qfluent', 'core-lib', 'dev-lib'];
 
       // A production build leaves externals to Vite's defaults and the user's config
-      const production = await runConfigHook(root, 'build', 'production');
+      const externalsPlugin = await createExternalsPlugin();
+      const production = await runConfigHook(root, 'build', 'production', externalsPlugin);
       assert.deepEqual([...production.optimizeDeps.exclude].sort(), libraries);
-      assert.deepEqual(production.ssr.noExternal, []);
+      assert.deepEqual(production.ssr.noExternal, ['@yozora-tech/qfluent']);
+      for (const environment of ['ssr', 'ssg']) {
+        const config = externalsPlugin.configEnvironment(environment, {
+          resolve: { noExternal: ['user-lib'] },
+        });
+        assert.deepEqual(config.resolve.noExternal, ['user-lib', '@yozora-tech/qfluent']);
+      }
+      assert.equal(
+        externalsPlugin.configEnvironment('ssg', { resolve: { noExternal: true } }),
+        undefined
+      );
 
       // The dev server and development builds bundle the development core, so every library too
       const devServer = await runConfigHook(root, 'serve', 'development');
       assert.deepEqual([...devServer.ssr.noExternal].sort(), libraries);
       const devBuild = await runConfigHook(root, 'build', 'development');
       assert.deepEqual([...devBuild.ssr.noExternal].sort(), libraries);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test('optimizes JSR source packages installed under an npm alias', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qwik-vite-jsr-alias-'));
+    try {
+      const name = '@example/library';
+      await fs.promises.writeFile(
+        path.join(root, 'package.json'),
+        JSON.stringify({ name: 'app', dependencies: { [name]: 'npm:@jsr/example__library@1' } })
+      );
+      await writeInstalledPackage(fs, root, name, {
+        name: '@jsr/example__library',
+        qwik: undefined,
+        peerDependencies: { '@qwik.dev/core': '*' },
+      });
+      const sourceDir = path.join(root, 'node_modules', name, 'src');
+      await fs.promises.mkdir(sourceDir);
+      const id = path.join(sourceDir, 'index.js');
+      const code = `import { component$ } from '@qwik.dev/core';
+export const Greeting = component$(() => 'hello from JSR');`;
+      await fs.promises.writeFile(id, code);
+      const [plugin, , externalsPlugin] = qwikVite({
+        tsOptimizer: true,
+        optimizerOptions: { sys: mockOptimizerOptions().sys },
+      });
+      await plugin.config.call(
+        configHookPluginContext,
+        { root, build: { ssr: true } },
+        { command: 'build', mode: 'production' }
+      );
+      const config = await runConfigHook(root, 'build', 'production', await externalsPlugin);
+      assert.deepEqual(config.ssr.noExternal, [name]);
+      const result = await plugin.transform.call(
+        { addWatchFile() {}, emitFile() {} },
+        await fs.promises.readFile(id, 'utf-8'),
+        id
+      );
+      assert.include(result?.code, 'componentQrl');
+      assert.include(result?.code, 'hello from JSR');
+      for (const other of [
+        path.join(root, 'node_modules', 'plain-dep', 'src', 'index.js'),
+        path.join(sourceDir + '-other', 'index.js'),
+        path.join(sourceDir, 'index.js.map'),
+      ]) {
+        assert.isUndefined(await plugin.transform.call({}, code, other));
+      }
     } finally {
       await fs.promises.rm(root, { recursive: true, force: true });
     }

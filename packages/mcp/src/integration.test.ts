@@ -498,3 +498,49 @@ test('IPv6 loopback discovery works', async () => {
     await server.close();
   }
 });
+
+test('keeps one discovery file across a restart: server.restart() replaces the file, and its endpoint answers', async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  await rm(directory, { recursive: true, force: true });
+  // Rejects while a file is half written, so polling retries.
+  const discovered = async () => {
+    const files = await readdir(directory).catch(() => [] as string[]);
+    return Promise.all(
+      files.map(async (file) => ({
+        file,
+        url: JSON.parse(await readFile(join(directory, file), 'utf8')).url as string,
+      }))
+    );
+  };
+  // 403 means the endpoint answered; 0 means nothing listens there any more.
+  const status = async (url: string) => {
+    try {
+      return (await fetch(url, { method: 'POST' })).status;
+    } catch {
+      return 0;
+    }
+  };
+  const server = await createServer({
+    configFile: false,
+    root,
+    plugins: [qwikMcp()],
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
+  try {
+    await server.listen();
+    await expect.poll(discovered, { timeout: 15000 }).toHaveLength(1);
+    const [before] = await discovered();
+    await server.restart();
+    // The old file goes and the new one arrives asynchronously.
+    await expect
+      .poll(discovered, { timeout: 15000 })
+      .toMatchObject([{ file: expect.not.stringContaining(before.file) }]);
+    const [after] = await discovered();
+    expect(await status(after.url)).toBe(403);
+  } finally {
+    await server.close();
+  }
+  await expect.poll(discovered, { timeout: 15000 }).toEqual([]);
+}, 30000);

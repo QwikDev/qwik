@@ -155,6 +155,9 @@ export const loadBundleGraph = (
         replayPendingBundles();
       })
       .catch((error) => {
+        if (serializedResponse !== graphRequest) {
+          return;
+        }
         console.warn(error);
         isWaitingForGraph = false;
         nextTriggerMacroTask();

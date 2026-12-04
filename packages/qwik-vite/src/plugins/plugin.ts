@@ -127,7 +127,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
-  const eagerChunkNames = new Set([CORE_CHUNK_NAME]);
+  const eagerChunkNames = new Set(['qwik-core']);
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -966,6 +966,13 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     return null;
   };
 
+  const getCoreChunkName = (id: string) =>
+    /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/.test(
+      id
+    )
+      ? 'qwik-core'
+      : null;
+
   let theManifest: string | null | undefined;
   let transformCount = 0;
   const transform = async function (
@@ -1164,7 +1171,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               type: 'chunk',
               // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
               preserveSignature:
-                isReExportSegment(mod.code) && !CORE_CHUNK_MODULE.test(key)
+                isReExportSegment(mod.code) && !getCoreChunkName(key)
                   ? 'strict'
                   : 'allow-extension',
             });
@@ -1470,7 +1477,7 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           includeDependenciesRecursively: false,
-          name: (id) => (CORE_CHUNK_MODULE.test(id) ? CORE_CHUNK_NAME : null),
+          name: getCoreChunkName,
           priority: 1,
         },
       ],
@@ -1744,10 +1751,6 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
-
-const CORE_CHUNK_NAME = 'qwik-core';
-const CORE_CHUNK_MODULE =
-  /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
 
 /** Re-exported styles hold a live binding; only computed styles read imports on load. */
 const isStylesValueSegment = (segment: SegmentAnalysis, code: string | null) =>

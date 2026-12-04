@@ -2052,6 +2052,82 @@ describe.each([
       );
     });
 
+    it.each([false, true])(
+      'should skip projected components after removing their Slot (same tick: %s)',
+      async (sameTick) => {
+        const Item = component$(({ tick, id }: { tick: number; id: string }) => {
+          (globalThis as any).projectedItemRenders.push(`${id}:${tick}`);
+          return <span id={id}>{tick % 2 === 0 ? <b>even</b> : <i>odd</i>}</span>;
+        });
+        const Boundary = component$((props: { show: Signal<boolean> }) => (
+          <section>
+            {props.show.value ? (
+              <Fragment key="projected">
+                <Slot />
+              </Fragment>
+            ) : (
+              <Fragment key="replacement">Other tab</Fragment>
+            )}
+          </section>
+        ));
+        const Parent = component$(() => {
+          const show = useSignal(true);
+          const tick = useSignal(0);
+          return (
+            <>
+              <button
+                id="switch"
+                onClick$={() => {
+                  show.value = !show.value;
+                  if (sameTick) {
+                    tick.value++;
+                  }
+                }}
+              />
+              <button id="tick" onClick$={() => tick.value++} />
+              <Boundary show={show}>
+                <Item id="direct" tick={tick.value} />
+                <div>
+                  <Item id="projected" tick={tick.value} />
+                </div>
+              </Boundary>
+              <Item id="visible" tick={tick.value} />
+            </>
+          );
+        });
+
+        (globalThis as any).projectedItemRenders = [];
+        const { document, container } = await render(<Parent />, { debug: DEBUG });
+        expect(document.querySelector('#direct')?.textContent).toBe('even');
+        expect(document.querySelector('#projected')?.textContent).toBe('even');
+        (globalThis as any).projectedItemRenders = [];
+
+        await trigger(document.body, '#switch', 'click');
+        await waitForDrain(container);
+        expect(document.querySelector('#direct')).toBeFalsy();
+        expect(document.querySelector('#projected')).toBeFalsy();
+        expect(document.querySelector('section')?.textContent).toBe('Other tab');
+        expect((globalThis as any).projectedItemRenders).toEqual(sameTick ? ['visible:1'] : []);
+
+        (globalThis as any).projectedItemRenders = [];
+        await trigger(document.body, '#tick', 'click');
+        await waitForDrain(container);
+        const expectedTick = sameTick ? 2 : 1;
+        expect(document.querySelector('#visible')?.textContent).toBe(sameTick ? 'even' : 'odd');
+        expect((globalThis as any).projectedItemRenders).toEqual([`visible:${expectedTick}`]);
+
+        await trigger(document.body, '#switch', 'click');
+        expect(document.querySelector('#direct')?.textContent).toBe('odd');
+        expect(document.querySelector('#projected')?.textContent).toBe('odd');
+        await trigger(document.body, '#tick', 'click');
+        await waitForDrain(container);
+        expect(document.querySelector('#direct')?.textContent).toBe('even');
+        expect(document.querySelector('#projected')?.textContent).toBe('even');
+        expect(document.querySelector('#visible')?.textContent).toBe('even');
+        delete (globalThis as any).projectedItemRenders;
+      }
+    );
+
     it('should render projection after child removes and restores slot', async () => {
       const Child = component$(() => {
         const show = useSignal(true);

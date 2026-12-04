@@ -97,7 +97,10 @@ import {
 } from './vnode-utils';
 import { isObjectEmpty } from '../shared/utils/objects';
 import { EMPTY_OBJ } from '../shared/utils/flyweight';
-import { setInlineComponentData } from '../shared/cursor/chore-execution';
+import {
+  resumeProjectedComponents,
+  setInlineComponentData,
+} from '../shared/cursor/chore-execution';
 import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
@@ -835,6 +838,8 @@ function expectSlot(diffContext: DiffContext) {
       diffContext.$vNewNode$,
       getInsertBefore(diffContext)
     );
+
+    resumeProjectedComponents(vProjectedNode, diffContext.$container$);
 
     const isUnclaimedProjection =
       oldParent && vnode_isElementVNode(oldParent) && vnode_getElementName(oldParent) === QTemplate;

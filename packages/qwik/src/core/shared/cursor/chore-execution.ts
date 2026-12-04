@@ -36,6 +36,20 @@ import { reconcileKeyedLoopToParent } from '../../client/reconcile-keyed-loop';
 import { _getProps } from '../jsx/props-proxy';
 import type { EachProps } from '../../control-flow/each';
 import type { DomContainer } from '../../client/dom-container';
+import { markVNodeDirty } from '../vnode/vnode-dirty';
+
+const DEFERRED_COMPONENTS_KEY = ':deferredComponents';
+
+export function resumeProjectedComponents(projection: VNode, container: Container): void {
+  projection.flags &= ~VNodeFlags.Deleted;
+  const deferred = projection.props?.[DEFERRED_COMPONENTS_KEY] as Set<VNode> | undefined;
+  if (deferred) {
+    delete projection.props![DEFERRED_COMPONENTS_KEY];
+    for (const component of deferred) {
+      markVNodeDirty(container, component, ChoreBits.COMPONENT);
+    }
+  }
+}
 
 interface InlineComponentData {
   componentFn: Function;
@@ -184,6 +198,19 @@ export function executeComponentChore(
   journal: VNodeJournal,
   cursor: Cursor
 ): ValueOrPromise<unknown> {
+  // Removed projections retain subscriptions until their owner cleans up.
+  for (let current: VNode | null = vNode; current; current = current.parent) {
+    if (current.flags & VNodeFlags.Deleted) {
+      if (current.slotParent) {
+        const props = (current.props ||= {});
+        const deferred = (props[DEFERRED_COMPONENTS_KEY] ||= new Set<VNode>()) as Set<VNode>;
+        deferred.add(vNode);
+      }
+      vNode.dirty &= ~ChoreBits.COMPONENT;
+      return;
+    }
+  }
+
   const host = vNode as HostElement;
   const componentQRL = container.getHostProp<QRLInternal<OnRenderFn<unknown>> | null>(
     host,

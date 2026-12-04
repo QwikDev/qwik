@@ -8,6 +8,7 @@ import {
   vnode_isVNode,
 } from '../../client/vnode-utils';
 import { _EFFECT_BACK_REF } from '../../internal';
+import { requestPreload } from '../../preloader/bridge';
 import type { BackRef } from '../../reactive-primitives/backref';
 import type { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
 import type { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
@@ -44,6 +45,8 @@ import { allocate, beginDeserialization, endDeserialization, resolvers } from '.
 import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
+
+export { beginDeserialization, endDeserialization };
 
 interface LoadingHolder {
   p: Promise<void>;
@@ -307,6 +310,9 @@ function* inflateRestoredIterator(
       task.$flags$ = v[1];
       task.$index$ = v[2];
       task.$el$ = v[3] as HostElement;
+      if (qTest ? !isServerPlatform() : !isServer) {
+        preloadTaskChain(container, task);
+      }
       break;
     }
     case TypeIds.Component:
@@ -617,6 +623,14 @@ function restoreEffectBackRefForConsumer(effect: EffectSubscription): void {
   consumerBackRef[_EFFECT_BACK_REF] ||= new Map();
   consumerBackRef[_EFFECT_BACK_REF].set(effect.property, effect);
 }
+
+const preloadTaskChain = (container: DeserializeContainer, task: Task) => {
+  const qrl = task.$qrl$;
+  if (qrl.$chunk$) {
+    requestPreload(qrl.$chunk$, 1);
+  }
+  (container.$collectedTasks$ ||= []).push(task);
+};
 
 function restoreEffectBackRefForEffects(
   effects: Set<EffectSubscription> | null | undefined,

@@ -3,6 +3,7 @@ import type { CatchPhase } from './error/error-handling';
 import type { ContextId } from '../use/use-context';
 import type { EventHandler } from './jsx/types/jsx-qwik-attributes';
 import type { VNode } from './vnode/vnode';
+import type { Task } from '../use/use-task';
 
 /** @internal */
 export const enum EffectProperty {
@@ -14,6 +15,8 @@ export interface DeserializeContainer {
   $getObjectById$: (id: number | string) => unknown;
   $getForwardRef$: (id: number) => number | string | undefined;
   $pendingStoreTargets$?: Map<object, { t: number; v: unknown }>;
+  $collectedTasks$?: Task[];
+  $isRestoringTasks$?: boolean;
   $streamingObjectRefs$?: WeakMap<object, object[]>;
   element: HTMLElement | null;
   getSyncFn: (id: number) => (...args: unknown[]) => unknown;

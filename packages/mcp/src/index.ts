@@ -13,6 +13,9 @@ import { isLoopback } from './access';
 
 const bridgeId = 'virtual:qwik-mcp';
 const endpoint = '/__qwik_mcp';
+// Any local page can register, so bound what each one stores.
+const pageUrlLimit = 8192;
+const pageIdLimit = 200;
 /** Read-only inspection for local development, independent of the DevTools UI. */
 export function qwikMcp(): Plugin {
   let server: ViteDevServer;
@@ -193,7 +196,9 @@ export function qwikMcp(): Plugin {
         if (
           !localSockets.has(client.socket) ||
           typeof page?.pageId !== 'string' ||
-          typeof page.url !== 'string'
+          typeof page.url !== 'string' ||
+          page.pageId.length > pageIdLimit ||
+          page.url.length > pageUrlLimit
         ) {
           return;
         }

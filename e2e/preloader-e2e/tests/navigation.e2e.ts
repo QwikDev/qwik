@@ -52,6 +52,12 @@ const FROM: Record<'off' | 'visible' | 'intent' | 'nav', Fixture> = {
   },
   nav: { id: 'navigation/from-nav', path: '/navigation/from/nav/', sources: NAVIGATION_SOURCES },
 };
+const FROM_REWRITTEN: Fixture = {
+  id: 'navigation/from-rewritten',
+  path: '/navigation/from/rewritten/',
+  sources: NAVIGATION_SOURCES,
+};
+const TO_SMALL_SOURCES = ['src/routes/navigation/to-small/'];
 const TO_TREE: Fixture = {
   id: 'navigation/to-tree',
   path: '/navigation/to-tree/',
@@ -642,6 +648,21 @@ test.describe('Link that prefetches when visible', () => {
     expect(lastComponent).toBeGreaterThanOrEqual(0);
     expect(firstOtherQrl).toBeGreaterThanOrEqual(0);
     expect(lastComponent).toBeLessThan(firstOtherQrl);
+  });
+});
+
+test.describe('Link that prefetches when visible', () => {
+  test('a Link to a URL the server rewrites: the chunks of the page it is rewritten to are preloaded before any click', async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+    const { gate } = await openFixture(page, FROM_REWRITTEN, 'warm');
+    await releaseAll(gate);
+    expect(
+      requests.some((url) => new URL(url).pathname === '/navigation/pretty/q-route.json')
+    ).toBe(true);
+    expect(requests.some((url) => chunkComesFrom(url, TO_SMALL_SOURCES))).toBe(true);
   });
 });
 

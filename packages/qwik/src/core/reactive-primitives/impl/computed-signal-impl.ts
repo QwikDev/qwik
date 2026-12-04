@@ -1,5 +1,6 @@
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
 import { qwikDebugToString } from '../../debug';
+import { requestPreload } from '../../preloader/bridge';
 import { assertTrue } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import { toBoundaryError } from '../../shared/error/error-handling';
@@ -218,13 +219,21 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     invalidateDerived(this);
   }
 
-  /** Recompute now; a thrown QRL promise retries. Async signals only resolve CHECK here. */
+  /** Recompute sync signals and check async sources without starting their jobs. */
   $pull$(): void {
     const ctx = newInvokeContext();
     ctx.$container$ = this.$container$ || undefined;
     const compute =
       this.$flags$ & AsyncSignalFlags.ASYNC_MODE
-        ? () => pullSourcesIfCheck(this)
+        ? () => {
+            if (this.$flags$ & ComputedSignalFlags.CHECK) {
+              const { $chunk$, resolved } = this.$computeQrl$;
+              if ($chunk$ && !resolved && (qTest ? !isServerPlatform() : isBrowser)) {
+                requestPreload($chunk$, 0.8);
+              }
+              pullSourcesIfCheck(this);
+            }
+          }
         : this.$computeIfNeeded$;
     // @ts-expect-error it's confused about args any[] vs []
     const running = retryOnPromise(invokeApply.bind(this, ctx, compute));

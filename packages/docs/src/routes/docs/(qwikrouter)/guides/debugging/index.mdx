@@ -172,3 +172,4 @@ export default defineConfig(() => {
 ```
 
 The next build writes `stats.html` to your project root. Open it in a browser to see the same treemap.
+One catch: a Qwik app builds twice, once for the client and once for the server, and both builds write to the same `stats.html`, so the second build overwrites the first. After `qwik build preview`, the report you open shows the server bundle, not the client chunk behind the warning. To keep the client report, run the client build on its own (`npm run build.client`), or give each build its own file, for example `visualizer({ filename: 'stats.client.html' })`.

@@ -24,6 +24,8 @@ import {
   getCursorData,
   blockEarlyCommit,
   canCommitEarly,
+  getHeldProjections,
+  hasWaitingHosts,
   type CursorData,
 } from './cursor-props';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
@@ -351,7 +353,10 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
   while (count-- > 0) {
     const nextVNode = dirtyChildren[index];
     if (nextVNode.dirty & ChoreBits.DIRTY_MASK) {
-      if (container && splitCursorBoundary(container, nextVNode)) {
+      if (
+        (hasWaitingHosts() && holdForWaitingHost(nextVNode)) ||
+        (container && splitCursorBoundary(container, nextVNode))
+      ) {
         index++;
         if (index === len) {
           index = 0;
@@ -372,6 +377,22 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
   parent!.nextDirtyChildIndex = 0;
   __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(parent!);
   return getNextVNode(parent!, cursor, container);
+}
+
+/** Holds content that needs a waiting host's contexts until that host renders. */
+function holdForWaitingHost(vNode: VNode): boolean {
+  let root = vNode;
+  while (root.parent) {
+    root = root.parent;
+  }
+  const held = root.slotParent && getHeldProjections(root.slotParent);
+  if (!held) {
+    return false;
+  }
+  if (!held.includes(vNode)) {
+    held.push(vNode);
+  }
+  return true;
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {

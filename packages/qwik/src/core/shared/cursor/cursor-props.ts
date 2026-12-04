@@ -19,6 +19,40 @@ export const NODE_DIFF_DATA_KEY = ':nodeDiff';
 export const HOST_SIGNAL = ':signal';
 export const INLINE_COMPONENT_DATA_KEY = ':inlineComponentData';
 
+/** Projected content a host holds while its render waits for a value. */
+const HELD_PROJECTIONS_KEY = ':heldProjections';
+
+/** Lets the walk skip looking for waiting hosts while there are none. */
+const waitingHosts = /*#__PURE__*/ registerSingleton('waitingHosts', () => ({ count: 0 }));
+
+/** Marks the host's render as waiting for a value. */
+export function holdProjections(host: VNode): void {
+  const props = (host.props ||= {});
+  if (!props[HELD_PROJECTIONS_KEY]) {
+    props[HELD_PROJECTIONS_KEY] = [];
+    waitingHosts.count++;
+  }
+}
+
+export function hasWaitingHosts(): boolean {
+  return waitingHosts.count > 0;
+}
+
+/** @returns The content the host holds, or null when its render is not waiting. */
+export function getHeldProjections(host: VNode): VNode[] | null {
+  return (host.props?.[HELD_PROJECTIONS_KEY] as VNode[] | undefined) || null;
+}
+
+/** Ends the host's wait and returns the content it held, if it was waiting. */
+export function takeHeldProjections(host: VNode): VNode[] | null {
+  const held = getHeldProjections(host);
+  if (held && host.props) {
+    delete host.props[HELD_PROJECTIONS_KEY];
+    waitingHosts.count--;
+  }
+  return held;
+}
+
 /** Qwik loader events to (re)register once the cursor's journal is flushed to the DOM. */
 const pendingQwikLoaderEvents = /*#__PURE__*/ registerSingleton(
   'pendingQwikLoaderEvents',

@@ -6,7 +6,7 @@ import type { Consumer } from '../reactive-primitives/types';
 import type { OnRenderFn } from '../shared/component.public';
 import { isCursor } from '../shared/cursor/cursor';
 import { abandonCursor } from '../shared/cursor/cursor-queue';
-import { getCursorData } from '../shared/cursor/cursor-props';
+import { getCursorData, takeHeldProjections } from '../shared/cursor/cursor-props';
 import { ELEMENT_SEQ, OnRenderProp, QSlot, QTemplate } from '../shared/utils/markers';
 import { isSlotProp } from '../shared/utils/prop';
 import { isObject } from '../shared/utils/types';
@@ -119,6 +119,17 @@ export function cleanup(
               } else if (obj instanceof WrappedSignalImpl) {
                 clearAllEffects(container, obj as Consumer);
               }
+            }
+          }
+        }
+
+        // Relink held content so its visible task cleanups still run.
+        const heldProjections = takeHeldProjections(vCursor);
+        if (heldProjections && cursorRoot) {
+          for (let i = 0; i < heldProjections.length; i++) {
+            const projection = heldProjections[i];
+            if (projection.dirty & ChoreBits.DIRTY_MASK) {
+              propagateToCursorRoot(projection, cursorRoot);
             }
           }
         }

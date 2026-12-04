@@ -6,6 +6,7 @@ import type { OnRenderFn } from '../component.public';
 import type { Props } from '../jsx/jsx-runtime';
 import type { QRLInternal } from '../qrl/qrl-class';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
+import { markVNodeDirty } from '../vnode/vnode-dirty';
 import { ELEMENT_SEQ, ELEMENT_PROPS, OnRenderProp, QScopedStyle } from '../utils/markers';
 import { addComponentStylePrefix } from '../utils/scoped-styles';
 import { isPromise, maybeThen, retryOnPromise, safeCall } from '../utils/promises';
@@ -26,7 +27,10 @@ import {
   NODE_PROPS_DATA_KEY,
   type CursorData,
   INLINE_COMPONENT_DATA_KEY,
+  holdProjections,
+  takeHeldProjections,
 } from './cursor-props';
+import { NOT_READY } from '../../reactive-primitives/types';
 import { invoke, newInvokeContext, untrack } from '../../use/use-core';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import { cleanupDestroyable } from '../../use/utils/destroyable';
@@ -253,6 +257,7 @@ function executeComponentFunction(
   const result = safeCall(
     () => executeComponent(container, host, subscriptionHost, componentFn, props),
     (jsx) => {
+      returnHeldProjections(container, host as VNode);
       const styleScopedIdPrefix =
         scopedStyleIdPrefix === undefined
           ? addComponentStylePrefix(container.getHostProp<string>(host, QScopedStyle))
@@ -269,6 +274,10 @@ function executeComponentFunction(
       );
     },
     (err: any) => {
+      // Inline hosts own no projected content, so only components hold it.
+      if (err === NOT_READY && host === subscriptionHost) {
+        holdProjections(host as VNode);
+      }
       container.handleError(err, host);
     }
   );
@@ -278,6 +287,23 @@ function executeComponentFunction(
   }
 
   return;
+}
+
+/** Gives the walk back the projected content the host held while its render waited. */
+function returnHeldProjections(container: Container, host: VNode): void {
+  const held = takeHeldProjections(host);
+  if (!held) {
+    return;
+  }
+  for (let i = 0; i < held.length; i++) {
+    const projection = held[i];
+    const dirty = projection.dirty & ChoreBits.DIRTY_MASK;
+    if (dirty) {
+      // markVNodeDirty() skips vnodes that are already dirty, so clear the bits first.
+      projection.dirty &= ~dirty;
+      markVNodeDirty(container, projection, dirty);
+    }
+  }
 }
 
 /**

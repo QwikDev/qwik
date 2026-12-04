@@ -25,6 +25,11 @@ export const collectConsoleErrors = (page: Page) => {
   return messages;
 };
 
+/** Qwikloader drops clicks that arrive before it listens. */
+export const waitForQwikloader = async (page: Page): Promise<void> => {
+  await expect.poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots)).toBe(true);
+};
+
 export const releaseDeferred = async (page: Page, selector: string) => {
   const releaseButton = page.locator(selector);
   await expect(releaseButton).toBeVisible();

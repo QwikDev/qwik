@@ -815,7 +815,8 @@ export function prepareRouteLoaders(
       old?.active &&
       !old.isAborted &&
       old.routePath === routePath &&
-      (old.pageUrl === pageUrl.href
+      // Kept requests hold an older URL; compare with the last navigation.
+      (previous.pageUrl === pageUrl.href
         ? isImmutableLoader(id)
         : hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
     current.requests.set(

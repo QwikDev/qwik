@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path, { resolve } from 'node:path';
 import { assert, describe, expect, test, vi } from 'vitest';
@@ -37,6 +37,84 @@ test('defaults', async () => {
   assert.deepEqual(opts.manifestInput, null);
   assert.deepEqual(opts.manifestOutput, null);
   assert.deepEqual(opts.srcDir, normalizePath(resolve(cwd, 'src')));
+});
+
+describe('JSR source packages', () => {
+  test.each([
+    { target: 'client', buildMode: 'development' },
+    { target: 'client', buildMode: 'production' },
+    { target: 'ssr', buildMode: 'development' },
+    { target: 'ssr', buildMode: 'production' },
+  ] as const)('optimizes component QRLs for $target in $buildMode', async (options) => {
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'qwik-jsr-source-'));
+    try {
+      await writeFile(path.join(rootDir, 'package.json'), JSON.stringify({ name: 'app' }));
+      const plugin = await mockPlugin(process.platform, true, true);
+      await plugin.normalizeOptions({ rootDir, ...options });
+
+      const result = await plugin.transform(
+        { addWatchFile() {}, emitFile() {} } as any,
+        `import { component$ } from '@qwik.dev/core';
+export const Greeting = component$(() => 'hello from JSR');`,
+        path.join(rootDir, 'node_modules/@jsr/example__library/src/index.js')
+      );
+
+      expect(result?.code).toContain('componentQrl');
+      expect(result?.code).not.toContain('component$(');
+      if (options.target === 'ssr') {
+        expect(result?.code).toContain('hello from JSR');
+      } else {
+        expect(result?.meta?.qwikdeps).toHaveLength(1);
+        const segment = await plugin.load({} as any, result!.meta!.qwikdeps[0]);
+        expect((segment as { code: string }).code).toContain('hello from JSR');
+      }
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    ['/app/node_modules/@jsr/example__library/src/index.js', true],
+    [
+      '/app/node_modules/.pnpm/@jsr+example__library@1/node_modules/@jsr/example__library/src/nested/index.js',
+      true,
+    ],
+    ['C:\\app\\node_modules\\@jsr\\example__library\\src\\index.js', true],
+    ['/app/node_modules/plain-dep/src/index.js', false],
+    ['/app/src/index.js', false],
+    ['/app/node_modules/@jsr/example__library/index.js', false],
+    ['/app/node_modules/@jsr/example__library/src/index.js.map', false],
+    ['/app/node_modules/@jsr/example__library/src/style.css', false],
+    ['/app/node_modules/@jsr/example__library/src-extra/index.js', false],
+    ['/app/node_modules/@jsr-extra/example__library/src/index.js', false],
+    ['/app/node_modules/plain-dep/index.qwik.js', true],
+    ['/app/node_modules/plain-dep/index.qwik.mjs', true],
+    ['/app/node_modules/plain-dep/index.qwik.cjs', true],
+    ['/app/src/index.ts', true],
+    ['/app/src/index.tsx', true],
+    ['/app/src/index.jsx', true],
+  ])('classifies %s as transformable: %s', async (id, expected) => {
+    const plugin = await mockPlugin();
+    expect(plugin.isCompiledModule(id)).toBe(expected);
+  });
+});
+
+test('does not transform JavaScript dependencies outside JSR source packages', async () => {
+  const rootDir = await mkdtemp(path.join(tmpdir(), 'qwik-jsr-source-'));
+  try {
+    const plugin = await mockPlugin(process.platform, true, true);
+    await plugin.normalizeOptions({ rootDir, srcDir: rootDir, target: 'ssr' });
+
+    const result = await plugin.transform(
+      { addWatchFile() {}, emitFile() {} } as any,
+      `import { $ } from '@qwik.dev/core'; export const handler = $(() => {});`,
+      path.join(rootDir, 'node_modules/plain-dep/src/index.js')
+    );
+
+    expect(result).toBeUndefined();
+  } finally {
+    await rm(rootDir, { recursive: true, force: true });
+  }
 });
 
 test('emits the client loader and preloader runtime entries once', async () => {

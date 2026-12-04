@@ -157,16 +157,30 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
   const userClientOutDir = qwikViteOpts.client?.outDir;
   // Cache the resolved plugin options from config() to reuse in configResolved()
   let cachedPluginOpts: QwikPluginOptions | null = null;
+  const jsrSourceDirs = new Set<string>();
+  const isLibraryModule = (id: string) => {
+    if (TRANSFORM_REGEX.test(id)) {
+      return true;
+    }
+    if (!id.endsWith('.js')) {
+      return false;
+    }
+    const normalizedId = id.replaceAll('\\', '/');
+    return [...jsrSourceDirs].some((dir) => normalizedId.startsWith(dir));
+  };
   const fileFilter: QwikVitePluginOptions['fileFilter'] = qwikViteOpts.fileFilter
-    ? (id, type) => TRANSFORM_REGEX.test(id) || qwikViteOpts.fileFilter!(id, type)
+    ? (id, type) => isLibraryModule(id) || qwikViteOpts.fileFilter!(id, type)
     : () => true;
   const injections: GlobalInjections[] = [];
   // Keyed by environment: shared plugins can run environment builds concurrently.
   const bundleFileNamesBeforeCssCleanup = new WeakMap<object, Set<string>>();
-  const qwikPlugin = createQwikPlugin({
-    tsOptimizer: qwikViteOpts.tsOptimizer,
-    ...qwikViteOpts.optimizerOptions,
-  });
+  const qwikPlugin = createQwikPlugin(
+    {
+      tsOptimizer: qwikViteOpts.tsOptimizer,
+      ...qwikViteOpts.optimizerOptions,
+    },
+    isLibraryModule
+  );
 
   const bundleGraphAdders = new Set<BundleGraphAdder>();
 
@@ -817,14 +831,15 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     },
   } as const satisfies VitePlugin<QwikVitePluginApi>;
 
-  return [vitePluginPre, vitePluginPost, checkExternals()];
+  return [vitePluginPre, vitePluginPost, checkExternals(jsrSourceDirs)];
 }
 
 /**
  * Qwik libraries ship pre-built `.qwik.mjs` code, so a production server build handles them like
  * any other dependency: Vite's defaults and the user's config decide what is external, and core and
  * the router share their runtime state with the copies an external library loads. The build warns
- * when the production server could not load an external library from node_modules.
+ * when the production server could not load an external library from node_modules. Source-form JSR
+ * libraries stay bundled to optimize their QRLs.
  *
  * The dev server and non-production builds bundle every Qwik library: their server bundle carries
  * the development core, which cannot share state with the production core Node loads for an
@@ -834,6 +849,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
  * its QRLs into segments.
  */
 type PackageJson = {
+  name?: string;
   version?: string;
   qwik?: string;
   dependencies?: Record<string, string>;
@@ -842,7 +858,7 @@ type PackageJson = {
 };
 type InstalledPackage = { dir: string; json: PackageJson };
 
-async function checkExternals() {
+async function checkExternals(jsrSourceDirs: Set<string>) {
   let fs: typeof import('fs').promises;
   let path: typeof import('path');
   let loaded = false;
@@ -942,9 +958,25 @@ async function checkExternals() {
       json.devDependencies?.[core1]
     );
 
-  async function isQwikDep(dep: string, dir: string) {
+  async function getQwikDep(dep: string, dir: string) {
     const installed = await readInstalledPackage(dep, dir);
-    return !!installed && isQwikPackage(installed.json);
+    return installed && isQwikPackage(installed.json) ? installed : undefined;
+  }
+
+  async function getJsrSourceDir(library: InstalledPackage) {
+    const libraryDir = await fs.realpath(library.dir).catch(() => library.dir);
+    const isJsrPackage =
+      library.json.name?.startsWith('@jsr/') ||
+      /[/\\]node_modules[/\\]@jsr[/\\][^/\\]+$/.test(libraryDir);
+    if (!isJsrPackage) {
+      return undefined;
+    }
+    const srcDir = path.join(libraryDir, 'src');
+    try {
+      return (await fs.stat(srcDir)).isDirectory() ? srcDir : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   const dependsOn = (json: PackageJson, dep: string) =>
@@ -1014,10 +1046,17 @@ async function checkExternals() {
         devOnlyDeps = installed.devOnly;
         const qwikDeps: string[] = [];
         bundledDeps.length = 0;
+        jsrSourceDirs.clear();
         for (const dep of installed.all) {
-          if (await isQwikDep(dep, root)) {
+          const library = await getQwikDep(dep, root);
+          if (library) {
             qwikDeps.push(dep);
-            if (!bundlesProductionCore) {
+            const sourceDir = await getJsrSourceDir(library);
+            if (sourceDir) {
+              jsrSourceDirs.add(sourceDir.replaceAll('\\', '/') + '/');
+              jsrSourceDirs.add(path.join(library.dir, 'src').replaceAll('\\', '/') + '/');
+            }
+            if (!bundlesProductionCore || sourceDir) {
               bundledDeps.push(dep);
             }
           }

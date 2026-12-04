@@ -260,4 +260,115 @@ describe('runV2Migration', () => {
     await migrate();
     expect(readFiles(project, Object.keys(files))).toEqual(migrated);
   });
+
+  describe('an app on v2 with files that still import Qwik 1', () => {
+    const v2App = {
+      'package.json': JSON.stringify({
+        devDependencies: { '@qwik.dev/core': '2.0.0-rc.1', '@qwik.dev/router': '2.0.0-rc.1' },
+        overrides: { '@builder.io/qwik': 'npm:@qwik.dev/core@2.0.0-rc.1' },
+        type: 'module',
+      }),
+      'vite.config.ts': [
+        `import { qwikRouter } from '@qwik.dev/router/vite';`,
+        `import { qwikVite } from '@qwik.dev/core/optimizer';`,
+        `export default { plugins: [qwikRouter(), qwikVite()] };`,
+      ].join('\n'),
+      'src/routes/layout.tsx': `import { component$, Slot } from '@qwik.dev/core';\nexport default component$(() => <Slot />);`,
+      'src/routes/error.tsx': `import { component$ } from '@qwik.dev/core';\nexport default component$(() => <p>error</p>);`,
+    };
+    const newBanner = `import { component$ } from '@builder.io/qwik';\nexport const NewBanner = component$(() => <p>new</p>);`;
+
+    test('migrates those files: src/new-banner.tsx importing component$ from @builder.io/qwik gets @qwik.dev/core', async () => {
+      project = createTmpProject({ ...v2App, 'src/new-banner.tsx': newBanner });
+      await migrate();
+      expect(project.read('src/new-banner.tsx')).toBe(
+        `import { component$ } from '@qwik.dev/core';\nexport const NewBanner = component$(() => <p>new</p>);`
+      );
+    });
+
+    test('renames the v1 exports in those files: QwikCityMockProvider from @builder.io/qwik-city becomes QwikRouterMockProvider from @qwik.dev/router', async () => {
+      project = createTmpProject({
+        ...v2App,
+        'src/banner.spec.tsx': `import { QwikCityMockProvider } from '@builder.io/qwik-city';\nexport const Wrapper = () => <QwikCityMockProvider />;`,
+      });
+      await migrate();
+      expect(project.read('src/banner.spec.tsx')).toBe(
+        `import { QwikRouterMockProvider } from '@qwik.dev/router';\nexport const Wrapper = () => <QwikRouterMockProvider />;`
+      );
+    });
+
+    test(`finds re-exports and lazy imports: export * from '@builder.io/qwik' and import('@builder.io/qwik-city') are rescoped`, async () => {
+      project = createTmpProject({
+        ...v2App,
+        'src/index.ts': `export * from '@builder.io/qwik';\nexport const load = () => import('@builder.io/qwik-city');`,
+      });
+      await migrate();
+      expect(project.read('src/index.ts')).toBe(
+        `export * from '@qwik.dev/core';\nexport const load = () => import('@qwik.dev/router');`
+      );
+    });
+
+    test('leaves the v2 files alone: src/routes/layout.tsx and vite.config.ts are unchanged', async () => {
+      project = createTmpProject({ ...v2App, 'src/new-banner.tsx': newBanner });
+      await migrate();
+      expect(readFiles(project, ['src/routes/layout.tsx', 'vite.config.ts'])).toEqual({
+        'src/routes/layout.tsx': v2App['src/routes/layout.tsx'],
+        'vite.config.ts': v2App['vite.config.ts'],
+      });
+    });
+
+    test('keeps the Qwik 1 overrides: "@builder.io/qwik": "npm:@qwik.dev/core@2.0.0-rc.1" stays in package.json', async () => {
+      project = createTmpProject({ ...v2App, 'src/new-banner.tsx': newBanner });
+      await migrate();
+      expect(project.read('package.json')).toBe(v2App['package.json']);
+    });
+
+    test('leaves Qwik 1 mentions outside those files alone: patches/lib.patch and README.md are unchanged', async () => {
+      const others = {
+        'patches/lib.patch': `+import { component$ } from '@builder.io/qwik';`,
+        'README.md': 'Built with `@builder.io/qwik`.',
+      };
+      project = createTmpProject({ ...v2App, ...others, 'src/new-banner.tsx': newBanner });
+      await migrate();
+      expect(readFiles(project, Object.keys(others))).toEqual(others);
+    });
+
+    test("keeps the app's error boundaries: src/routes/error.tsx importing @qwik.dev/core keeps its name", async () => {
+      project = createTmpProject({ ...v2App, 'src/new-banner.tsx': newBanner });
+      await migrate();
+      expect(project.read('src/routes/error.tsx')).toBe(v2App['src/routes/error.tsx']);
+      expect(project.exists('src/routes/_error.tsx')).toBe(false);
+    });
+
+    test('warns about Qwik 1 route files: src/routes/old/error.tsx importing @builder.io/qwik is migrated in place and named in a warning', async () => {
+      project = createTmpProject({
+        ...v2App,
+        'src/routes/old/error.tsx': `import { component$ } from '@builder.io/qwik';\nexport default component$(() => <p>old</p>);`,
+      });
+      vi.mocked(log.warn).mockClear();
+      await migrate();
+      expect(project.read('src/routes/old/error.tsx')).toBe(
+        `import { component$ } from '@qwik.dev/core';\nexport default component$(() => <p>old</p>);`
+      );
+      expect(vi.mocked(log.warn).mock.calls[0][0]).toContain('src/routes/old/error.tsx:');
+    });
+
+    test('lists the migrated files: the log names src/new-banner.tsx', async () => {
+      project = createTmpProject({ ...v2App, 'src/new-banner.tsx': newBanner });
+      vi.mocked(log.info).mockClear();
+      await migrate();
+      expect(vi.mocked(log.info)).toHaveBeenCalledWith(
+        expect.stringContaining('src/new-banner.tsx')
+      );
+    });
+
+    test('changes nothing on a second run', async () => {
+      const files = { ...v2App, 'src/new-banner.tsx': newBanner };
+      project = createTmpProject(files);
+      await migrate();
+      const migrated = readFiles(project, Object.keys(files));
+      await migrate();
+      expect(readFiles(project, Object.keys(files))).toEqual(migrated);
+    });
+  });
 });

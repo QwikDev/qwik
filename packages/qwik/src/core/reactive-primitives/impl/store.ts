@@ -261,7 +261,7 @@ const lengthSettingArrayMethods = new Map<unknown, Function>(
     method,
     function (this: StoreTarget, ...args: unknown[]) {
       const handler = getStoreHandler(this);
-      if (!handler) {
+      if (!handler || !Array.isArray(this)) {
         return method.apply(this, args);
       }
       handler.$inLengthSettingCall$++;

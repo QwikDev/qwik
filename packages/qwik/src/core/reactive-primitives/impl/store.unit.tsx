@@ -144,6 +144,18 @@ describe('v2/store', () => {
         expect(value.value).toBe('2,3');
       });
     });
+
+    it('notifies a non-array store when pop is called on it: { 0: 1, length: 1 }', async () => {
+      await withContainer(async () => {
+        const arrayStore = getOrCreateStore([1], StoreFlags.NONE, container);
+        const objectStore = getOrCreateStore<any>({ 0: 1, length: 1 }, StoreFlags.NONE, container);
+        effect$(() => log.push(objectStore[0]));
+        expect(log).toEqual([1]);
+        expect(arrayStore.pop.call(objectStore)).toBe(1);
+        await flushSignals();
+        expect(log).toEqual([1, undefined]);
+      });
+    });
   });
 
   function withContainer<T>(fn: () => T): T {

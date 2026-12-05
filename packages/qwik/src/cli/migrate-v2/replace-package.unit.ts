@@ -103,6 +103,19 @@ describe('replacePackage', () => {
   });
 });
 
+describe('replacePackage in listed files', () => {
+  let project: ReturnType<typeof createTmpProject>;
+  afterEach(() => project.cleanup());
+
+  test('rescopes only the listed files: src/a.tsx is rescoped, src/b.tsx keeps its @builder.io/qwik import', () => {
+    const v1Import = `import { component$ } from '@builder.io/qwik';`;
+    project = createTmpProject({ 'src/a.tsx': v1Import, 'src/b.tsx': v1Import });
+    replacePackage('@builder.io/qwik', '@qwik.dev/core', true, ['src/a.tsx']);
+    expect(project.read('src/a.tsx')).toBe(`import { component$ } from '@qwik.dev/core';`);
+    expect(project.read('src/b.tsx')).toBe(v1Import);
+  });
+});
+
 describe('removePackage', () => {
   let project: ReturnType<typeof createTmpProject>;
   afterEach(() => project.cleanup());

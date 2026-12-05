@@ -196,18 +196,20 @@ const coreWithHandlers = {
 export function run() { return 'ran'; }
 export function res() { return 'resumed'; }
 export const runQrl = /*#__PURE__*/ _inlinedQrl(run, "run_qrl_run_runHash");
-export const resQrl = /*#__PURE__*/ _inlinedQrl(res, "bind_handlers_res_resHash");`,
+export const resQrl = /*#__PURE__*/ _inlinedQrl(res, "bind_handlers_res_resHash");
+export const eachQrl = /*#__PURE__*/ _inlinedQrl(() => 'each', "Each_component_useTask_eachHash");`,
   componentId: coreId,
-  entry: `export { run, res, runQrl, resQrl } from '${coreId}';`,
+  entry: `export { run, res, runQrl, resQrl, eachQrl } from '${coreId}';`,
   files: {},
 };
 
 test.each(optimizers)(
-  'core\'s chunk exports the handlers grouped with it under their symbol names: a core.min.qwik.mjs with inlinedQrl(run, "run_qrl_run_runHash") gives one chunk that holds core and exports s_runHash (TS=%s)',
+  'core\'s chunk exports every core QRL of an imported function under its symbol name: a core.min.qwik.mjs with inlinedQrl(run, "run_qrl_run_runHash") and inlinedQrl(res, "bind_handlers_res_resHash") gives one chunk that holds core and exports s_runHash and s_resHash (TS=%s)',
   (tsOptimizer) =>
     withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
       const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
       expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+      expect(chunks.filter((chunk) => chunk.exports.includes('s_resHash'))).toEqual([coreChunk]);
     })
 );
 
@@ -234,13 +236,13 @@ test.each(optimizers)(
 );
 
 test.each(optimizers)(
-  'a core QRL outside the group keeps its own file: inlinedQrl(res, "bind_handlers_res_resHash") is exported by a chunk other than core\'s (TS=%s)',
+  "a core QRL that holds its own code keeps its own file: inlinedQrl(() => 'each', \"Each_component_useTask_eachHash\") is exported by a chunk other than core's (TS=%s)",
   (tsOptimizer) =>
     withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
       const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
-      const resChunks = chunks.filter((chunk) => chunk.exports.includes('s_resHash'));
-      expect(resChunks).toHaveLength(1);
-      expect(resChunks[0]).not.toBe(coreChunk);
+      const eachChunks = chunks.filter((chunk) => chunk.exports.includes('s_eachHash'));
+      expect(eachChunks).toHaveLength(1);
+      expect(eachChunks[0]).not.toBe(coreChunk);
     })
 );
 

@@ -2,7 +2,8 @@ import type { CodeSplittingOptions, ChunkingContext, ModuleInfo } from 'rolldown
 import type { DevEnvironment, HotUpdateOptions, Plugin, Rolldown, ViteDevServer } from 'vite';
 import { hashCode } from '../../../qwik/src/core/shared/utils/hash_code';
 import {
-  CORE_CHUNK_MODULE,
+  CORE_MODULE,
+  CORE_SEGMENT_MODULE,
   generateManifestFromBundles,
   getValidManifest,
   QWIK_LOADER_MODULE,
@@ -1170,7 +1171,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               type: 'chunk',
               // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
               preserveSignature:
-                isReExportSegment(mod.code) && !CORE_CHUNK_MODULE.test(key)
+                isReExportSegment(mod.code) && !CORE_SEGMENT_MODULE.test(key)
                   ? 'strict'
                   : 'allow-extension',
             });
@@ -1482,7 +1483,10 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           ...QWIK_OWNED_GROUP,
-          name: (id) => (CORE_CHUNK_MODULE.test(id) ? 'qwik-core' : null),
+          name: (id, ctx) => {
+            const code = CORE_SEGMENT_MODULE.test(id) && ctx.getModuleInfo(id)?.code;
+            return CORE_MODULE.test(id) || (code && isReExportSegment(code)) ? 'qwik-core' : null;
+          },
         },
       ],
     };

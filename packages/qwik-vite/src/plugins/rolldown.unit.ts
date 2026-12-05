@@ -752,17 +752,26 @@ describe("the qwikloader's and the preloader's groups", () => {
 
 describe("core's chunk group", () => {
   const getCoreGroup = async () => (await clientCodeSplitting({})).groups![3];
-  const getCoreChunkName = async (id: string) =>
-    ((await getCoreGroup()).name as (id: string) => string | null)(id);
+  const reExport = 'export { _run as s_2xRpqnukrhk } from "./core.min.qwik.mjs";';
+  const getCoreChunkName = async (id: string, code = reExport) =>
+    (
+      (await getCoreGroup()).name as (
+        id: string,
+        ctx: { getModuleInfo: (id: string) => { code: string } }
+      ) => string | null
+    )(id, { getModuleInfo: () => ({ code }) });
   const dist = '/app/node_modules/@qwik.dev/core/dist/';
 
-  test("puts core and its four handler QRLs in one chunk: core.min.qwik.mjs and its run_qrl_run, use_task_scheduleTask, bind_handlers_val and bind_handlers_chk segments all give 'qwik-core'", async () => {
+  test("puts core and its QRLs of imported functions in one chunk: core.min.qwik.mjs and its run_qrl_run, use_task_scheduleTask, bind_handlers_val, bind_handlers_chk, bind_handlers_res, use_resource_rsc and use_hmr_hmr segments all give 'qwik-core'", async () => {
     const ids = [
       'core.min.qwik.mjs',
       'core.min.qwik.mjs_run_qrl_run_2xRpqnukrhk.js',
       'core.min.qwik.mjs_use_task_scheduleTask_PyxKkEFlC7M.js',
       'core.min.qwik.mjs_bind_handlers_val_B2vU6UNE6y8.js',
       'core.min.qwik.mjs_bind_handlers_chk_VRJwCulekQc.js',
+      'core.min.qwik.mjs_bind_handlers_res_NIxJWwqJ4ds.js',
+      'core.min.qwik.mjs_use_resource_rsc_zIzd52N038I.js',
+      'core.min.qwik.mjs_use_hmr_hmr_r0TGipmztEg.js',
     ];
 
     const names = await Promise.all(ids.map((id) => getCoreChunkName(dist + id)));
@@ -787,19 +796,16 @@ describe("core's chunk group", () => {
     ).toBe('qwik-core');
   });
 
-  test("leaves core's other QRLs out: its bind_handlers_res, use_resource_rsc and use_hmr_hmr segments give no chunk", async () => {
-    const ids = [
-      'core.min.qwik.mjs_bind_handlers_res_NIxJWwqJ4ds.js',
-      'core.min.qwik.mjs_use_resource_rsc_zIzd52N038I.js',
-      'core.min.qwik.mjs_use_hmr_hmr_r0TGipmztEg.js',
-    ];
-
-    const names = await Promise.all(ids.map((id) => getCoreChunkName(dist + id)));
-
-    expect(names).toEqual([null, null, null]);
+  test("leaves out core's QRLs that hold their own code: Each's useTask segment, whose code is `export const s_x = () => {}`, gives no chunk", async () => {
+    expect(
+      await getCoreChunkName(
+        dist + 'core.min.qwik.mjs_Each_component_useTask_qbDzn8ZMo9Q.js',
+        'export const s_qbDzn8ZMo9Q = () => {};'
+      )
+    ).toBeNull();
   });
 
-  test("takes a file only when its id ends with core's file or one of the four segments: core.min.qwik.mjs.evil.js gives no chunk", async () => {
+  test("takes a file only when its id ends with core's file or one of its segments: core.min.qwik.mjs.evil.js gives no chunk", async () => {
     expect(await getCoreChunkName(dist + 'core.min.qwik.mjs.evil.js')).toBeNull();
     expect(await getCoreChunkName('/app/src/my-core.qwik.mjs')).toBeNull();
   });

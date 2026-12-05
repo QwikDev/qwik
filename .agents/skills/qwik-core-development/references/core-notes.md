@@ -274,9 +274,10 @@ Out-of-order (OOOS) invariants:
 - Functions that read their own captures (the qwikloader calls them with the captures as `this`)
   get their QRLs in `shared/qrl/handler-qrls.ts`, bound with `.w(captures)`. Write every other QRL,
   like the control-flow components', inline at its `$()` site, so its segment owns the code.
-- Core's chunk is the `qwik-core` group of the Vite plugin. It also holds the segments of `_run`,
-  `_task`, `_val` and `_chk`, so those handlers load from it with no other request; keep a handler
-  every page needs in that group. An event attribute's QRLs go into
+- Core's chunk is the `qwik-core` group of the Vite plugin. It also holds every segment of core's
+  file that only re-exports a function (the `handler-qrls.ts` QRLs: `_run`, `_task`, `_val`,
+  `_chk`, `_res`, `_rsc`, `_hmr`), so those handlers load from it with no other request. A QRL
+  whose code sits at its `$()` site keeps its own segment. An event attribute's QRLs go into
   `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the handler,
   and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links apart.
   The manifest's `core` chunk and its `eagerBundles` (every chunk that holds a module a plugin's

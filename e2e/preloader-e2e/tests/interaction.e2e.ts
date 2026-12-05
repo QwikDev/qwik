@@ -198,7 +198,7 @@ test.describe('component re-exported by a barrel file', () => {
 });
 
 test.describe("core's handlers", () => {
-  test("load from core's chunk: the manifest maps _run, _task, bind:value's and bind:checked's handlers to core's bundle", () => {
+  test("load from core's chunk: the manifest maps _run, _task, bind:value's and bind:checked's handlers, _res and _rsc to core's bundle", () => {
     const { symbols, mapping } = getManifest();
     const bundleOf = (handler: string) =>
       mapping[
@@ -208,10 +208,15 @@ test.describe("core's handlers", () => {
       ];
 
     expect(
-      ['run_qrl_run', 'use_task_scheduleTask', 'bind_handlers_val', 'bind_handlers_chk'].map(
-        bundleOf
-      )
-    ).toEqual(Array(4).fill(getCoreBundle()));
+      [
+        'run_qrl_run',
+        'use_task_scheduleTask',
+        'bind_handlers_val',
+        'bind_handlers_chk',
+        'bind_handlers_res',
+        'use_resource_rsc',
+      ].map(bundleOf)
+    ).toEqual(Array(6).fill(getCoreBundle()));
   });
 
   test("a page whose click handler captures state requests no file for _run while it loads: /slot/ requests core's chunk and no chunk that only holds core's QRLs", async ({

@@ -301,10 +301,7 @@ const CORE_FILE = String.raw`core(?:\.prod|\.min)?\.qwik\.mjs`;
 
 export const CORE_MODULE = qwikDistFile(CORE_FILE);
 
-export const CORE_CHUNK_MODULE = qwikDistFile(
-  CORE_FILE +
-    String.raw`(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?`
-);
+export const CORE_SEGMENT_MODULE = qwikDistFile(CORE_FILE + String.raw`_\w+\.\w+`);
 
 export const QWIK_LOADER_MODULE = qwikDistFile(String.raw`qwikloader\.js`);
 

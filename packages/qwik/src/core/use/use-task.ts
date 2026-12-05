@@ -306,6 +306,10 @@ export const isTask = (value: any): value is Task => {
  * @internal
  */
 export function scheduleTask(this: string, _event: Event, element: Element) {
+  if (!element.isConnected) {
+    // The element can leave the page while this handler loads
+    return;
+  }
   const container = getDomContainer(element);
   return whenContainerDataReady(container, () => {
     if (typeof this === 'string') {

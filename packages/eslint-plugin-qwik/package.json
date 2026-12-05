@@ -30,12 +30,13 @@
   "license": "MIT",
   "main": "dist/index.js",
   "peerDependencies": {
-    "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0"
+    "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0",
+    "typescript": ">=4.8.4"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/QwikDev/qwik.git",
-    "directory": "packages/eslint-rules"
+    "directory": "packages/eslint-plugin-qwik"
   },
   "scripts": {
     "test": "cd ../..; ./node_modules/.bin/vitest packages/eslint-plugin-qwik/qwik.unit.ts"

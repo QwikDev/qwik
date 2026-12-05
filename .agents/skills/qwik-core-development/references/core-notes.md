@@ -278,18 +278,21 @@ Out-of-order (OOOS) invariants:
 - Functions that read their own captures (the qwikloader calls them with the captures as `this`)
   get their QRLs in `shared/qrl/handler-qrls.ts`, bound with `.w(captures)`. Write every other QRL,
   like the control-flow components', inline at its `$()` site, so its segment owns the code.
-- Core has no chunk group: its chunks are ordinary bundles in the graph. An event attribute's QRLs
-  go into `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the
-  handler, and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links
-  apart. The bundle of each of core's handlers a page's events run through
-  (`$coreHandlerQrls$`), with its static imports, is linked as the page streams whatever
-  `ssrPreloads` is: every interaction needs core. Only `preloader: false` turns these links off. A
-  library adds its own with `_eagerPreload` (`$eagerPreloads$`), as the router does for a
-  `<Link>`: keep that to the chunks its first interaction needs, since every page that renders it
-  fetches them at load. `ssrPreloads` (0 by default) only adds the first
-  bundles the client queue would fetch, ranked on the server with `getPreloadOrder` (same
-  probabilities, shared preloader state reset per call). The preloader e2e suite counts the round
-  trips that depend on this.
+- Core's chunk is the `qwik-core` group of the Vite plugin. It also holds every segment of core's
+  file that only re-exports a function (the `handler-qrls.ts` QRLs: `_run`, `_task`, `_val`,
+  `_chk`, `_res`, `_rsc`, `_hmr`), so those handlers load from it with no other request. A QRL
+  whose code sits at its `$()` site keeps its own segment. An event attribute's QRLs go into
+  `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the handler,
+  and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links apart.
+  The manifest's `core` chunk and its `eagerBundles` (every chunk that holds a module a plugin's
+  `registerEagerModules` test takes, as the router does unless `noSPA` is set) are linked with
+  their static imports when the head opens, whatever `ssrPreloads` is. Find these chunks by the
+  modules they hold, never by chunk name: an app entry can share a group's name, and a group can
+  split. Only `preloader: false` turns these links
+  off. Register a chunk only when every page needs it at start-up, since every page fetches it.
+  `ssrPreloads` (0 by default) only adds the first bundles the client queue would fetch, ranked on
+  the server with `getPreloadOrder` (same probabilities, shared preloader state reset per call).
+  The preloader e2e suite counts the round trips that depend on this.
 - What every app needs to be interactive belongs in core's chunk; what only some apps use is its
   own segment. An `import()` inside core is a cut point the preloads don't follow, so don't split
   code every interaction needs behind one: measured on the preloader app, re-render code in its own

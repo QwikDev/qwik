@@ -25,7 +25,7 @@ export const addRouterChunkGroup = (output: Rolldown.OutputOptions): Rolldown.Ou
         ...(codeSplitting.groups ?? []),
         {
           name: getRouterChunkName,
-          priority: 1,
+          priority: Number.MAX_SAFE_INTEGER,
           minSize: 0,
           minModuleSize: 0,
           minShareCount: 1,

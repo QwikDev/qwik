@@ -160,7 +160,12 @@ describe('qwikRouter plugin', () => {
       expect(outputOptions('client', { dir: 'out-a' })).toEqual({
         dir: 'out-a',
         codeSplitting: {
-          groups: [expect.objectContaining({ name: getRouterChunkName, priority: 1 })],
+          groups: [
+            expect.objectContaining({
+              name: getRouterChunkName,
+              priority: Number.MAX_SAFE_INTEGER,
+            }),
+          ],
         },
       });
     });

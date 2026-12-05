@@ -70,7 +70,7 @@ describe('getRouterChunkName', () => {
 describe('addRouterChunkGroup', () => {
   const routerChunkGroup = {
     name: getRouterChunkName,
-    priority: 1,
+    priority: Number.MAX_SAFE_INTEGER,
     minSize: 0,
     minModuleSize: 0,
     minShareCount: 1,
@@ -78,7 +78,7 @@ describe('addRouterChunkGroup', () => {
     maxModuleSize: Infinity,
   };
 
-  test("adds the router's chunk group after the output's own groups: an output with one group keeps it first and gains the router's, at priority 1", () => {
+  test("adds the router's chunk group after the output's own groups: an output with one group keeps it first and gains the router's, at the highest priority", () => {
     const segmentGroup = { name: 'segments' };
 
     const output = addRouterChunkGroup({ codeSplitting: { groups: [segmentGroup] } });
@@ -148,6 +148,35 @@ describe("the router's chunk in a build", () => {
       );
     }
   );
+  test("keeps the router and its goto segment in one chunk when an app's own group matches node_modules: with a 'vendor' group at priority 2, the 'qwik-router' chunk holds both", async () => {
+    const modules: Record<string, string> = {
+      '/app/entry.js': `export { useQwikRouter } from '${routerId}';`,
+      [routerId]: `export const useQwikRouter = () => import('${gotoId}');`,
+      [gotoId]: `export const s_goto = () => 'goto';`,
+    };
+    const { rolldown } = await import('rolldown');
+    const build = await rolldown({
+      input: ['/app/entry.js'],
+      plugins: [
+        {
+          name: 'modules',
+          resolveId: (id) => (id in modules ? id : null),
+          load: (id) => modules[id],
+        },
+      ],
+    });
+    const { output } = await build.generate(
+      addRouterChunkGroup({
+        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/, priority: 2 }] },
+      })
+    );
+    await build.close();
+
+    const routerChunk = output.find((file) => file.type === 'chunk' && file.name === 'qwik-router');
+    expect(Object.keys((routerChunk as { modules: object } | undefined)?.modules ?? {})).toEqual(
+      expect.arrayContaining([routerId, gotoId])
+    );
+  });
 });
 
 describe('registerRouterChunkAsEager', () => {

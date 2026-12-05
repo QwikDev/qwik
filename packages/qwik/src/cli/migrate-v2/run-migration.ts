@@ -3,7 +3,7 @@ import type { AppCommand } from '../utils/app-command';
 import { bgMagenta, bgRed, bold, green } from 'kleur/colors';
 import { bye } from '../utils/utils';
 import { removePackage, replacePackage, updatePackageJsons } from './replace-package';
-import { nextSteps, takeWarnings, V2_BEHAVIOR_CHANGES, warnMentions } from './report';
+import { nextSteps, takeWarnings, V2_BEHAVIOR_CHANGES, warn, warnMentions } from './report';
 import { hasV1Libraries } from './tools/v1-libraries';
 import { updateConfigurations } from './update-configurations';
 import {
@@ -36,12 +36,27 @@ export async function runV2Migration(app: AppCommand) {
   try {
     const isV1App = dependsOnQwikV1();
     const installedTsMorph = await installTsMorph();
-    const { codemods, projectCodemods, upgradeCodemods, runCodemods } = await import('./codemods');
+    const { codemods, projectCodemods, upgradeCodemods, runCodemods, findV1Files } =
+      await import('./codemods');
     if (isV1App) {
       runCodemods([...codemods, ...upgradeCodemods], projectCodemods);
       rescopeV1Packages();
     } else {
       runCodemods(upgradeCodemods);
+      const v1Files = findV1Files();
+      if (v1Files.length) {
+        runCodemods(codemods, [], v1Files);
+        rescopeV1Packages(v1Files);
+        for (const path of v1Files.filter((p) => /(^|\/)routes\//.test(p))) {
+          warn(
+            path,
+            'migrated without the route steps of a first migration: v2 renders an `error` file as an error boundary, and runs middleware on SPA navigation only through a route loader.'
+          );
+        }
+        log.info(
+          `${bold('Migrated the files that still import Qwik 1:')}\n${v1Files.map((f) => `  - ${f}`).join('\n')}`
+        );
+      }
     }
 
     if (installedTsMorph) {
@@ -92,36 +107,48 @@ function dependsOnQwikV1() {
 }
 
 /** Rescopes the v1 packages and reports mentions of v1 internals. */
-function rescopeV1Packages() {
+function rescopeV1Packages(paths?: string[]) {
   removePackage('@builder.io/qwik-labs');
-  warnMentions('⭐️', 'scoped style classes use the `⚡️` prefix instead of `⭐️` in v2.');
-  warnMentions('q-data.json', 'v2 fetches route data from `q-loader-*.json` files instead.');
-  warnMentions('qwik/json', 'v2 serializes the state into `qwik/state` and `qwik/vnode` scripts.');
+  warnMentions('⭐️', 'scoped style classes use the `⚡️` prefix instead of `⭐️` in v2.', paths);
+  warnMentions('q-data.json', 'v2 fetches route data from `q-loader-*.json` files instead.', paths);
+  warnMentions(
+    'qwik/json',
+    'v2 serializes the state into `qwik/state` and `qwik/vnode` scripts.',
+    paths
+  );
   for (const attr of ['[on:', 'on-window:', 'on-document:']) {
-    warnMentions(attr, 'v2 renders listeners as `q-e:`, `q-w:` and `q-d:` attributes.');
+    warnMentions(attr, 'v2 renders listeners as `q-e:`, `q-w:` and `q-d:` attributes.', paths);
   }
   warnMentions(
     '@builder.io/qwik-auth',
-    '"@builder.io/qwik-auth" has no v2 version, use "@auth/qwik" (see https://qwik.dev/docs/integrations/authjs/).'
+    '"@builder.io/qwik-auth" has no v2 version, use "@auth/qwik" (see https://qwik.dev/docs/integrations/authjs/).',
+    paths
   );
   warnMentions(
     '@qwik-city-not-found-paths',
-    '"@qwik-city-not-found-paths" does not exist in v2, the router renders 404 pages itself.'
+    '"@qwik-city-not-found-paths" does not exist in v2, the router renders 404 pages itself.',
+    paths
   );
   // the vercel-edge adapter writes its routes config for this function name
-  replacePackage('_qwik-city.func', '_qwik-router.func', true);
-  replacePackage('@qwik-city-plan', '@qwik-router-config', true);
-  replacePackage('@qwik-city-entries', '@qwik-router-entries', true);
-  replacePackage('@qwik-city-sw-register', '@qwik-router-sw-register', true);
-  replacePackage('@qwik-city-static-paths', '@qwik.dev/router/middleware/request-handler', true);
+  replacePackage('_qwik-city.func', '_qwik-router.func', true, paths);
+  replacePackage('@qwik-city-plan', '@qwik-router-config', true, paths);
+  replacePackage('@qwik-city-entries', '@qwik-router-entries', true, paths);
+  replacePackage('@qwik-city-sw-register', '@qwik-router-sw-register', true, paths);
+  replacePackage(
+    '@qwik-city-static-paths',
+    '@qwik.dev/router/middleware/request-handler',
+    true,
+    paths
+  );
   replacePackage(
     '@builder.io/qwik-city/adapters/static/vite',
     '@qwik.dev/router/adapters/ssg/vite',
-    true
+    true,
+    paths
   );
-  replacePackage('@builder.io/qwik-city/static', '@qwik.dev/router/ssg', true);
-  replacePackage('@builder.io/qwik-city', '@qwik.dev/router');
-  replacePackage('@builder.io/qwik-react', '@qwik.dev/react');
+  replacePackage('@builder.io/qwik-city/static', '@qwik.dev/router/ssg', true, paths);
+  replacePackage('@builder.io/qwik-city', '@qwik.dev/router', false, paths);
+  replacePackage('@builder.io/qwik-react', '@qwik.dev/react', false, paths);
   // "@builder.io/qwik" should be the last one because it's name is a substring of the package names above
-  replacePackage('@builder.io/qwik', '@qwik.dev/core');
+  replacePackage('@builder.io/qwik', '@qwik.dev/core', false, paths);
 }

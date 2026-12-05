@@ -41,7 +41,7 @@ import {
   warnManualChunks,
 } from './vite-config';
 
-export { runCodemods } from './run-codemods';
+export { findV1Files, runCodemods } from './run-codemods';
 
 /** Codemods run on the v1 sources, before the packages are renamed. */
 export const codemods: Codemod[] = [

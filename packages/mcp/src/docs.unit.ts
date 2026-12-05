@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { getDoc, searchDocs, type DocumentationSnapshot } from './docs';
+import { getDoc, maxDocIdLength, searchDocs, type DocumentationSnapshot } from './docs';
 
 const readFile = vi.hoisted(() => vi.fn());
 vi.mock('node:fs/promises', () => ({ readFile }));
@@ -36,6 +36,200 @@ test('search ranks title matches, ignores case, bounds snippets and respects the
   expect(result.results[0].snippet.length).toBeLessThanOrEqual(320);
   expect(searchDocs(snapshot, 'useSignal nonexistent').results).toEqual([]);
   expect(searchDocs(snapshot, '!!!').results).toEqual([]);
+});
+
+const page = (id: string, title: string, content: string) => ({
+  id,
+  title,
+  description: `${title} guide`,
+  url: `https://qwik.dev${id}`,
+  content,
+});
+
+test('search ranks content-only matches by how often the page uses the query: useComputed$ lists /state/ (3 uses), then /tasks/ (1 use), and leaves out /overview/', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page('/overview/', 'Overview', '# Overview\n\nComponents and routes.'),
+        page('/tasks/', 'Tasks', '# Tasks\n\nA task can read useComputed$ values.'),
+        page(
+          '/state/',
+          'State',
+          '# State\n\n## Derived values\n\nuseComputed$ derives a value. Call useComputed$ in a component; useComputed$ re-runs when inputs change.'
+        ),
+      ],
+    },
+    'useComputed$'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/state/#derived-values', '/tasks/']);
+});
+
+test('search ranks a ## heading match above body-only mentions and points at that section: useSignal returns /signals/#usesignal before /hooks/', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page(
+          '/hooks/',
+          'Hooks',
+          '# Hooks\n\nuseSignal holds a value. Pass useSignal down. Read useSignal in tasks. Set useSignal in handlers.'
+        ),
+        page(
+          '/signals/',
+          'Signals',
+          '# Signals\n\n## Intro\n\nState basics.\n\n## `useSignal()`\n\nCreates a signal.\n\n## Stores\n\nNested state.'
+        ),
+      ],
+    },
+    'useSignal'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/signals/#usesignal', '/hooks/']);
+  expect(results[0]).toMatchObject({
+    url: 'https://qwik.dev/signals/#usesignal',
+    snippet: '## `useSignal()`\n\nCreates a signal.',
+  });
+});
+
+test('search counts no words in heading ids: variable ranks /guide/ (2 uses) above /api/ (1 use and two {#…-variable} ids)', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page(
+          '/api/',
+          'API',
+          '# API\n\n## useSignal {#usesignal-variable}\n\nA variable holds a signal.\n\n## useStore {#usestore-variable}\n\nCreates a store.'
+        ),
+        page(
+          '/guide/',
+          'Guide',
+          '# Guide\n\nA variable can hold a signal. Name the variable count.'
+        ),
+      ],
+    },
+    'variable'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/guide/', '/api/#usesignal-variable']);
+});
+
+/** Searches one page and checks that get_doc on the hit's ID returns text containing its snippet. */
+function searchOnePage(content: string, query: string) {
+  const docs: DocumentationSnapshot = {
+    version: '2.0.0-test',
+    documents: [page('/rules/', 'Rules', content)],
+  };
+  const [result] = searchDocs(docs, query).results;
+  expect(getDoc(docs, result.id).content).toContain(result.snippet);
+  return result;
+}
+
+test('search links a hit to the page when the intro matches as well as a longer section: zap in the intro and ## Long returns /rules/', () => {
+  const result = searchOnePage(
+    `# Rules\n\nzap intro.\n\n## Long\n\n${'Filler text. '.repeat(20)}zap.`,
+    'zap'
+  );
+  expect(result).toMatchObject({ id: '/rules/', url: 'https://qwik.dev/rules/' });
+  expect(result.snippet).toContain('zap intro.');
+});
+
+test("search links a hit to the page when its section ID would exceed get_doc's 200-character input: a hit under a 200-letter ## heading on /rules/ returns /rules/", () => {
+  const result = searchOnePage(
+    `# Rules\n\n## ${'a'.repeat(200)}\n\ncountSignal deserialize.`,
+    'deserialize'
+  );
+  expect(result).toMatchObject({ id: '/rules/', url: 'https://qwik.dev/rules/' });
+  expect(result.snippet).toContain('countSignal deserialize.');
+  expect(result.id.length).toBeLessThanOrEqual(maxDocIdLength);
+});
+
+test('search points a hit under a later # heading at that section: herrington under # Declarative Routing returns /rules/#declarative-routing', () => {
+  const result = searchOnePage(
+    '# Typed Routes\n\nGenerated route types.\n\n## Setup\n\nInstall the plugin.\n\n# Declarative Routing\n\nThe herrington pattern names each route.\n\n## Usage\n\nCall the route helper.',
+    'herrington'
+  );
+  expect(result).toMatchObject({
+    id: '/rules/#declarative-routing',
+    url: 'https://qwik.dev/rules/#declarative-routing',
+  });
+  expect(result.snippet).toContain('The herrington pattern names each route.');
+});
+
+test('search finds words in a fenced heading example: needle only in a fenced ## Example {#needle} returns /rules/#heading-ids', () => {
+  const result = searchOnePage(
+    '# Rules\n\n## Heading ids\n\nWrite an id after the heading.\n\n```md\n## Example {#needle}\n```',
+    'needle'
+  );
+  expect(result).toMatchObject({ id: '/rules/#heading-ids' });
+  expect(result.snippet).toContain('## Example {#needle}');
+});
+
+test("search links an emoji heading to the docs site's anchor: ## 📚 Updates returns #-updates and ### ⚛️ From React keeps the variation selector", () => {
+  const content =
+    '# Cheat sheet\n\n## 📚 Updates\n\nShip zap updates.\n\n## Hooks\n\nState basics.\n\n### ⚛️ From React\n\nuseState quux.';
+  expect(searchOnePage(content, 'zap')).toMatchObject({ id: '/rules/#-updates' });
+  expect(searchOnePage(content, 'quux')).toMatchObject({ id: '/rules/#\uFE0F-from-react' });
+});
+
+const reference: DocumentationSnapshot = {
+  version: '2.0.0-test',
+  documents: [
+    page(
+      '/api/',
+      'API',
+      [
+        '# API',
+        '## useSignal {#usesignal-variable}',
+        'Creates a signal.',
+        '### Example',
+        '```ts\n# not a heading\nconst count = useSignal(0);\n```',
+        '## useStore {#usestore}',
+        'Creates a store.',
+        '### Example',
+        'const store = useStore({});',
+      ].join('\n\n')
+    ),
+  ],
+};
+
+test('get_doc returns only the section a section ID names, up to the next heading of the same or higher level: /api/#usesignal-variable stops before ## useStore', () => {
+  expect(getDoc(reference, '/api/#usesignal-variable')).toEqual({
+    version: '2.0.0-test',
+    id: '/api/#usesignal-variable',
+    title: 'API',
+    description: 'API guide',
+    url: 'https://qwik.dev/api/#usesignal-variable',
+    content:
+      '## useSignal {#usesignal-variable}\n\nCreates a signal.\n\n### Example\n\n```ts\n# not a heading\nconst count = useSignal(0);\n```',
+  });
+  expect(getDoc(reference, '/api/#example-1').content).toBe(
+    '### Example\n\nconst store = useStore({});'
+  );
+});
+
+test('get_doc finds a section by the id the docs site gives an emphasized heading: "## Is _@QwikDev_ a sentient AI?" is #is-qwikdev-a-sentient-ai', () => {
+  const faq: DocumentationSnapshot = {
+    version: '2.0.0-test',
+    documents: [
+      page(
+        '/faq/',
+        'FAQ',
+        '# FAQ\n\n## Is _@QwikDev_ a sentient AI?\n\nNo.\n\n## Does snake_case work?\n\nYes.'
+      ),
+    ],
+  };
+  expect(getDoc(faq, '/faq/#is-qwikdev-a-sentient-ai').content).toBe(
+    '## Is _@QwikDev_ a sentient AI?\n\nNo.'
+  );
+  expect(getDoc(faq, '/faq/#does-snake_case-work').content).toBe(
+    '## Does snake_case work?\n\nYes.'
+  );
+});
+
+test('get_doc rejects an unknown section anchor and says how to find section IDs: /api/#usesignal names search_docs', () => {
+  expect(() => getDoc(reference, '/api/#usesignal')).toThrow(
+    'Unknown section: /api/#usesignal. Find section IDs with search_docs, or read /api/ with get_doc.'
+  );
 });
 
 test('get_doc returns the full versioned document and rejects unknown IDs', () => {

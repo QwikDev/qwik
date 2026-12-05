@@ -13,6 +13,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { qwikMcp } from '../dist/index.js';
+import { readSections, type DocumentationSnapshot } from './docs';
 import { QWIK_DEVTOOLS_GLOBAL } from '../../devtools/kit/src/protocol/globals';
 
 /** Maps each hook recorded for the component in `file` to the `typeof` of its data. */
@@ -62,6 +63,7 @@ test('bundled documentation works over stdio without Vite or a project directory
     expect(result.version).toBe(
       JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
     );
+    expect(result.results[0].id).toMatch(/#usesignal/);
     const document = await client.callTool({
       name: 'get_doc',
       arguments: { id: result.results[0].id },
@@ -69,8 +71,8 @@ test('bundled documentation works over stdio without Vite or a project directory
     expect(document.structuredContent).toMatchObject({
       version: result.version,
       id: result.results[0].id,
-      content: expect.stringContaining('useSignal'),
-      url: expect.stringMatching(/^https:\/\/next.qwik.dev\//),
+      content: expect.stringMatching(/^##+ `?useSignal\b/),
+      url: expect.stringMatching(/^https:\/\/next.qwik.dev\/.+#usesignal/),
     });
     expect(
       await client.callTool({ name: 'get_doc', arguments: { id: '../../package.json' } })
@@ -83,7 +85,9 @@ test('bundled documentation works over stdio without Vite or a project directory
       arguments: { query: 'route loaders and caching' },
     });
     expect(caching.structuredContent).toMatchObject({
-      results: expect.arrayContaining([expect.objectContaining({ id: '/docs/caching/' })]),
+      results: expect.arrayContaining([
+        expect.objectContaining({ id: expect.stringMatching(/^\/docs\/caching\/(#|$)/) }),
+      ]),
     });
     expect(
       (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/caching/' } }))
@@ -101,6 +105,19 @@ test('bundled documentation works over stdio without Vite or a project directory
       (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/glossary/' } }))
         .structuredContent
     ).toMatchObject({ content: expect.stringContaining('## Resumability') });
+    // Glossary anchors are the site's keys, not slugged titles.
+    expect(
+      (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/glossary/#waterfall' } }))
+        .structuredContent
+    ).toMatchObject({ content: expect.stringMatching(/^## Network Waterfall\b/) });
+    expect(
+      (await client.callTool({ name: 'search_docs', arguments: { query: 'waterfall' } }))
+        .structuredContent
+    ).toMatchObject({
+      results: expect.arrayContaining([
+        expect.objectContaining({ id: '/docs/glossary/#waterfall' }),
+      ]),
+    });
     expect(
       (await client.callTool({ name: 'get_doc', arguments: { id: '/api/' } })).structuredContent
     ).toMatchObject({ content: expect.stringContaining('/api/qwik-router.md') });
@@ -110,6 +127,19 @@ test('bundled documentation works over stdio without Vite or a project directory
   } finally {
     await client.close();
   }
+});
+
+test('bundled docs repeat no section anchor on a page, since get_doc opens the first section with an anchor: every page#anchor is unique', async () => {
+  const snapshot = JSON.parse(
+    await readFile(new URL('../dist/docs.json', import.meta.url), 'utf8')
+  ) as DocumentationSnapshot;
+  const repeated = snapshot.documents.flatMap(({ id, content }) => {
+    const anchors = readSections(content).map(({ anchor }) => anchor);
+    return anchors
+      .filter((anchor, index) => anchors.indexOf(anchor) !== index)
+      .map((anchor) => `${id}#${anchor}`);
+  });
+  expect(repeated).toEqual([]);
 });
 
 test('looks up the api offline: search_api and get_api answer from the bundled api reports without Vite', async () => {

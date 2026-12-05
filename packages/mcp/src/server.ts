@@ -4,7 +4,7 @@ import { version } from '../package.json';
 import type { DevtoolsVNodeTreeNode } from '../../devtools/kit/src/protocol/vnode';
 
 import { devServerInput, inspectInput, locateInput, pageInput, type ToolName } from './protocol';
-import { getDoc, loadDocs, searchDocs } from './docs';
+import { getDoc, loadDocs, maxDocIdLength, searchDocs } from './docs';
 import { getApiSymbol, loadApi, searchApi } from './api-surface';
 import { bestPractices } from './best-practices';
 
@@ -155,7 +155,7 @@ export function createMcpServer(
     },
     search_docs: {
       description:
-        'Search the bundled Qwik documentation offline. Returns ranked page IDs, snippets and the documentation version. No Vite server is required.',
+        'Search the bundled Qwik documentation offline, returning ranked page or section IDs, a snippet from the best-matching section and the documentation version.',
       inputSchema: z.object({
         query: z.string().trim().min(1).max(200),
         limit: z.number().int().min(1).max(20).default(5),
@@ -175,8 +175,8 @@ export function createMcpServer(
     },
     get_doc: {
       description:
-        'Read a complete bundled Qwik documentation page in Markdown using an ID from search_docs. Includes the documentation version and original source URL. Works offline without Vite.',
-      inputSchema: z.object({ id: z.string().min(1).max(200) }),
+        'Read a bundled Qwik documentation page, or only its section when the ID from search_docs has a #anchor, as Markdown with the documentation version and source URL.',
+      inputSchema: z.object({ id: z.string().min(1).max(maxDocIdLength) }),
       outputSchema: z.object({
         version: z.string(),
         id: z.string(),

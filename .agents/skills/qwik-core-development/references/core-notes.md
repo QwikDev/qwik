@@ -293,6 +293,30 @@ Out-of-order (OOOS) invariants:
   code every interaction needs behind one: measured on the preloader app, re-render code in its own
   chunk cost more bytes than it saved and didn't change first-click latency.
 
+## Code Before A Run
+
+A handler, a task and a component's diff run only once the logic they can reach is loaded
+(`shared/qrl/wait-for-code.ts`), so a sync read of a computed never starts them over. Keep:
+
+- Every wait goes through `whenCodeReady`: it runs synchronously when nothing is missing, chains
+  events so they run in order, hints render functions and gives up after `CODE_WAIT_TIMEOUT`.
+- The search (`shared/qrl/reachable-code.ts`) reads the page's state through `StateCursor`
+  (`shared/serdes/state-scan.ts`) and never restores anything. A new serialized type or payload item
+  needs its `SKIPPED_ITEMS` entry; a new state form only needs a cursor.
+- A value the browser made is never walked. A live value is followed by the root it was restored
+  from (`rootOf`, set by `beforeRootRestore`/`afterRootRestore` and `noteInlineValue`), or listed
+  when it is a QRL or a computed. A new restore path must call those hooks, or its values look
+  browser-made and their computeds load late.
+- This is safe because only a render can hand on logic with no code: the search after every
+  render, before its diff, covers what the component holds and the computeds it made
+  (`computedsMadeBy`, noted in `ownedByRenderingComponent`). A computed a timer makes is not
+  covered.
+- Only computeds and serializer signals are read synchronously; the wait covers them through
+  `settleComputedLoads` (`shared/serdes/loading-holder.ts`). Keep that module free of imports that
+  reach `serdes/constants.ts`: the handler runner loads early in core's import cycle.
+- Spec tests that need code to arrive late use `tests/held-code.ts`; a handler must log a marker
+  before the read, or a second run doesn't show.
+
 ## Focused Verification
 
 Use the closest command first:

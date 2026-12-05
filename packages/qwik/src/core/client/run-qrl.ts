@@ -18,6 +18,7 @@ import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
 import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { startFromValues } from '../shared/qrl/reachable-code';
 
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
@@ -55,9 +56,22 @@ export function runEventHandlerQRL(
   let realHandler = handlerFn;
   const start = isSyncQrl(handler) ? null : codeStartOf(handler as QRLInternal);
 
+  if (hostElement.flags & VNodeFlags.HasIterationItems && start) {
+    const rawItems = [
+      hostElement.props?.[ITERATION_ITEM_SINGLE],
+      hostElement.props?.[ITERATION_ITEM_MULTI],
+    ];
+    for (let i = 0; i < rawItems.length; i++) {
+      typeof rawItems[i] === 'string'
+        ? start.roots.push(...itemRootIds(rawItems[i]))
+        : startFromValues(
+            Array.isArray(rawItems[i]) ? (rawItems[i] as unknown[]) : [rawItems[i]],
+            start.roots,
+            start.qrls
+          );
+    }
+  }
   if (hostElement.flags & VNodeFlags.HasIterationItems) {
-    start?.roots.push(...itemRootIds(hostElement.props?.[ITERATION_ITEM_SINGLE]));
-    start?.roots.push(...itemRootIds(hostElement.props?.[ITERATION_ITEM_MULTI]));
     let shouldInflate: boolean | undefined;
     if (!(hostElement.flags & VNodeFlags.InflatedIterationItems)) {
       shouldInflate = true;

@@ -1,10 +1,25 @@
-import { $, component$, useComputed$, useSignal, useStore, useTask$ } from '@qwik.dev/core';
+import {
+  $,
+  component$,
+  createComputed$,
+  createContextId,
+  useComputed$,
+  useContextProvider,
+  useSignal,
+  useStore,
+  useTask$,
+} from '@qwik.dev/core';
 import { ssrRenderToDom } from '@qwik.dev/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DomContainer } from '../../client/dom-container';
 import type { PreloaderGlobal } from '../../preloader/bridge';
 import { getPageState } from '../serdes/page-state';
-import { captureRootIds, findReachableCode } from './reachable-code';
+import {
+  captureRootIds,
+  findReachableCode,
+  startFromValues,
+  type FoundQrl,
+} from './reachable-code';
 
 /** The roots a click on `button` starts from: the handler's captures and its element's items. */
 const clickRoots = (button: Element): number[] => {
@@ -171,3 +186,104 @@ describe('server-written state', () => {
     });
   });
 });
+
+/** Restores every root of the page's state, as the page does over time. */
+const restoreEvery = (container: DomContainer) => {
+  const state = (container as any).$stateData$ as unknown[];
+  for (let i = 0; i < state.length; i++) {
+    void state[i];
+  }
+  return state;
+};
+
+const searchFrom = (container: DomContainer, values: unknown[]) => {
+  const roots: number[] = [];
+  const qrls: FoundQrl[] = [];
+  startFromValues(values, roots, qrls);
+  return findReachableCode(container, roots, qrls);
+};
+
+describe('values the browser made or passed on', () => {
+  it('follows a live value that came from a root by that root id: a browser-made handler capturing a restored store lists the computed inside it', async () => {
+    const Cart = component$(() => {
+      const count = useSignal(1);
+      const store = useStore({ total: useComputed$(() => count.value * 2) });
+      return <button onClick$={() => console.warn(store.total.value)}>total</button>;
+    });
+    const { container } = await ssrRenderToDom(<Cart />);
+    const store = restoreEvery(container as DomContainer).find(
+      (value: any) => value && typeof value === 'object' && 'total' in value
+    );
+
+    const code = searchFrom(container as DomContainer, [store]);
+
+    expect(symbolsOf(code).some((s) => s.includes('useComputed'))).toBe(true);
+  });
+
+  it("follows an inline value by the root it was written in: a handler capturing a context value { total } lists total's function", async () => {
+    const Ctx = createContextId<{ total: { value: number } }>('total-ctx');
+    const App = component$(() => {
+      const count = useSignal(1);
+      const total = useComputed$(() => count.value * 2);
+      useContextProvider(Ctx, { total });
+      return <button onClick$={() => count.value++}>+</button>;
+    });
+    const { container } = await ssrRenderToDom(<App />);
+    const state = restoreEvery(container as DomContainer);
+    const contextValue = findInline(state, (value) => 'total' in value);
+
+    const code = searchFrom(container as DomContainer, [contextValue]);
+
+    expect(contextValue).toBeTruthy();
+    expect(symbolsOf(code).some((s) => s.includes('total_useComputed'))).toBe(true);
+  });
+
+  it("lists a QRL or computed given directly: a handler capturing a computed its render made lists that computed's function", async () => {
+    const { container } = await ssrRenderToDom(<p>page</p>);
+    const doubled = createComputed$(() => 2);
+
+    const code = searchFrom(container as DomContainer, [{ doubled }, doubled]);
+
+    expect(code.logic).toHaveLength(1);
+    expect(code.logic[0].$symbol$).toContain('createComputed');
+  });
+
+  it('never looks inside a value the browser made: a handler capturing a browser-made array reads none of its items or keys', async () => {
+    const { container } = await ssrRenderToDom(<p>page</p>);
+    const reads: PropertyKey[] = [];
+    const rows = new Proxy([{ id: 1 }, { id: 2 }], {
+      get(target, key, receiver) {
+        if (typeof key === 'string') {
+          reads.push(key);
+        }
+        return Reflect.get(target, key, receiver);
+      },
+      ownKeys(target) {
+        reads.push('ownKeys');
+        return Reflect.ownKeys(target);
+      },
+    });
+
+    searchFrom(container as DomContainer, [rows]);
+
+    expect(reads.filter((key) => key !== 'getSymbol')).toEqual([]);
+  });
+});
+
+/** The first object, written inline in one of the restored roots, that `isIt` picks. */
+const findInline = (roots: unknown[], isIt: (value: Record<string, unknown>) => boolean) => {
+  const seen = new Set<unknown>();
+  const stack = roots.slice();
+  while (stack.length) {
+    const value = stack.pop();
+    if (!value || typeof value !== 'object' || seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    if (!Array.isArray(value) && isIt(value as Record<string, unknown>) && !roots.includes(value)) {
+      return value;
+    }
+    stack.push(...(Array.isArray(value) ? value : Object.values(value)));
+  }
+  return undefined;
+};

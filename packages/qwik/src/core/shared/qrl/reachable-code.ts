@@ -1,11 +1,13 @@
 import { getChunkInGraph } from '../../preloader/bridge';
-import { getPageState, getRootScan, type PageState } from '../serdes/page-state';
+import { getPageState, getRootScan, rootOf, type PageState } from '../serdes/page-state';
+import { Brand, hasBrand } from '../utils/brand';
+import type { QRLInternal } from './qrl-class';
 import type { Container } from '../types';
 import { OnRenderProp } from '../utils/markers';
 import { getSymbolHash, isQrl } from './qrl-utils';
 
-/** A QRL found in the state: enough to load its code. */
-export type FoundQrl = { $chunk$: string; $symbol$: string };
+/** A QRL found in the state, enough to load its code, or a live one to resolve. */
+export type FoundQrl = { $chunk$: string; $symbol$: string; $qrl$?: QRLInternal };
 
 export type ReachableCode = {
   /** Handlers, tasks, computeds and inline QRLs the run can reach. */
@@ -83,6 +85,49 @@ const qrlAt = (state: PageState, qrls: number[], i: number): FoundQrl => ({
 });
 
 /**
+ * Turns live values into where the search starts, one level deep: a restored value is followed by
+ * the root it came from, a QRL or a computed is listed with what it captures, and a value the
+ * browser made is skipped.
+ */
+export const startFromValues = (
+  values: readonly unknown[],
+  roots: number[],
+  qrls: FoundQrl[]
+): void => {
+  const seen = new Set<unknown>();
+  const stack = values.slice();
+  while (stack.length) {
+    const value = stack.pop();
+    if (!value || (typeof value !== 'object' && typeof value !== 'function') || seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    const rootId = rootOf.get(value);
+    if (rootId !== undefined) {
+      roots.push(rootId);
+      continue;
+    }
+    const qrl = isQrl(value)
+      ? value
+      : hasBrand(value, COMPUTEDS)
+        ? (value as { $computeQrl$?: QRLInternal }).$computeQrl$
+        : undefined;
+    if (!qrl) {
+      continue;
+    }
+    qrls.push({ $chunk$: qrl.$chunk$ || '', $symbol$: qrl.$symbol$, $qrl$: qrl });
+    const captures = qrl.$captures$;
+    if (typeof captures === 'string') {
+      roots.push(...captureRootIds(captures));
+    } else if (captures) {
+      stack.push(...captures);
+    }
+  }
+};
+
+const COMPUTEDS = Brand.ComputedSignal | Brand.AsyncSignal | Brand.SerializerSignal;
+
+/**
  * What a run can reach from `startRoots`, read from the page's state without restoring it: the
  * roots they refer to, the tasks and computeds subscribed to those, and the bundle graph.
  */
@@ -144,7 +189,7 @@ const chunksOf = (logic: FoundQrl[], renders: FoundQrl[]): ReachableCode => {
   const symbols = new Set<string>();
   const uniqueLogic: FoundQrl[] = [];
   const addLogic = (found: FoundQrl) => {
-    if (!found.$symbol$ || symbols.has(found.$symbol$)) {
+    if (!found.$symbol$ || (symbols.has(found.$symbol$) && !found.$qrl$)) {
       return;
     }
     symbols.add(found.$symbol$);

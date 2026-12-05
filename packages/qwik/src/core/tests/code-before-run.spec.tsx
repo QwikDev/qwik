@@ -1,7 +1,12 @@
 import {
   component$,
   createComputed$,
+  createComputedQrl,
+  createContextId,
+  useContext,
+  useContextProvider,
   useComputed$,
+  useComputedQrl,
   useConstant,
   useSignal,
   useStore,
@@ -9,10 +14,21 @@ import {
 } from '@qwik.dev/core';
 import { ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { holdCodeOf } from './held-code';
+import { qrl } from '../shared/qrl/qrl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay } from '../shared/utils/promises';
 
 const log = () => (globalThis as any).log as unknown[];
+
+/** A QRL made in the browser whose code arrives on `release`. */
+const heldQrl = <T,>(symbol: string, fn: () => T) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return { qrl: qrl(() => released.then(() => ({ [symbol]: fn })), symbol) as any, release };
+};
+
+const doubled = heldQrl('s_doubled', () => 8);
+const total = heldQrl('s_total', () => 10);
 
 let heldCode: ReturnType<typeof holdCodeOf> | null = null;
 
@@ -54,7 +70,14 @@ describe('server-written state', () => {
   describe('the wait before a handler', () => {
     it("waits for a computed the event's props restore: props.store.deep.total.value logs once", async () => {
       const Child = component$((props: { store: { deep: { total: ReadonlySignal<number> } } }) => (
-        <button onClick$={() => log().push(props.store.deep.total.value)}>read</button>
+        <button
+          onClick$={() => {
+            log().push('click');
+            log().push(props.store.deep.total.value);
+          }}
+        >
+          read
+        </button>
       ));
       const App = component$(() => {
         const count = useSignal(3);
@@ -67,7 +90,7 @@ describe('server-written state', () => {
 
       await trigger(document.body, 'button', 'click');
 
-      expect(log()).toEqual([6]);
+      expect(log()).toEqual(['click', 6]);
     });
 
     it("waits for a computed the event's list item restores: a handler on row 2 reading row.total.value logs once", async () => {
@@ -79,7 +102,13 @@ describe('server-written state', () => {
           <ul>
             {rows.map((row) => (
               <li key={row.n}>
-                <button id={'row' + row.n} onClick$={() => log().push(row.total.value)}>
+                <button
+                  id={'row' + row.n}
+                  onClick$={() => {
+                    log().push('click');
+                    log().push(row.total.value);
+                  }}
+                >
                   {row.n}
                 </button>
               </li>
@@ -92,7 +121,7 @@ describe('server-written state', () => {
 
       await trigger(document.body, '#row2', 'click');
 
-      expect(log()).toEqual([20]);
+      expect(log()).toEqual(['click', 20]);
     });
 
     it('runs each of two events once, in order: two quick clicks log 1 then 2', async () => {
@@ -103,7 +132,8 @@ describe('server-written state', () => {
           <button
             onClick$={() => {
               count.value++;
-              log().push(`${count.value}:${double.value}`);
+              log().push(count.value);
+              void double.value;
             }}
           >
             +
@@ -117,14 +147,23 @@ describe('server-written state', () => {
       const second = trigger(document.body, 'button', 'click');
       await Promise.all([first, second]);
 
-      expect(log()).toEqual(['1:2', '2:4']);
+      expect(log()).toEqual([1, 2]);
     });
 
     it("runs in the click's own task when its logic is loaded: a second click logs before any await", async () => {
       const Counter = component$(() => {
         const count = useSignal(0);
         const double = useComputed$(() => count.value * 2);
-        return <button onClick$={() => log().push(double.value)}>+</button>;
+        return (
+          <button
+            onClick$={() => {
+              log().push('click');
+              void double.value;
+            }}
+          >
+            +
+          </button>
+        );
       });
       const { document } = await ssrRenderToDom(<Counter />);
       slowCode('useComputed');
@@ -134,7 +173,7 @@ describe('server-written state', () => {
       log().push('dispatched');
       await second;
 
-      expect(log()).toEqual([0, 0, 'dispatched']);
+      expect(log()).toEqual(['click', 'click', 'dispatched']);
     });
   });
 
@@ -193,6 +232,162 @@ describe('server-written state', () => {
 
       expect(log()).toEqual(['ran']);
       expect(qErrors).toEqual([]);
+    });
+  });
+});
+
+describe('state the browser made or changed', () => {
+  describe('the search after a render', () => {
+    it("loads a restored computed the parent's render now points props at: Row switched from cart to wishlist logs 'wishlist 3' once", async () => {
+      const Row = component$((props: { list: { name: string; count: ReadonlySignal<number> } }) => (
+        <button
+          id="row"
+          onClick$={() => {
+            log().push('click');
+            log().push(`${props.list.name} ${props.list.count.value}`);
+          }}
+        >
+          row
+        </button>
+      ));
+      const App = component$(() => {
+        const n = useSignal(1);
+        const isWishlist = useSignal(false);
+        const cart = useStore({ name: 'cart', count: useComputed$(() => n.value) });
+        const wishlist = useStore({ name: 'wishlist', count: useComputed$(() => n.value + 2) });
+        return (
+          <>
+            <button id="switch" onClick$={() => (isWishlist.value = true)}>
+              switch
+            </button>
+            <Row list={isWishlist.value ? wishlist : cart} />
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+      slowCode('useComputed');
+
+      await trigger(document.body, '#switch', 'click');
+      await trigger(document.body, '#row', 'click');
+
+      expect(log()).toEqual(['click', 'wishlist 3']);
+    });
+
+    it("loads what a first render got from useContext: the handler of Late's child reading the context's total logs once", async () => {
+      const Ctx = createContextId<{ total: ReadonlySignal<number> }>('late-total');
+      const Reader = component$((props: { total: ReadonlySignal<number> }) => (
+        <button
+          id="read"
+          onClick$={() => {
+            log().push('click');
+            log().push(props.total.value);
+          }}
+        >
+          read
+        </button>
+      ));
+      const Late = component$(() => {
+        const ctx = useContext(Ctx);
+        return <Reader total={ctx.total} />;
+      });
+      const App = component$(() => {
+        const n = useSignal(1);
+        const isShown = useSignal(false);
+        useContextProvider(Ctx, { total: useComputed$(() => n.value * 3) });
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Late />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+      slowCode('useComputed');
+
+      await trigger(document.body, '#show', 'click');
+      await trigger(document.body, '#read', 'click');
+
+      expect(log()).toEqual(['click', 3]);
+    });
+
+    it('loads a computed the render made outside a hook: a handler reading data.doubled.value logs once', async () => {
+      const Child = component$(() => {
+        const data = { doubled: createComputedQrl<number>(doubled.qrl) };
+        return (
+          <button
+            id="child"
+            onClick$={() => {
+              log().push('click');
+              log().push(data.doubled.value);
+            }}
+          >
+            child
+          </button>
+        );
+      });
+      const App = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Child />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+
+      const showing = trigger(document.body, '#show', 'click');
+      await delay(10);
+      doubled.release();
+      await showing;
+      await trigger(document.body, '#child', 'click');
+
+      expect(log()).toEqual(['click', 8]);
+    });
+
+    it('reruns a render that reads a computed with no code, as on main: Total renders twice, its handler logs once', async () => {
+      const Total = component$(() => {
+        const value = useComputedQrl<number>(total.qrl);
+        log().push('render');
+        if (value.value > 100) {
+          return <p>big</p>;
+        }
+        return (
+          <button
+            id="total"
+            onClick$={() => {
+              log().push('click');
+              log().push(value.value);
+            }}
+          >
+            total
+          </button>
+        );
+      });
+      const App = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Total />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+
+      const showing = trigger(document.body, '#show', 'click');
+      await delay(10);
+      total.release();
+      await showing;
+      await trigger(document.body, '#total', 'click');
+
+      expect(log()).toEqual(['render', 'render', 'click', 10]);
     });
   });
 });

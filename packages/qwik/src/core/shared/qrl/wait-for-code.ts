@@ -2,13 +2,18 @@ import { requestPreload } from '../../preloader/bridge';
 import { getPlatform, toImportUrl } from '../platform/platform';
 import { settleComputedLoads } from '../serdes/loading-holder';
 import { registerSingleton } from '../singletons';
-import type { Container } from '../types';
+import type { Props } from '../jsx/jsx-runtime';
+import { computedsMadeBy } from '../serdes/page-state';
+import type { Container, HostElement } from '../types';
+import { _CONST_PROPS, _VAR_PROPS } from '../utils/constants';
+import { ELEMENT_SEQ } from '../utils/markers';
 import { isPromise } from '../utils/promises';
 import type { ValueOrPromise } from '../utils/types';
 import { markQrlImportError, type QRLInternal } from './qrl-class';
 import {
   captureRootIds,
   findReachableCode,
+  startFromValues,
   type FoundQrl,
   type ReachableCode,
 } from './reachable-code';
@@ -66,7 +71,14 @@ const loadChunks = (container: Container, code: ReachableCode): Promise<void> | 
   }
   for (let i = 0; i < code.logic.length; i++) {
     const found: FoundQrl = code.logic[i];
-    load(found.$symbol$, () => getPlatform().importSymbol(element!, found.$chunk$, found.$symbol$));
+    const qrl = found.$qrl$;
+    if (!qrl) {
+      load(found.$symbol$, () =>
+        getPlatform().importSymbol(element!, found.$chunk$, found.$symbol$)
+      );
+    } else if (!qrl.resolved) {
+      loads.push(qrl.resolve(container).then(ignore, ignore));
+    }
   }
   for (let i = 0; element && i < code.logicChunks.length; i++) {
     const chunk = code.logicChunks[i];
@@ -85,15 +97,57 @@ export type CodeStart = {
 /** Where a run of `qrl` starts: the QRL itself and what it captures. */
 export const codeStartOf = (qrl: QRLInternal): CodeStart => {
   const captures = qrl.$captures$;
-  // The run loads its own QRL and reports a failure: only hint it, so it goes out with the logic.
   imported.add(qrl.$symbol$);
   if (!qrl.resolved && qrl.$chunk$) {
     requestPreload(qrl.$chunk$, 1);
   }
-  return {
+  const start: CodeStart = {
     roots: typeof captures === 'string' ? captureRootIds(captures) : [],
     qrls: [{ $chunk$: qrl.$chunk$ || '', $symbol$: qrl.$symbol$ }],
   };
+  if (captures && typeof captures !== 'string') {
+    startFromValues(captures, start.roots, start.qrls);
+  }
+  return start;
+};
+
+/**
+ * Where the search after a render starts: what the component holds (props, hook state, what its
+ * render function captures) and the computeds the render made.
+ */
+export const renderStartOf = (
+  container: Container,
+  host: HostElement,
+  render: QRLInternal,
+  props: Props | null
+): CodeStart => {
+  const start: CodeStart = { roots: [], qrls: [] };
+  const captures = render.$captures$;
+  const held: unknown[] = typeof captures === 'string' || !captures ? [] : captures.slice();
+  if (typeof captures === 'string') {
+    start.roots.push(...captureRootIds(captures));
+  }
+  const propsObjects = props ? [(props as any)[_VAR_PROPS], (props as any)[_CONST_PROPS]] : [];
+  for (let i = 0; i < propsObjects.length; i++) {
+    const values = propsObjects[i];
+    if (values && typeof values === 'object') {
+      const keys = Object.keys(values);
+      for (let j = 0; j < keys.length; j++) {
+        held.push(values[keys[j]]);
+      }
+    }
+  }
+  const seq = container.getHostProp<unknown[]>(host, ELEMENT_SEQ);
+  if (seq) {
+    held.push(...seq);
+  }
+  const made = computedsMadeBy.get(host);
+  if (made) {
+    computedsMadeBy.delete(host);
+    held.push(...made);
+  }
+  startFromValues(held, start.roots, start.qrls);
+  return start;
 };
 
 /**
@@ -105,19 +159,20 @@ export const whenCodeReady = <T>(
   container: Container,
   start: CodeStart,
   run: () => ValueOrPromise<T>,
-  onStall: (error: Error) => void
+  onStall: (error: Error) => void,
+  isEvent = true
 ): ValueOrPromise<T | undefined> => {
   let loading: Promise<void> | undefined;
   try {
     const code = findReachableCode(container, start.roots, start.qrls);
     loading = loadChunks(container, code);
-    if (code.renderChunks.length) {
+    if (isEvent && code.renderChunks.length) {
       requestPreload(code.renderChunks, 1);
     }
   } catch {
     // A state the search can't read holds nothing it can fetch ahead.
   }
-  const previous = lastWaits.get(container);
+  const previous = isEvent ? lastWaits.get(container) : undefined;
   if (!loading && !previous) {
     const settling = settleComputedLoads();
     if (!settling) {
@@ -137,13 +192,15 @@ export const whenCodeReady = <T>(
     clearTimeout(timer);
     return isReady;
   });
-  const ended = waited.then(ignore);
-  lastWaits.set(container, ended);
-  ended.then(() => {
-    if (lastWaits.get(container) === ended) {
-      lastWaits.delete(container);
-    }
-  });
+  if (isEvent) {
+    const ended = waited.then(ignore);
+    lastWaits.set(container, ended);
+    ended.then(() => {
+      if (lastWaits.get(container) === ended) {
+        lastWaits.delete(container);
+      }
+    });
+  }
   return waited.then((isReady) => {
     if (isReady) {
       return run();

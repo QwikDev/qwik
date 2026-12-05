@@ -87,6 +87,14 @@ test('bundled documentation works over stdio without Vite or a project directory
       (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/caching/' } }))
         .structuredContent
     ).toMatchObject({ content: expect.stringContaining('cacheControl') });
+    // The instructions send v1 ports to this page for its package and API renames.
+    const upgrade = await client.callTool({ name: 'get_doc', arguments: { id: '/docs/upgrade/' } });
+    expect(upgrade.structuredContent).toMatchObject({
+      content: expect.stringContaining('@qwik.dev/core'),
+    });
+    expect(upgrade.structuredContent).toMatchObject({
+      content: expect.stringContaining('QwikRouterProvider'),
+    });
     expect(
       (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/glossary/' } }))
         .structuredContent

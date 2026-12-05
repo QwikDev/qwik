@@ -26,9 +26,6 @@ const configureServer = (
     ws: {
       on: (event: string, handler: (...args: unknown[]) => void) => handlers.set(event, handler),
     },
-    middlewares: {
-      use: (handler: (...args: unknown[]) => void) => handlers.set('request', handler),
-    },
   });
   const emit = (event: string, ...args: unknown[]) => handlers.get(event)?.(...args);
   return { plugin, logs, handlers, emit };
@@ -53,6 +50,12 @@ test('stays off under Vitest: middleware mode or HMR off logs one line and chang
     expect(transform(component, '/src/root.tsx')).toBeUndefined();
     expect((plugin.transformIndexHtml as () => unknown)()).toBeUndefined();
   }
+});
+
+test('starts on an https Vite server: server.https set listens for pages and logs nothing', () => {
+  const { logs, handlers } = configureServer({ once() {} }, { https: {} });
+  expect(logs).toEqual([]);
+  expect([...handlers.keys()]).toContain('qwik:mcp:page');
 });
 
 test('MCP and DevTools reuse a single component collector', () => {
@@ -118,7 +121,7 @@ describe('page registration', () => {
 
   test('tells the agent about ignored pages: with only a page from 192.168.1.20, inspect_page fails naming that address', async () => {
     const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-'));
-    const httpServer = createServer((req, res) => vite.emit('request', req, res, () => {}));
+    const httpServer = createServer();
     const vite = configureServer(httpServer, {}, root);
     try {
       await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));

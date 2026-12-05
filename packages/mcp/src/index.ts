@@ -1,6 +1,13 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createServer as createControlEndpoint,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { constants } from 'node:os';
 import { join, relative } from 'node:path';
 import type { Plugin, ViteDevServer, WebSocketClient } from 'vite';
 import { transformComponentFile } from '../../devtools/plugin/src/transforms/component-transform';
@@ -9,12 +16,15 @@ import { createHookRuntime } from '../../devtools/plugin/src/runtime/create-hook
 import { createVNodeRuntime } from '../../devtools/plugin/src/runtime/create-vnode-runtime';
 import { VIRTUAL_QWIK_DEVTOOLS_KEY } from '../../devtools/kit/src/protocol/hooks';
 import { inspectInput, locateInput, type ToolName } from './protocol';
+import { devServerUrl } from './dev-servers';
 import { isLoopback } from './access';
 
 const bridgeId = 'virtual:qwik-mcp';
 const endpoint = '/__qwik_mcp';
 // Remote pages are unauthenticated, so they must not fill the log.
 const ignoredAddressReports = 20;
+const controlHost = '127.0.0.1';
+const exitSignals = ['SIGINT', 'SIGHUP'] as const;
 /** Read-only inspection for local development, independent of the DevTools UI. */
 export function qwikMcp(): Plugin {
   let server: ViteDevServer;
@@ -30,8 +40,6 @@ export function qwikMcp(): Plugin {
       reject: (error: Error) => void;
     }
   >();
-  let devUrl = '';
-  let endpointUrl = '';
   /** False on a Vite server without its own HTTP server or HMR, such as Vitest's. */
   let enabled = true;
   const trackedClients = new WeakSet<WebSocketClient>();
@@ -50,6 +58,8 @@ export function qwikMcp(): Plugin {
       `Qwik MCP is ignoring pages connected from ${address}: page tools only see pages connected from a loopback address.`
     );
   };
+  // Vite resolves its urls only once it listens.
+  const devUrl = () => devServerUrl(server.resolvedUrls ?? undefined);
   const version = (name: string) => {
     const require = createRequire(join(server.config.root, 'package.json'));
     try {
@@ -76,11 +86,12 @@ export function qwikMcp(): Plugin {
   };
   const call = async (name: ToolName, args: Record<string, unknown>) => {
     if (name === 'get_project_info') {
+      const url = devUrl();
       return {
         root: server.config.root,
         qwikVersion: version('@qwik.dev/core'),
         ...(router() ? { routerVersion: version('@qwik.dev/router') } : {}),
-        devUrl,
+        ...(url ? { devUrl: url } : {}),
       };
     }
     if (name === 'list_routes') {
@@ -143,6 +154,42 @@ export function qwikMcp(): Plugin {
       given.length === expectedAuthorization.length && timingSafeEqual(given, expectedAuthorization)
     );
   };
+  const handleControlRequest = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url?.split('?')[0] !== endpoint) {
+      res.writeHead(404).end();
+      return;
+    }
+    if (
+      !isLoopback(req.socket.remoteAddress) ||
+      !isAuthorized(req.headers.authorization) ||
+      req.headers.origin ||
+      // A DNS-rebinding page sends its own host name.
+      req.headers.host !== `${controlHost}:${req.socket.localPort}`
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405).end();
+      return;
+    }
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('cache-control', 'no-store');
+    try {
+      let body = Buffer.alloc(0);
+      for await (const chunk of req) {
+        body = Buffer.concat([body, chunk]);
+        if (body.length > 8192) {
+          throw new Error('MCP request is too large.');
+        }
+      }
+      const { name, args } = JSON.parse(body.toString('utf8'));
+      const result = await call(name, args ?? {});
+      res.end(JSON.stringify({ result }));
+    } catch (error) {
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+    }
+  };
   return {
     name: 'qwik-mcp',
     apply: 'serve',
@@ -201,32 +248,65 @@ export function qwikMcp(): Plugin {
         );
         return;
       }
-      if (server.config.server.https) {
-        throw new Error('qwikMcp requires an HTTP Vite server; HTTPS is unsupported.');
-      }
       const directory = join(server.config.root, 'node_modules/.cache/qwik-mcp');
       // Per server: a restart starts the next server before closing this one.
       const discoveryFile = join(directory, `${process.pid}-${randomUUID()}.json`);
-      httpServer.once('listening', async () => {
-        const address = httpServer.address();
+      // Its own plain-http listener, so Vite itself may serve https.
+      const control = createControlEndpoint((req, res) => {
+        handleControlRequest(req, res).catch(() => res.destroy());
+      });
+      // Unhandled, a listen error would crash the dev server.
+      control.on('error', (error) => {
+        server.config.logger.error(`Qwik MCP endpoint is unavailable: ${error}`);
+      });
+      // Synchronous, since the process exits right after a signal or Vite's close on SIGTERM.
+      const removeDiscoveryFile = () => {
+        for (const signal of exitSignals) {
+          process.off(signal, onExitSignal);
+        }
+        rmSync(discoveryFile, { force: true });
+      };
+      // Ctrl+C and a closed terminal end the process without Vite's close.
+      const onExitSignal = (signal: NodeJS.Signals) => {
+        removeDiscoveryFile();
+        if (process.listenerCount(signal)) {
+          return;
+        }
+        // No other listener: end the process as the signal would have.
+        try {
+          process.kill(process.pid, signal);
+        } catch {
+          process.exit(128 + constants.signals[signal]);
+        }
+      };
+      control.once('listening', async () => {
+        const address = control.address();
         if (!address || typeof address === 'string') {
           return;
         }
-        const host = address.address === '::1' ? '[::1]' : '127.0.0.1';
-        endpointUrl = `http://${host}:${address.port}${endpoint}`;
-        devUrl = `http://${host}:${address.port}${server.config.base}`;
+        const url = `http://${controlHost}:${address.port}${endpoint}`;
         try {
           await mkdir(directory, { recursive: true, mode: 0o700 });
-          await writeFile(discoveryFile, JSON.stringify({ url: endpointUrl, token }), {
+          await writeFile(discoveryFile, JSON.stringify({ url, token }), {
             mode: 0o600,
             flag: 'wx',
           });
         } catch (error) {
           server.config.logger.error(`Cannot write Qwik MCP discovery file: ${error}`);
+          return;
+        }
+        for (const signal of exitSignals) {
+          process.on(signal, onExitSignal);
         }
       });
+      // Vite emits close only after listening, so start no earlier.
+      httpServer.once('listening', () => {
+        control.listen({ host: controlHost, port: 0 });
+      });
       httpServer.once('close', () => {
-        void unlink(discoveryFile).catch(() => {});
+        control.closeAllConnections();
+        control.close();
+        removeDiscoveryFile();
       });
       server.ws.on('connection', (socket, request) => {
         socketAddresses.set(socket, request.socket.remoteAddress);
@@ -289,43 +369,6 @@ export function qwikMcp(): Plugin {
           }
         }
       );
-      server.middlewares.use(async (req, res, next) => {
-        if (req.url?.split('?')[0] !== endpoint) {
-          next();
-          return;
-        }
-        if (
-          !isLoopback(req.socket.remoteAddress) ||
-          !isAuthorized(req.headers.authorization) ||
-          req.headers.origin ||
-          req.headers.host !== new URL(endpointUrl).host
-        ) {
-          res.writeHead(403).end();
-          return;
-        }
-        if (req.method !== 'POST') {
-          res.writeHead(405).end();
-          return;
-        }
-        res.setHeader('content-type', 'application/json');
-        res.setHeader('cache-control', 'no-store');
-        try {
-          let body = Buffer.alloc(0);
-          for await (const chunk of req) {
-            body = Buffer.concat([body, chunk]);
-            if (body.length > 8192) {
-              throw new Error('MCP request is too large.');
-            }
-          }
-          const { name, args } = JSON.parse(body.toString('utf8'));
-          const result = await call(name, args ?? {});
-          res.end(JSON.stringify({ result }));
-        } catch (error) {
-          res.end(
-            JSON.stringify({ error: error instanceof Error ? error.message : String(error) })
-          );
-        }
-      });
     },
   };
 }

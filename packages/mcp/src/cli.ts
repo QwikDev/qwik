@@ -93,7 +93,7 @@ serveStdio(() =>
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
-            !['127.0.0.1', '[::1]'].includes(url.hostname) ||
+            url.hostname !== '127.0.0.1' ||
             url.pathname !== '/__qwik_mcp' ||
             url.search ||
             url.hash ||

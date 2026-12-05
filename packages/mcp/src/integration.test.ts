@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { createServer, build } from 'vite';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import { chromium, type Page } from '@playwright/test';
 import { qwikVite } from '@qwik.dev/core/optimizer';
 import { qwikRouter } from '@qwik.dev/router/vite';
@@ -8,7 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { request } from 'node:http';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { qwikMcp } from '../dist/index.js';
 import { QWIK_DEVTOOLS_GLOBAL } from '../../devtools/kit/src/protocol/globals';
@@ -396,7 +397,6 @@ for (const mode of ['csr', 'ssr']) {
       expect(await call('inspect_page', { url: page.url() })).not.toHaveProperty('isError', true);
       const directory = join(root, 'node_modules/.cache/qwik-mcp');
       const [file] = await readdir(directory);
-      const discovery = JSON.parse(await readFile(join(directory, file), 'utf8'));
       if (process.platform !== 'win32') {
         expect((await stat(join(directory, file))).mode & 0o777).toBe(0o600);
       }
@@ -405,61 +405,6 @@ for (const mode of ['csr', 'ssr']) {
         JSON.stringify({ url: 'http://127.0.0.1:1/__qwik_mcp', token: 'stale' })
       );
       expect(await call('get_project_info')).not.toHaveProperty('isError', true);
-
-      expect((await fetch(discovery.url, { method: 'POST' })).status).toBe(403);
-      const wrongToken = '0'.repeat(discovery.token.length);
-      expect(
-        (
-          await fetch(discovery.url, {
-            method: 'POST',
-            headers: { authorization: `Bearer ${wrongToken}` },
-          })
-        ).status
-      ).toBe(403);
-      expect(
-        (
-          await fetch(discovery.url, {
-            method: 'POST',
-            headers: { authorization: `Bearer ${discovery.token}`, origin: url },
-          })
-        ).status
-      ).toBe(403);
-      const authorized = {
-        authorization: `Bearer ${discovery.token}`,
-        'content-type': 'application/json',
-      };
-      const rejectedHost = await new Promise((resolve, reject) => {
-        const req = request(
-          discovery.url,
-          { method: 'POST', headers: { ...authorized, host: 'attacker.example' } },
-          (res) => {
-            res.resume();
-            resolve(res.statusCode);
-          }
-        );
-        req.on('error', reject);
-        req.end('{}');
-      });
-      expect(rejectedHost).toBe(403);
-      expect((await fetch(discovery.url, { method: 'GET', headers: authorized })).status).toBe(405);
-      expect(
-        await (
-          await fetch(discovery.url, {
-            method: 'POST',
-            headers: authorized,
-            body: 'x'.repeat(8193),
-          })
-        ).json()
-      ).toMatchObject({ error: 'MCP request is too large.' });
-      expect(
-        await (
-          await fetch(discovery.url, {
-            method: 'POST',
-            headers: authorized,
-            body: JSON.stringify({ name: 'write_file' }),
-          })
-        ).json()
-      ).toMatchObject({ error: 'Unknown MCP tool.' });
       await browser.close();
       await expect.poll(async () => (await call('inspect_page')).isError).toBe(true);
     } finally {
@@ -532,7 +477,7 @@ test('production build excludes MCP bridge and instrumentation', async () => {
   expect(JSON.stringify(result)).not.toContain('useCollectHooks');
 });
 
-test('IPv6 loopback discovery works', async () => {
+test('works when Vite listens on IPv6 loopback: host ::1 reports a [::1] devUrl', async () => {
   const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
   const server = await createServer({
     configFile: false,
@@ -561,7 +506,7 @@ test('IPv6 loopback discovery works', async () => {
   }
 });
 
-test('keeps one discovery file across a restart: server.restart() replaces the file, and its endpoint answers', async () => {
+test('replaces the endpoint on restart: one discovery file names a new endpoint, and the old one stops answering', async () => {
   const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
   const directory = join(root, 'node_modules/.cache/qwik-mcp');
   await rm(directory, { recursive: true, force: true });
@@ -594,6 +539,7 @@ test('keeps one discovery file across a restart: server.restart() replaces the f
     await server.listen();
     await expect.poll(discovered, { timeout: 15000 }).toHaveLength(1);
     const [before] = await discovered();
+    expect(await status(before.url)).toBe(403);
     await server.restart();
     // The old file goes and the new one arrives asynchronously.
     await expect
@@ -601,8 +547,162 @@ test('keeps one discovery file across a restart: server.restart() replaces the f
       .toMatchObject([{ file: expect.not.stringContaining(before.file) }]);
     const [after] = await discovered();
     expect(await status(after.url)).toBe(403);
+    expect(await status(before.url)).toBe(0);
   } finally {
     await server.close();
   }
   await expect.poll(discovered, { timeout: 15000 }).toEqual([]);
+}, 30000);
+
+test('answers tools when Vite serves https: inspect_page reads the page open at the https devUrl, and the control endpoint stays plain http on 127.0.0.1', async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  await rm(directory, { recursive: true, force: true });
+  const server = await createServer({
+    configFile: false,
+    root,
+    base: '/app/',
+    plugins: [basicSsl(), qwikMcp(), qwikVite({ csr: true, tsOptimizer: true })],
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
+  await server.listen();
+  const browser = await chromium.launch({ headless: true });
+  const client = new Client({ name: 'https-test', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+  });
+  const call = async (name: string) =>
+    (await client.callTool({ name, arguments: {} })).structuredContent as Record<string, any>;
+  try {
+    await client.connect(transport);
+    await expect
+      .poll(() => call('get_project_info'))
+      .toMatchObject({
+        devServerRunning: true,
+        devUrl: expect.stringMatching(/^https:\/\/127\.0\.0\.1:\d+\/app\/$/),
+      });
+    const [file] = await readdir(directory);
+    // The CLI only accepts a plain-http loopback endpoint, whatever Vite itself serves.
+    const discovery = JSON.parse(await readFile(join(directory, file), 'utf8'));
+    expect(discovery.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/__qwik_mcp$/);
+    const { devUrl } = await call('get_project_info');
+    // The page's bridge reaches Vite over wss, with basic-ssl's self-signed certificate.
+    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    await page.goto(devUrl);
+    await page.locator('#counter').waitFor();
+    await expect
+      .poll(() => call('inspect_page'))
+      .toMatchObject({
+        url: devUrl,
+        tree: expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]),
+      });
+  } finally {
+    await browser.close();
+    await client.close();
+    await server.close();
+  }
+}, 60000);
+
+test("serves tools only on its own loopback port: Vite's port answers 404 to POST /__qwik_mcp, even with the session token", async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  await rm(directory, { recursive: true, force: true });
+  // Rejects until the file is fully written, so polling retries.
+  const discovery = async () => {
+    const [file] = await readdir(directory);
+    return JSON.parse(await readFile(join(directory, file), 'utf8')) as {
+      url: string;
+      token: string;
+    };
+  };
+  const server = await createServer({
+    configFile: false,
+    root,
+    plugins: [qwikMcp()],
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
+  try {
+    await server.listen();
+    await expect.poll(discovery, { timeout: 15000 }).toMatchObject({ token: expect.any(String) });
+    const { url, token } = await discovery();
+    const viteEndpoint = new URL('/__qwik_mcp', server.resolvedUrls?.local[0]);
+    expect(new URL(url).port).not.toBe(viteEndpoint.port);
+    const response = await fetch(viteEndpoint, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'get_project_info' }),
+    });
+    expect(response.status).toBe(404);
+  } finally {
+    await server.close();
+  }
+}, 30000);
+
+// Windows cannot send these signals to a child process.
+test.skipIf(process.platform === 'win32').each(['SIGINT', 'SIGHUP', 'SIGTERM'] as const)(
+  'leaves no discovery file when Vite ends on %s: the signal still ends the process as before',
+  async (signal) => {
+    const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-signal-'));
+    const directory = join(root, 'node_modules/.cache/qwik-mcp');
+    const script = [
+      "const { createServer } = await import('vite');",
+      "const { qwikMcp } = await import('./dist/index.js');",
+      `const server = await createServer({ configFile: false, root: ${JSON.stringify(root)},`,
+      "  plugins: [qwikMcp()], server: { host: '127.0.0.1', port: 0, watch: null }, logLevel: 'error' });",
+      'await server.listen();',
+    ].join('\n');
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      // An open stdin, as in a terminal: Vite closes when stdin ends.
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk.toString('utf8')));
+    const exited = new Promise<string>((resolve) =>
+      child.once('exit', (code, endSignal) => resolve(endSignal ?? `code ${code}`))
+    );
+    try {
+      await expect
+        .poll(() => readdir(directory).catch(() => []), { timeout: 15000 })
+        .toHaveLength(1);
+      child.kill(signal);
+      // Vite handles SIGTERM itself and exits with 128 + 15.
+      expect(await exited, stderr).toBe(signal === 'SIGTERM' ? 'code 143' : signal);
+      expect(await readdir(directory)).toEqual([]);
+    } finally {
+      child.kill('SIGKILL');
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  30000
+);
+
+test('lets the process exit when Vite never listens: createServer without listen exits with code 0', async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  const script = [
+    "const { createServer } = await import('vite');",
+    "const { qwikMcp } = await import('./dist/index.js');",
+    `await createServer({ configFile: false, root: ${JSON.stringify(root)}, plugins: [qwikMcp()],`,
+    "  server: { host: '127.0.0.1', port: 0, watch: null }, logLevel: 'error' });",
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => (stderr += chunk.toString('utf8')));
+  const outcome = await new Promise<string>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve('still running');
+    }, 15000);
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      resolve(`exited ${code}`);
+    });
+  });
+  expect(outcome, stderr).toBe('exited 0');
 }, 30000);

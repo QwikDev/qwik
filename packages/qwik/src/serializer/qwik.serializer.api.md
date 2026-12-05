@@ -80,9 +80,6 @@ export interface SerializationContext {
     $binaryStream$?: BinaryStateStream;
     // (undocumented)
     $commitRoot$: (root: unknown, obj: unknown) => number;
-    $coreHandlerQrls$: Map<string, QRL>;
-    // (undocumented)
-    $eagerPreloads$: Map<string, QRL>;
     // (undocumented)
     $eagerResume$: Set<unknown>;
     // (undocumented)

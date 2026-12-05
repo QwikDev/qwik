@@ -189,6 +189,35 @@ describe('generateManifestFromBundles', () => {
     expect(manifest.mapping['run_qrl_run_x']).toBe('q-core.js');
   });
 
+  describe("core's QRLs", () => {
+    const runSegment = '/app/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs_run_qrl_run_x.js';
+    const generateWithRun = (bundles: Record<string, ReturnType<typeof chunk>>) =>
+      generateManifestFromBundles(
+        path as any,
+        [{ name: 's_x' }] as any,
+        [],
+        bundles as any,
+        { rootDir: '/', outDir: '/' } as any,
+        () => {},
+        (p) => p,
+        (id) => (id === runSegment ? ({ meta: { segment: { name: 's_x' } } } as any) : null)
+      );
+
+    test("fails the build when no chunk exports a core QRL: q-run.js holding _run's segment with no chunk exporting s_x throws an error naming s_x and q-run.js", () => {
+      expect(() => generateWithRun({ 'q-run.js': chunk('run', 'q-run.js', [runSegment]) })).toThrow(
+        /s_x.*q-run\.js/
+      );
+    });
+
+    test("builds when a chunk exports each core QRL: q-core.js holding _run's segment and exporting s_x maps s_x to q-core.js", () => {
+      const manifest = generateWithRun({
+        'q-core.js': { ...chunk('qwik-core', 'q-core.js', [runSegment]), exports: ['s_x'] },
+      });
+
+      expect(manifest.mapping['s_x']).toBe('q-core.js');
+    });
+  });
+
   describe("core's chunk and the eager bundles", () => {
     const coreModule = '/app/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs';
     const routerModule = '/app/node_modules/@qwik.dev/router/lib/index.qwik.mjs';

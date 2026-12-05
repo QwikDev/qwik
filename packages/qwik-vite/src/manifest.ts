@@ -487,6 +487,23 @@ export function generateManifestFromBundles(
     manifest.bundles[bundleFileName] = bundle;
   }
 
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    for (const id of outputBundle.moduleIds) {
+      const symbol =
+        CORE_SEGMENT_MODULE.test(id) &&
+        (getModuleInfo(id)?.meta.segment as SegmentAnalysis | undefined)?.name;
+      if (symbol && !manifest.mapping[symbol]) {
+        throw new Error(
+          `Qwik core's QRL ${symbol} is in ${outputBundle.fileName}, but no chunk exports it. ` +
+            `Check that no codeSplitting group takes @qwik.dev/core's files.`
+        );
+      }
+    }
+  }
+
   for (const segment of segments) {
     const symbol = segment.name;
     const bundle = manifest.mapping[symbol];

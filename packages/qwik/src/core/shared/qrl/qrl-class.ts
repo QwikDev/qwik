@@ -620,6 +620,10 @@ const $resolve$ = <TYPE>(
     return;
   }
 
+  // Decode captures first: a throw after the import starts leaves its rejection unhandled
+  const capturedPromise =
+    (shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl)) || qrl.$capturesLoading$;
+
   // Capture context while still sync
   const start = now();
   const ctx = tryGetInvokeContext();
@@ -640,9 +644,6 @@ const $resolve$ = <TYPE>(
       start
     );
   }
-
-  const capturedPromise =
-    (shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl)) || qrl.$capturesLoading$;
 
   if (capturedPromise) {
     return capturedPromise.then(() => maybePromise);
@@ -690,7 +691,8 @@ const makeQrlFn = <TYPE>(qrl: QRLClass<TYPE>): QRLInternal<TYPE> => {
 const EMITTED = /*#__PURE__*/ new Set();
 
 export const emitUsedSymbol = (symbol: string, element: Element | undefined, reqTime: number) => {
-  if (!EMITTED.has(symbol)) {
+  // On the server the names come from requests and would pile up
+  if (!isServerPlatform() && !EMITTED.has(symbol)) {
     EMITTED.add(symbol);
     emitEvent('qsymbol', {
       symbol,

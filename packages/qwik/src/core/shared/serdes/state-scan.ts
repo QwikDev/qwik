@@ -133,6 +133,13 @@ const walkItem = (cursor: StateCursor, scan: RootScan, kind: ItemKind): void => 
 
 const walkTyped = (cursor: StateCursor, scan: RootScan, type: TypeIds, count: number): void => {
   const skipped: readonly number[] | null = SKIPPED_ITEMS[type];
+  const isEffect = isEffectSubscription(type);
+  if (skipped && !skipped.length && !isEffect) {
+    for (let i = count; i > 0; i--) {
+      walkItem(cursor, scan, cursor.$next$());
+    }
+    return;
+  }
   let isComponent = false;
   for (let i = count - 1; i >= 0; i--) {
     if (!skipped || skipped.includes(i)) {
@@ -140,7 +147,7 @@ const walkTyped = (cursor: StateCursor, scan: RootScan, type: TypeIds, count: nu
       continue;
     }
     const kind = cursor.$next$();
-    if (!isEffectSubscription(type) || i > 1) {
+    if (!isEffect || i > 1) {
       walkItem(cursor, scan, kind);
     } else if (i === 1) {
       isComponent = kind === ItemKind.Colon;

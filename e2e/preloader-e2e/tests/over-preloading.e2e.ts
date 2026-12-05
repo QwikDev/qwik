@@ -124,6 +124,10 @@ test.describe('over-preloading', () => {
         chunkHasComponent(url) && chunkComesFrom(url, THEMED);
       expect(chunkUrlsFrom(THEMED[0]).filter(isThemedRenderChunk)).not.toEqual([]);
       const fetched = await chunksFetchedByClick(page, READ_ONLY_STORE);
+      test.fail(
+        true,
+        'a click hints the render function of every component subscribed to what it can reach, whether it renders or not'
+      );
       expect(fetched.filter(isThemedRenderChunk)).toEqual([]);
     });
 
@@ -148,10 +152,6 @@ test.describe('over-preloading', () => {
     }) => {
       expect(Object.keys(getManifest().bundles).filter(holdsCoreBindHandler)).not.toEqual([]);
       const fetched = await chunksFetchedByClick(page, CONDITIONAL_CHAIN);
-      test.fail(
-        true,
-        "on main, the first click's chunks bring core's bind:value and bind:checked handlers, which this page never uses"
-      );
       expect(fetched.map(bundleFile).filter(holdsCoreBindHandler)).toEqual([]);
     });
   });

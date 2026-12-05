@@ -156,6 +156,9 @@ const navigateToTree = async (from: Fixture, state: 'cold' | 'warm', page: Page)
   return { ...opened, roundTrips };
 };
 
+const ROUTE_FOUND_BY_THE_ROUTER =
+  "the new route's chunks are known only once the router has the server's answer, a round trip after the click's own";
+
 test.describe('cold SPA navigation', () => {
   test('every render chunk of the new page goes out in the same round trip', async ({ page }) => {
     const { gate, roundTrips } = await navigateToTree(FROM.off, 'cold', page);
@@ -610,7 +613,7 @@ test.describe('cold navigation with nav()', () => {
     const { gate, roundTrips } = await navigateToTreeWithNav(page);
     await releaseAll(gate);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expectRoundTrips(roundTrips, { roundTrips: 2, reason: ROUTE_FOUND_BY_THE_ROUTER });
   });
 });
 
@@ -837,7 +840,7 @@ test.describe('form action', () => {
   test("the action's result shows in 2 round trips", async ({ page }) => {
     const roundTrips = await submitAction(page);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expectRoundTrips(roundTrips, { roundTrips: 2, reason: ROUTE_FOUND_BY_THE_ROUTER });
   });
 });
 

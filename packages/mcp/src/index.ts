@@ -30,6 +30,8 @@ export function qwikMcp(): Plugin {
   let discoveryFile: string;
   let devUrl = '';
   let endpointUrl = '';
+  /** False on a Vite server without its own HTTP server or HMR, such as Vitest's. */
+  let enabled = true;
   const trackedClients = new WeakSet<WebSocketClient>();
   const version = (name: string) => {
     const require = createRequire(join(server.config.root, 'package.json'));
@@ -140,6 +142,7 @@ export function qwikMcp(): Plugin {
     // Runs before the optimizer, which has no input sourcemap: never add or remove source lines.
     transform(code, id) {
       if (
+        enabled &&
         /\.[jt]sx(?:\?|$)/.test(id) &&
         !id.includes('/node_modules/') &&
         code.includes('component$')
@@ -148,6 +151,9 @@ export function qwikMcp(): Plugin {
       }
     },
     transformIndexHtml() {
+      if (!enabled) {
+        return;
+      }
       return [
         {
           tag: 'script',
@@ -158,13 +164,21 @@ export function qwikMcp(): Plugin {
     },
     configureServer(vite) {
       server = vite;
-      if (!server.httpServer || server.config.server.https || server.config.server.hmr === false) {
-        throw new Error('qwikMcp requires a standalone HTTP Vite server with HMR enabled.');
+      const { httpServer } = server;
+      if (!httpServer || server.config.server.hmr === false) {
+        enabled = false;
+        server.config.logger.info(
+          'qwikMcp is off: it needs a Vite server with its own HTTP server and HMR enabled.'
+        );
+        return;
+      }
+      if (server.config.server.https) {
+        throw new Error('qwikMcp requires an HTTP Vite server; HTTPS is unsupported.');
       }
       const directory = join(server.config.root, 'node_modules/.cache/qwik-mcp');
       discoveryFile = join(directory, `${process.pid}-${randomUUID()}.json`);
-      server.httpServer.once('listening', async () => {
-        const address = server.httpServer!.address();
+      httpServer.once('listening', async () => {
+        const address = httpServer.address();
         if (!address || typeof address === 'string') {
           return;
         }
@@ -181,7 +195,7 @@ export function qwikMcp(): Plugin {
           server.config.logger.error(`Cannot write Qwik MCP discovery file: ${error}`);
         }
       });
-      server.httpServer.once('close', () => {
+      httpServer.once('close', () => {
         void unlink(discoveryFile).catch(() => {});
       });
       server.ws.on('connection', (socket, request) => {

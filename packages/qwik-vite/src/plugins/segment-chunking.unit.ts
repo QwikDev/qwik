@@ -326,3 +326,22 @@ export const App = component$(() => <div />);`,
     );
   }
 );
+
+test.each(optimizers)(
+  "keeps an app file named core.qwik.mjs out of core's chunk: a dynamically imported src/probe-optional/core.qwik.mjs lands in a chunk without core (TS=%s)",
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        ...coreWithHandlers,
+        entry: `export { runQrl } from '${coreId}';\nexport const loadProbe = () => import('./probe-optional/core.qwik.mjs');`,
+        files: { 'probe-optional/core.qwik.mjs': `export const probe = () => 'probe';` },
+      },
+      ({ chunks }) => {
+        const probeChunk = chunks.find(
+          (chunk) => `${root}/probe-optional/core.qwik.mjs` in chunk.modules
+        )!;
+        expect(Object.keys(probeChunk.modules)).not.toContain(coreId);
+      }
+    )
+);

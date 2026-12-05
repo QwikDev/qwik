@@ -294,15 +294,15 @@ function getQrlImports(
   return [...qrlImports];
 }
 
+export const CORE_CHUNK_MODULE =
+  /[/\\](?:core|qwik)[/\\]dist[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
+
+export const QWIK_LOADER_MODULE = /[/\\](?:core|qwik)[/\\]dist[/\\]qwikloader\.js$/;
+
 /**
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle
  * files for the preloader and qwikloader. This information is used during SSR.
  */
-export const CORE_CHUNK_MODULE =
-  /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
-
-export const QWIK_LOADER_MODULE = /[/\\](?:core|qwik)[/\\]dist[/\\]qwikloader\.js$/;
-
 export function generateManifestFromBundles(
   path: Path,
   segments: SegmentAnalysis[],

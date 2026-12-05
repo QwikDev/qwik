@@ -212,6 +212,15 @@ describe('generateManifestFromBundles', () => {
       expect(manifest.core).toBe('q-core.js');
     });
 
+    test("ignores an app file named like core: q-core.js holding core and q-probe.js holding src/probe-optional/core.qwik.mjs give core 'q-core.js'", () => {
+      const manifest = generate({
+        'q-core.js': core,
+        'q-probe.js': chunk('app', 'q-probe.js', ['/app/src/probe-optional/core.qwik.mjs']),
+      });
+
+      expect(manifest.core).toBe('q-core.js');
+    });
+
     test('names no core chunk when the build has none: a build whose own groups took core gives no core', () => {
       const manifest = generate({ 'q-app.js': app });
 

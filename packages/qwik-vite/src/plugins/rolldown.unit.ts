@@ -782,8 +782,8 @@ describe("core's chunk group", () => {
     expect(await getCoreChunkName('/app/src/my-core.qwik.mjs')).toBeNull();
   });
 
-  test("wins over a segment's own group: the group has priority 1", async () => {
-    expect((await getCoreGroup()).priority).toBe(1);
+  test("wins over a segment's own group and over the app's own groups: the group has the highest priority, Number.MAX_SAFE_INTEGER", async () => {
+    expect((await getCoreGroup()).priority).toBe(Number.MAX_SAFE_INTEGER);
   });
 });
 

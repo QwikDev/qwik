@@ -257,3 +257,36 @@ test.each(
       }
     )
 );
+
+test.each(optimizers)(
+  "keeps core's handlers in core's chunk when an app's own group takes core: with a 'vendor-esm' group at priority 2 that matches core.min.qwik.mjs, the chunk that holds core exports s_runHash, s_taskHash, s_valHash and s_chkHash (TS=%s)",
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { inlinedQrl as _inlinedQrl } from '@qwik.dev/core';
+export function run() { return 'ran'; }
+export function task() { return 'task'; }
+export function val() { return 'val'; }
+export function chk() { return 'chk'; }
+export const runQrl = /*#__PURE__*/ _inlinedQrl(run, "run_qrl_run_runHash");
+export const taskQrl = /*#__PURE__*/ _inlinedQrl(task, "use_task_scheduleTask_taskHash");
+export const valQrl = /*#__PURE__*/ _inlinedQrl(val, "bind_handlers_val_valHash");
+export const chkQrl = /*#__PURE__*/ _inlinedQrl(chk, "bind_handlers_chk_chkHash");`,
+        componentId: coreId,
+        entry: `export { runQrl, taskQrl, valQrl, chkQrl } from '${coreId}';`,
+        files: {},
+        codeSplitting: {
+          groups: [{ name: 'vendor-esm', priority: 2, test: /core(?:\.prod|\.min)?\.qwik\.mjs$/ }],
+        },
+      },
+      ({ chunks }) => {
+        const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+        expect(
+          ['s_runHash', 's_taskHash', 's_valHash', 's_chkHash'].filter(
+            (symbol) => !coreChunk.exports.includes(symbol)
+          )
+        ).toEqual([]);
+      }
+    )
+);

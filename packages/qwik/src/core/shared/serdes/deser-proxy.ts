@@ -6,6 +6,7 @@ import { registerSingleton, qwikSymbol } from '../singletons';
 import { allocate, beginDeserialization, endDeserialization } from './allocate';
 import { inflate } from './inflate';
 import type { BinaryStateReader } from './binary-state';
+import { onRootRestored } from './state-scan';
 
 /** Arrays/Objects are special-cased so their identifiers is a single digit. */
 export const needsInflation = (typeId: TypeIds) =>
@@ -105,6 +106,7 @@ class DeserializationHandler implements ProxyHandler<object> {
     }
 
     const container = this.$container$;
+    onRootRestored(container, this.$data$, i);
     const ownsPendingStoreTargets = beginDeserialization(container);
     try {
       const propValue = allocate(container, typeId, value);
@@ -140,6 +142,7 @@ class DeserializationHandler implements ProxyHandler<object> {
     if (Number.isNaN(i) || i < 0 || i >= this.$data$.length / 2) {
       return out;
     }
+    onRootRestored(this.$container$, this.$data$, i);
     const idx = i * 2;
     this.$data$[idx] = TypeIds.Plain;
     this.$data$[idx + 1] = value;

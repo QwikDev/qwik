@@ -19,7 +19,8 @@ describe('generateManifestFromBundles', () => {
   const generate = (
     bundles: Record<string, ReturnType<typeof chunk>>,
     qwikLoaderFileName?: string,
-    preloaderFileName?: string
+    preloaderFileName?: string,
+    eagerChunkNames?: string[]
   ) =>
     generateManifestFromBundles(
       path as any,
@@ -31,7 +32,8 @@ describe('generateManifestFromBundles', () => {
       (p) => p,
       () => null,
       qwikLoaderFileName,
-      preloaderFileName
+      preloaderFileName,
+      eagerChunkNames
     );
 
   test('identifies the preloader by group name and the loader by its emit file name', () => {
@@ -80,6 +82,20 @@ describe('generateManifestFromBundles', () => {
     );
 
     expect(manifest.preloader).toBe('q-preloader.js');
+  });
+
+  test("falls back to the chunk that holds the loader when the emitted entry was merged into it: an emitted qwikloader-entry.js with no file and q-loader.js holding dist/qwikloader.js gives q-loader.js, not a route chunk named 'qwikloader'", () => {
+    const manifest = generate(
+      {
+        'q-route.js': chunk('qwikloader', 'q-route.js', ['/app/src/routes/qwikloader/index.tsx']),
+        'q-loader.js': chunk('qwikloader', 'q-loader.js', [
+          '/app/node_modules/@qwik.dev/core/dist/qwikloader.js',
+        ]),
+      },
+      'build/qwikloader-entry.js'
+    );
+
+    expect(manifest.qwikLoader).toBe('q-loader.js');
   });
 
   test('a user route named "qwikloader" does not shadow the real loader chunk', () => {
@@ -153,6 +169,67 @@ describe('generateManifestFromBundles', () => {
     );
     expect(manifest.bundles['page.js'].qrlImports).toEqual(['seg-entry.js']);
     expect(manifest.bundles['seg-entry.js'].origins).toEqual([path.join('app', 'page.tsx_seg.js')]);
+  });
+
+  test('maps a handler to the chunk that exports it with core: a chunk exporting run_qrl_run_x among other names gets the mapping, not a one-export file', () => {
+    const manifest = generateManifestFromBundles(
+      path as any,
+      [{ name: 'run_qrl_run_x' }] as any,
+      [],
+      {
+        'q-core.js': { ...chunk('qwik-core', 'q-core.js'), exports: ['a', 'run_qrl_run_x'] },
+        'q-run-entry.js': { ...chunk('run', 'q-run-entry.js'), exports: ['run_qrl_run_x'] },
+      } as any,
+      { rootDir: '/', outDir: '/' } as any,
+      () => {},
+      (p) => p,
+      () => null
+    );
+
+    expect(manifest.mapping['run_qrl_run_x']).toBe('q-core.js');
+  });
+
+  describe("core's chunk and the eager bundles", () => {
+    const core = chunk('qwik-core', 'q-core.js');
+    const router = chunk('qwik-router', 'q-router.js');
+    const app = chunk('app', 'q-app.js');
+
+    test("names core's chunk by its group name: a chunk named 'qwik-core' in q-core.js gives core 'q-core.js'", () => {
+      const manifest = generate({ 'q-app.js': app, 'q-core.js': core });
+
+      expect(manifest.core).toBe('q-core.js');
+    });
+
+    test('names no core chunk when the build has none: a build whose own groups took core gives no core', () => {
+      const manifest = generate({ 'q-app.js': app });
+
+      expect(manifest.core).toBeUndefined();
+    });
+
+    test("lists a chunk a plugin registered as eager: 'qwik-router' registered gives ['q-router.js']", () => {
+      const manifest = generate(
+        { 'q-router.js': router, 'q-app.js': app, 'q-core.js': core },
+        undefined,
+        undefined,
+        ['qwik-router']
+      );
+
+      expect(manifest.eagerBundles).toEqual(['q-router.js']);
+    });
+
+    test("leaves core's chunk out of the eager bundles: a build with core and nothing registered gives []", () => {
+      const manifest = generate({ 'q-app.js': app, 'q-core.js': core });
+
+      expect(manifest.eagerBundles).toEqual([]);
+    });
+
+    test("skips a registered name with no chunk: 'qwik-router' registered in a build without the router gives []", () => {
+      const manifest = generate({ 'q-app.js': app, 'q-core.js': core }, undefined, undefined, [
+        'qwik-router',
+      ]);
+
+      expect(manifest.eagerBundles).toEqual([]);
+    });
   });
 
   test('leaves out dynamic imports that tree-shaking removed from the code', () => {

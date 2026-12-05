@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { addRouterChunkGroup, getRouterChunkName } from './router-chunk';
+import {
+  addRouterChunkGroup,
+  getRouterChunkName,
+  registerRouterChunkAsEager,
+} from './router-chunk';
 
 const INSTALLED = '/app/node_modules/@qwik.dev/router/lib';
 
@@ -64,9 +68,17 @@ describe('getRouterChunkName', () => {
 });
 
 describe('addRouterChunkGroup', () => {
-  const routerChunkGroup = { name: getRouterChunkName, priority: 1 };
+  const routerChunkGroup = {
+    name: getRouterChunkName,
+    priority: Number.MAX_SAFE_INTEGER,
+    minSize: 0,
+    minModuleSize: 0,
+    minShareCount: 1,
+    maxSize: Infinity,
+    maxModuleSize: Infinity,
+  };
 
-  test("adds the router's chunk group after the output's own groups: an output with one group keeps it first and gains the router's, at priority 1", () => {
+  test("adds the router's chunk group after the output's own groups: an output with one group keeps it first and gains the router's, at the highest priority", () => {
     const segmentGroup = { name: 'segments' };
 
     const output = addRouterChunkGroup({ codeSplitting: { groups: [segmentGroup] } });
@@ -93,5 +105,95 @@ describe('addRouterChunkGroup', () => {
       dir: 'out-a',
       codeSplitting: { groups: [routerChunkGroup] },
     });
+  });
+});
+
+describe("the router's chunk in a build", () => {
+  const routerId = `${INSTALLED}/index.qwik.mjs`;
+  const gotoId = `${INSTALLED}/index.qwik.mjs_useQwikRouter_goto_abc.js`;
+
+  test.each([
+    { minSize: 1_000_000 },
+    { minModuleSize: 1_000_000 },
+    { minShareCount: 5 },
+    { maxSize: 10 },
+    { maxModuleSize: 10 },
+  ])(
+    "keeps the router and its goto segment in one chunk under an app's chunk size limits: with codeSplitting $0, the 'qwik-router' chunk holds both",
+    async (limits) => {
+      const modules: Record<string, string> = {
+        '/app/entry.js': `export { useQwikRouter } from '${routerId}';`,
+        [routerId]: `export const useQwikRouter = () => import('${gotoId}');`,
+        [gotoId]: `export const s_goto = () => 'goto';`,
+      };
+      const { rolldown } = await import('rolldown');
+      const build = await rolldown({
+        input: ['/app/entry.js'],
+        plugins: [
+          {
+            name: 'modules',
+            resolveId: (id) => (id in modules ? id : null),
+            load: (id) => modules[id],
+          },
+        ],
+      });
+      const { output } = await build.generate(addRouterChunkGroup({ codeSplitting: limits }));
+      await build.close();
+
+      const routerChunk = output.find(
+        (file) => file.type === 'chunk' && file.name === 'qwik-router'
+      );
+      expect(Object.keys((routerChunk as { modules: object } | undefined)?.modules ?? {})).toEqual(
+        expect.arrayContaining([routerId, gotoId])
+      );
+    }
+  );
+  test("keeps the router and its goto segment in one chunk when an app's own group matches node_modules: with a 'vendor' group at priority 2, the 'qwik-router' chunk holds both", async () => {
+    const modules: Record<string, string> = {
+      '/app/entry.js': `export { useQwikRouter } from '${routerId}';`,
+      [routerId]: `export const useQwikRouter = () => import('${gotoId}');`,
+      [gotoId]: `export const s_goto = () => 'goto';`,
+    };
+    const { rolldown } = await import('rolldown');
+    const build = await rolldown({
+      input: ['/app/entry.js'],
+      plugins: [
+        {
+          name: 'modules',
+          resolveId: (id) => (id in modules ? id : null),
+          load: (id) => modules[id],
+        },
+      ],
+    });
+    const { output } = await build.generate(
+      addRouterChunkGroup({
+        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/, priority: 2 }] },
+      })
+    );
+    await build.close();
+
+    const routerChunk = output.find((file) => file.type === 'chunk' && file.name === 'qwik-router');
+    expect(Object.keys((routerChunk as { modules: object } | undefined)?.modules ?? {})).toEqual(
+      expect.arrayContaining([routerId, gotoId])
+    );
+  });
+});
+
+describe('registerRouterChunkAsEager', () => {
+  const registeredWith = (experimental?: Record<string, boolean>) => {
+    const registered: string[] = [];
+    registerRouterChunkAsEager({
+      getOptions: () => ({ experimental }),
+      registerEagerChunk: (name: string) => registered.push(name),
+    } as any);
+    return registered;
+  };
+
+  test("registers the router's chunk as eager: the default options register 'qwik-router'", () => {
+    expect(registeredWith()).toEqual(['qwik-router']);
+  });
+
+  test("leaves the router's chunk to speculative preloads with SPA off: experimental noSPA registers nothing", () => {
+    expect(registeredWith({ noSPA: true })).toEqual([]);
   });
 });

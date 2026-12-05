@@ -223,7 +223,7 @@ test.each([undefined, { click123: 'manual_click', visible123: 'manual_visible' }
     await plugin.options!({});
     const output = (await plugin.outputOptions!({})) as Rolldown.OutputOptions;
     const groups = (output.codeSplitting as CodeSplitting).groups!;
-    const name = groups[1].name as Rolldown.CodeSplittingNameFunction;
+    const name = groups[2].name as Rolldown.CodeSplittingNameFunction;
     const ctx = {
       getModuleInfo: () => ({
         meta: {
@@ -688,12 +688,13 @@ test('codeSplitting starts with the qwik groups and disables dependency recursio
   assert.deepEqual(codeSplitting.includeDependenciesRecursively, false);
   assert.deepEqual(
     codeSplitting.groups!.map((group) => typeof group.name),
-    ['string', 'function']
+    ['string', 'string', 'function', 'function']
   );
   assert.deepEqual(codeSplitting.groups![0].name, 'qwik-preloader');
+  assert.deepEqual(codeSplitting.groups![1].name, 'qwikloader');
   assert.deepEqual(
     codeSplitting.groups!.map((group) => group.includeDependenciesRecursively),
-    [false, false]
+    [false, false, false, false]
   );
 });
 
@@ -701,8 +702,8 @@ test('codeSplitting appends the user groups after the qwik groups', async () => 
   const vendor = { name: 'vendor', test: /node_modules/ };
   const codeSplitting = await clientCodeSplitting({ codeSplitting: { groups: [vendor] } });
 
-  assert.deepEqual(codeSplitting.groups!.length, 3);
-  assert.deepEqual(codeSplitting.groups![2], vendor);
+  assert.deepEqual(codeSplitting.groups!.length, 5);
+  assert.deepEqual(codeSplitting.groups![4], vendor);
 });
 
 test('codeSplitting keeps the user top-level options without touching the qwik groups', async () => {
@@ -714,18 +715,77 @@ test('codeSplitting keeps the user top-level options without touching the qwik g
   assert.deepEqual(codeSplitting.minSize, 20000);
   assert.deepEqual(
     codeSplitting.groups!.map((group) => group.includeDependenciesRecursively),
-    [false, false]
+    [false, false, false, false]
   );
 });
 
 test('codeSplitting true is the default and keeps the qwik groups', async () => {
   const codeSplitting = await clientCodeSplitting({ codeSplitting: true });
 
-  assert.deepEqual(codeSplitting.groups!.length, 2);
+  assert.deepEqual(codeSplitting.groups!.length, 4);
 });
 
 test('codeSplitting false throws', async () => {
   await expect(clientCodeSplitting({ codeSplitting: false })).rejects.toThrow(/lazy loading/);
+});
+
+describe("core's chunk group", () => {
+  const getCoreGroup = async () => (await clientCodeSplitting({})).groups![3];
+  const getCoreChunkName = async (id: string) =>
+    ((await getCoreGroup()).name as (id: string) => string | null)(id);
+  const dist = '/app/node_modules/@qwik.dev/core/dist/';
+
+  test("puts core and its four handler QRLs in one chunk: core.min.qwik.mjs and its run_qrl_run, use_task_scheduleTask, bind_handlers_val and bind_handlers_chk segments all give 'qwik-core'", async () => {
+    const ids = [
+      'core.min.qwik.mjs',
+      'core.min.qwik.mjs_run_qrl_run_2xRpqnukrhk.js',
+      'core.min.qwik.mjs_use_task_scheduleTask_PyxKkEFlC7M.js',
+      'core.min.qwik.mjs_bind_handlers_val_B2vU6UNE6y8.js',
+      'core.min.qwik.mjs_bind_handlers_chk_VRJwCulekQc.js',
+    ];
+
+    const names = await Promise.all(ids.map((id) => getCoreChunkName(dist + id)));
+
+    expect(names).toEqual(ids.map(() => 'qwik-core'));
+  });
+
+  test("takes every build of core: core.qwik.mjs, core.min.qwik.mjs and core.prod.qwik.mjs give 'qwik-core'", async () => {
+    const ids = ['core.qwik.mjs', 'core.min.qwik.mjs', 'core.prod.qwik.mjs'];
+
+    const names = await Promise.all(ids.map((id) => getCoreChunkName(dist + id)));
+
+    expect(names).toEqual(['qwik-core', 'qwik-core', 'qwik-core']);
+  });
+
+  test("finds core on Windows: a path with backslashes gives 'qwik-core'", async () => {
+    const windowsDist = 'C:\\app\\node_modules\\@qwik.dev\\core\\dist\\';
+
+    expect(await getCoreChunkName(windowsDist + 'core.min.qwik.mjs')).toBe('qwik-core');
+    expect(
+      await getCoreChunkName(windowsDist + 'core.min.qwik.mjs_run_qrl_run_2xRpqnukrhk.js')
+    ).toBe('qwik-core');
+  });
+
+  test("leaves core's other QRLs out: its bind_handlers_res, use_resource_rsc and use_hmr_hmr segments give no chunk", async () => {
+    const ids = [
+      'core.min.qwik.mjs_bind_handlers_res_NIxJWwqJ4ds.js',
+      'core.min.qwik.mjs_use_resource_rsc_zIzd52N038I.js',
+      'core.min.qwik.mjs_use_hmr_hmr_r0TGipmztEg.js',
+    ];
+
+    const names = await Promise.all(ids.map((id) => getCoreChunkName(dist + id)));
+
+    expect(names).toEqual([null, null, null]);
+  });
+
+  test("takes a file only when its id ends with core's file or one of the four segments: core.min.qwik.mjs.evil.js gives no chunk", async () => {
+    expect(await getCoreChunkName(dist + 'core.min.qwik.mjs.evil.js')).toBeNull();
+    expect(await getCoreChunkName('/app/src/my-core.qwik.mjs')).toBeNull();
+  });
+
+  test("wins over a segment's own group and over the app's own groups: the group has the highest priority, Number.MAX_SAFE_INTEGER", async () => {
+    expect((await getCoreGroup()).priority).toBe(Number.MAX_SAFE_INTEGER);
+  });
 });
 
 test('warns that manualChunks and advancedChunks are ignored', async () => {

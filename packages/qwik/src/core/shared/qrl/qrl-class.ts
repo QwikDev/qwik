@@ -5,8 +5,9 @@ import { getPlatform, isServerPlatform } from '../platform/platform';
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
 import { invokeApply, tryGetInvokeContext, type InvokeContext } from '../../use/use-core';
 import { assertDefined } from '../error/assert';
-import { QError, qError, qErrorWithoutStop } from '../error/error';
+import { codeToText, QError, qError } from '../error/error';
 import { registerSingleton, qwikSymbol } from '../singletons';
+import { logError } from '../utils/log';
 import { getQFuncs } from '../utils/markers';
 import { isPromise, maybeThen } from '../utils/promises';
 import { qDev, qTest } from '../utils/qdev';
@@ -616,7 +617,7 @@ const waitForPreloadsReachableFrom = (
   return new Promise<void>((resolve, reject) => {
     const fail = (cause?: unknown) => {
       clearTimeout(timer);
-      const error = qErrorWithoutStop(QError.codeNotPreloaded);
+      const error = logError(codeToText(QError.codeNotPreloaded));
       if (cause !== undefined) {
         (error as Error & { cause?: unknown }).cause = cause;
       }

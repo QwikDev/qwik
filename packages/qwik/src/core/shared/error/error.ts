@@ -50,7 +50,8 @@ export const codeToText = (code: number, ...parts: any[]): string => {
       'Computed signal was disposed', // 39
       'Missing streaming object references for a late patch', // 40
       'Invalid serialized BigInt payload', // 41
-      'The code of a computed this run can reach could not be preloaded, so the run did not start', // 42
+      'Invalid serialized {{0}} payload', // 42
+      'The code of a computed this run can reach could not be preloaded, so the run did not start', // 43
     ];
     let text = MAP[code] ?? '';
     if (parts.length) {
@@ -111,7 +112,8 @@ export const enum QError {
   computedSignalDisposed = 39,
   missingStreamingObjectRefs = 40,
   invalidBigIntPayload = 41,
-  codeNotPreloaded = 42,
+  invalidSerializedPayload = 42,
+  codeNotPreloaded = 43,
 }
 
 export const qError = (code: number, errorMessageArgs: any[] = []): Error => {

@@ -47,8 +47,9 @@ For timing-sensitive regressions, prefix the command with `GITHUB_ACTIONS=true` 
 after lazy handlers; a completed click or previously populated output does not prove completion.
 
 SSR content can appear before the dynamically imported qwikloader registers listeners. Before
-testing client handlers, wait for `window._qwikEv?.roots`; neither `commit` nor `load` guarantees
-that the dynamic import has finished.
+testing client handlers, `await waitForQwikloader(page)` from `e2e/qwik-e2e/tests/e2e-helpers.ts`;
+neither `commit` nor `load` guarantees that the dynamic import has finished. Use the helper instead
+of `page.waitForFunction`, whose rAF polling WebKit can starve while a stream is held.
 
 The brotli budget tests in `ssg-snapshot.e2e.ts` measure the built core chunk, so they need a
 production `pnpm build.core` — `build.core.dev` leaves core unminified and blows the budget by ~4%.

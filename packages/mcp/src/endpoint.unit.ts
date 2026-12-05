@@ -7,8 +7,16 @@ import { join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { qwikMcp } from './index';
 
-/** Starts the control endpoint as Vite would, without a browser or a dev server. */
-const startEndpoint = async () => {
+const writeFile = vi.hoisted(() => vi.fn());
+// Writes for real, so a test can act while the discovery file is written.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  writeFile.mockImplementation(actual.writeFile);
+  return { ...actual, writeFile };
+});
+
+/** Configures the plugin on a fake Vite server whose events a test emits. */
+const configureVite = async () => {
   const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-endpoint-'));
   const httpServer = new EventEmitter();
   onTestFinished(async () => {
@@ -20,8 +28,13 @@ const startEndpoint = async () => {
     config: { root, server: {}, logger: console },
     ws: { on() {} },
   });
+  return { httpServer, directory: join(root, 'node_modules/.cache/qwik-mcp') };
+};
+
+/** Starts the control endpoint as Vite would, without a browser or a dev server. */
+const startEndpoint = async () => {
+  const { httpServer, directory } = await configureVite();
   httpServer.emit('listening');
-  const directory = join(root, 'node_modules/.cache/qwik-mcp');
   // Rejects until the file is fully written, so polling retries.
   const discovery = async () => {
     const [file] = await readdir(directory);
@@ -157,5 +170,20 @@ describe('control endpoint', () => {
     await expect.poll(() => process.listenerCount('SIGHUP')).toBe(before[1] + 1);
     httpServer.emit('close');
     expect([process.listenerCount('SIGINT'), process.listenerCount('SIGHUP')]).toEqual(before);
+  });
+
+  test('stops with Vite during startup: a close while the discovery file is written leaves no file', async () => {
+    const { httpServer, directory } = await configureVite();
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const written = new Promise<void>((resolve) => {
+      writeFile.mockImplementationOnce(async (...args: Parameters<typeof actual.writeFile>) => {
+        httpServer.emit('close');
+        await actual.writeFile(...args);
+        resolve();
+      });
+    });
+    httpServer.emit('listening');
+    await written;
+    await expect.poll(() => readdir(directory)).toEqual([]);
   });
 });

@@ -245,6 +245,7 @@ export function qwikMcp(): Plugin {
       control.on('error', (error) => {
         server.config.logger.error(`Qwik MCP endpoint is unavailable: ${error}`);
       });
+      let closed = false;
       // Synchronous, since the process exits right after a signal or Vite's close on SIGTERM.
       const removeDiscoveryFile = () => {
         for (const signal of exitSignals) {
@@ -281,6 +282,11 @@ export function qwikMcp(): Plugin {
           server.config.logger.error(`Cannot write Qwik MCP discovery file: ${error}`);
           return;
         }
+        // A close during the write leaves no file.
+        if (closed) {
+          removeDiscoveryFile();
+          return;
+        }
         for (const signal of exitSignals) {
           process.on(signal, onExitSignal);
         }
@@ -290,6 +296,7 @@ export function qwikMcp(): Plugin {
         control.listen({ host: controlHost, port: 0 });
       });
       httpServer.once('close', () => {
+        closed = true;
         control.closeAllConnections();
         control.close();
         removeDiscoveryFile();

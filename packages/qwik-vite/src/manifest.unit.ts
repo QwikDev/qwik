@@ -230,6 +230,15 @@ describe('generateManifestFromBundles', () => {
       expect(manifest.core).toBe('q-core.js');
     });
 
+    test("names core's chunk by core's file alone: q-core.js holding core and a later q-run.js holding only core's run_qrl_run segment give core 'q-core.js'", () => {
+      const manifest = generate({
+        'q-core.js': core,
+        'q-run.js': chunk('run', 'q-run.js', [`${coreModule}_run_qrl_run_2xRpqnukrhk.js`]),
+      });
+
+      expect(manifest.core).toBe('q-core.js');
+    });
+
     test('names no core chunk when the build has none: a build whose own groups took core gives no core', () => {
       const manifest = generate({ 'q-app.js': app });
 

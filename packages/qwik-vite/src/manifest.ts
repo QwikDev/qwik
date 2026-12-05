@@ -297,8 +297,13 @@ function getQrlImports(
 const qwikDistFile = (file: string) =>
   new RegExp(String.raw`[/\\](?:@qwik\.dev[/\\]core|packages[/\\]qwik)[/\\]dist[/\\]` + file + '$');
 
+const CORE_FILE = String.raw`core(?:\.prod|\.min)?\.qwik\.mjs`;
+
+export const CORE_MODULE = qwikDistFile(CORE_FILE);
+
 export const CORE_CHUNK_MODULE = qwikDistFile(
-  String.raw`core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?`
+  CORE_FILE +
+    String.raw`(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?`
 );
 
 export const QWIK_LOADER_MODULE = qwikDistFile(String.raw`qwikloader\.js`);
@@ -369,7 +374,7 @@ export function generateManifestFromBundles(
     if (outputBundle.type !== 'chunk') {
       continue;
     }
-    if (outputBundle.moduleIds.some((id) => CORE_CHUNK_MODULE.test(id))) {
+    if (outputBundle.moduleIds.some((id) => CORE_MODULE.test(id))) {
       manifest.core = getBundleName(outputBundle.fileName);
     } else if (outputBundle.moduleIds.some((id) => eagerTests.some((isEager) => isEager(id)))) {
       manifest.eagerBundles!.push(getBundleName(outputBundle.fileName)!);

@@ -112,6 +112,85 @@ test('bundled documentation works over stdio without Vite or a project directory
   }
 });
 
+test('looks up the api offline: search_api and get_api answer from the bundled api reports without Vite', async () => {
+  const client = new Client({ name: 'offline-api', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), '/no-qwik-project-required'],
+    stderr: 'pipe',
+  });
+  const call = (name: string, args: Record<string, unknown>) =>
+    client.callTool({ name, arguments: args });
+  try {
+    await client.connect(transport);
+    expect((await call('search_api', { query: 'useSignal', limit: 1 })).structuredContent).toEqual({
+      version: JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+        .version,
+      results: [
+        {
+          entry: 'qwik.core',
+          name: 'useSignal',
+          text: expect.stringContaining('export const useSignal: UseSignal;'),
+          importPath: '@qwik.dev/core',
+          supported: true,
+          truncated: false,
+        },
+      ],
+    });
+    // SVGAttributes alone is about 17 KB.
+    const svg = (await call('search_api', { query: 'SVGAttributes', limit: 1 }))
+      .structuredContent as { results: { text: string; truncated: boolean }[] };
+    expect(svg.results[0].truncated).toBe(true);
+    expect(svg.results[0].text.length).toBeLessThanOrEqual(600);
+    const fullSvg = (await call('get_api', { name: 'SVGAttributes' })).structuredContent as {
+      declarations: { text: string }[];
+    };
+    expect(fullSvg.declarations[0].text.length).toBeGreaterThan(10_000);
+    expect(await call('search_api', { query: 'useSignal', limit: 51 })).toMatchObject({
+      isError: true,
+    });
+    expect(await call('search_api', { query: 'a'.repeat(201) })).toMatchObject({ isError: true });
+    expect((await call('get_api', { name: 'createQwikRouter' })).structuredContent).toMatchObject({
+      declarations: expect.arrayContaining([
+        expect.objectContaining({ importPath: '@qwik.dev/router/middleware/node' }),
+        expect.objectContaining({ importPath: '@qwik.dev/router/middleware/bun' }),
+      ]),
+    });
+    // public.d.ts leaves PropFunction out of the published core types.
+    expect((await call('get_api', { name: 'PropFunction' })).structuredContent).toMatchObject({
+      declarations: [
+        { entry: 'qwik.core', importPath: '@qwik.dev/core/internal', supported: false },
+      ],
+    });
+    expect((await call('get_api', { name: 'QwikCityProvider' })).structuredContent).toMatchObject({
+      declarations: [{ importPath: '@qwik.dev/router', supported: false }],
+    });
+    for (const internal of ['_jsxSorted', 'routeLoaderQrl']) {
+      expect(await call('get_api', { name: internal })).toMatchObject({ isError: true });
+    }
+    // The router report declares Loader as Loader_2 and renames it on export.
+    expect((await call('get_api', { name: 'Loader' })).structuredContent).toMatchObject({
+      declarations: [
+        {
+          entry: 'qwik-router.runtime',
+          importPath: '@qwik.dev/router',
+          text: expect.stringMatching(
+            /type Loader_2<RETURN>[\s\S]*\nexport \{ Loader_2 as Loader \}/
+          ),
+        },
+      ],
+    });
+    expect(await call('get_api', { name: 'useSignals' })).toMatchObject({
+      isError: true,
+      content: [
+        { type: 'text', text: 'Unknown API symbol: useSignals. Use search_api to find one.' },
+      ],
+    });
+  } finally {
+    await client.close();
+  }
+});
+
 test('project info reads installed versions and scripts without Vite', async () => {
   const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-project-'));
   await mkdir(join(root, 'node_modules/@qwik.dev/core'), { recursive: true });

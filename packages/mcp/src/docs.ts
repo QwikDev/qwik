@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { snapshotLoader } from './snapshot';
 
 export interface DocumentationSnapshot {
   version: string;
@@ -11,16 +11,7 @@ export interface DocumentationSnapshot {
   }[];
 }
 
-let snapshot: Promise<DocumentationSnapshot> | undefined;
-export function loadDocs(): Promise<DocumentationSnapshot> {
-  return (snapshot ??= readFile(new URL('../dist/docs.json', import.meta.url), 'utf8')
-    .then((content) => JSON.parse(content) as DocumentationSnapshot)
-    .catch((error: unknown) => {
-      // A cached failure would disable the docs tools for the rest of the session.
-      snapshot = undefined;
-      throw error;
-    }));
-}
+export const loadDocs = snapshotLoader<DocumentationSnapshot>('docs.json');
 
 export function searchDocs(snapshot: DocumentationSnapshot, query: string, limit = 5) {
   const terms = query.toLowerCase().match(/[\p{L}\p{N}_$]+/gu) ?? [];

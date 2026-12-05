@@ -7,6 +7,7 @@ import { _constants, Constants, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import { inflateRestored } from './inflate';
 import { ItemKind, type StateCursor } from './state-scan';
+import { noteInlineValue } from './page-state';
 import type { VNodeRefId } from '../../client/vnode-utils';
 
 /**
@@ -737,8 +738,9 @@ export class BinaryStateReader implements StateCursor {
       } else {
         value = this.$restoreTyped$(container, code - BinaryCode.Type0, rootIndex);
       }
-      if (isNested && this.$restoredByOffset$) {
-        this.$restoredByOffset$.set(end, value);
+      if (isNested) {
+        noteInlineValue(value);
+        this.$restoredByOffset$?.set(end, value);
       }
       return value;
     }

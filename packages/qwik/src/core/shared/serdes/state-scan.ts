@@ -2,7 +2,7 @@ import type { VNodeRefId } from '../../client/vnode-utils';
 import { Brand, hasBrand } from '../utils/brand';
 import type { DeserializeContainer } from '../types';
 import { Constants, TypeIds } from './constants';
-import { getRootScan, pageStates } from './page-state';
+import { beginRootRestore, endRootRestore, getRootScan, noteRoot, pageStates } from './page-state';
 
 export const enum ItemKind {
   Other,
@@ -341,13 +341,29 @@ export const setPageStateCursor = (container: object, cursor: StateCursor): void
 };
 
 /**
- * Called by each state form where it marks a root restored, before a JSON entry is overwritten.
- * `source` is what the proxy reads (the JSON array or the binary reader), so that a `_deserialize`
- * payload, read by a proxy of its own, is not taken for the page's state.
+ * Called by each state form before it restores root `rootId`, and before a JSON entry is
+ * overwritten. `source` is what the proxy reads (the JSON array or the binary reader), so that a
+ * `_deserialize` payload, read by a proxy of its own, is not taken for the page's state. Returns
+ * what `afterRootRestore` takes.
  */
-export const onRootRestored = (container: object, source: unknown, rootId: number): void => {
+export const beforeRootRestore = (
+  container: object,
+  source: unknown,
+  rootId: number
+): number | null => {
   const state = pageStates.get(container);
-  if (state && (state.cursor as JsonStateCursor).$data$ === source) {
+  if (!state || (state.cursor !== source && (state.cursor as JsonStateCursor).$data$ !== source)) {
+    return null;
+  }
+  if (state.cursor !== source) {
     getRootScan(state, rootId);
+  }
+  return beginRootRestore(rootId);
+};
+
+export const afterRootRestore = (outer: number | null, rootId: number, value: unknown): void => {
+  if (outer !== null) {
+    noteRoot(value, rootId);
+    endRootRestore(outer);
   }
 };

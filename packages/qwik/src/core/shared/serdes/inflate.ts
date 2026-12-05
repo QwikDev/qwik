@@ -51,6 +51,7 @@ import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
 import { loadingHolder } from './loading-holder';
+import { noteInlineValue } from './page-state';
 
 export { loadingHolder };
 
@@ -163,6 +164,7 @@ function* deserializeDataIterator(
     return value;
   }
   const propValue = allocate(container, typeId, value);
+  noteInlineValue(propValue);
   if (needsInflation(typeId)) {
     yield* inflateIterator(container, propValue, typeId, value);
   }

@@ -1,7 +1,12 @@
 import { component$, useSignal } from '@qwik.dev/core';
 import { ssrRenderToDom } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
-import { createSerializationContext, serializeBinaryState } from '../../../serializer';
+import {
+  createSerializationContext,
+  getBinaryStream,
+  serializeBinaryState,
+  serializeBinaryStatePatch,
+} from '../../../serializer';
 import type { DomContainer } from '../../client/dom-container';
 import { vnode_isVNode } from '../../client/vnode-utils';
 import { OnRenderProp } from '../utils/markers';
@@ -11,10 +16,10 @@ import { StoreFlags } from '../../reactive-primitives/types';
 import { inlinedQrl } from '../qrl/qrl';
 import { BinaryStateReader } from './binary-state';
 import { _typeIdNames, TypeIds } from './constants';
-import { SERIALIZER_PROXY_UNWRAP } from './deser-proxy';
+import { SERIALIZER_PROXY_UNWRAP, wrapBinaryStateProxy } from './deser-proxy';
 import { preprocessState } from './preprocess-state';
-import { _createDeserializeContainer } from './serdes.public';
-import { getPageState } from './page-state';
+import { _createDeserializeContainer, _deserialize } from './serdes.public';
+import { getPageState, rootOf } from './page-state';
 import {
   JsonStateCursor,
   scanQrlText,
@@ -285,5 +290,116 @@ describe('server-written state', () => {
 
       expect(state.scans.get(1)).toEqual(scanBefore);
     });
+  });
+});
+
+const jsonPage = async (roots: unknown[]) => {
+  const data = JSON.parse(await serializeJson(roots));
+  const container = _createDeserializeContainer(data);
+  setPageStateCursor(container, new JsonStateCursor(data, container));
+  return (container as any).$state$ as any[];
+};
+
+const binaryPage = (reader: BinaryStateReader) => {
+  const container = {
+    $getObjectById$: (id: number | string) => state[Number(id)],
+    $getForwardRef$: () => undefined,
+    getSyncFn: () => () => {},
+    $storeProxyMap$: new WeakMap(),
+    element: null,
+    $forwardRefs$: reader.$forwardRefs$,
+  };
+  setPageStateCursor(container, reader);
+  const state = wrapBinaryStateProxy(container as any, reader) as any[];
+  return state;
+};
+
+const pages = [
+  ['JSON', async (roots: unknown[]) => jsonPage(roots)],
+  ...(__EXPERIMENTAL__.binaryState
+    ? [
+        [
+          'binary',
+          async (roots: unknown[]) =>
+            binaryPage(new BinaryStateReader(await serializeBinary(roots))),
+        ] as const,
+      ]
+    : []),
+] as const;
+
+describe('where a live value came from', () => {
+  it.runIf(__EXPERIMENTAL__.binaryState)(
+    'records a root the binary proxy restores: reading root 3 maps its object to 3',
+    async () => {
+      const state = binaryPage(new BinaryStateReader(await serializeBinary(oneValueOfEachType())));
+
+      expect(rootOf.get(state[3])).toBe(3);
+    }
+  );
+
+  it('records a root the JSON proxy restores: reading root 3 maps its object to 3', async () => {
+    const state = await jsonPage(oneValueOfEachType());
+
+    expect(rootOf.get(state[3])).toBe(3);
+  });
+
+  it.runIf(__EXPERIMENTAL__.binaryState)(
+    'records a root a streamed Pending boundary adds: root 1 from a patch maps its object to 1',
+    async () => {
+      const context = newContext();
+      context.$addRoot$({ shell: 1 });
+      const shellPieces: string[] = [];
+      context.$setWriter$({
+        write: (text) => void shellPieces.push(text),
+        writeRootRef() {},
+        writeRootRefPath() {},
+        writeRootRefDelta() {},
+        toString: () => shellPieces.join(''),
+      });
+      await serializeBinaryState(context);
+      const rootIds: number[] = [];
+      context.$onAddRoot$ = (rootId) => rootIds.push(rootId);
+      context.$addRoot$({ late: 2 });
+      const patchPieces: string[] = [];
+      context.$setWriter$({
+        write: (text) => void patchPieces.push(text),
+        writeRootRef() {},
+        writeRootRefPath() {},
+        writeRootRefDelta() {},
+        toString: () => patchPieces.join(''),
+      });
+      await serializeBinaryStatePatch(
+        context,
+        getBinaryStream(context),
+        1,
+        rootIds,
+        undefined,
+        (rootId) => rootId
+      );
+      const reader = new BinaryStateReader(shellPieces.join(''));
+      reader.$restoredByOffset$ = new Map();
+      const state = binaryPage(reader);
+      reader.$addPatch$(patchPieces.join(''));
+
+      expect(rootOf.get(state[1])).toBe(1);
+    }
+  );
+
+  it.each(pages)(
+    'records an inline value by the root it was written in: a context value { total } inside root 0 maps to 0, on %s state',
+    async (_form, page) => {
+      const count = createSignal(1);
+      const context = { total: createComputed$(() => count.value * 2) };
+      const state = await page([{ context }]);
+
+      expect(rootOf.get(state[0].context)).toBe(0);
+    }
+  );
+
+  it("records nothing for a _deserialize payload: a server function's result maps to no root", async () => {
+    const result = await _deserialize<{ row: object }>(await serializeJson([{ row: { id: 1 } }]));
+
+    expect(rootOf.has(result)).toBe(false);
+    expect(rootOf.has(result.row)).toBe(false);
   });
 });

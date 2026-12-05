@@ -558,6 +558,8 @@ const HAND_WRITTEN = [
   { group: 'other', href: '/qrl-prop/', label: 'QRL prop' },
   { group: 'other', href: '/sync/', label: 'sync$' },
   { group: 'other', href: '/barrel/', label: 'barrel file' },
+  { group: 'other', href: '/conditional-chain/', label: 'conditional chain' },
+  { group: 'other', href: '/read-only-store/', label: 'read-only store' },
   { group: 'other', href: '/streaming/', label: 'click while streaming' },
   { group: 'visible', href: '/visible/above/', label: 'above the fold' },
   { group: 'visible', href: '/visible/below/', label: 'below the fold' },

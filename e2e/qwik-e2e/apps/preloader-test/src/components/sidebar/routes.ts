@@ -327,6 +327,16 @@ export const routes = [
   },
   {
     group: 'other',
+    href: '/conditional-chain/',
+    label: 'conditional chain',
+  },
+  {
+    group: 'other',
+    href: '/read-only-store/',
+    label: 'read-only store',
+  },
+  {
+    group: 'other',
     href: '/streaming/',
     label: 'click while streaming',
   },

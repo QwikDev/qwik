@@ -896,6 +896,62 @@ describe('qwikloader behavior', () => {
     expect(logs).toEqual(['clicked']);
   });
 
+  describe('a sync handler held while the page loads', () => {
+    const clickHeldSyncHandler = () => {
+      const env = createLoaderEnvironment(['e:click']);
+      const container = createMockElement(null, {
+        'q:container': 'paused',
+        'q:base': './',
+        'q:instance': 'held',
+      });
+      const link = createMockElement(container, { 'q-e:click': '#0#' });
+      getSingleListener(env.doc, 'click').handler(createMockEvent(link));
+      return env;
+    };
+    const getQErrors = (doc: any) =>
+      doc.dispatchEvent.mock.calls
+        .map(([ev]: any[]) => ev)
+        .filter((ev: any) => ev.type === 'qerror');
+
+    test('is dropped quietly when the load stops before its container is ready: a navigation that cuts off the page fires no qerror', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { doc } = clickHeldSyncHandler();
+
+        // The browser aborts the parser, so qFuncs and the ready command never arrive
+        doc.readyState = 'complete';
+        const listeners = getListeners(doc, 'readystatechange');
+        for (let i = 0; i < listeners.length; i++) {
+          listeners[i]!.handler(createMockEvent(doc, 'readystatechange'));
+        }
+        await flushQueuedTasks();
+
+        expect(getQErrors(doc)).toEqual([]);
+        expect(consoleError).not.toHaveBeenCalled();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    test('is reported when missing once its container is ready: #0 without qFuncs fires qerror sync with sym:0', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { doc, win } = clickHeldSyncHandler();
+
+        win._qwikEv.push(QwikEvContainerReady, 'held');
+        await flushQueuedTasks();
+
+        const qErrors = getQErrors(doc);
+        expect(qErrors).toHaveLength(1);
+        expect(qErrors[0].detail.importError).toBe('sync');
+        expect(qErrors[0].detail.error.message).toBe('sym:0');
+        expect(consoleError).toHaveBeenCalledOnce();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+  });
+
   test('waits only for the streamed container that owns the qready command', async () => {
     const { doc, win } = createLoaderEnvironment(['e:click']);
     const logs: string[] = [];

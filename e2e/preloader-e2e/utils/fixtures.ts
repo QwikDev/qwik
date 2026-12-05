@@ -113,6 +113,20 @@ export const VISIBLE_TASK_RUNS_COMPUTED = overPreloading('visible-task-computed'
 export const VISIBLE_TASK_RUNS_TASK = overPreloading('visible-task-task');
 export const VISIBLE_TASK_RUNS_TASK_CALLING_QRL = overPreloading('visible-task-task-calling-qrl');
 
+export const CONDITIONAL_CHAIN: Fixture = {
+  id: 'conditional-chain',
+  path: '/conditional-chain/',
+  sources: ['src/components/fixtures/conditional-chain/', 'src/routes/conditional-chain/'],
+  expected: '2 items',
+};
+
+export const READ_ONLY_STORE: Fixture = {
+  id: 'read-only-store',
+  path: '/read-only-store/',
+  sources: ['src/components/fixtures/read-only-store/', 'src/routes/read-only-store/'],
+  expected: 'theme: light',
+};
+
 export const IMPORT_CHAIN: Fixture = {
   id: 'harness/import-chain',
   path: '/harness/import-chain/',

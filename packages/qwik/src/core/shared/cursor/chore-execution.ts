@@ -293,9 +293,6 @@ function executeComponentFunction(
             styleScopedIdPrefix
           )
         );
-      if (!isQrl(componentFn)) {
-        return diff();
-      }
       const start = renderStartOf(container, host, componentFn, props);
       start.$loads$ = loads;
       return whenCodeReady(

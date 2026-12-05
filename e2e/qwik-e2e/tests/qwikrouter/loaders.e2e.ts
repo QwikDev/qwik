@@ -12,17 +12,20 @@ test.describe('loaders', () => {
 
     test('nav() refreshes a retained loader after a hash link', async ({ page }) => {
       const token = page.locator('#search-cache-token');
+      // Link keeps this attribute until its navigation settles.
+      const navigating = page.locator('[data-navigating]');
       await page.goto('/qwikrouter-test/loaders/search-cache/alpha/?keep=one&noise=first');
       await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
       const firstToken = await token.innerText();
 
       await page.locator('#link-search-cache-alpha-second').click();
       await expect(page).toHaveURL(/noise=second$/);
+      await expect(navigating).toHaveCount(0);
       await expect(token).toHaveText(firstToken);
 
       await page.locator('#link-search-cache-hash').click();
       await expect(page).toHaveURL(/noise=second#details$/);
-      await page.waitForLoadState('networkidle');
+      await expect(navigating).toHaveCount(0);
       await expect(token).toHaveText(firstToken);
 
       await page.locator('#search-cache-refresh').click();

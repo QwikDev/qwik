@@ -62,6 +62,7 @@ test('bundled documentation works over stdio without Vite or a project directory
     expect(result.version).toBe(
       JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
     );
+    expect(result.results[0].id).toMatch(/#usesignal/);
     const document = await client.callTool({
       name: 'get_doc',
       arguments: { id: result.results[0].id },
@@ -69,8 +70,8 @@ test('bundled documentation works over stdio without Vite or a project directory
     expect(document.structuredContent).toMatchObject({
       version: result.version,
       id: result.results[0].id,
-      content: expect.stringContaining('useSignal'),
-      url: expect.stringMatching(/^https:\/\/next.qwik.dev\//),
+      content: expect.stringMatching(/^##+ `?useSignal\b/),
+      url: expect.stringMatching(/^https:\/\/next.qwik.dev\/.+#usesignal/),
     });
     expect(
       await client.callTool({ name: 'get_doc', arguments: { id: '../../package.json' } })
@@ -83,7 +84,9 @@ test('bundled documentation works over stdio without Vite or a project directory
       arguments: { query: 'route loaders and caching' },
     });
     expect(caching.structuredContent).toMatchObject({
-      results: expect.arrayContaining([expect.objectContaining({ id: '/docs/caching/' })]),
+      results: expect.arrayContaining([
+        expect.objectContaining({ id: expect.stringMatching(/^\/docs\/caching\/(#|$)/) }),
+      ]),
     });
     expect(
       (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/caching/' } }))

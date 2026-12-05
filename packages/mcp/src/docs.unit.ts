@@ -38,6 +38,142 @@ test('search ranks title matches, ignores case, bounds snippets and respects the
   expect(searchDocs(snapshot, '!!!').results).toEqual([]);
 });
 
+const page = (id: string, title: string, content: string) => ({
+  id,
+  title,
+  description: `${title} guide`,
+  url: `https://qwik.dev${id}`,
+  content,
+});
+
+test('search ranks content-only matches by how often the page uses the query: useComputed$ lists /state/ (3 uses), then /tasks/ (1 use), and leaves out /overview/', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page('/overview/', 'Overview', '# Overview\n\nComponents and routes.'),
+        page('/tasks/', 'Tasks', '# Tasks\n\nA task can read useComputed$ values.'),
+        page(
+          '/state/',
+          'State',
+          '# State\n\n## Derived values\n\nuseComputed$ derives a value. Call useComputed$ in a component; useComputed$ re-runs when inputs change.'
+        ),
+      ],
+    },
+    'useComputed$'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/state/#derived-values', '/tasks/']);
+});
+
+test('search ranks a ## heading match above body-only mentions and points at that section: useSignal returns /signals/#usesignal before /hooks/', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page(
+          '/hooks/',
+          'Hooks',
+          '# Hooks\n\nuseSignal holds a value. Pass useSignal down. Read useSignal in tasks. Set useSignal in handlers.'
+        ),
+        page(
+          '/signals/',
+          'Signals',
+          '# Signals\n\n## Intro\n\nState basics.\n\n## `useSignal()`\n\nCreates a signal.\n\n## Stores\n\nNested state.'
+        ),
+      ],
+    },
+    'useSignal'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/signals/#usesignal', '/hooks/']);
+  expect(results[0]).toMatchObject({
+    url: 'https://qwik.dev/signals/#usesignal',
+    snippet: '## `useSignal()`\n\nCreates a signal.',
+  });
+});
+
+test('search counts no words in heading ids: variable ranks /guide/ (2 uses) above /api/ (1 use and two {#…-variable} ids)', () => {
+  const { results } = searchDocs(
+    {
+      version: '2.0.0-test',
+      documents: [
+        page(
+          '/api/',
+          'API',
+          '# API\n\n## useSignal {#usesignal-variable}\n\nA variable holds a signal.\n\n## useStore {#usestore-variable}\n\nCreates a store.'
+        ),
+        page(
+          '/guide/',
+          'Guide',
+          '# Guide\n\nA variable can hold a signal. Name the variable count.'
+        ),
+      ],
+    },
+    'variable'
+  );
+  expect(results.map((result) => result.id)).toEqual(['/guide/', '/api/#usesignal-variable']);
+});
+
+const reference: DocumentationSnapshot = {
+  version: '2.0.0-test',
+  documents: [
+    page(
+      '/api/',
+      'API',
+      [
+        '# API',
+        '## useSignal {#usesignal-variable}',
+        'Creates a signal.',
+        '### Example',
+        '```ts\n# not a heading\nconst count = useSignal(0);\n```',
+        '## useStore {#usestore}',
+        'Creates a store.',
+        '### Example',
+        'const store = useStore({});',
+      ].join('\n\n')
+    ),
+  ],
+};
+
+test('get_doc returns only the section a section ID names, up to the next heading of the same or higher level: /api/#usesignal-variable stops before ## useStore', () => {
+  expect(getDoc(reference, '/api/#usesignal-variable')).toEqual({
+    version: '2.0.0-test',
+    id: '/api/#usesignal-variable',
+    title: 'API',
+    description: 'API guide',
+    url: 'https://qwik.dev/api/#usesignal-variable',
+    content:
+      '## useSignal {#usesignal-variable}\n\nCreates a signal.\n\n### Example\n\n```ts\n# not a heading\nconst count = useSignal(0);\n```',
+  });
+  expect(getDoc(reference, '/api/#example-1').content).toBe(
+    '### Example\n\nconst store = useStore({});'
+  );
+});
+
+test('get_doc finds a section by the id the docs site gives an emphasized heading: "## Is _@QwikDev_ a sentient AI?" is #is-qwikdev-a-sentient-ai', () => {
+  const faq: DocumentationSnapshot = {
+    version: '2.0.0-test',
+    documents: [
+      page(
+        '/faq/',
+        'FAQ',
+        '# FAQ\n\n## Is _@QwikDev_ a sentient AI?\n\nNo.\n\n## Does snake_case work?\n\nYes.'
+      ),
+    ],
+  };
+  expect(getDoc(faq, '/faq/#is-qwikdev-a-sentient-ai').content).toBe(
+    '## Is _@QwikDev_ a sentient AI?\n\nNo.'
+  );
+  expect(getDoc(faq, '/faq/#does-snake_case-work').content).toBe(
+    '## Does snake_case work?\n\nYes.'
+  );
+});
+
+test('get_doc rejects an unknown section anchor and says how to find section IDs: /api/#usesignal names search_docs', () => {
+  expect(() => getDoc(reference, '/api/#usesignal')).toThrow(
+    'Unknown section: /api/#usesignal. Find section IDs with search_docs, or read /api/ with get_doc.'
+  );
+});
+
 test('get_doc returns the full versioned document and rejects unknown IDs', () => {
   expect(getDoc(snapshot, '/signals/')).toEqual({
     version: snapshot.version,

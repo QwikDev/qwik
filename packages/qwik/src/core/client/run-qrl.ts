@@ -17,6 +17,7 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
@@ -52,8 +53,11 @@ export function runEventHandlerQRL(
         ((handler as QRLInternal).$lazy$.$load$() as (...args: any[]) => void)(...args)
     : handler;
   let realHandler = handlerFn;
+  const start = isSyncQrl(handler) ? null : codeStartOf(handler as QRLInternal);
 
   if (hostElement.flags & VNodeFlags.HasIterationItems) {
+    start?.roots.push(...itemRootIds(hostElement.props?.[ITERATION_ITEM_SINGLE]));
+    start?.roots.push(...itemRootIds(hostElement.props?.[ITERATION_ITEM_MULTI]));
     let shouldInflate: boolean | undefined;
     if (!(hostElement.flags & VNodeFlags.InflatedIterationItems)) {
       shouldInflate = true;
@@ -71,25 +75,45 @@ export function runEventHandlerQRL(
     }
   }
 
-  return retryOnPromise(
-    () => {
-      // Check if the host element was deleted while waiting for the promise to resolve
-      if (!(hostElement.flags & VNodeFlags.Deleted)) {
-        return invokeApply(ctx, realHandler, [event, element]);
-      }
-    },
-    (err) => {
-      if (isQrlImportError(err)) {
-        // Import failures bypass error boundaries, matching qwikloader (#8962).
-        if (event.type !== 'qerror') {
-          dispatchQrlImportError(element, err);
-        }
-        return;
-      }
-      return container.handleError(err, hostElement, CatchPhase.Event);
+  const reportImportError = (err: unknown) => {
+    // Import failures bypass error boundaries, matching qwikloader (#8962).
+    if (event.type !== 'qerror') {
+      dispatchQrlImportError(element, err);
     }
-  );
+  };
+  const run = () =>
+    retryOnPromise(
+      () => {
+        // Check if the host element was deleted while waiting for the promise to resolve
+        if (!(hostElement.flags & VNodeFlags.Deleted)) {
+          return invokeApply(ctx, realHandler, [event, element]);
+        }
+      },
+      (err) => {
+        if (isQrlImportError(err)) {
+          return reportImportError(err);
+        }
+        return container.handleError(err, hostElement, CatchPhase.Event);
+      }
+    );
+  return start ? whenCodeReady(container, start, run, reportImportError) : run();
 }
+
+/** Root ids of an element's iteration items, while they are still serialized. */
+const itemRootIds = (raw: unknown): number[] => {
+  if (typeof raw !== 'string') {
+    return [];
+  }
+  const ids: number[] = [];
+  const parts = raw.split(' ');
+  for (let i = 0; i < parts.length; i++) {
+    const id = parseInt(parts[i], 10);
+    if (id >= 0) {
+      ids.push(id);
+    }
+  }
+  return ids;
+};
 
 /**
  * This is called by qwik-loader to run a QRL. It has to be synchronous when possible.

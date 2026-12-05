@@ -780,6 +780,11 @@ export function prepareRouteLoaders(
     return ensureRouteLoaderSignals(mods, state, ctx);
   }
   const previous = client.current;
+  const previousPageUrl = new URL(previous.pageUrl);
+  const reloadsCurrentPage =
+    previousPageUrl.origin === pageUrl.origin &&
+    previousPageUrl.pathname === pageUrl.pathname &&
+    previousPageUrl.search === pageUrl.search;
   if (client.navCount === undefined) {
     for (const id in state) {
       getLoaderRequest(ctx, state, id, id);
@@ -815,8 +820,7 @@ export function prepareRouteLoaders(
       old?.active &&
       !old.isAborted &&
       old.routePath === routePath &&
-      // Kept requests hold an older URL; compare with the last navigation.
-      (previous.pageUrl === pageUrl.href
+      (reloadsCurrentPage
         ? isImmutableLoader(id)
         : hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
     current.requests.set(

@@ -268,6 +268,17 @@ describe('route loader execution', () => {
       });
     });
 
+    it('refetches after a hash link followed by nav()', () => {
+      const { invalidate, second, prepare } = keptAcrossUnlistedChange();
+      const withHash = new URL(second.href);
+      withHash.hash = '#details';
+
+      // Hash links update the visible URL without preparing loaders.
+      prepare(withHash, withHash);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+
     it('refetches after an action on the page, like the other loaders: an action at ?noise=second refetches it', () => {
       const { invalidate, second, prepare } = keptAcrossUnlistedChange();
 

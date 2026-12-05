@@ -22,7 +22,7 @@ const getWrapped = <T extends object>(args: [T, (keyof T | undefined)?]) => {
         args,
         null
       ));
-    } else if (isStore(args[0])) {
+    } else if (isStore(args[0]) || isPropsProxy(args[0])) {
       return new WrappedSignalImpl(null, getValueProp, args, null);
     }
     return (args[0] as { value: T }).value;

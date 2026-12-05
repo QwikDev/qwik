@@ -36,7 +36,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/QwikDev/qwik.git",
-    "directory": "packages/eslint-rules"
+    "directory": "packages/eslint-plugin-qwik"
   },
   "scripts": {
     "test": "cd ../..; ./node_modules/.bin/vitest packages/eslint-plugin-qwik/qwik.unit.ts"

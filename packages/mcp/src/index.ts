@@ -4,7 +4,6 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http';
-import { createRequire } from 'node:module';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { Plugin, ViteDevServer, WebSocketClient } from 'vite';
@@ -14,7 +13,7 @@ import { createHookRuntime } from '../../devtools/plugin/src/runtime/create-hook
 import { createVNodeRuntime } from '../../devtools/plugin/src/runtime/create-vnode-runtime';
 import { VIRTUAL_QWIK_DEVTOOLS_KEY } from '../../devtools/kit/src/protocol/hooks';
 import { inspectInput, locateInput, type ToolName } from './protocol';
-import { devServerUrl } from './dev-servers';
+import { devServerUrl, noConnectedPage } from './dev-servers';
 import { isLoopback } from './access';
 
 const bridgeId = 'virtual:qwik-mcp';
@@ -57,14 +56,6 @@ export function qwikMcp(): Plugin {
   };
   // Vite resolves its urls only once it listens.
   const devUrl = () => devServerUrl(server.resolvedUrls ?? undefined);
-  const version = (name: string) => {
-    const require = createRequire(join(server.config.root, 'package.json'));
-    try {
-      return require(`${name}/package.json`).version as string;
-    } catch {
-      throw new Error(`Cannot resolve ${name} in ${server.config.root}.`);
-    }
-  };
   const router = () =>
     server.config.plugins.find((plugin) => plugin.name === 'vite-plugin-qwik-router')?.api as
       | {
@@ -84,11 +75,11 @@ export function qwikMcp(): Plugin {
   const call = async (name: ToolName, args: Record<string, unknown>) => {
     if (name === 'get_project_info') {
       const url = devUrl();
+      // The CLI reads project facts from disk and routes page tools by these pages.
       return {
-        root: server.config.root,
-        qwikVersion: version('@qwik.dev/core'),
-        ...(router() ? { routerVersion: version('@qwik.dev/router') } : {}),
         ...(url ? { devUrl: url } : {}),
+        pages: [...pages.values()].map((page) => page.url),
+        ignoredAddresses: [...ignoredAddresses],
       };
     }
     if (name === 'list_routes') {
@@ -111,12 +102,7 @@ export function qwikMcp(): Plugin {
     args = pageToolInputs[name as keyof typeof pageToolInputs].parse(args);
     const matches = [...pages.values()].filter((page) => !args.url || page.url === args.url);
     if (!matches.length) {
-      const ignored = ignoredAddresses.size
-        ? ` Ignored pages connected from ${[...ignoredAddresses].join(', ')}: page tools only see pages connected from a loopback address.`
-        : '';
-      throw new Error(
-        `No connected page. Open the requested Qwik URL in a local browser.${ignored}`
-      );
+      throw new Error(noConnectedPage([...ignoredAddresses]));
     }
     if (matches.length !== 1) {
       throw new Error(

@@ -96,8 +96,8 @@ If the client cannot find `node`, set `command` to the absolute path of your Nod
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| `get_project_info` | `{}` | Installed versions, script names, documentation match and optional dev URL |
-| `list_routes` | `{}` | `routerInstalled` and Router's routes, source files, parameters, layouts |
+| `get_project_info` | `{}` | Installed versions, script names, documentation match and running dev servers |
+| `list_routes` | `{ devUrl? }` | `routerInstalled` and Router's routes, source files, parameters, layouts |
 | `get_dev_errors` | `{ url? }` | Vite errors observed by the selected page, with source locations |
 | `inspect_page` | `{ url?, selector?, includeHtml?, includeSignalValues?, includeSerializedState?, includeSerializedVNodeTree?, offset? }` | Component tree, hooks, optional HTML, signal values, parsed state and VNode tree |
 | `search_docs` | `{ query, limit? }` | Ranked documentation page IDs, titles, snippets and snapshot version |
@@ -112,7 +112,7 @@ Each text result also includes `nextOffset`. If `truncated` is `true`, call `ins
 
 Hook metadata is collected by the shared DevTools instrumentation as components execute and their document-ready tasks run. Components that have not executed in the browser may appear in the tree without hook metadata. Snapshot entries are grouped by component source, so repeated instances share that metadata.
 
-With several pages connected, provide the exact page URL. Duplicate tabs with the same URL must be closed until one remains. Missing pages, invalid selectors, missing runtime and disconnected servers return tool errors. Vite errors clear after successful HMR; this is not a project-wide typecheck or build report.
+With several dev servers running in one project, `get_project_info` lists them in `devServers`, and `list_routes` takes `devUrl` to choose one (a URL with the same origin as one listed in `devServers`); without it, it refuses rather than guess and names the servers to choose from. The page tools need no `devUrl`: each call goes to the server whose connected pages include its `url`. With several pages connected, across all servers, provide the exact page URL. Duplicate tabs with the same URL must be closed until one remains. Missing pages, invalid selectors, missing runtime and disconnected servers return tool errors. Vite errors clear after successful HMR; this is not a project-wide typecheck or build report.
 
 ## Offline documentation
 
@@ -120,7 +120,7 @@ With several pages connected, provide the exact page URL. Duplicate tabs with th
 
 The MCP server also sends workflow instructions during initialization: read the guide for Qwik code, search for specific topics, then fetch the full page. Before porting Qwik v1 code, read the upgrade guide, `/docs/upgrade/`. The instructions describe which live tools require Vite and a connected browser.
 
-`get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false` and `devUrl` is absent until Vite starts. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
+`get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false`, `devServers` is empty and `devUrl` is absent until Vite starts; `devUrl` appears only while exactly one dev server runs. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
 
 Search first, then use a returned page ID to read the full document:
 
@@ -136,6 +136,6 @@ Search matches words in page titles, descriptions and Markdown content, with tit
 
 ## Local access
 
-The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. The MCP server ignores stale files from terminated processes. It checks that the process ID each file names is running, so it usually cannot find a dev server in a container when the MCP server runs outside that container. Page tools only see pages whose HMR connection comes from a loopback address. Other pages are ignored, and both the Vite log and the page tools' "No connected page" error name the addresses they connect from, for up to 20 addresses. A tunnel or reverse proxy on the same machine forwards connections from loopback, so page tools also see the pages its remote visitors open. Those pages can answer page tool calls with any content and receive the calls' arguments.
+The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. The MCP server ignores stale files from terminated processes. It checks that the process ID each file names is running, so it usually cannot find a dev server in a container when the MCP server runs outside that container. Page tools only see pages whose HMR connection comes from a loopback address. Other pages are ignored, and both the Vite log and the page tools' "No connected page" error name the addresses they connect from, for up to 20 addresses per dev server. A tunnel or reverse proxy on the same machine forwards connections from loopback, so page tools also see the pages its remote visitors open. Those pages can answer page tool calls with any content and receive the calls' arguments.
 
 Use a standalone Vite server with HMR enabled, over HTTP or HTTPS; the internal endpoint listens on its own plain-HTTP loopback port. In middleware mode or with HMR off, as under Vitest, the plugin stays off and logs one info line. The CLI sends only MCP protocol messages to stdout. Tools inspect the running app and do not edit files, install packages or start builds. Returned HTML, hook metadata and signal values are application content and may contain private information.

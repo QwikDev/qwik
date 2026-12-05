@@ -457,6 +457,51 @@ for (const mode of ['csr', 'ssr']) {
   }, 60000);
 }
 
+test('connects a page outside a secure context: a page at http://qwik-mcp.test answers inspect_page', async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  // Resolves to loopback, but a plain-http custom host is not a secure context.
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--host-resolver-rules=MAP qwik-mcp.test 127.0.0.1'],
+  });
+  const server = await createServer({
+    configFile: false,
+    root,
+    base: '/app/',
+    plugins: [qwikMcp(), qwikVite({ tsOptimizer: true, experimental: ['binaryState'], csr: true })],
+    server: { host: '127.0.0.1', port: 0, allowedHosts: ['qwik-mcp.test'] },
+    logLevel: 'error',
+  });
+  const client = new Client({ name: 'insecure-origin-test', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+  });
+  try {
+    await server.listen();
+    await client.connect(transport);
+    const page = await browser.newPage();
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const { port, pathname } = new URL(server.resolvedUrls!.local[0]);
+    await page.goto(`http://qwik-mcp.test:${port}${pathname}`);
+    expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+    await expect
+      .poll(
+        async () =>
+          (await client.callTool({ name: 'inspect_page', arguments: {} })).structuredContent
+      )
+      .toMatchObject({
+        tree: expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]),
+      });
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await browser.close();
+    await client.close();
+    await server.close();
+  }
+}, 30000);
+
 test('production build excludes MCP bridge and instrumentation', async () => {
   const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
   const result = await build({

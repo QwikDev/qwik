@@ -1,5 +1,5 @@
-import { expect, test, vi } from 'vitest';
-import { locateElement, readPage } from './page';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createPageId, locateElement, readPage } from './page';
 
 vi.mock('@qwik.dev/core/internal', () => ({}));
 
@@ -90,4 +90,21 @@ test('locates the source of an element from its inspector attribute', () => {
   expect(() => locateElement({ selector: '#missing' }, doc, 'http://localhost/')).toThrow(
     'No element matches selector: #missing'
   );
+});
+
+describe('createPageId', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('makes a page id outside a secure context: without crypto.randomUUID, two calls give two different ids', () => {
+    const secureCrypto = crypto;
+    // Plain http on a host other than localhost hides randomUUID.
+    vi.stubGlobal('crypto', {
+      getRandomValues: (array: Uint8Array) => secureCrypto.getRandomValues(array),
+    });
+    const first = createPageId();
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(createPageId()).not.toBe(first);
+  });
 });

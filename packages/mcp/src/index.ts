@@ -242,21 +242,25 @@ export function qwikMcp(): Plugin {
       control.on('error', (error) => {
         server.config.logger.error(`Qwik MCP endpoint is unavailable: ${error}`);
       });
-      control.once('listening', async () => {
+      // Removal waits for it, so a close during the write leaves no file.
+      let written = Promise.resolve();
+      control.once('listening', () => {
         const address = control.address();
         if (!address || typeof address === 'string') {
           return;
         }
         const url = `http://${controlHost}:${address.port}${endpoint}`;
-        try {
-          await mkdir(directory, { recursive: true, mode: 0o700 });
-          await writeFile(discoveryFile, JSON.stringify({ url, token }), {
-            mode: 0o600,
-            flag: 'wx',
-          });
-        } catch (error) {
-          server.config.logger.error(`Cannot write Qwik MCP discovery file: ${error}`);
-        }
+        written = (async () => {
+          try {
+            await mkdir(directory, { recursive: true, mode: 0o700 });
+            await writeFile(discoveryFile, JSON.stringify({ url, token }), {
+              mode: 0o600,
+              flag: 'wx',
+            });
+          } catch (error) {
+            server.config.logger.error(`Cannot write Qwik MCP discovery file: ${error}`);
+          }
+        })();
       });
       // Vite emits close only after listening, so start no earlier.
       httpServer.once('listening', () => {
@@ -265,7 +269,7 @@ export function qwikMcp(): Plugin {
       httpServer.once('close', () => {
         control.closeAllConnections();
         control.close();
-        void unlink(discoveryFile).catch(() => {});
+        void written.then(() => unlink(discoveryFile)).catch(() => {});
       });
       server.ws.on('connection', (socket, request) => {
         socketAddresses.set(socket, request.socket.remoteAddress);

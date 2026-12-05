@@ -252,8 +252,25 @@ describe('route loader execution', () => {
       prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, first, first, 1);
       prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, second, first, 2);
       invalidate.mockClear();
-      const prepare = (url: URL, previous: URL, forceIds?: string[], key?: object) =>
-        prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, url, previous, 3, forceIds, key);
+      const prepare = (
+        url: URL,
+        previous: URL,
+        forceIds?: string[],
+        key?: object,
+        forceReload?: boolean
+      ) =>
+        prepareRouteLoaders(
+          mods,
+          state,
+          ctx,
+          { filtered: '/a/' },
+          url,
+          previous,
+          3,
+          forceIds,
+          key,
+          forceReload
+        );
       return { ctx, signal, invalidate, first, second, prepare };
     };
 
@@ -293,6 +310,14 @@ describe('route loader execution', () => {
       prepare(first, second);
 
       expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it('refetches on a forced navigation to another address: <Link reload> to ?noise=first refetches it', () => {
+      const { invalidate, first, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(first, second, undefined, undefined, true);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
     });
   });
 

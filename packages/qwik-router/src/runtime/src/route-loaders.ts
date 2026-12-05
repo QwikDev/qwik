@@ -773,7 +773,8 @@ export function prepareRouteLoaders(
   previousUrl: URL,
   navCount: number,
   forceIds?: readonly string[] | null,
-  navigationKey?: object
+  navigationKey?: object,
+  forceReload?: boolean
 ) {
   const client = getClientRouteLoaders(ctx, previousUrl.href);
   if (navigationKey && client.navigationKey === navigationKey) {
@@ -822,7 +823,7 @@ export function prepareRouteLoaders(
       old.routePath === routePath &&
       (reloadsCurrentPage
         ? isImmutableLoader(id)
-        : hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
+        : !forceReload && hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
     current.requests.set(
       signal,
       keepRequest ? old : { routePath, pageUrl: pageUrl.href, active: true, hash }

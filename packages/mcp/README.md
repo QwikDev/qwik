@@ -95,8 +95,8 @@ If the client cannot find `node`, set `command` to the absolute path of your Nod
 | `get_dev_errors`     | `{ url? }`                                                                                                               | Vite errors observed by the selected page, with source locations                 |
 | `inspect_page`       | `{ url?, selector?, includeHtml?, includeSignalValues?, includeSerializedState?, includeSerializedVNodeTree?, offset? }` | Component tree, hooks, optional HTML, signal values, parsed state and VNode tree |
 | `locate_element`     | `{ selector, url? }`                                                                                                     | Source `file`, `line`, `column` of the element, read from Qwik's dev location    |
-| `search_docs`        | `{ query, limit? }`                                                                                                      | Ranked documentation page IDs, titles, snippets and snapshot version             |
-| `get_doc`            | `{ id }`                                                                                                                 | Full Markdown page, source URL and snapshot version                              |
+| `search_docs`        | `{ query, limit? }`                                                                                                      | Ranked page or section IDs, titles, snippets and snapshot version                |
+| `get_doc`            | `{ id }`                                                                                                                 | Markdown page or one section, source URL and snapshot version                    |
 | `get_best_practices` | `{}`                                                                                                                     | Short Qwik coding guide and its bundled version                                  |
 | `search_api`         | `{ query, limit? }`                                                                                                      | Ranked API report declarations, with signatures, import paths and `supported`    |
 | `get_api`            | `{ name }`                                                                                                               | Every declaration of one exported name, with import paths and `supported`        |
@@ -121,17 +121,17 @@ The MCP server also sends workflow instructions during initialization: read the 
 
 `get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false`, `devServers` is empty and `devUrl` is absent until Vite starts; `devUrl` appears only while exactly one dev server runs. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
 
-Search first, then use a returned page ID to read the full document:
+Search first, then use a returned ID to read the page or section:
 
 ```json
 { "query": "useSignal", "limit": 5 }
 ```
 
 ```json
-{ "id": "/docs/core/state/" }
+{ "id": "/docs/core/state/#usesignal" }
 ```
 
-Search matches words in page titles, descriptions and Markdown content, with title matches ranked first. `limit` defaults to 5 and accepts 1–20. An unknown page ID returns a tool error.
+Search matches words in page titles, descriptions and Markdown content. Title and description matches rank first, then pages that use the query words most often, with extra weight for words in `##` headings. Each result points at its best-matching section, and `snippet` comes from that section. When that section starts at a heading and no earlier heading on the page has the same anchor, `id` and `url` end with that anchor; otherwise they name the page, whose full text contains the snippet. `get_doc` with a section ID returns the heading and its content up to the next heading of the same or higher level; an ID without `#` returns the whole page. `limit` defaults to 5 and accepts 1 to 20. An unknown page ID or section anchor returns a tool error.
 
 ## API lookup
 

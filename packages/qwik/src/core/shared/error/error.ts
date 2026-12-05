@@ -1,4 +1,4 @@
-import { isDev } from '@qwik.dev/core/build';
+import { isDev, isServer } from '@qwik.dev/core/build';
 import { logError, logErrorAndStop } from '../utils/log';
 import { isObject } from '../utils/types';
 
@@ -114,11 +114,8 @@ export const enum QError {
 
 export const qError = (code: number, errorMessageArgs: any[] = []): Error => {
   const text = codeToText(code, ...errorMessageArgs);
-  return logErrorAndStop(text, ...errorMessageArgs);
-};
-
-/** Like `qError`, but skips the debugger pause and the async rethrow. */
-export const qErrorWithoutStop = (code: number, errorMessageArgs: any[] = []): Error => {
-  const text = codeToText(code, ...errorMessageArgs);
-  return logError(text, ...errorMessageArgs);
+  // On the server, nothing catches the async rethrow, so it ends the process.
+  return isServer
+    ? logError(text, ...errorMessageArgs)
+    : logErrorAndStop(text, ...errorMessageArgs);
 };

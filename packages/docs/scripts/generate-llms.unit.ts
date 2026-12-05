@@ -13,6 +13,7 @@ import {
   transformSourceToMarkdown,
   type LlmsManifestEntry,
 } from './generate-llms';
+import { glossaryEntries } from '../src/components/glossary/glossary.data';
 
 const tempDirs: string[] = [];
 
@@ -124,6 +125,22 @@ export const message = 'hello';
     expect(markdown).toContain("export const message = 'hello';");
     expect(markdown).not.toContain('<CodeSandbox');
     expect(markdown).not.toContain('import { Note }');
+  });
+
+  test('keeps the id of an html heading so its anchor matches the site: <h2 id="usesignal-variable"> becomes ## useSignal {#usesignal-variable}', () => {
+    const markdown = transformSourceToMarkdown(
+      '<h2 id="usesignal-variable">useSignal</h2>\n\n<h3>Example</h3>\n'
+    );
+
+    expect(markdown).toBe('## useSignal {#usesignal-variable}\n\n### Example\n');
+  });
+
+  test("keeps each glossary key as its heading's anchor, as on the site: Network Waterfall becomes ## Network Waterfall {#waterfall}", () => {
+    const glossary = createLlmsManifest().find((entry) => entry.pathname === '/docs/glossary/');
+    expect(glossary?.inlineContent).toContain('\n## Network Waterfall {#waterfall}\n');
+    for (const [id, entry] of glossaryEntries) {
+      expect(glossary?.inlineContent).toContain(`\n## ${entry.display} {#${id}}\n`);
+    }
   });
 
   test('flattens card grids into markdown lists', () => {

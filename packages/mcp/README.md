@@ -133,7 +133,7 @@ Search matches words in page titles, descriptions and Markdown content, with tit
 
 ## Local access
 
-The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. Stale files from terminated processes are ignored.
+The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. Stale files from terminated processes are ignored. Page tools only see pages whose HMR connection comes from a loopback address. Other pages are ignored, and both the Vite log and the page tools' "No connected page" error name the addresses they connect from, for up to 20 addresses. A tunnel or reverse proxy on the same machine forwards connections from loopback, so page tools also see the pages its remote visitors open. Those pages can answer page tool calls with any content and receive the calls' arguments.
 
 Use a standalone HTTP Vite server with HMR enabled; HTTPS is currently unsupported. In middleware mode or with HMR off, as under Vitest, the plugin stays off and logs one info line. The CLI sends only MCP protocol messages to stdout. Tools inspect the running app and do not edit files, install packages or start builds. Returned HTML, hook metadata, signal values, parsed state and VNode tree are application content and may contain private information.
 

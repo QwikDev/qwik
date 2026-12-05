@@ -578,6 +578,22 @@ describe('preloader', () => {
       );
     });
 
+    it('links the same bundles on every render of a build: a second render, with a copy of the manifest as resolveManifest makes, gives glue.js, core.js and qwik-router.js again', async () => {
+      const { preloaderPre } = await import('./preload-impl');
+      const first = createContainerLinking({ core: 'core.js', eagerBundles: ['qwik-router.js'] });
+      const second = createContainer('/build/');
+      second.container.resolvedManifest.manifest = {
+        ...first.container.resolvedManifest.manifest,
+      };
+
+      preloaderPre(first.container, {});
+      preloaderPre(second.container, {});
+
+      expect(eagerHrefs(second.elements)).toEqual(
+        ['glue.js', 'core.js', 'qwik-router.js'].map((bundle) => `/build/${bundle}`)
+      );
+    });
+
     it("links core alone when no plugin registered a chunk: core 'core.js' without eagerBundles gives glue.js and core.js", async () => {
       const { preloaderPre } = await import('./preload-impl');
       const { container, elements } = createContainerLinking({ core: 'core.js' });

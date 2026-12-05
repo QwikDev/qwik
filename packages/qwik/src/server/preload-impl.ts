@@ -96,30 +96,36 @@ export const preloaderPre = (
     );
     container.closeElement();
     const manifest = resolvedManifest!.manifest;
-    const eagerBundles = [manifest.core, ...(manifest.eagerBundles ?? [])];
-    const linked: string[] = [];
-    for (let i = 0; i < eagerBundles.length; i++) {
-      const eagerBundle = eagerBundles[i];
-      // Skip names the bundle graph doesn't know: they may not be files
-      if (!eagerBundle || !bundleGraph?.includes(eagerBundle)) {
-        continue;
-      }
-      const closure = getStaticClosure(bundleGraph, eagerBundle);
-      for (let j = 0; j < closure.length; j++) {
-        const bundle = closure[j];
-        if (bundle !== manifest.preloader && !linked.includes(bundle)) {
-          linked.push(bundle);
-          container.openElement(
-            'link',
-            null,
-            lowPriorityModulePreload(base + bundle, nonce),
-            null,
-            null,
-            null
-          );
-          container.closeElement();
+    let linked = bundleGraph ? eagerLinksByBundleGraph.get(bundleGraph) : [];
+    if (!linked) {
+      linked = [];
+      const eagerBundles = [manifest.core, ...(manifest.eagerBundles ?? [])];
+      for (let i = 0; i < eagerBundles.length; i++) {
+        const eagerBundle = eagerBundles[i];
+        // Skip names the bundle graph doesn't know: they may not be files
+        if (!eagerBundle || !bundleGraph!.includes(eagerBundle)) {
+          continue;
+        }
+        const closure = getStaticClosure(bundleGraph, eagerBundle);
+        for (let j = 0; j < closure.length; j++) {
+          const bundle = closure[j];
+          if (bundle !== manifest.preloader && !linked.includes(bundle)) {
+            linked.push(bundle);
+          }
         }
       }
+      eagerLinksByBundleGraph.set(bundleGraph!, linked);
+    }
+    for (let i = 0; i < linked.length; i++) {
+      container.openElement(
+        'link',
+        null,
+        lowPriorityModulePreload(base + linked[i], nonce),
+        null,
+        null,
+        null
+      );
+      container.closeElement();
     }
     eagerBundlesLinked.set(container, linked);
 
@@ -181,6 +187,8 @@ const getStaticClosure = (bundleGraph: (string | number)[] | undefined, bundle: 
 };
 
 const eagerBundlesLinked = new WeakMap<SSRContainer, string[]>();
+
+const eagerLinksByBundleGraph = new WeakMap<(string | number)[], string[]>();
 
 export const includePreloader = (
   container: SSRContainer,

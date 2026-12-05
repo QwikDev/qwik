@@ -343,7 +343,7 @@ test('releases the form lock after its submit handler chunk fails to load', asyn
   const submitChunk = /\/qwik-router\.js/;
   await page.route(submitChunk, (route) => route.abort('failed'));
   await page.goto('/qwikrouter-test/actions/issue9238/');
-  await waitForQwikloader(page);
+  await waitForQwikloader(page, 30000);
   await page.locator('#bare-submit').evaluate((button: HTMLButtonElement) =>
     document.addEventListener('qerror', (event) => {
       (window as any).submitHandlerFailed ||= (event as CustomEvent).detail.element === button.form;

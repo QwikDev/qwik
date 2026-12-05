@@ -323,10 +323,7 @@ test.describe('Catch + fallback$', () => {
         await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
         await expect(page.locator('#catch-deferred-ok')).toHaveCount(0);
 
-        // WebKit can starve rAF-based waitForFunction while the stream is held.
-        await expect
-          .poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots), { timeout: 30000 })
-          .toBe(true);
+        await waitForQwikloader(page, 30000);
         await expect(page.locator('html')).toHaveAttribute('q:container', 'paused');
 
         await page.locator('#catch-reset').click();

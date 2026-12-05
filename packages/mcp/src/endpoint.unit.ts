@@ -1,0 +1,119 @@
+import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { request, type OutgoingHttpHeaders } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, onTestFinished, test } from 'vitest';
+import { qwikMcp } from './index';
+
+/** Starts the control endpoint as Vite would, without a browser or a dev server. */
+const startEndpoint = async () => {
+  const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-endpoint-'));
+  const httpServer = new EventEmitter();
+  onTestFinished(async () => {
+    httpServer.emit('close');
+    await rm(root, { recursive: true, force: true });
+  });
+  (qwikMcp().configureServer as (vite: object) => void)({
+    httpServer,
+    config: { root, server: {}, logger: console },
+    ws: { on() {} },
+  });
+  httpServer.emit('listening');
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  // Rejects until the file is fully written, so polling retries.
+  const discovery = async () => {
+    const [file] = await readdir(directory);
+    return JSON.parse(await readFile(join(directory, file), 'utf8')) as {
+      url: string;
+      token: string;
+    };
+  };
+  await expect.poll(discovery, { timeout: 5000 }).toMatchObject({ token: expect.any(String) });
+  const { url, token } = await discovery();
+  const authorized = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  return { httpServer, directory, url, token, authorized };
+};
+
+/** Uses node:http, which unlike fetch can send any Host and Origin header. */
+const send = (
+  url: string,
+  options: { method?: string; headers?: OutgoingHttpHeaders; body?: string }
+) =>
+  new Promise<{ status?: number; body: string }>((resolve, reject) => {
+    const req = request(
+      url,
+      { method: options.method ?? 'POST', headers: options.headers, agent: false },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      }
+    );
+    req.on('error', reject);
+    req.end(options.body);
+  });
+
+describe('control endpoint', () => {
+  test('needs the session token: no token, a wrong token and a token of another length get 403', async () => {
+    const { url, token } = await startEndpoint();
+    for (const authorization of [
+      undefined,
+      `Bearer ${'0'.repeat(token.length)}`,
+      `Bearer ${token}0`,
+    ]) {
+      const headers = authorization ? { authorization } : {};
+      expect((await send(url, { headers, body: '{}' })).status, authorization).toBe(403);
+    }
+  });
+
+  test('refuses browser pages even with the token: an Origin of null or a localhost Host gets 403', async () => {
+    const { url, authorized } = await startEndpoint();
+    const port = new URL(url).port;
+    expect((await send(url, { headers: { ...authorized, origin: 'null' } })).status).toBe(403);
+    expect(
+      (await send(url, { headers: { ...authorized, host: `localhost:${port}` } })).status
+    ).toBe(403);
+  });
+
+  test('answers only POST on its own path: GET gets 405 and POST /other gets 404', async () => {
+    const { url, authorized } = await startEndpoint();
+    expect((await send(url, { method: 'GET', headers: authorized })).status).toBe(405);
+    const other = new URL('/other', url).href;
+    expect((await send(other, { headers: authorized, body: '{}' })).status).toBe(404);
+  });
+
+  test('caps the request body: a body over 8 KiB gets a too-large error', async () => {
+    const { url, authorized } = await startEndpoint();
+    const reply = await send(url, { headers: authorized, body: 'x'.repeat(8193) });
+    expect(JSON.parse(reply.body)).toEqual({ error: 'MCP request is too large.' });
+  });
+
+  test('answers an authorized call: an unknown tool gets an unknown tool error', async () => {
+    const { url, authorized } = await startEndpoint();
+    const reply = await send(url, {
+      headers: authorized,
+      body: JSON.stringify({ name: 'write_file' }),
+    });
+    expect(reply.status).toBe(200);
+    expect(JSON.parse(reply.body)).toEqual({ error: 'Unknown MCP tool.' });
+  });
+
+  test('stops with Vite: after close the port refuses connections and the discovery file is gone', async () => {
+    const { httpServer, directory, url, authorized } = await startEndpoint();
+    httpServer.emit('close');
+    // Windows refuses a closed loopback port only after about two seconds.
+    await expect
+      .poll(
+        () =>
+          send(url, { headers: authorized }).then(
+            () => 'answered',
+            (error: NodeJS.ErrnoException) => error.code
+          ),
+        { timeout: 5000 }
+      )
+      .toBe('ECONNREFUSED');
+    await expect.poll(() => readdir(directory)).toEqual([]);
+  });
+});

@@ -6,7 +6,6 @@ import {
   serializeBinaryStatePatch,
 } from '../../../serializer';
 import { BinaryStateWriter } from '../../../serializer/binary-state-writer';
-import { QError } from '../error/error';
 import type { DeserializeContainer } from '../types';
 import { BinaryCode, BinaryStateReader, isBinaryState, unitToCharCode } from './binary-state';
 import { binaryStateRootsToJson } from './binary-state-dump';
@@ -749,7 +748,7 @@ describe.runIf(__EXPERIMENTAL__.binaryState)('binary state', () => {
       writer.$type$(TypeIds.Object);
       writer.$endArray$(0, 1);
       writer.$finish$();
-      expect(() => restore(script)[0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
+      expect(() => restore(script)[0]).toThrow('Code(Q42)');
     });
 
     it('rejects a store whose target is another store', () => {
@@ -790,8 +789,8 @@ describe.runIf(__EXPERIMENTAL__.binaryState)('binary state', () => {
       const state = wrapBinaryStateProxy({ $storeProxyMap$: new WeakMap() } as any, reader);
       const rememberValue = vi.spyOn(restoredByOffset, 'set');
 
-      expect(() => state[0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
-      expect(() => state[0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
+      expect(() => state[0]).toThrow('Code(Q42)');
+      expect(() => state[0]).toThrow('Code(Q42)');
       // A later patch must not find values of the broken root.
       expect(rememberValue).toHaveBeenCalled();
       expect(restoredByOffset.size).toBe(0);
@@ -813,8 +812,8 @@ describe.runIf(__EXPERIMENTAL__.binaryState)('binary state', () => {
       writer.$finish$();
       const state = restore(script);
 
-      expect(() => state[0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
-      expect(() => state[1]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
+      expect(() => state[0]).toThrow('Code(Q42)');
+      expect(() => state[1]).toThrow('Code(Q42)');
     });
 
     // `_deserialize` reads binary only when the build has the flag.

@@ -1,7 +1,7 @@
 import type { CodeSplittingOptions, ChunkingContext, ModuleInfo } from 'rolldown';
 import type { DevEnvironment, HotUpdateOptions, Plugin, Rolldown, ViteDevServer } from 'vite';
 import { hashCode } from '../../../qwik/src/core/shared/utils/hash_code';
-import { generateManifestFromBundles, getValidManifest } from '../manifest';
+import { generateManifestFromBundles, getValidManifest, QWIK_LOADER_MODULE } from '../manifest';
 import type {
   DecoratorOptions,
   Diagnostic,
@@ -1461,23 +1461,22 @@ export const isDev = ${JSON.stringify(isDev)};
     return {
       groups: [
         {
+          ...QWIK_OWNED_GROUP,
           name: 'qwik-preloader',
           test: /(?:@qwik\.dev\/core\/build|[/\\](?:core|qwik)[/\\]dist[/\\]preloader\.[cm]js)$/,
-          includeDependenciesRecursively: false,
+        },
+        {
+          ...QWIK_OWNED_GROUP,
+          name: 'qwikloader',
+          test: QWIK_LOADER_MODULE,
         },
         {
           includeDependenciesRecursively: false,
           name: getGroupName,
         },
         {
-          includeDependenciesRecursively: false,
+          ...QWIK_OWNED_GROUP,
           name: (id) => (CORE_CHUNK_MODULE.test(id) ? 'qwik-core' : null),
-          priority: Number.MAX_SAFE_INTEGER,
-          minSize: 0,
-          minModuleSize: 0,
-          minShareCount: 1,
-          maxSize: Infinity,
-          maxModuleSize: Infinity,
         },
       ],
     };
@@ -1750,6 +1749,16 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const QWIK_OWNED_GROUP = {
+  includeDependenciesRecursively: false,
+  priority: Number.MAX_SAFE_INTEGER,
+  minSize: 0,
+  minModuleSize: 0,
+  minShareCount: 1,
+  maxSize: Infinity,
+  maxModuleSize: Infinity,
+};
 
 const CORE_CHUNK_MODULE =
   /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;

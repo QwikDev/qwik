@@ -45,6 +45,7 @@ const withBundledFixture = async (
     /** Other modules of the app, by file name. */
     files: Record<string, string>;
     codeSplitting?: CodeSplittingOptions;
+    entries?: string[];
   },
   inspect: (bundled: BundledFixture) => void
 ) => {
@@ -84,6 +85,13 @@ const withBundledFixture = async (
         buildStart() {
           // The plugin emits every segment as an entry; the stub context above only records them.
           segmentEntries.forEach((file) => this.emitFile(file));
+          for (const fileName of fixture.entries ?? []) {
+            this.emitFile({
+              id: `${root}/${fileName}`,
+              type: 'chunk',
+              preserveSignature: 'allow-extension',
+            });
+          }
         },
         resolveId(id, importer) {
           const resolved = normalizePath(id.startsWith('.') ? resolve(dirname(importer!), id) : id);
@@ -289,4 +297,32 @@ export const chkQrl = /*#__PURE__*/ _inlinedQrl(chk, "bind_handlers_chk_chkHash"
         ).toEqual([]);
       }
     )
+);
+
+test.each(optimizers)(
+  "keeps the qwikloader and the preloader in chunks of their own when an app's own group takes Qwik's files: with a 'vendor' group that matches node_modules, the 'qwikloader' chunk holds only qwikloader.js and the 'qwik-preloader' chunk only preloader.mjs (TS=%s)",
+  (tsOptimizer) => {
+    const loader = 'node_modules/@qwik.dev/core/dist/qwikloader.js';
+    const preloader = 'node_modules/@qwik.dev/core/dist/preloader.mjs';
+    return withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const App = component$(() => <div />);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {
+          [loader]: `globalThis.qwikloader = true;`,
+          [preloader]: `export const l = () => 'l';\nexport const p = () => 'p';`,
+        },
+        entries: [loader, preloader],
+        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/, priority: 1 }] },
+      },
+      ({ chunks }) => {
+        const modulesOf = (name: string) =>
+          Object.keys(chunks.find((chunk) => chunk.name === name)?.modules ?? {});
+        expect(modulesOf('qwikloader')).toEqual([`${root}/${loader}`]);
+        expect(modulesOf('qwik-preloader')).toEqual([`${root}/${preloader}`]);
+      }
+    );
+  }
 );

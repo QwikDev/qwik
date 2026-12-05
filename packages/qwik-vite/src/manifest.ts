@@ -298,6 +298,8 @@ function getQrlImports(
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle
  * files for the preloader and qwikloader. This information is used during SSR.
  */
+export const QWIK_LOADER_MODULE = /[/\\](?:core|qwik)[/\\]dist[/\\]qwikloader\.js$/;
+
 export function generateManifestFromBundles(
   path: Path,
   segments: SegmentAnalysis[],
@@ -345,9 +347,6 @@ export function generateManifestFromBundles(
 
   let preloaderBundleName: string | undefined;
 
-  // A /qwikloader route could shadow a chunk-name match.
-  manifest.qwikLoader = qwikLoaderFileName ? canonPath(qwikLoaderFileName) : undefined;
-
   // Group names come from plugin.ts.
   for (const outputBundle of Object.values(outputBundles)) {
     const bundleFileName = getBundleName(outputBundle.fileName);
@@ -371,6 +370,15 @@ export function generateManifestFromBundles(
   if (preloaderFileName && preloaderFileName in outputBundles) {
     manifest.preloader = canonPath(preloaderFileName);
   }
+  const qwikLoaderBundle =
+    qwikLoaderFileName && qwikLoaderFileName in outputBundles
+      ? qwikLoaderFileName
+      : Object.values(outputBundles).find(
+          (outputBundle) =>
+            outputBundle.type === 'chunk' &&
+            outputBundle.moduleIds.some((id) => QWIK_LOADER_MODULE.test(id))
+        )?.fileName;
+  manifest.qwikLoader = qwikLoaderBundle && canonPath(qwikLoaderBundle);
   // We need to find our QRL exports
   const qrlNames = new Set(segments.map((h) => h.name));
   const bundleByModuleId = new Map<string, string>();

@@ -84,6 +84,20 @@ describe('generateManifestFromBundles', () => {
     expect(manifest.preloader).toBe('q-preloader.js');
   });
 
+  test("falls back to the chunk that holds the loader when the emitted entry was merged into it: an emitted qwikloader-entry.js with no file and q-loader.js holding dist/qwikloader.js gives q-loader.js, not a route chunk named 'qwikloader'", () => {
+    const manifest = generate(
+      {
+        'q-route.js': chunk('qwikloader', 'q-route.js', ['/app/src/routes/qwikloader/index.tsx']),
+        'q-loader.js': chunk('qwikloader', 'q-loader.js', [
+          '/app/node_modules/@qwik.dev/core/dist/qwikloader.js',
+        ]),
+      },
+      'build/qwikloader-entry.js'
+    );
+
+    expect(manifest.qwikLoader).toBe('q-loader.js');
+  });
+
   test('a user route named "qwikloader" does not shadow the real loader chunk', () => {
     const manifest = generate(
       {

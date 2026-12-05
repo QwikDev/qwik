@@ -29,7 +29,6 @@ import {
   vnode_remove,
   vnode_setProp,
   vnode_walkDirectChildren,
-  vnode_walkVNode,
   type VNodeJournal,
 } from './vnode-utils';
 
@@ -168,18 +167,8 @@ export function cleanup(
           continue;
         }
       }
-      // TODO: probably can be removed
-      else if (vCursor === vNode) {
-        /**
-         * If it is a projection and we are at the root, then we should only walk the children to
-         * materialize the projection content. This is because we could have references in the vnode
-         * refs map which need to be materialized before cleanup.
-         */
-        const vFirstChild = vnode_getFirstChild(vCursor);
-        if (vFirstChild) {
-          vnode_walkVNode(vFirstChild);
-          return;
-        }
+      // An empty projection has no author content left to keep.
+      else if (vCursor === vNode && !vnode_getFirstChild(vCursor)) {
         clearProjectionFromSlotParent(container, vCursor);
       }
     } else if (type & VNodeFlags.Text) {

@@ -9,7 +9,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { qwikMcp } from '../dist/index.js';
 import { QWIK_DEVTOOLS_GLOBAL } from '../../devtools/kit/src/protocol/globals';
@@ -151,6 +152,52 @@ test('project info reads installed versions and scripts without Vite', async () 
     });
   } finally {
     await client.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('skips a discovery file left by an exited process: get_project_info ignores the server now on its port, and list_routes says the file names a process it cannot see', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-stale-'));
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  await mkdir(join(root, 'node_modules/@qwik.dev/core'), { recursive: true });
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(root, 'node_modules/@qwik.dev/core/package.json'), '{"version":"0.0.0"}');
+  const squatter = createHttpServer((req, res) =>
+    res.end(JSON.stringify({ result: { devUrl: 'http://127.0.0.1:9/' } }))
+  );
+  await new Promise<void>((resolve) => squatter.listen(0, '127.0.0.1', resolve));
+  const address = squatter.address();
+  const port = address && typeof address === 'object' ? address.port : 0;
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  await writeFile(
+    join(directory, `${pid}-exited.json`),
+    JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'stale' })
+  );
+  const client = new Client({ name: 'stale-discovery', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+    stderr: 'pipe',
+  });
+  try {
+    await client.connect(transport);
+    // Vite in a container or WSL leaves the same trace: a pid this process cannot see.
+    expect(await client.callTool({ name: 'list_routes', arguments: {} })).toMatchObject({
+      isError: true,
+      content: [
+        {
+          text: expect.stringMatching(
+            /^No running Qwik MCP server\. Found 1 discovery file .* run the agent where Vite runs\.$/
+          ),
+        },
+      ],
+    });
+    const info = await client.callTool({ name: 'get_project_info', arguments: {} });
+    expect(info.structuredContent).toMatchObject({ devServerRunning: false });
+    expect(info.structuredContent).not.toHaveProperty('devUrl');
+  } finally {
+    await client.close();
+    squatter.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -401,7 +448,7 @@ for (const mode of ['csr', 'ssr']) {
         expect((await stat(join(directory, file))).mode & 0o777).toBe(0o600);
       }
       await writeFile(
-        join(directory, 'stale-test.json'),
+        join(directory, `${process.pid}-stale-test.json`),
         JSON.stringify({ url: 'http://127.0.0.1:1/__qwik_mcp', token: 'stale' })
       );
       expect(await call('get_project_info')).not.toHaveProperty('isError', true);
@@ -410,7 +457,9 @@ for (const mode of ['csr', 'ssr']) {
     } finally {
       await browser.close();
       await server.close();
-      await unlink(join(root, 'node_modules/.cache/qwik-mcp/stale-test.json')).catch(() => {});
+      await unlink(join(root, `node_modules/.cache/qwik-mcp/${process.pid}-stale-test.json`)).catch(
+        () => {}
+      );
       expect(await call('get_project_info')).toMatchObject({
         structuredContent: { root, devServerRunning: false },
       });

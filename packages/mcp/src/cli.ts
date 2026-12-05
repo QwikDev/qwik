@@ -6,6 +6,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
+import { isLiveDiscoveryFile } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
 async function readProjectInfo() {
@@ -73,8 +74,11 @@ serveStdio(() =>
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
     const directory = join(root, 'node_modules/.cache/qwik-mcp');
     let files: string[];
+    let skipped: number;
     try {
-      files = (await readdir(directory)).filter((file) => file.endsWith('.json'));
+      const discovered = (await readdir(directory)).filter((file) => file.endsWith('.json'));
+      files = discovered.filter(isLiveDiscoveryFile);
+      skipped = discovered.length - files.length;
     } catch (error) {
       if (projectInfo && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { ...projectInfo, devServerRunning: false };
@@ -114,6 +118,11 @@ serveStdio(() =>
     if (!active.length) {
       if (projectInfo) {
         return { ...projectInfo, devServerRunning: false };
+      }
+      if (skipped) {
+        throw new Error(
+          `No running Qwik MCP server. Found ${skipped} discovery ${skipped === 1 ? 'file' : 'files'} whose Vite process has exited or runs where this agent cannot see it, such as in a container or WSL. Start Vite with qwikMcp(), or run the agent where Vite runs.`
+        );
       }
       throw new Error('No running Qwik MCP server. Start Vite with qwikMcp().');
     }

@@ -231,12 +231,6 @@ function isProjectionKeptByHost(container: ClientContainer, vNode: VNode): boole
 
 /** Detaches a projection like one no Slot has placed yet. */
 function leaveTreeKeptByHost(journal: VNodeJournal, projection: VNode) {
-  // Register state-referenced vnodes before the content leaves the document.
-  let child = vnode_getFirstChild(projection);
-  while (child) {
-    vnode_walkVNode(child);
-    child = child.nextSibling as VNode | null;
-  }
   // Split SSR-shared text while the projection is still linked to its siblings.
   vnode_walkDirectChildren(journal, projection);
   projection.parent = null;

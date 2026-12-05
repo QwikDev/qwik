@@ -836,11 +836,6 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
   }
   isDev && assertDefined(refElement, 'Missing refElement ' + (isRefId ? `for id ${id}` : ''));
   if (!vnode_isVNode(refElement)) {
-    isDev &&
-      assertTrue(
-        containerElement.contains(refElement),
-        `Couldn't find the element inside the container while locating the VNode.`
-      );
     // We need to find the vnode.
     let parent = refElement;
     const elementPath: Element[] = [refElement];
@@ -848,6 +843,12 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
       parent = parent.parentElement!;
       elementPath.push(parent);
     }
+    // Content of a removed Slot is off the page, but its top elements have vnodes.
+    isDev &&
+      assertDefined(
+        parent,
+        `Couldn't find the element inside the container while locating the VNode.`
+      );
     if ((parent as QElement).vNode) {
       vNode = (parent as QElement).vNode as ElementVNode;
     }
@@ -2213,7 +2214,25 @@ function materializeFromVNodeData(
   let combinedText: string | null = null;
   let container: ClientContainer | null = null;
   let components: VirtualVNode[] | null = null;
-  const getContainer = () => (container ||= getDomContainer(element));
+  const getContainer = () => {
+    if (!container) {
+      let qContainerElement = _getQContainerElement(element);
+      // Content of a removed Slot is off the page; its host is not.
+      for (
+        let vNode: VNode | null = vParent;
+        vNode && !qContainerElement;
+        vNode = vNode.parent || vNode.slotParent
+      ) {
+        if (vnode_isElementVNode(vNode)) {
+          qContainerElement = _getQContainerElement(vNode.node);
+        }
+      }
+      container = qContainerElement
+        ? getDomContainerFromQContainerElement(qContainerElement)
+        : getDomContainer(element);
+    }
+    return container;
+  };
 
   const shouldSkipNode = (node: Node | null) => {
     const nodeIsElement = isElement(node);

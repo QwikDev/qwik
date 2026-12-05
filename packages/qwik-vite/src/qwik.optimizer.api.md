@@ -314,7 +314,7 @@ export interface QwikVitePluginApi {
     onSegment: (callback: SegmentCallback) => void;
     // (undocumented)
     registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
-    registerEagerChunk: (name: string) => void;
+    registerEagerModules: (isEager: (id: string) => boolean) => void;
 }
 
 // Warning: (ae-forgotten-export) The symbol "QwikVitePluginCSROptions" needs to be exported by the entry point index.d.ts

@@ -181,16 +181,24 @@ describe("the router's chunk in a build", () => {
 
 describe('registerRouterChunkAsEager', () => {
   const registeredWith = (experimental?: Record<string, boolean>) => {
-    const registered: string[] = [];
+    const registered: ((id: string) => boolean)[] = [];
     registerRouterChunkAsEager({
       getOptions: () => ({ experimental }),
-      registerEagerChunk: (name: string) => registered.push(name),
+      registerEagerModules: (test: (id: string) => boolean) => registered.push(test),
     } as any);
     return registered;
   };
 
-  test("registers the router's chunk as eager: the default options register 'qwik-router'", () => {
-    expect(registeredWith()).toEqual(['qwik-router']);
+  test("registers the router's modules as eager: the registered test takes index.qwik.mjs and goto's segment, and not src/routes/index.tsx", () => {
+    const [isEager] = registeredWith();
+
+    expect(
+      [
+        `${INSTALLED}/index.qwik.mjs`,
+        `${INSTALLED}/index.qwik.mjs_useQwikRouter_goto_abc.js`,
+        '/app/src/routes/index.tsx',
+      ].map(isEager)
+    ).toEqual([true, true, false]);
   });
 
   test("leaves the router's chunk to speculative preloads with SPA off: experimental noSPA registers nothing", () => {

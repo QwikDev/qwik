@@ -1,7 +1,12 @@
 import type { CodeSplittingOptions, ChunkingContext, ModuleInfo } from 'rolldown';
 import type { DevEnvironment, HotUpdateOptions, Plugin, Rolldown, ViteDevServer } from 'vite';
 import { hashCode } from '../../../qwik/src/core/shared/utils/hash_code';
-import { generateManifestFromBundles, getValidManifest, QWIK_LOADER_MODULE } from '../manifest';
+import {
+  CORE_CHUNK_MODULE,
+  generateManifestFromBundles,
+  getValidManifest,
+  QWIK_LOADER_MODULE,
+} from '../manifest';
 import type {
   DecoratorOptions,
   Diagnostic,
@@ -127,7 +132,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
-  const eagerChunkNames = new Set<string>();
+  const eagerModuleTests = new Set<(id: string) => boolean>();
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -1261,7 +1266,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         getModuleInfo,
         qwikLoaderFileName,
         preloaderFileName,
-        eagerChunkNames
+        eagerModuleTests
       );
       if (extra) {
         Object.assign(manifest, extra);
@@ -1560,7 +1565,7 @@ export const isDev = ${JSON.stringify(isDev)};
     onDiagnostics,
     resolveId,
     segmentCallbacks,
-    eagerChunkNames,
+    eagerModuleTests,
     transform,
     validateSource,
     setSourceMapSupport,
@@ -1759,9 +1764,6 @@ const QWIK_OWNED_GROUP = {
   maxSize: Infinity,
   maxModuleSize: Infinity,
 };
-
-const CORE_CHUNK_MODULE =
-  /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
 
 /** Re-exported styles hold a live binding; only computed styles read imports on load. */
 const isStylesValueSegment = (segment: SegmentAnalysis, code: string | null) =>

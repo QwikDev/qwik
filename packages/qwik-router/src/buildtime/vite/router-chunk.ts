@@ -39,6 +39,6 @@ export const addRouterChunkGroup = (output: Rolldown.OutputOptions): Rolldown.Ou
 
 export const registerRouterChunkAsEager = (api: QwikVitePlugin['api']) => {
   if (!api.getOptions().experimental?.noSPA) {
-    api.registerEagerChunk?.(ROUTER_CHUNK_NAME);
+    api.registerEagerModules?.((id) => getRouterChunkName(id) !== null);
   }
 };

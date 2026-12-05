@@ -20,7 +20,7 @@ describe('generateManifestFromBundles', () => {
     bundles: Record<string, ReturnType<typeof chunk>>,
     qwikLoaderFileName?: string,
     preloaderFileName?: string,
-    eagerChunkNames?: string[]
+    eagerModuleTests?: ((id: string) => boolean)[]
   ) =>
     generateManifestFromBundles(
       path as any,
@@ -33,7 +33,7 @@ describe('generateManifestFromBundles', () => {
       () => null,
       qwikLoaderFileName,
       preloaderFileName,
-      eagerChunkNames
+      eagerModuleTests
     );
 
   test('identifies the preloader by group name and the loader by its emit file name', () => {
@@ -190,12 +190,24 @@ describe('generateManifestFromBundles', () => {
   });
 
   describe("core's chunk and the eager bundles", () => {
-    const core = chunk('qwik-core', 'q-core.js');
-    const router = chunk('qwik-router', 'q-router.js');
-    const app = chunk('app', 'q-app.js');
+    const coreModule = '/app/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs';
+    const routerModule = '/app/node_modules/@qwik.dev/router/lib/index.qwik.mjs';
+    const isRouterModule = (id: string) => id.includes('/@qwik.dev/router/lib/');
+    const core = chunk('qwik-core', 'q-core.js', [coreModule]);
+    const router = chunk('qwik-router', 'q-router.js', [routerModule]);
+    const app = chunk('app', 'q-app.js', ['/app/src/root.tsx']);
 
-    test("names core's chunk by its group name: a chunk named 'qwik-core' in q-core.js gives core 'q-core.js'", () => {
+    test("names the chunk that holds core: q-core.js holding core.min.qwik.mjs gives core 'q-core.js'", () => {
       const manifest = generate({ 'q-app.js': app, 'q-core.js': core });
+
+      expect(manifest.core).toBe('q-core.js');
+    });
+
+    test("ignores a chunk named like core's group that doesn't hold core: q-core.js holding core and an app entry named 'qwik-core' in q-core2.js give core 'q-core.js'", () => {
+      const manifest = generate({
+        'q-core.js': core,
+        'q-core2.js': chunk('qwik-core', 'q-core2.js', ['/app/src/entry.ts']),
+      });
 
       expect(manifest.core).toBe('q-core.js');
     });
@@ -206,15 +218,45 @@ describe('generateManifestFromBundles', () => {
       expect(manifest.core).toBeUndefined();
     });
 
-    test("lists a chunk a plugin registered as eager: 'qwik-router' registered gives ['q-router.js']", () => {
+    test("lists the chunk that holds a registered module: a test for the router's modules gives ['q-router.js']", () => {
       const manifest = generate(
         { 'q-router.js': router, 'q-app.js': app, 'q-core.js': core },
         undefined,
         undefined,
-        ['qwik-router']
+        [isRouterModule]
       );
 
       expect(manifest.eagerBundles).toEqual(['q-router.js']);
+    });
+
+    test('lists every chunk that holds a registered module: a router group split into q-router.js, q-router2.js and q-router3.js gives all three', () => {
+      const manifest = generate(
+        {
+          'q-router.js': router,
+          'q-router2.js': chunk('qwik-router', 'q-router2.js', [`${routerModule}_goto_x.js`]),
+          'q-router3.js': chunk('qwik-router', 'q-router3.js', [`${routerModule}_link_y.js`]),
+          'q-app.js': app,
+        },
+        undefined,
+        undefined,
+        [isRouterModule]
+      );
+
+      expect(manifest.eagerBundles).toEqual(['q-router.js', 'q-router2.js', 'q-router3.js']);
+    });
+
+    test("ignores a chunk named like a registered group that holds none of its modules: an app entry named 'qwik-router' isn't listed, q-router2.js holding the router is", () => {
+      const manifest = generate(
+        {
+          'qwik-router.js': chunk('qwik-router', 'qwik-router.js', ['/app/src/entry.ts']),
+          'q-router2.js': chunk('qwik-router', 'q-router2.js', [routerModule]),
+        },
+        undefined,
+        undefined,
+        [isRouterModule]
+      );
+
+      expect(manifest.eagerBundles).toEqual(['q-router2.js']);
     });
 
     test("leaves core's chunk out of the eager bundles: a build with core and nothing registered gives []", () => {
@@ -223,9 +265,9 @@ describe('generateManifestFromBundles', () => {
       expect(manifest.eagerBundles).toEqual([]);
     });
 
-    test("skips a registered name with no chunk: 'qwik-router' registered in a build without the router gives []", () => {
+    test("lists nothing when no chunk holds a registered module: the router's test in a build without the router gives []", () => {
       const manifest = generate({ 'q-app.js': app, 'q-core.js': core }, undefined, undefined, [
-        'qwik-router',
+        isRouterModule,
       ]);
 
       expect(manifest.eagerBundles).toEqual([]);

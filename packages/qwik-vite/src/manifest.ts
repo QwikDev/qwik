@@ -298,6 +298,9 @@ function getQrlImports(
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle
  * files for the preloader and qwikloader. This information is used during SSR.
  */
+export const CORE_CHUNK_MODULE =
+  /[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
+
 export const QWIK_LOADER_MODULE = /[/\\](?:core|qwik)[/\\]dist[/\\]qwikloader\.js$/;
 
 export function generateManifestFromBundles(
@@ -311,7 +314,7 @@ export function generateManifestFromBundles(
   getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
   qwikLoaderFileName?: string,
   preloaderFileName?: string,
-  eagerChunkNames: Iterable<string> = []
+  eagerModuleTests: Iterable<(id: string) => boolean> = []
 ) {
   // Note that this will be the order of the JSON file
   const manifest: QwikManifest = {
@@ -354,16 +357,16 @@ export function generateManifestFromBundles(
       preloaderBundleName = bundleFileName;
       manifest.preloader = bundleFileName;
     }
-    if (outputBundle.name === 'qwik-core') {
-      manifest.core = bundleFileName;
-    }
   }
-  for (const chunkName of eagerChunkNames) {
-    const eagerBundle = Object.values(outputBundles).find(
-      (outputBundle) => outputBundle.type === 'chunk' && outputBundle.name === chunkName
-    );
-    if (eagerBundle) {
-      manifest.eagerBundles!.push(getBundleName(eagerBundle.fileName)!);
+  const eagerTests = [...eagerModuleTests];
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    if (outputBundle.moduleIds.some((id) => CORE_CHUNK_MODULE.test(id))) {
+      manifest.core = getBundleName(outputBundle.fileName);
+    } else if (outputBundle.moduleIds.some((id) => eagerTests.some((isEager) => isEager(id)))) {
+      manifest.eagerBundles!.push(getBundleName(outputBundle.fileName)!);
     }
   }
   // Facades keep export names; a merged facade leaves no file.

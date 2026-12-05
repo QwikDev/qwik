@@ -2499,17 +2499,17 @@ registerBundleGraphAdder
 </td></tr>
 <tr><td>
 
-registerEagerChunk
+registerEagerModules
 
 </td><td>
 
 </td><td>
 
-(name: string) =&gt; void
+(isEager: (id: string) =&gt; boolean) =&gt; void
 
 </td><td>
 
-Name a `codeSplitting` group whose chunk every page links when its head opens.
+Every page links, when its head opens, the chunks that hold a module `isEager` takes.
 
 </td></tr>
 </tbody></table>

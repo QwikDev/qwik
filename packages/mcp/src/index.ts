@@ -13,12 +13,14 @@ import { isLoopback } from './access';
 
 const bridgeId = 'virtual:qwik-mcp';
 const endpoint = '/__qwik_mcp';
+// Remote pages are unauthenticated, so they must not fill the log.
+const ignoredAddressReports = 20;
 /** Read-only inspection for local development, independent of the DevTools UI. */
 export function qwikMcp(): Plugin {
   let server: ViteDevServer;
   const token = randomBytes(32).toString('hex');
   const pages = new Map<string, { url: string; client: WebSocketClient }>();
-  const localSockets = new WeakSet<object>();
+  const socketAddresses = new WeakMap<object, string | undefined>();
   const pending = new Map<
     string,
     {
@@ -33,6 +35,21 @@ export function qwikMcp(): Plugin {
   /** False on a Vite server without its own HTTP server or HMR, such as Vitest's. */
   let enabled = true;
   const trackedClients = new WeakSet<WebSocketClient>();
+  const ignoredAddresses = new Set<string>();
+  // Logs the socket's address, since the page chooses its own url.
+  const reportIgnoredPage = (address: string | undefined) => {
+    if (
+      !address ||
+      ignoredAddresses.has(address) ||
+      ignoredAddresses.size >= ignoredAddressReports
+    ) {
+      return;
+    }
+    ignoredAddresses.add(address);
+    server.config.logger.warn(
+      `Qwik MCP is ignoring pages connected from ${address}: page tools only see pages connected from a loopback address.`
+    );
+  };
   const version = (name: string) => {
     const require = createRequire(join(server.config.root, 'package.json'));
     try {
@@ -86,7 +103,12 @@ export function qwikMcp(): Plugin {
     args = pageToolInputs[name as keyof typeof pageToolInputs].parse(args);
     const matches = [...pages.values()].filter((page) => !args.url || page.url === args.url);
     if (!matches.length) {
-      throw new Error('No connected page. Open the requested Qwik URL in a local browser.');
+      const ignored = ignoredAddresses.size
+        ? ` Ignored pages connected from ${[...ignoredAddresses].join(', ')}: page tools only see pages connected from a loopback address.`
+        : '';
+      throw new Error(
+        `No connected page. Open the requested Qwik URL in a local browser.${ignored}`
+      );
     }
     if (matches.length !== 1) {
       throw new Error(
@@ -199,16 +221,15 @@ export function qwikMcp(): Plugin {
         void unlink(discoveryFile).catch(() => {});
       });
       server.ws.on('connection', (socket, request) => {
-        if (isLoopback(request.socket.remoteAddress)) {
-          localSockets.add(socket);
-        }
+        socketAddresses.set(socket, request.socket.remoteAddress);
       });
       server.ws.on('qwik:mcp:page', (page: { pageId: string; url: string }, client) => {
-        if (
-          !localSockets.has(client.socket) ||
-          typeof page?.pageId !== 'string' ||
-          typeof page.url !== 'string'
-        ) {
+        const address = socketAddresses.get(client.socket);
+        if (!isLoopback(address)) {
+          reportIgnoredPage(address);
+          return;
+        }
+        if (typeof page?.pageId !== 'string' || typeof page.url !== 'string') {
           return;
         }
         try {

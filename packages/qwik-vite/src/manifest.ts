@@ -294,10 +294,16 @@ function getQrlImports(
   return [...qrlImports];
 }
 
-export const CORE_CHUNK_MODULE =
-  /[/\\](?:core|qwik)[/\\]dist[/\\]core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?$/;
+const qwikDistFile = (file: string) =>
+  new RegExp(String.raw`[/\\](?:@qwik\.dev[/\\]core|packages[/\\]qwik)[/\\]dist[/\\]` + file + '$');
 
-export const QWIK_LOADER_MODULE = /[/\\](?:core|qwik)[/\\]dist[/\\]qwikloader\.js$/;
+export const CORE_CHUNK_MODULE = qwikDistFile(
+  String.raw`core(?:\.prod|\.min)?\.qwik\.mjs(?:_(?:run_qrl_run|use_task_scheduleTask|bind_handlers_(?:val|chk))_\w+\.\w+)?`
+);
+
+export const QWIK_LOADER_MODULE = qwikDistFile(String.raw`qwikloader\.js`);
+
+export const QWIK_PRELOADER_MODULE = qwikDistFile(String.raw`preloader\.[cm]js`);
 
 /**
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle

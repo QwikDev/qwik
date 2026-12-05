@@ -6,6 +6,7 @@ import {
   generateManifestFromBundles,
   getValidManifest,
   QWIK_LOADER_MODULE,
+  QWIK_PRELOADER_MODULE,
 } from '../manifest';
 import type {
   DecoratorOptions,
@@ -1468,7 +1469,7 @@ export const isDev = ${JSON.stringify(isDev)};
         {
           ...QWIK_OWNED_GROUP,
           name: 'qwik-preloader',
-          test: /(?:@qwik\.dev\/core\/build|[/\\](?:core|qwik)[/\\]dist[/\\]preloader\.[cm]js)$/,
+          test: (id) => id.endsWith('@qwik.dev/core/build') || QWIK_PRELOADER_MODULE.test(id),
         },
         {
           ...QWIK_OWNED_GROUP,

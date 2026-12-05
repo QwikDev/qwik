@@ -729,6 +729,27 @@ test('codeSplitting false throws', async () => {
   await expect(clientCodeSplitting({ codeSplitting: false })).rejects.toThrow(/lazy loading/);
 });
 
+describe("the qwikloader's and the preloader's groups", () => {
+  const groupTakes = async (index: number, id: string) => {
+    const group = (await clientCodeSplitting({})).groups![index];
+    return typeof group.test === 'function' ? !!group.test(id) : group.test!.test(id);
+  };
+
+  test("take Qwik's own files: node_modules/@qwik.dev/core/dist/qwikloader.js and preloader.mjs each go to their group", async () => {
+    const dist = '/app/node_modules/@qwik.dev/core/dist/';
+
+    expect(await groupTakes(0, dist + 'preloader.mjs')).toBe(true);
+    expect(await groupTakes(1, dist + 'qwikloader.js')).toBe(true);
+  });
+
+  test("leave a library's files of the same names alone: packages/core/dist/qwikloader.js and preloader.mjs match neither group", async () => {
+    const dist = '/app/packages/core/dist/';
+
+    expect(await groupTakes(0, dist + 'preloader.mjs')).toBe(false);
+    expect(await groupTakes(1, dist + 'qwikloader.js')).toBe(false);
+  });
+});
+
 describe("core's chunk group", () => {
   const getCoreGroup = async () => (await clientCodeSplitting({})).groups![3];
   const getCoreChunkName = async (id: string) =>
@@ -785,6 +806,14 @@ describe("core's chunk group", () => {
 
   test("leaves an app file named like core out of core's chunk: src/probe-optional/core.qwik.mjs gives no chunk", async () => {
     expect(await getCoreChunkName('/app/src/probe-optional/core.qwik.mjs')).toBeNull();
+  });
+
+  test("leaves a library's file named like core out of core's chunk: a workspace library's packages/core/dist/core.qwik.mjs gives no chunk", async () => {
+    expect(await getCoreChunkName('/app/packages/core/dist/core.qwik.mjs')).toBeNull();
+  });
+
+  test("takes Qwik's own build in the Qwik repo: packages/qwik/dist/core.min.qwik.mjs gives 'qwik-core'", async () => {
+    expect(await getCoreChunkName('/qwik/packages/qwik/dist/core.min.qwik.mjs')).toBe('qwik-core');
   });
 
   test("wins over a segment's own group and over the app's own groups: the group has the highest priority, Number.MAX_SAFE_INTEGER", async () => {

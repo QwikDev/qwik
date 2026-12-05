@@ -29,7 +29,6 @@ export function qwikMcp(): Plugin {
       reject: (error: Error) => void;
     }
   >();
-  let discoveryFile: string;
   let devUrl = '';
   let endpointUrl = '';
   /** False on a Vite server without its own HTTP server or HMR, such as Vitest's. */
@@ -198,7 +197,8 @@ export function qwikMcp(): Plugin {
         throw new Error('qwikMcp requires an HTTP Vite server; HTTPS is unsupported.');
       }
       const directory = join(server.config.root, 'node_modules/.cache/qwik-mcp');
-      discoveryFile = join(directory, `${process.pid}-${randomUUID()}.json`);
+      // Per server: a restart starts the next server before closing this one.
+      const discoveryFile = join(directory, `${process.pid}-${randomUUID()}.json`);
       httpServer.once('listening', async () => {
         const address = httpServer.address();
         if (!address || typeof address === 'string') {

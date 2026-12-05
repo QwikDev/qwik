@@ -119,7 +119,7 @@ describe('page registration', () => {
     expect(logs).toEqual([]);
   });
 
-  test('tells the agent about ignored pages: with only a page from 192.168.1.20, inspect_page fails naming that address', async () => {
+  test("tells the agent about ignored pages: with only a page from 192.168.1.20, inspect_page fails naming that address and the control endpoint's get_project_info reply lists it", async () => {
     const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-'));
     const httpServer = createServer();
     const vite = configureServer(httpServer, {}, root);
@@ -132,12 +132,18 @@ describe('page registration', () => {
       });
       const remote = connect(vite.emit, '192.168.1.20');
       vite.emit('qwik:mcp:page', { pageId: 'home', url: 'http://192.168.1.20:5173/' }, remote);
-      const response = await fetch(discovery.url, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${discovery.token}` },
-        body: JSON.stringify({ name: 'inspect_page', args: {} }),
+      const call = async (name: string) => {
+        const response = await fetch(discovery.url, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${discovery.token}` },
+          body: JSON.stringify({ name, args: {} }),
+        });
+        return response.json();
+      };
+      expect((await call('inspect_page')).error).toMatch(/^No connected page\..*192\.168\.1\.20/);
+      expect((await call('get_project_info')).result).toMatchObject({
+        ignoredAddresses: ['192.168.1.20'],
       });
-      expect((await response.json()).error).toMatch(/^No connected page\..*192\.168\.1\.20/);
     } finally {
       httpServer.close();
       await rm(root, { recursive: true, force: true });

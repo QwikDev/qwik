@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { createServer, build } from 'vite';
+import { expect, onTestFinished, test } from 'vitest';
+import { createServer, build, type PluginOption, type ViteDevServer } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { chromium, type Page } from '@playwright/test';
 import { qwikVite } from '@qwik.dev/core/optimizer';
@@ -9,8 +9,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { qwikMcp } from '../dist/index.js';
 import { QWIK_DEVTOOLS_GLOBAL } from '../../devtools/kit/src/protocol/globals';
@@ -137,6 +137,7 @@ test('project info reads installed versions and scripts without Vite', async () 
       qwikVersion: '0.0.0',
       routerVersion: '0.0.0',
       devServerRunning: false,
+      devServers: [],
       scripts: ['build', 'test'],
       documentation: { version: expect.any(String), matchesProject: false },
     });
@@ -193,13 +194,82 @@ test('skips a discovery file left by an exited process: get_project_info ignores
       ],
     });
     const info = await client.callTool({ name: 'get_project_info', arguments: {} });
-    expect(info.structuredContent).toMatchObject({ devServerRunning: false });
+    expect(info.structuredContent).toMatchObject({ devServerRunning: false, devServers: [] });
     expect(info.structuredContent).not.toHaveProperty('devUrl');
   } finally {
     await client.close();
     squatter.close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+/** Runs the packaged CLI on a project whose one dev server answers every call with `result`. */
+const connectToFakeDevServer = async (result: Record<string, unknown>) => {
+  const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-project-'));
+  await mkdir(join(root, 'node_modules/@qwik.dev/core'), { recursive: true });
+  await writeFile(join(root, 'node_modules/@qwik.dev/core/package.json'), '{"version":"0.0.0"}');
+  const endpoint = createHttpServer((_req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ result }));
+  });
+  await new Promise<void>((resolve) => endpoint.listen(0, '127.0.0.1', resolve));
+  const client = new Client({ name: 'fake-dev-server', version: '1' });
+  onTestFinished(async () => {
+    await client.close();
+    endpoint.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const address = endpoint.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+  const directory = join(root, 'node_modules/.cache/qwik-mcp');
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    join(directory, `${process.pid}-endpoint.json`),
+    JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' })
+  );
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+      stderr: 'pipe',
+    })
+  );
+  return { root, client };
+};
+
+test('keeps installed facts over a dev server reply: a server claiming another root and Qwik version leaves both as installed', async () => {
+  const devUrl = 'http://localhost:5199/';
+  const { root, client } = await connectToFakeDevServer({
+    root: '/elsewhere',
+    qwikVersion: '9.9.9',
+    devUrl,
+  });
+  expect(
+    (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+  ).toMatchObject({
+    root,
+    qwikVersion: '0.0.0',
+    devServerRunning: true,
+    devServers: [devUrl],
+    devUrl,
+  });
+});
+
+test("passes the addresses a dev server ignored into the page tools' error: a server that ignored 192.168.1.20 makes inspect_page fail naming it", async () => {
+  const { client } = await connectToFakeDevServer({
+    devUrl: 'http://localhost:5199/',
+    pages: [],
+    ignoredAddresses: ['192.168.1.20'],
+  });
+  expect(await client.callTool({ name: 'inspect_page', arguments: {} })).toMatchObject({
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: 'No connected page. Open the requested Qwik URL in a local browser. Ignored pages connected from 192.168.1.20: page tools only see pages connected from a loopback address.',
+      },
+    ],
+  });
 });
 
 for (const mode of ['csr', 'ssr']) {
@@ -754,4 +824,95 @@ test('lets the process exit when Vite never listens: createServer without listen
     });
   });
   expect(outcome, stderr).toBe('exited 0');
+}, 30000);
+
+test('works with several dev servers: both are listed in devServers, list_routes answers from the one devUrl names, and a page tool reaches the server holding its page without devUrl', async () => {
+  const root = fileURLToPath(new URL('../tests/fixtures/csr', import.meta.url));
+  // Only the second server reports a route, so each answer shows which server gave it.
+  const router = {
+    name: 'vite-plugin-qwik-router',
+    api: {
+      getRoutes: () => [
+        { pathname: '/about/', filePath: join(root, 'about.tsx'), paramNames: [], layouts: [] },
+      ],
+    },
+  };
+  const servers: ViteDevServer[] = [];
+  const start = async (plugins: PluginOption[]) => {
+    const server = await createServer({
+      configFile: false,
+      root,
+      plugins: [qwikMcp(), ...plugins],
+      server: { host: '127.0.0.1', port: 0 },
+      logLevel: 'error',
+    });
+    servers.push(server);
+    await server.listen();
+  };
+  const client = new Client({ name: 'multi-server-test', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+  });
+  const call = async (name: string, args = {}) =>
+    (await client.callTool({ name, arguments: args })) as {
+      isError?: boolean;
+      content?: { text?: string }[];
+      structuredContent?: Record<string, unknown>;
+    };
+  try {
+    await start([]);
+    await start([router]);
+    const [plain, routed] = servers.map((server) => server.resolvedUrls!.local[0]);
+    // Stands in for a tab behind a proxy, so its url shares no origin with its server.
+    const pageUrl = 'https://app.test/';
+    const page = new WebSocket(
+      `${routed.replace('http', 'ws')}?token=${servers[1].config.webSocketToken}`,
+      'vite-hmr'
+    );
+    page.addEventListener('message', ({ data }) => {
+      const message = JSON.parse(String(data));
+      if (message.event === 'qwik:mcp:request') {
+        const response = { id: message.data.id, result: { url: pageUrl, errors: [] } };
+        page.send(JSON.stringify({ type: 'custom', event: 'qwik:mcp:response', data: response }));
+      }
+    });
+    await new Promise((resolve) => page.addEventListener('open', resolve, { once: true }));
+    const registration = { pageId: 'proxied', url: pageUrl };
+    page.send(JSON.stringify({ type: 'custom', event: 'qwik:mcp:page', data: registration }));
+    await client.connect(transport);
+    await expect
+      .poll(async () => (await call('get_project_info')).structuredContent?.devServers)
+      .toEqual(expect.arrayContaining([plain, routed]));
+    // With several servers no single devUrl is right, so none is reported.
+    const projectInfo = (await call('get_project_info')).structuredContent;
+    expect(projectInfo).toMatchObject({ devServerRunning: true });
+    expect(projectInfo).not.toHaveProperty('devUrl');
+    const ambiguous = await call('list_routes');
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.content?.[0]?.text).toContain(plain);
+    expect(ambiguous.content?.[0]?.text).toContain(routed);
+    expect((await call('list_routes', { devUrl: routed })).structuredContent).toMatchObject({
+      routerInstalled: true,
+      routes: [{ pathname: '/about/' }],
+    });
+    expect((await call('list_routes', { devUrl: plain })).structuredContent).toEqual({
+      routerInstalled: false,
+      routes: [],
+    });
+    expect(await call('list_routes', { devUrl: 'http://127.0.0.1:1/' })).toMatchObject({
+      isError: true,
+    });
+    // The only connected page decides the server, with or without its url.
+    await expect
+      .poll(async () => (await call('get_dev_errors')).structuredContent)
+      .toEqual({ url: pageUrl, errors: [] });
+    expect((await call('get_dev_errors', { url: pageUrl })).structuredContent).toEqual({
+      url: pageUrl,
+      errors: [],
+    });
+  } finally {
+    await client.close();
+    await Promise.all(servers.map((server) => server.close()));
+  }
 }, 30000);

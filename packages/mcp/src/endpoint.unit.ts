@@ -101,6 +101,17 @@ describe('control endpoint', () => {
     expect(JSON.parse(reply.body)).toEqual({ error: 'Unknown MCP tool.' });
   });
 
+  test('fails a page call whose page has gone: inspect_page for http://localhost:5173/ with no connected page gets the no connected page error', async () => {
+    const { url, authorized } = await startEndpoint();
+    const reply = await send(url, {
+      headers: authorized,
+      body: JSON.stringify({ name: 'inspect_page', args: { url: 'http://localhost:5173/' } }),
+    });
+    expect(JSON.parse(reply.body)).toEqual({
+      error: 'No connected page. Open the requested Qwik URL in a local browser.',
+    });
+  });
+
   test('stops with Vite: after close the port refuses connections and the discovery file is gone', async () => {
     const { httpServer, directory, url, authorized } = await startEndpoint();
     httpServer.emit('close');

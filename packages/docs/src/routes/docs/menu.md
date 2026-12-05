@@ -120,6 +120,7 @@
 - [Tauri](integrations/tauri/index.mdx)
 - [Turso](integrations/turso/index.mdx)
 - [Vitest](integrations/vitest/index.mdx)
+- [Web Components](integrations/web-components/index.mdx)
 
 ## Deployments
 

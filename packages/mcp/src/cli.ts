@@ -6,6 +6,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
+import { isLiveDiscoveryFile } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
 async function readProjectInfo() {
@@ -74,7 +75,9 @@ serveStdio(() =>
     const directory = join(root, 'node_modules/.cache/qwik-mcp');
     let files: string[];
     try {
-      files = (await readdir(directory)).filter((file) => file.endsWith('.json'));
+      files = (await readdir(directory)).filter(
+        (file) => file.endsWith('.json') && isLiveDiscoveryFile(file)
+      );
     } catch (error) {
       if (projectInfo && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { ...projectInfo, devServerRunning: false };

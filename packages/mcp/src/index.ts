@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -19,6 +19,7 @@ const ignoredAddressReports = 20;
 export function qwikMcp(): Plugin {
   let server: ViteDevServer;
   const token = randomBytes(32).toString('hex');
+  const expectedAuthorization = Buffer.from(`Bearer ${token}`);
   const pages = new Map<string, { url: string; client: WebSocketClient }>();
   const socketAddresses = new WeakMap<object, string | undefined>();
   const pending = new Map<
@@ -134,6 +135,13 @@ export function qwikMcp(): Plugin {
       });
       client.send({ type: 'custom', event: 'qwik:mcp:request', data: { id, name, args } });
     });
+  };
+  // Constant time, so response timing cannot leak the token.
+  const isAuthorized = (header: string | undefined) => {
+    const given = Buffer.from(header ?? '');
+    return (
+      given.length === expectedAuthorization.length && timingSafeEqual(given, expectedAuthorization)
+    );
   };
   return {
     name: 'qwik-mcp',
@@ -288,7 +296,7 @@ export function qwikMcp(): Plugin {
         }
         if (
           !isLoopback(req.socket.remoteAddress) ||
-          req.headers.authorization !== `Bearer ${token}` ||
+          !isAuthorized(req.headers.authorization) ||
           req.headers.origin ||
           req.headers.host !== new URL(endpointUrl).host
         ) {

@@ -1,6 +1,5 @@
 import { requestPreload } from '../../preloader/bridge';
 import { getPlatform, toImportUrl } from '../platform/platform';
-import { settleComputedLoads } from '../serdes/loading-holder';
 import { registerSingleton } from '../singletons';
 import type { Props } from '../jsx/jsx-runtime';
 import { computedsMadeBy } from '../serdes/page-state';
@@ -24,7 +23,7 @@ export const CODE_WAIT_TIMEOUT = 10_000;
 /** Symbols and chunks imported so far. */
 const imported = /*#__PURE__*/ registerSingleton('importedCode', () => new Set<string>());
 
-/** The last wait started on each container; each wait starts after the one before. */
+/** Settles once the waits in flight on each container have ended. */
 const lastWaits = /*#__PURE__*/ registerSingleton(
   'codeWaits',
   () => new WeakMap<object, Promise<void>>()
@@ -92,6 +91,8 @@ export type CodeStart = {
   roots: number[];
   /** QRLs the run calls, found outside the state. */
   qrls: FoundQrl[];
+  /** Computed code loads that restoring what the run reads started. */
+  loads?: Promise<unknown>[];
 };
 
 /** Where a run of `qrl` starts: the QRL itself and what it captures. */
@@ -150,6 +151,41 @@ export const renderStartOf = (
   return start;
 };
 
+export const enum WaitFor {
+  /** A render's diff: nothing to hint, and it runs inside the render. */
+  Render,
+  /** A task: render functions hinted. */
+  Task,
+  /** A handler: also runs after an earlier event on the same handler. */
+  Event,
+}
+
+/** The last event wait on each handler, by container. */
+const eventWaits = /*#__PURE__*/ registerSingleton(
+  'eventWaits',
+  () => new WeakMap<object, Map<string, Promise<void>>>()
+);
+
+/** Notes `ended` in the container's waits, until it settles. */
+const trackWait = <K>(
+  waits: {
+    get(k: K): Promise<void> | undefined;
+    set(k: K, v: Promise<void>): unknown;
+    delete(k: K): unknown;
+  },
+  key: K,
+  ended: Promise<void>
+) => {
+  const all = waits.get(key);
+  const latest = all ? Promise.all([all, ended]).then(ignore) : ended;
+  waits.set(key, latest);
+  latest.then(() => {
+    if (waits.get(key) === latest) {
+      waits.delete(key);
+    }
+  });
+};
+
 /**
  * Runs `run` once the logic it can reach is loaded: every handler, task, computed and inline QRL,
  * so that none of them runs twice. Render functions are only hinted. Runs right away when nothing
@@ -160,46 +196,47 @@ export const whenCodeReady = <T>(
   start: CodeStart,
   run: () => ValueOrPromise<T>,
   onStall: (error: Error) => void,
-  isEvent = true
+  waitFor: WaitFor
 ): ValueOrPromise<T | undefined> => {
   let loading: Promise<void> | undefined;
   try {
     const code = findReachableCode(container, start.roots, start.qrls);
     loading = loadChunks(container, code);
-    if (isEvent && code.renderChunks.length) {
+    if (waitFor !== WaitFor.Render && code.renderChunks.length) {
       requestPreload(code.renderChunks, 1);
     }
   } catch {
     // A state the search can't read holds nothing it can fetch ahead.
   }
-  const previous = isEvent ? lastWaits.get(container) : undefined;
-  if (!loading && !previous) {
-    const settling = settleComputedLoads();
-    if (!settling) {
-      return run();
+  let handlerWaits: Map<string, Promise<void>> | undefined;
+  const handler = start.qrls[0]?.$symbol$ || '';
+  if (waitFor === WaitFor.Event) {
+    handlerWaits = eventWaits.get(container);
+    if (!handlerWaits) {
+      eventWaits.set(container, (handlerWaits = new Map()));
     }
-    loading = settling;
+  }
+  const previous = handlerWaits?.get(handler);
+  if (start.loads?.length) {
+    const loads = Promise.all(start.loads).then(ignore);
+    loading = loading ? Promise.all([loading, loads]).then(ignore) : loads;
+  }
+  if (!loading && !previous) {
+    return run();
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), CODE_WAIT_TIMEOUT);
   });
-  const ready = (previous || Promise.resolve())
-    .then(() => loading)
-    .then(() => settleComputedLoads())
-    .then(() => true as const);
+  const ready = (previous || Promise.resolve()).then(() => loading).then(() => true as const);
   const waited = Promise.race([ready, stalled]).then((isReady) => {
     clearTimeout(timer);
     return isReady;
   });
-  if (isEvent) {
+  if (waitFor !== WaitFor.Render) {
     const ended = waited.then(ignore);
-    lastWaits.set(container, ended);
-    ended.then(() => {
-      if (lastWaits.get(container) === ended) {
-        lastWaits.delete(container);
-      }
-    });
+    trackWait(lastWaits, container, ended);
+    handlerWaits && trackWait(handlerWaits, handler, ended);
   }
   return waited.then((isReady) => {
     if (isReady) {

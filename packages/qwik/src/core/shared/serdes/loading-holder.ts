@@ -2,17 +2,26 @@ import { registerSingleton } from '../singletons';
 
 interface LoadingHolder {
   p: Promise<void>;
-  /** Loads in flight. */
-  n: number;
+  /** The computed loads restores start, while `collectComputedLoads` runs. */
+  c: Promise<unknown>[] | null;
 }
 export const loadingHolder = /*#__PURE__*/ registerSingleton<LoadingHolder>(
   'loadingHolder',
   () => ({
     p: Promise.resolve(),
-    n: 0,
+    c: null,
   })
 );
 
-/** Settles once no computed code load is in flight; undefined when none is. */
-export const settleComputedLoads = (): Promise<void> | undefined =>
-  loadingHolder.n ? loadingHolder.p.then(settleComputedLoads) : undefined;
+/** Runs `fn` and returns the computed code loads the restores it did started. */
+export const collectComputedLoads = (fn: () => void): Promise<unknown>[] => {
+  const outer = loadingHolder.c;
+  const loads: Promise<unknown>[] = (loadingHolder.c = []);
+  try {
+    fn();
+  } finally {
+    loadingHolder.c = outer;
+    outer?.push(...loads);
+  }
+  return loads;
+};

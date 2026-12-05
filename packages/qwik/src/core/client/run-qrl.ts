@@ -17,7 +17,8 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
-import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { codeStartOf, WaitFor, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { collectComputedLoads } from '../shared/serdes/loading-holder';
 import { startFromValues } from '../shared/qrl/reachable-code';
 
 /**
@@ -47,7 +48,7 @@ export function runEventHandlerQRL(
   }
   const container = ctx.$container$!;
   const hostElement = ctx.$hostElement$ as ElementVNode;
-  vnode_ensureElementInflated(container, hostElement);
+  const loads = collectComputedLoads(() => vnode_ensureElementInflated(container, hostElement));
   // Sync handlers must not defer subsequent handlers.
   const handlerFn = isSyncQrl(handler)
     ? (...args: any[]) =>
@@ -78,15 +79,21 @@ export function runEventHandlerQRL(
       hostElement.flags |= VNodeFlags.InflatedIterationItems;
     }
     const getObj = shouldInflate ? container.$getObjectById$ : null;
-    const singleItem = vnode_getProp<unknown>(hostElement, ITERATION_ITEM_SINGLE, getObj);
-    if (singleItem !== null || hostElement.props?.[ITERATION_ITEM_SINGLE] === null) {
-      realHandler = (() => handlerFn(event, element, singleItem)) as typeof handler;
-    } else {
-      const multiItems = vnode_getProp<unknown[]>(hostElement, ITERATION_ITEM_MULTI, getObj);
-      if (multiItems !== null) {
-        realHandler = (() => handlerFn(event, element, ...multiItems)) as typeof handler;
+    const itemLoads = collectComputedLoads(() => {
+      const singleItem = vnode_getProp<unknown>(hostElement, ITERATION_ITEM_SINGLE, getObj);
+      if (singleItem !== null || hostElement.props?.[ITERATION_ITEM_SINGLE] === null) {
+        realHandler = (() => handlerFn(event, element, singleItem)) as typeof handler;
+      } else {
+        const multiItems = vnode_getProp<unknown[]>(hostElement, ITERATION_ITEM_MULTI, getObj);
+        if (multiItems !== null) {
+          realHandler = (() => handlerFn(event, element, ...multiItems)) as typeof handler;
+        }
       }
-    }
+    });
+    loads.push(...itemLoads);
+  }
+  if (start) {
+    start.loads = loads;
   }
 
   const reportImportError = (err: unknown) => {
@@ -110,7 +117,7 @@ export function runEventHandlerQRL(
         return container.handleError(err, hostElement, CatchPhase.Event);
       }
     );
-  return start ? whenCodeReady(container, start, run, reportImportError) : run();
+  return start ? whenCodeReady(container, start, run, reportImportError, WaitFor.Event) : run();
 }
 
 /** Root ids of an element's iteration items, while they are still serialized. */

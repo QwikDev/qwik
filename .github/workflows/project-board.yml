@@ -54,12 +54,13 @@ jobs:
               }
             }`;
             const labels = 'labels(first: 50) { nodes { name } }';
-            const issueFields = `id number state ${labels} assignees(first: 1) { totalCount } ${card}
+            const where = 'repository { nameWithOwner }';
+            const issueFields = `id number state ${where} ${labels} assignees(first: 1) { totalCount } ${card}
               closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
-                nodes { state isCrossRepository }
+                nodes { state isCrossRepository ${where} }
               }`;
-            const prFields = `id number state isDraft isCrossRepository ${labels} ${card}
-              closingIssuesReferences(first: 20) { nodes { state ${labels} } }`;
+            const prFields = `id number state isDraft isCrossRepository ${where} ${labels} ${card}
+              closingIssuesReferences(first: 20) { nodes { state ${where} ${labels} } }`;
 
             const { repository } = await github.graphql(
               `query ($owner: String!, $repo: String!, $number: Int!) {
@@ -83,11 +84,13 @@ jobs:
             );
 
             const isImportant = (item) => item.labels.nodes.some((label) => label.name === IMPORTANT);
+            const inThisRepo = (item) => item.repository.nameWithOwner === `${owner}/${repo}`;
+            const isOwnPr = (pr) => inThisRepo(pr) && !pr.isCrossRepository;
 
-            const issueColumn = (issue) => {
+            const issueColumn = (issue, linked = false) => {
               if (issue.state !== 'OPEN' || !isImportant(issue)) return null;
               const carriedByPr = issue.closedByPullRequestsReferences.nodes.some(
-                (pr) => pr.state === 'MERGED' || (pr.state === 'OPEN' && !pr.isCrossRepository)
+                (pr) => isOwnPr(pr) && (pr.state === 'OPEN' || (linked && pr.state === 'MERGED'))
               );
               if (carriedByPr) return null;
               return issue.assignees.totalCount > 0 ? 'Upcoming' : 'Backlog';
@@ -96,7 +99,10 @@ jobs:
             const prColumn = (pr) => {
               if (pr.state === 'CLOSED' || pr.isCrossRepository) return null;
               const fixesImportantIssue = pr.closingIssuesReferences.nodes.some(
-                (issue) => isImportant(issue) && (issue.state === 'OPEN' || pr.state === 'MERGED')
+                (issue) =>
+                  inThisRepo(issue) &&
+                  isImportant(issue) &&
+                  (issue.state === 'OPEN' || pr.state === 'MERGED')
               );
               if (!isImportant(pr) && !fixesImportantIssue) return null;
               if (pr.state === 'MERGED') return 'Done';
@@ -110,6 +116,7 @@ jobs:
             };
 
             const reconcile = async (content, column, linked = false) => {
+              if (!inThisRepo(content)) return;
               const existing = content.projectItems.nodes.find((item) => item.project.id === project.id);
               if (!column) {
                 if (!existing || existing.isArchived) return;
@@ -162,7 +169,7 @@ jobs:
             if (item.__typename === 'PullRequest') {
               await reconcile(item, prColumn(item));
               for (const issue of item.closingIssuesReferences.nodes) {
-                await reconcile(issue, issueColumn(issue), true);
+                await reconcile(issue, issueColumn(issue, true), true);
               }
             } else {
               await reconcile(item, issueColumn(item));

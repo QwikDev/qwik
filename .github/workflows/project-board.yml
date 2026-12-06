@@ -106,7 +106,7 @@ jobs:
               return option.id;
             };
 
-            const reconcile = async (content, column) => {
+            const reconcile = async (content, column, linked = false) => {
               const existing = content.projectItems.nodes.find((item) => item.project.id === project.id);
               if (!column) {
                 if (!existing || existing.isArchived) return;
@@ -119,7 +119,9 @@ jobs:
                 core.info(`#${content.number}: archived`);
                 return;
               }
-              if (existing && !existing.isArchived && existing.status?.name === column) return;
+              if (existing && !existing.isArchived && (linked || existing.status?.name === column)) {
+                return;
+              }
               let itemId = existing?.id;
               if (!existing) {
                 const added = await github.graphql(
@@ -157,11 +159,11 @@ jobs:
             if (item.__typename === 'PullRequest') {
               await reconcile(item, prColumn(item));
               for (const issue of item.closingIssuesReferences.nodes) {
-                await reconcile(issue, issueColumn(issue));
+                await reconcile(issue, issueColumn(issue), true);
               }
             } else {
               await reconcile(item, issueColumn(item));
               for (const pr of item.closedByPullRequestsReferences.nodes) {
-                await reconcile(pr, prColumn(pr));
+                await reconcile(pr, prColumn(pr), true);
               }
             }

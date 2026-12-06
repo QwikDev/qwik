@@ -134,6 +134,22 @@ describe('update-dependencies', () => {
       expect(pkg().devDependencies['@qwik.dev/core']).toBe('2.0.0');
     });
 
+    test.each([
+      'https://pkg.pr.new/QwikDev/qwik/@qwik.dev/core@2c1ac86',
+      'workspace:*',
+      'file:../qwik/packages/qwik',
+    ])(
+      "keeps a Qwik dependency that isn't a version range, e.g. a pkg.pr.new URL: %s",
+      async (specifier) => {
+        execSync.mockReturnValue('latest: 2.0.0\n');
+        project = createTmpProject({
+          'package.json': JSON.stringify({ devDependencies: { '@qwik.dev/core': specifier } }),
+        });
+        await updateDependencies();
+        expect(pkg().devDependencies['@qwik.dev/core']).toBe(specifier);
+      }
+    );
+
     test("uses the package manager of the project's lockfile, e.g. pnpm when run through npx", async () => {
       execSync.mockReturnValue('latest: 2.0.0\n');
       vi.stubEnv('npm_config_user_agent', 'npm/10.9.0 node/v22.0.0');
@@ -190,6 +206,12 @@ describe('update-dependencies', () => {
         '@builder.io/qwik': 'npm:@qwik.dev/core@^2.1.0-beta.2',
         '@builder.io/qwik-city': 'npm:@qwik.dev/router@2.0.0',
       });
+    });
+
+    test('redirects them to the URL the app installs, e.g. a pkg.pr.new build', async () => {
+      const url = 'https://pkg.pr.new/QwikDev/qwik/@qwik.dev/core@2c1ac86';
+      const json = await update('npm', { devDependencies: { '@qwik.dev/core': url } });
+      expect(json.overrides['@builder.io/qwik']).toBe(url);
     });
 
     test('updates its own overrides without libraries built with Qwik 1', async () => {

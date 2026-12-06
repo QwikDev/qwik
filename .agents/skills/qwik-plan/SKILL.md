@@ -105,6 +105,15 @@ summary of the current state and its repro so reviewers don't need to open the i
 the Problem space when the issue doesn't lay it out clearly. Link related issues that are already
 filed the same way.
 
+Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
+`--assignee @me` and check the `IMPORTANT` label each time they update the description; the label
+puts the PR on the project board. Add it for a `minor` or `major` changeset, for a heavy patch that
+reworks a mechanism with a high risk of bugs or of breaking current APIs (scheduling, HTML
+streaming, Catch and Pending boundaries, signals and computeds, qwikloader, preloader, routeLoaders
+and server functions), or for 2000+ added or removed lines, lockfile and generated files aside. A
+small fix in one of those areas doesn't count. Remove the label when none of these fit. A PR that
+fixes an `IMPORTANT` issue joins the board without it. Other contributors skip both steps.
+
 Don't file an issue for the problem the PR fixes. Offer to file one, using the repo's issue
 template, for a related issue or follow-up the PR leaves out when users are likely to hit it, or
 when the design needs discussion before code.

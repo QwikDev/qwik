@@ -55,16 +55,27 @@ describe('updateConfigurations', () => {
     expect(project!.read('tsconfig.json')).toBe(content.replace('"node"', '"Bundler"'));
   });
 
-  test('makes the app an ES module and warns about CommonJS files', () => {
+  test('makes the app an ES module when no .js file is CommonJS, e.g. an ESM postcss.config.js', () => {
     project = createTmpProject({
       'package.json': `{\n  "name": "app",\n  "type": "commonjs"\n}\n`,
-      'postcss.config.js': `module.exports = { plugins: {} };`,
+      'postcss.config.js': `export default { plugins: {} };`,
       'src/a.js': `export const a = 1;`,
     });
     updateConfigurations();
     expect(project.read('package.json')).toBe(`{\n  "name": "app",\n  "type": "module"\n}\n`);
+    expect(takeWarnings()).toEqual([]);
+  });
+
+  test('keeps the package type when a .js file is CommonJS, e.g. a postinstall script that calls require()', () => {
+    const packageJson = `{\n  "name": "app",\n  "scripts": { "postinstall": "node tools/setup.js" }\n}\n`;
+    project = createTmpProject({
+      'package.json': packageJson,
+      'tools/setup.js': `const { execSync } = require('child_process');`,
+    });
+    updateConfigurations();
+    expect(project.read('package.json')).toBe(packageJson);
     expect(takeWarnings()).toEqual([
-      'postcss.config.js: the app is now an ES module, rename this CommonJS file to `.cjs`.',
+      'tools/setup.js: the app stays CommonJS because of this file, rename it to `.cjs` and run migrate-v2 again to make the app an ES module.',
     ]);
   });
 

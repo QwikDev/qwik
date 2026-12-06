@@ -1029,7 +1029,10 @@ function normalizeMarkdownForLlms(content: string) {
     .replace(/├/g, '|')
     .replace(/└/g, '`')
     .replace(/─/g, '-')
-    .replace(/\p{Extended_Pictographic}(?:\uFE0F)?\s*/gu, '');
+    .replace(/^(?! {0,3}#{1,6}(?:[ \t]|$)).+$/gm, (line) =>
+      // Keep heading emoji so section anchors match the docs site's.
+      line.replace(/\p{Extended_Pictographic}(?:\uFE0F)?[ \t]*/gu, '')
+    );
 }
 
 function splitLinkSuffix(url: string) {

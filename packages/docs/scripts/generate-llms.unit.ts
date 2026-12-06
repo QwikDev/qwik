@@ -361,6 +361,47 @@ title: Diagram
     expect(mirror).not.toContain('🖼️');
   });
 
+  /** Generates the mirror of one docs page written as `source`. */
+  function generateMirror(source: string) {
+    const packageDir = createTempDir();
+    const outputDir = path.join(packageDir, 'dist');
+    const sourceDir = path.join(packageDir, 'src', 'routes', 'docs');
+    fs.mkdirSync(sourceDir, { recursive: true });
+    fs.writeFileSync(path.join(sourceDir, 'page.mdx'), source);
+    generateLlmsFiles({
+      baseUrl: 'https://qwik.dev',
+      packageDir,
+      outputDir,
+      entries: [
+        {
+          section: 'Guides',
+          title: 'Page',
+          pathname: '/docs/page/',
+          sourcePath: path.join('src', 'routes', 'docs', 'page.mdx'),
+          description: 'Page guide.',
+        },
+      ],
+    });
+    return fs.readFileSync(path.join(outputDir, getMirrorRelativePath('/docs/page/')), 'utf-8');
+  }
+
+  test('keeps emoji in headings so section anchors match the docs site: ## 📚 Over-the-Air Updates and ### ⚛️ From React keep their emoji', () => {
+    const mirror = generateMirror(
+      '# Cheat sheet\n\n## 📚 Over-the-Air Updates\n\n### ⚛️ From React\n\n- **📂 Directories:** Define URL segments.\n'
+    );
+    expect(mirror).toContain('\n## 📚 Over-the-Air Updates\n');
+    expect(mirror).toContain('\n### ⚛️ From React\n');
+    expect(mirror).toContain('\n- **Directories:** Define URL segments.\n');
+  });
+
+  test('strips a trailing emoji without joining the next line: Built with care 💜 loses 💜 and stays its own paragraph', () => {
+    const mirror = generateMirror(
+      '# Astro\n\n## @qwik.dev/astro 💜\n\nBuilt with care 💜\n\nThis integration leverages Astro.\n'
+    );
+    expect(mirror).toContain('\n## @qwik.dev/astro 💜\n\nBuilt with care');
+    expect(mirror).toMatch(/\nBuilt with care[ \t]*\n\nThis integration leverages Astro\.\n/);
+  });
+
   test('renders llms.txt with markdown mirror links', () => {
     const content = renderLlmsTxt('https://qwik.dev', [
       {

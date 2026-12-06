@@ -55,8 +55,10 @@ jobs:
             }`;
             const labels = 'labels(first: 50) { nodes { name } }';
             const issueFields = `id number state ${labels} assignees(first: 1) { totalCount } ${card}
-              closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { state } }`;
-            const prFields = `id number state isDraft ${labels} ${card}
+              closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
+                nodes { state isCrossRepository }
+              }`;
+            const prFields = `id number state isDraft isCrossRepository ${labels} ${card}
               closingIssuesReferences(first: 20) { nodes { state ${labels} } }`;
 
             const { repository } = await github.graphql(
@@ -84,14 +86,15 @@ jobs:
 
             const issueColumn = (issue) => {
               if (issue.state !== 'OPEN' || !isImportant(issue)) return null;
-              if (issue.closedByPullRequestsReferences.nodes.some((pr) => pr.state !== 'CLOSED')) {
-                return null;
-              }
+              const carriedByPr = issue.closedByPullRequestsReferences.nodes.some(
+                (pr) => pr.state === 'MERGED' || (pr.state === 'OPEN' && !pr.isCrossRepository)
+              );
+              if (carriedByPr) return null;
               return issue.assignees.totalCount > 0 ? 'Upcoming' : 'Backlog';
             };
 
             const prColumn = (pr) => {
-              if (pr.state === 'CLOSED') return null;
+              if (pr.state === 'CLOSED' || pr.isCrossRepository) return null;
               const fixesImportantIssue = pr.closingIssuesReferences.nodes.some(
                 (issue) => isImportant(issue) && (issue.state === 'OPEN' || pr.state === 'MERGED')
               );

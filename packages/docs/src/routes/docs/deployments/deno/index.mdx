@@ -4,7 +4,8 @@ contributors:
   - adamdbradley
   - mrhoodz
   - gioboa
-updated_at: '2023-02-24T09:43:33Z'
+  - NaitLee
+updated_at: '2026-12-06T12:25:00Z'
 created_at: '2023-04-28T16:43:21Z'
 ---
 
@@ -102,6 +103,14 @@ bun run serve
 </span>
 </PackageManagerTabs>
 
+The `serve` command in `package.json` has preset [permissions](https://docs.deno.com/runtime/fundamentals/security/#permissions):
+
+```sh
+deno run --allow-net --allow-read --allow-env server/entry.deno.js
+```
+
+You should tweak the permissions according to your needs.
+
 ## Production deploy
 
 Since you are choosing Deno, here you are in your own, after running the `build` command:
@@ -110,3 +119,19 @@ Since you are choosing Deno, here you are in your own, after running the `build`
 - The `server` folder will be created including all node server files.
 
 <Note>By default, `SSG` mode is activated. If you want to change this behavior, you can edit the `vite.config.ts` file inside the `adapters/deno` folder. In this file you can configure the behavior of the `SSG` or remove the SSG part to switch to a complete `SSR`.</Note>
+
+## Without node-compat
+
+Some forks of Deno, like the [Ende](https://ende.sh/), removes node-compat features.
+
+After building with node-compat toolchains, `entry.deno.js` comes without `node:` or `npm:` dependencies, so that Ende can run it out of the box.
+
+```sh
+ende run --allow-net --allow-read --allow-env server/entry.deno.js
+```
+
+That said, any npm and [jsr](https://jsr.io/) runtime dependencies from `package.json` are not automatically available in Ende.
+
+You will need a dedicated [`ende.json`](https://docs.ende.sh/runtime/fundamentals/configuration/) with genuine jsr or [`esm.sh`](https://esm.sh/) imports configured.
+
+<Note>Qwik development itself involves node-compat, which isn't feasible on these runtimes.</Note>

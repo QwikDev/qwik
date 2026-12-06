@@ -20,6 +20,7 @@ import { configurePreviewServer, getViteIndexTags, isViteErrorOverlayEnabled } f
 import { getImageSizeServer } from './dev/image-size-server';
 import {
   createQwikPlugin,
+  JSR_VERSION_REGEX,
   QWIK_BUILD_ID,
   QWIK_CLIENT_MANIFEST_ID,
   QWIK_CORE_ID,
@@ -884,6 +885,7 @@ async function checkExternals() {
     //
     const runtimeDeps = new Set<string>();
     const devDeps = new Set<string>();
+    const jsrDeps: string[] = [];
     let dir = root;
     while (dir) {
       try {
@@ -899,6 +901,12 @@ async function checkExternals() {
         for (const name of Object.keys(json.optionalDependencies || {})) {
           runtimeDeps.add(name);
         }
+        for (const name of runtimeDeps) {
+          const version = json.dependencies[name] ?? json.optionalDependencies[name];
+          if (JSR_VERSION_REGEX.test(version)) {
+            jsrDeps.push(name);
+          }
+        }
       } catch {
         // No package.json at this level, or unreadable — keep walking.
       }
@@ -911,6 +919,7 @@ async function checkExternals() {
     return {
       all: [...new Set([...runtimeDeps, ...devDeps])],
       devOnly: new Set([...devDeps].filter((name) => !runtimeDeps.has(name))),
+      jsr: jsrDeps,
     };
   }
 
@@ -1026,9 +1035,15 @@ async function checkExternals() {
           }
         }
         const toExclude = qwikDeps.filter((dep) => !optimizeDepsExclude.includes(dep));
+        /**
+         * Jsr Qwik libraries are source-based and didn't pre-optimize qrls. These should be in
+         * resolve.noExternal, otherwise build failures occur.
+         */
+        const jsrQwikDeps = installed.jsr.filter((dep) => isQwikDep(dep, root));
         return {
           optimizeDeps: { exclude: toExclude },
           ssr: { noExternal: [...bundledDeps] },
+          resolve: { noExternal: jsrQwikDeps },
         };
       },
     },

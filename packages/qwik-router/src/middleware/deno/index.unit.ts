@@ -9,7 +9,7 @@ vi.mock('@qwik.dev/router/middleware/request-handler', async () => ({
   _TextEncoderStream_polyfill: globalThis.TextEncoderStream,
 }));
 
-vi.mock('https://deno.land/std/path/mod.ts', async () => ({
+vi.mock('https://esm.sh/jsr/@std/path@^1.1.6', async () => ({
   ...(await import('node:path')),
   fromFileUrl: (await import('node:url')).fileURLToPath,
 }));

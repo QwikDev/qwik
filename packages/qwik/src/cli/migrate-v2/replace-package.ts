@@ -1,6 +1,6 @@
 import { basename } from 'path';
 import { isBinaryPath } from './tools/binary-extensions';
-import { visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
+import { visitFiles, visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
 import { readFileSync, writeFileSync } from 'fs';
 import { log } from '@clack/prompts';
 
@@ -12,13 +12,14 @@ function updateFileContent(path: string, content: string) {
 export function replacePackage(
   oldPackageName: string,
   newPackageName: string,
-  skipDependencies = false
+  skipDependencies = false,
+  paths?: string[]
 ): void {
   if (!skipDependencies) {
     replacePackageInDependencies(oldPackageName, newPackageName);
   }
 
-  replaceMentions(oldPackageName, newPackageName);
+  replaceMentions(oldPackageName, newPackageName, paths);
 }
 
 /** Removes a package from the dependencies of every package.json. */
@@ -70,8 +71,8 @@ export function updatePackageJsons(update: (deps: Record<string, string>) => boo
   });
 }
 
-function replaceMentions(oldPackageName: string, newPackageName: string) {
-  visitNotIgnoredFiles('.', (path) => {
+function replaceMentions(oldPackageName: string, newPackageName: string, paths?: string[]) {
+  visitFiles(paths, (path) => {
     if (isBinaryPath(path)) {
       return;
     }

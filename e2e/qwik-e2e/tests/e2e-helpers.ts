@@ -25,6 +25,16 @@ export const collectConsoleErrors = (page: Page) => {
   return messages;
 };
 
+/** Qwikloader drops clicks that arrive before it listens. */
+export const waitForQwikloader = async (page: Page, timeout?: number): Promise<void> => {
+  // WebKit can starve rAF-based waitForFunction while a stream is held.
+  await expect
+    .poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots).catch(() => false), {
+      timeout,
+    })
+    .toBe(true);
+};
+
 export const releaseDeferred = async (page: Page, selector: string) => {
   const releaseButton = page.locator(selector);
   await expect(releaseButton).toBeVisible();

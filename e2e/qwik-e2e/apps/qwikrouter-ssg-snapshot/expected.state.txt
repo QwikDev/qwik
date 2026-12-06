@@ -164,7 +164,7 @@
 25 {string} "s_aRL6GvFyews"
 26 {string} "q-xxxxxxxx.js"
 27 {string} "s_TG0a9Yb7gLI"
-28 VNode "10A"
+28 VNode "13A"
 29 QRL "[omitted]"
 30 Map [
   Constant ':'
@@ -196,7 +196,7 @@
     Constant false
   ]
 ]
-37 VNode "1G"
+37 VNode "1J"
 38 QRL "[omitted]"
 39 Map [
   Constant ':'
@@ -213,12 +213,12 @@
 ]
 45 Array []
 46 {string} "s_4s4ZDCYhDOA"
-47 VNode "10AAA"
+47 VNode "13AAA"
 48 Signal [
   {number} 2
   EffectSubscriptionNoData [
     RootRef [omitted]
-    Constant ':'
+    Constant '.'
   ]
   RootRef [omitted]
 ]
@@ -307,12 +307,12 @@
   RootRef [omitted]
   Constant ':'
 ]
-54 VNode "12A"
+54 VNode "15A"
 55 Map [
   Constant '.'
   RootRef [omitted]
 ]
-56 VNode "7"
+56 VNode "10"
 57 Map [
   {string} "href"
   RootRef [omitted]

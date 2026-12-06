@@ -1,7 +1,14 @@
 import type { CodeSplittingOptions, ChunkingContext, ModuleInfo } from 'rolldown';
 import type { DevEnvironment, HotUpdateOptions, Plugin, Rolldown, ViteDevServer } from 'vite';
 import { hashCode } from '../../../qwik/src/core/shared/utils/hash_code';
-import { generateManifestFromBundles, getValidManifest } from '../manifest';
+import {
+  CORE_MODULE,
+  CORE_SEGMENT_MODULE,
+  generateManifestFromBundles,
+  getValidManifest,
+  QWIK_LOADER_MODULE,
+  QWIK_PRELOADER_MODULE,
+} from '../manifest';
 import type {
   DecoratorOptions,
   Diagnostic,
@@ -127,6 +134,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
+  const eagerModuleTests = new Set<(id: string) => boolean>();
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -1162,7 +1170,10 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               id: key,
               type: 'chunk',
               // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
-              preserveSignature: isReExportSegment(mod.code) ? 'strict' : 'allow-extension',
+              preserveSignature:
+                isReExportSegment(mod.code) && !CORE_SEGMENT_MODULE.test(key)
+                  ? 'strict'
+                  : 'allow-extension',
             });
           }
           // Notify segment callbacks
@@ -1256,7 +1267,8 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         canonPath,
         getModuleInfo,
         qwikLoaderFileName,
-        preloaderFileName
+        preloaderFileName,
+        eagerModuleTests
       );
       if (extra) {
         Object.assign(manifest, extra);
@@ -1377,6 +1389,8 @@ export const isDev = ${JSON.stringify(isDev)};
         manifestHash: manifest.manifestHash,
         preloader: manifest.preloader,
         qwikLoader: manifest.qwikLoader,
+        core: manifest.core,
+        eagerBundles: manifest.eagerBundles,
         bundleGraphAsset: manifest.bundleGraphAsset,
         injections: manifest.injections,
         mapping: manifest.mapping,
@@ -1454,13 +1468,25 @@ export const isDev = ${JSON.stringify(isDev)};
     return {
       groups: [
         {
+          ...QWIK_OWNED_GROUP,
           name: 'qwik-preloader',
-          test: /(?:@qwik\.dev\/core\/build|[/\\](?:core|qwik)[/\\]dist[/\\]preloader\.[cm]js)$/,
-          includeDependenciesRecursively: false,
+          test: (id) => id.endsWith('@qwik.dev/core/build') || QWIK_PRELOADER_MODULE.test(id),
+        },
+        {
+          ...QWIK_OWNED_GROUP,
+          name: 'qwikloader',
+          test: QWIK_LOADER_MODULE,
         },
         {
           includeDependenciesRecursively: false,
           name: getGroupName,
+        },
+        {
+          ...QWIK_OWNED_GROUP,
+          name: (id, ctx) => {
+            const code = CORE_SEGMENT_MODULE.test(id) && ctx.getModuleInfo(id)?.code;
+            return CORE_MODULE.test(id) || (code && isReExportSegment(code)) ? 'qwik-core' : null;
+          },
         },
       ],
     };
@@ -1544,6 +1570,7 @@ export const isDev = ${JSON.stringify(isDev)};
     onDiagnostics,
     resolveId,
     segmentCallbacks,
+    eagerModuleTests,
     transform,
     validateSource,
     setSourceMapSupport,
@@ -1732,6 +1759,16 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const QWIK_OWNED_GROUP = {
+  includeDependenciesRecursively: false,
+  priority: Number.MAX_SAFE_INTEGER,
+  minSize: 0,
+  minModuleSize: 0,
+  minShareCount: 1,
+  maxSize: Infinity,
+  maxModuleSize: Infinity,
+};
 
 /** Re-exported styles hold a live binding; only computed styles read imports on load. */
 const isStylesValueSegment = (segment: SegmentAnalysis, code: string | null) =>

@@ -164,7 +164,9 @@ When a change affects published packages, add a changeset under `.changeset/`.
 
 - Use `patch` for bug fixes: focus on the issue rather than the solution.
 - `minor` for new features: explain the new feature.
-- `major` for API removal: may also include a new feature, but it must remove or break a public API.
+- Never mark a changeset `major` on your own. A `major` bump releases a new major version, and for
+  core or router it bumps every package in their `fixed` group in `.changeset/config.json`. If a
+  change seems to need `major` (it removes or breaks a public API), ask the user to confirm first.
 - Write the changeset summary in lowercase (e.g. `fix:`)
 
 ### Commits

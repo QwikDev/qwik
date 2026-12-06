@@ -104,15 +104,11 @@ Redirect the old package name so your package manager doesn't install v1 alongsi
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
-```json
-{
-  "pnpm": {
-    "overrides": {
-      "@builder.io/qwik": "npm:@qwik.dev/core@^2",
-      "@builder.io/qwik-city": "npm:@qwik.dev/router@^2"
-    }
-  }
-}
+```yaml
+# pnpm-workspace.yaml
+overrides:
+  '@builder.io/qwik': 'npm:@qwik.dev/core@^2'
+  '@builder.io/qwik-city': 'npm:@qwik.dev/router@^2'
 ```
 </span>
 <span q:slot="npm">
@@ -146,6 +142,8 @@ Redirect the old package name so your package manager doesn't install v1 alongsi
 ```
 </span>
 </PackageManagerTabs>
+
+Before pnpm 10.6, put the pnpm overrides in `package.json` under `pnpm.overrides`.
 
 ### ssr.noExternal
 

@@ -1629,7 +1629,8 @@ const TRANSFORM_EXTS = {
  *
  * @internal
  */
-export const TRANSFORM_REGEX = /\.qwik\.[mc]?js$/;
+export const TRANSFORM_REGEX =
+  /\.qwik\.[mc]?js$|[/\\]node_modules[/\\]@jsr[/\\][^/\\]+[/\\]src[/\\]/;
 
 const isQwikTransformedPath = (pathId: string) =>
   pathId.slice(pathId.lastIndexOf('.')).toLowerCase() in TRANSFORM_EXTS ||

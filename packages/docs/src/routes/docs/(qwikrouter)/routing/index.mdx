@@ -319,6 +319,11 @@ navigation intent.
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).
 
+Requests the router sends ahead of a navigation, to prefetch route data or to
+[ask where a rewritten URL routes to](/docs/(qwikrouter)/guides/rewrites/index.mdx#rewrites-and-client-navigation), carry
+a `Purpose: prefetch` request header. Your middleware runs on them, so read the header there to skip
+work that should only happen on a real navigation.
+
 ### Scroll Restoration
 
 Qwik provides best-in-class scroll restoration for SPA's that closely mimics the native browser experience.

@@ -1,0 +1,41 @@
+---
+title: Web Components | Integrations
+keywords: 'web components, custom elements'
+contributors:
+  - NginxL
+updated_at: '2026-12-05T00:00:00Z'
+created_at: '2026-12-05T00:00:00Z'
+---
+
+# Web Components
+
+[Web Components](https://developer.mozilla.org/en-US/docs/Web/API/Web_Components) are framework-independent custom elements. Qwik can render the custom element's host tag and attributes like other HTML elements; the element definition upgrades that tag in the browser.
+
+## Using a custom element
+
+Load the element definition in a browser-only task and render its host tag:
+
+```tsx
+import { component$, useVisibleTask$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  useVisibleTask$(async () => {
+    // Import the module that calls customElements.define().
+    await import('./my-element');
+  });
+
+  return <my-element greeting="Hello from Qwik" />;
+});
+```
+
+The module can also come from a package that registers the element as a side effect. Use the package's import path in the dynamic `import()`.
+
+On the server, Qwik renders the host tag and its attributes. The custom element's own shadow DOM and behavior are not rendered unless the element supports server-side rendering. After the definition loads in the browser, the existing host element is upgraded.
+
+Use attributes for values that can be represented as strings. If an element requires JavaScript properties or custom event listeners, get a reference to the host element with a signal and configure it in the same browser task, removing any listeners in the task cleanup.
+
+## Trade-offs
+
+Web components are useful for design systems and widgets shared by multiple frameworks. They also add a separate browser runtime: Qwik's resumability does not make a third-party custom element's implementation resumable, so import it only where it is needed.
+
+For UI used only in a Qwik application, a regular Qwik component avoids the additional custom-element boundary. For server-rendered content, check whether the custom element supports SSR; otherwise, only the host tag may be present in the initial HTML.

@@ -1,6 +1,6 @@
 ---
 name: qwik-plan
-description: Plan a change for my review, and write PR descriptions in the plan's format. Use when I ask for a plan, in a sentence or with /qwik-plan, and when writing a PR description.
+description: Plan a change for my review. Use when I ask for a plan, in a sentence or with /qwik-plan.
 ---
 
 # Qwik Plan
@@ -95,25 +95,3 @@ describe('runAll')
     + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
     + keeps running: runAll([ok, throws, ok]) runs the third task
 ```
-
-## Pull Requests
-
-Keep the repo's PR template, and write its Description in the plan's format: the same sections in
-the same order, with the Plan's steps saying what the PR changed. When a GitHub issue already
-covers the problem, link it (`fixes #1234`) in place of the Issue section, and keep a two-line
-summary of the current state and its repro so reviewers don't need to open the issue; still write
-the Problem space when the issue doesn't lay it out clearly. Link related issues that are already
-filed the same way.
-
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and check the `IMPORTANT` label each time they update the description; the label
-puts the PR on the project board. Add it for a `minor` or `major` changeset, for a heavy patch that
-reworks a mechanism with a high risk of bugs or of breaking current APIs (scheduling, HTML
-streaming, Catch and Pending boundaries, signals and computeds, qwikloader, preloader, routeLoaders
-and server functions), or for 2000+ added or removed lines, lockfile and generated files aside. A
-small fix in one of those areas doesn't count. Remove the label when none of these fit. A PR that
-fixes an `IMPORTANT` issue joins the board without it. Other contributors skip both steps.
-
-Don't file an issue for the problem the PR fixes. Offer to file one, using the repo's issue
-template, for a related issue or follow-up the PR leaves out when users are likely to hit it, or
-when the design needs discussion before code.

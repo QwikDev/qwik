@@ -114,7 +114,7 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
-Write the PR description with the `qwik-plan` skill.
+Open the PR and write its description with the `qwik-pull-request` skill.
 
 ## Rules
 
@@ -147,7 +147,8 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
-| `qwik-plan`                  | Planning a change, or writing a PR description                             |
+| `qwik-plan`                  | Planning a change                                                          |
+| `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
 | `qwik-issue-triage`          | Triaging open issues: labels, reproduction requests, `IMPORTANT`           |
 

@@ -9,6 +9,7 @@ import { newInvokeContext } from '../../use/use-core';
 import type { QRLInternal } from '../../shared/qrl/qrl-class';
 import { Task, TaskFlags } from '../../use/use-task';
 import { getSubscriber } from '../subscriber';
+import { createComputed$ } from '../signal.public';
 import { vnode_newVirtual, vnode_setProp } from '../../client/vnode-utils';
 import { ELEMENT_SEQ } from 'packages/qwik/src/server/qwik-copy';
 
@@ -81,6 +82,82 @@ describe('v2/store', () => {
     });
   });
 
+  describe('array store item removal', () => {
+    it('notifies when an index is deleted: delete store[0] on [1, 2] gives ",2"', async () => {
+      await withContainer(async () => {
+        const store = getOrCreateStore([1, 2], StoreFlags.NONE, container);
+        effect$(() => log.push(store.join(',')));
+        expect(log).toEqual(['1,2']);
+        delete store[0];
+        await flushSignals();
+        expect(log).toEqual(['1,2', ',2']);
+      });
+    });
+
+    it('notifies once when the last index is deleted: delete store[2] on [1, 2, 3]', () => {
+      withContainer(() => {
+        const store = getOrCreateStore([1, 2, 3], StoreFlags.NONE, container);
+        const { calls, value } = watchArray(store);
+        delete store[2];
+        expect(calls.count).toBe(1);
+        expect(value.value).toBe('1,2,');
+      });
+    });
+
+    it('notifies once on pop: pop() on [1, 2, 3] gives "1,2"', () => {
+      withContainer(() => {
+        const store = getOrCreateStore([1, 2, 3], StoreFlags.NONE, container);
+        const { calls, value } = watchArray(store);
+        expect(store.pop()).toBe(3);
+        expect(calls.count).toBe(1);
+        expect(value.value).toBe('1,2');
+      });
+    });
+
+    it('notifies once when splice removes the tail: splice(1) on [1, 2, 3] gives "1"', () => {
+      withContainer(() => {
+        const store = getOrCreateStore([1, 2, 3], StoreFlags.NONE, container);
+        const { calls, value } = watchArray(store);
+        expect(store.splice(1)).toEqual([2, 3]);
+        expect(calls.count).toBe(1);
+        expect(value.value).toBe('1');
+      });
+    });
+
+    it('notifies no extra time when splice removes from the middle: splice(0, 1) on [1, 2, 3]', () => {
+      withContainer(() => {
+        const store = getOrCreateStore([1, 2, 3], StoreFlags.NONE, container);
+        const { calls, value } = watchArray(store);
+        store.splice(0, 1);
+        // one per shifted index plus one for length
+        expect(calls.count).toBe(3);
+        expect(value.value).toBe('2,3');
+      });
+    });
+
+    it('notifies no extra time on shift: shift() on [1, 2, 3] gives "2,3"', () => {
+      withContainer(() => {
+        const store = getOrCreateStore([1, 2, 3], StoreFlags.NONE, container);
+        const { calls, value } = watchArray(store);
+        expect(store.shift()).toBe(1);
+        expect(calls.count).toBe(3);
+        expect(value.value).toBe('2,3');
+      });
+    });
+
+    it('notifies a non-array store when pop is called on it: { 0: 1, length: 1 }', async () => {
+      await withContainer(async () => {
+        const arrayStore = getOrCreateStore([1], StoreFlags.NONE, container);
+        const objectStore = getOrCreateStore<any>({ 0: 1, length: 1 }, StoreFlags.NONE, container);
+        effect$(() => log.push(objectStore[0]));
+        expect(log).toEqual([1]);
+        expect(arrayStore.pop.call(objectStore)).toBe(1);
+        await flushSignals();
+        expect(log).toEqual([1, undefined]);
+      });
+    });
+  });
+
   function withContainer<T>(fn: () => T): T {
     const ctx = newInvokeContext();
     ctx.$container$ = container;
@@ -89,6 +166,18 @@ describe('v2/store', () => {
 
   async function flushSignals() {
     await container.$renderPromise$;
+  }
+
+  function watchArray(store: number[]) {
+    const calls = { count: 0 };
+    const value = createComputed$(() => {
+      calls.count++;
+      return store.join(',');
+    });
+    effect$(() => value.value);
+    expect(calls.count).toBe(1);
+    calls.count = 0;
+    return { calls, value };
   }
 
   function effectQrl(fnQrl: QRL<() => void>) {

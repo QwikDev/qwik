@@ -1,6 +1,5 @@
 name: 🐞 Bug Report
 description: Something does not work or is flaky! let us know!
-labels: ['TYPE: bug', 'STATUS-1: needs triage']
 title: '[🐞]'
 body:
   - type: markdown

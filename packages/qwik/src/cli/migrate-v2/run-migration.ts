@@ -65,7 +65,12 @@ export async function runV2Migration(app: AppCommand) {
 
     updateConfigurations();
 
-    await updateDependencies({ redirectV1Packages: hasV1Libraries() });
+    let installError: unknown;
+    try {
+      await updateDependencies({ redirectV1Packages: hasV1Libraries() });
+    } catch (error) {
+      installError = error;
+    }
     const warnings = takeWarnings();
     if (isV1App) {
       log.info(
@@ -77,18 +82,26 @@ export async function runV2Migration(app: AppCommand) {
         `${bold('Some changes need your attention:')}\n${warnings.map((w) => `  - ${w}`).join('\n')}`
       );
     }
-    log.success(
-      green(
-        isV1App
-          ? 'Your application has been successfully migrated to v2!'
-          : 'Your application has been updated to the current v2 release!'
-      )
-    );
+    if (!installError) {
+      log.success(
+        green(
+          isV1App
+            ? 'Your application has been successfully migrated to v2!'
+            : 'Your application has been updated to the current v2 release!'
+        )
+      );
+    }
     log.info(
       `${bold('Next steps to use the v2 defaults and recommended settings:')}\n${nextSteps()
         .map((step, i) => `  ${i + 1}. ${step}`)
         .join('\n')}`
     );
+    if (installError) {
+      log.error(
+        'The code is migrated, but installing the dependencies failed. Run the install yourself to see why, fix it, then run migrate-v2 again.'
+      );
+      throw installError;
+    }
   } catch (error) {
     console.error(error);
     throw error;

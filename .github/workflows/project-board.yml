@@ -6,6 +6,12 @@ on:
       [opened, edited, reopened, closed, labeled, unlabeled, converted_to_draft, ready_for_review]
   issues:
     types: [labeled, unlabeled, assigned, unassigned, closed, reopened]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Issue or PR number to put right on the board
+        required: true
+        type: number
 
 permissions: {}
 
@@ -14,7 +20,7 @@ jobs:
     name: Move IMPORTANT cards on the Qwik Development board
     if: >-
       (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
-      && (!github.event.label || github.event.label.name == 'IMPORTANT')
+      && (!github.event.label || contains(fromJSON('["IMPORTANT", "v2 GA"]'), github.event.label.name))
     runs-on: ubuntu-latest
     concurrency:
       group: project-board
@@ -24,9 +30,11 @@ jobs:
         with:
           github-token: ${{ secrets.QWIK_PROJECT_BOARD_PAT }}
           script: |
-            const IMPORTANT = 'IMPORTANT';
+            const BOARD_LABELS = ['IMPORTANT', 'v2 GA'];
             const { owner, repo } = context.repo;
-            const number = (context.payload.pull_request ?? context.payload.issue).number;
+            const number =
+              (context.payload.pull_request ?? context.payload.issue)?.number ??
+              Number(context.payload.inputs.number);
 
             const { organization } = await github.graphql(
               `query ($owner: String!) {
@@ -83,7 +91,8 @@ jobs:
               { owner, repo, number }
             );
 
-            const isImportant = (item) => item.labels.nodes.some((label) => label.name === IMPORTANT);
+            const isImportant = (item) =>
+              item.labels.nodes.some((label) => BOARD_LABELS.includes(label.name));
             const inThisRepo = (item) => item.repository.nameWithOwner === `${owner}/${repo}`;
             const isOwnPr = (pr) => inThisRepo(pr) && !pr.isCrossRepository;
 

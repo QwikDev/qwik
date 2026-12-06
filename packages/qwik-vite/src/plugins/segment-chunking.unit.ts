@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import type { OutputChunk } from 'rolldown';
+import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { SegmentAnalysis } from '../types';
@@ -40,9 +40,12 @@ const withBundledFixture = async (
   fixture: {
     tsOptimizer: boolean;
     component: string;
+    componentId?: string;
     entry: string;
     /** Other modules of the app, by file name. */
     files: Record<string, string>;
+    codeSplitting?: CodeSplittingOptions;
+    entries?: string[];
   },
   inspect: (bundled: BundledFixture) => void
 ) => {
@@ -59,11 +62,11 @@ const withBundledFixture = async (
   const transformed = await plugin.transform(
     { addWatchFile() {}, emitFile: (file: any) => segmentEntries.push(file) } as any,
     fixture.component,
-    componentId
+    fixture.componentId ?? componentId
   );
   const modules = new Map<string, any>([
     [entryId, { code: fixture.entry }],
-    [componentId, transformed],
+    [fixture.componentId ?? componentId, transformed],
     ['@qwik.dev/core', { code: coreStub }],
   ]);
   for (const [fileName, code] of Object.entries(fixture.files)) {
@@ -82,6 +85,13 @@ const withBundledFixture = async (
         buildStart() {
           // The plugin emits every segment as an entry; the stub context above only records them.
           segmentEntries.forEach((file) => this.emitFile(file));
+          for (const fileName of fixture.entries ?? []) {
+            this.emitFile({
+              id: `${root}/${fileName}`,
+              type: 'chunk',
+              preserveSignature: 'allow-extension',
+            });
+          }
         },
         resolveId(id, importer) {
           const resolved = normalizePath(id.startsWith('.') ? resolve(dirname(importer!), id) : id);
@@ -93,7 +103,9 @@ const withBundledFixture = async (
   });
   const outDir = mkdtempSync(join(tmpdir(), 'segment-chunking-'));
   try {
-    const { output } = await build.write(normalizeRolldownOutputObject(plugin, {}, outDir));
+    const { output } = await build.write(
+      normalizeRolldownOutputObject(plugin, { codeSplitting: fixture.codeSplitting }, outDir)
+    );
     inspect({
       outDir,
       chunks: output.filter((file) => file.type === 'chunk'),
@@ -174,6 +186,169 @@ export const App = component$(() => {
         const exportNames = new Set(chunks.flatMap((chunk) => chunk.exports));
         const symbolNames = segments.map(([, segment]) => segment.name);
         expect(symbolNames.filter((name) => !exportNames.has(name))).toEqual([]);
+      }
+    )
+);
+
+const coreId = root + '/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs';
+const coreWithHandlers = {
+  component: `import { inlinedQrl as _inlinedQrl } from '@qwik.dev/core';
+export function run() { return 'ran'; }
+export function res() { return 'resumed'; }
+export const runQrl = /*#__PURE__*/ _inlinedQrl(run, "run_qrl_run_runHash");
+export const resQrl = /*#__PURE__*/ _inlinedQrl(res, "bind_handlers_res_resHash");
+export const eachQrl = /*#__PURE__*/ _inlinedQrl(() => 'each', "Each_component_useTask_eachHash");`,
+  componentId: coreId,
+  entry: `export { run, res, runQrl, resQrl, eachQrl } from '${coreId}';`,
+  files: {},
+};
+
+test.each(optimizers)(
+  'core\'s chunk exports every core QRL of an imported function under its symbol name: a core.min.qwik.mjs with inlinedQrl(run, "run_qrl_run_runHash") and inlinedQrl(res, "bind_handlers_res_resHash") gives one chunk that holds core and exports s_runHash and s_resHash (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
+      const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+      expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+      expect(chunks.filter((chunk) => chunk.exports.includes('s_resHash'))).toEqual([coreChunk]);
+    })
+);
+
+test.each(optimizers)(
+  'a handler grouped with core loads when it is imported before core: importing the chunk and reading s_runHash gives the run function (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ outDir, chunks }) => {
+      const entryChunk = chunks.find((chunk) => chunk.facadeModuleId === entryId)!;
+      const handlerChunk = chunks.find((chunk) => chunk.exports.includes('s_runHash'))!;
+      const toUrl = (fileName: string) =>
+        JSON.stringify(pathToFileURL(join(outDir, fileName)).href);
+      const results = execFileSync(process.execPath, [
+        '--input-type=module',
+        '-e',
+        `const handlers = await import(${toUrl(handlerChunk.fileName)});
+         console.log(handlers.s_runHash());
+         const { runQrl } = await import(${toUrl(entryChunk.fileName)});
+         console.log((await runQrl.load())[runQrl.symbol]());`,
+      ])
+        .toString()
+        .trim();
+      expect(results).toBe('ran\nran');
+    })
+);
+
+test.each(optimizers)(
+  "a core QRL that holds its own code keeps its own file: inlinedQrl(() => 'each', \"Each_component_useTask_eachHash\") is exported by a chunk other than core's (TS=%s)",
+  (tsOptimizer) =>
+    withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
+      const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+      const eachChunks = chunks.filter((chunk) => chunk.exports.includes('s_eachHash'));
+      expect(eachChunks).toHaveLength(1);
+      expect(eachChunks[0]).not.toBe(coreChunk);
+    })
+);
+
+test.each(
+  optimizers.flatMap((tsOptimizer) =>
+    [
+      { minSize: 1e9 },
+      { minModuleSize: 1e6 },
+      { minShareCount: 5 },
+      { maxSize: 10 },
+      { maxModuleSize: 10 },
+    ].map((limits) => ({ tsOptimizer, limits }))
+  )
+)(
+  "an app's chunk size limits don't take core's handlers out of core's chunk: with codeSplitting $limits, one chunk holds core and exports s_runHash (TS=$tsOptimizer)",
+  ({ tsOptimizer, limits }) =>
+    withBundledFixture(
+      { tsOptimizer, ...coreWithHandlers, codeSplitting: limits },
+      ({ chunks }) => {
+        const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+        expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+      }
+    )
+);
+
+test.each(optimizers)(
+  "keeps core's handlers in core's chunk when an app's own group takes core: with a 'vendor-esm' group at priority 2 that matches core.min.qwik.mjs, the chunk that holds core exports s_runHash, s_taskHash, s_valHash and s_chkHash (TS=%s)",
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { inlinedQrl as _inlinedQrl } from '@qwik.dev/core';
+export function run() { return 'ran'; }
+export function task() { return 'task'; }
+export function val() { return 'val'; }
+export function chk() { return 'chk'; }
+export const runQrl = /*#__PURE__*/ _inlinedQrl(run, "run_qrl_run_runHash");
+export const taskQrl = /*#__PURE__*/ _inlinedQrl(task, "use_task_scheduleTask_taskHash");
+export const valQrl = /*#__PURE__*/ _inlinedQrl(val, "bind_handlers_val_valHash");
+export const chkQrl = /*#__PURE__*/ _inlinedQrl(chk, "bind_handlers_chk_chkHash");`,
+        componentId: coreId,
+        entry: `export { runQrl, taskQrl, valQrl, chkQrl } from '${coreId}';`,
+        files: {},
+        codeSplitting: {
+          groups: [{ name: 'vendor-esm', priority: 2, test: /core(?:\.prod|\.min)?\.qwik\.mjs$/ }],
+        },
+      },
+      ({ chunks }) => {
+        const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
+        expect(
+          ['s_runHash', 's_taskHash', 's_valHash', 's_chkHash'].filter(
+            (symbol) => !coreChunk.exports.includes(symbol)
+          )
+        ).toEqual([]);
+      }
+    )
+);
+
+test.each(optimizers)(
+  "keeps the qwikloader and the preloader in chunks of their own when an app's own group takes Qwik's files: with a 'vendor' group that matches node_modules, the 'qwikloader' chunk holds only qwikloader.js and the 'qwik-preloader' chunk only preloader.mjs (TS=%s)",
+  (tsOptimizer) => {
+    const loader = 'node_modules/@qwik.dev/core/dist/qwikloader.js';
+    const preloader = 'node_modules/@qwik.dev/core/dist/preloader.mjs';
+    return withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const App = component$(() => <div />);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {
+          [loader]: `globalThis.qwikloader = true;`,
+          [preloader]: `export const l = () => 'l';\nexport const p = () => 'p';`,
+        },
+        entries: [loader, preloader],
+        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/, priority: 1 }] },
+      },
+      ({ chunks }) => {
+        const modulesOf = (name: string) =>
+          Object.keys(chunks.find((chunk) => chunk.name === name)?.modules ?? {});
+        expect(modulesOf('qwikloader')).toEqual([`${root}/${loader}`]);
+        expect(modulesOf('qwik-preloader')).toEqual([`${root}/${preloader}`]);
+      }
+    );
+  }
+);
+
+test.each(
+  optimizers.flatMap((tsOptimizer) =>
+    ['probe-optional/core.qwik.mjs', 'packages/core/dist/core.qwik.mjs'].map((file) => ({
+      tsOptimizer,
+      file,
+    }))
+  )
+)(
+  "keeps an app or library file named core.qwik.mjs out of core's chunk: a dynamically imported $file lands in a chunk without core (TS=$tsOptimizer)",
+  ({ tsOptimizer, file }) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        ...coreWithHandlers,
+        entry: `export { runQrl } from '${coreId}';\nexport const loadProbe = () => import('./${file}');`,
+        files: { [file]: `export const probe = () => 'probe';` },
+      },
+      ({ chunks }) => {
+        const probeChunk = chunks.find((chunk) => `${root}/${file}` in chunk.modules)!;
+        expect(Object.keys(probeChunk.modules)).not.toContain(coreId);
       }
     )
 );

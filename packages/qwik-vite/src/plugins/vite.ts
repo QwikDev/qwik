@@ -178,6 +178,9 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     getClientOutDir: () => clientOutDir,
     getClientPublicOutDir: () => clientPublicOutDir,
     registerBundleGraphAdder: (adder: BundleGraphAdder) => bundleGraphAdders.add(adder),
+    registerEagerModules: (isEager: (id: string) => boolean) => {
+      qwikPlugin.eagerModuleTests.add(isEager);
+    },
     onSegment: (callback: SegmentCallback) => {
       qwikPlugin.segmentCallbacks.add(callback);
     },
@@ -1393,6 +1396,8 @@ export interface QwikVitePluginApi {
   getClientOutDir: () => string | null;
   getClientPublicOutDir: () => string | null;
   registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
+  /** Every page links, when its head opens, the chunks that hold a module `isEager` takes. */
+  registerEagerModules: (isEager: (id: string) => boolean) => void;
   /** Register a callback that fires for each segment emitted during transform. */
   onSegment: (callback: SegmentCallback) => void;
   /** @internal */

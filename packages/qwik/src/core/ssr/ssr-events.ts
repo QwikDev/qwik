@@ -6,23 +6,7 @@ import { qrlToChunks } from '../shared/serdes/qrl-to-string';
 import { isTask } from '../use/use-task';
 import type { SerializationContext } from '../../serializer/serialization-context';
 import { getEventDataFromHtmlAttribute, getScopedEventName } from '../shared/utils/event-names';
-import { tryGetInvokeContext } from '../use/use-core';
-import type { SSRContainer, SSRWriteChunk } from './ssr-types';
-
-/** @internal */
-export const eagerPreload = (...qrls: (QRL | null | undefined)[]): void => {
-  const container = tryGetInvokeContext()?.$container$ as SSRContainer | undefined;
-  const eagerPreloads = container?.serializationCtx?.$eagerPreloads$;
-  if (!eagerPreloads) {
-    return;
-  }
-  for (let i = 0; i < qrls.length; i++) {
-    const qrl = qrls[i];
-    if (isQrl(qrl)) {
-      eagerPreloads.set(qrl.$hash$, qrl);
-    }
-  }
-};
+import type { SSRWriteChunk } from './ssr-types';
 
 /** @internal */
 export function setEvent(
@@ -47,11 +31,6 @@ export function setEvent(
       ];
     }
   };
-  const rememberCoreHandler = (qrl: QRLInternal<unknown>) => {
-    if (!serializationCtx.$coreHandlerQrls$.has(qrl.$hash$)) {
-      serializationCtx.$coreHandlerQrls$.set(qrl.$hash$, qrl);
-    }
-  };
   const getQrlString = (qrl: QRLInternal<unknown>) => {
     /**
      * If there are captures we need to schedule so everything is executed in the right order + qrls
@@ -66,7 +45,6 @@ export function setEvent(
     ) {
       // The preloader needs `_run`'s bundle too: qwikloader imports it with the handler's.
       serializationCtx.$eventQrls$.add(runQrl());
-      rememberCoreHandler(runQrl());
       // Listing the handler chunk lets qwikloader import it with core instead of after it
       return qrlToChunks(serializationCtx, runQrl().w([qrl]), qrl);
     }
@@ -75,9 +53,6 @@ export function setEvent(
   const appendQrl = (qrl: QRLInternal<unknown>) => {
     // The optimizer's `bind:` handlers serialize and preload as core's own.
     qrl = toCoreHandlerQrl(qrl);
-    if (readsOwnCaptures(qrl)) {
-      rememberCoreHandler(qrl);
-    }
     appendToValue(getQrlString(qrl));
     addQwikEventToSerializationContext(serializationCtx, key, qrl);
   };

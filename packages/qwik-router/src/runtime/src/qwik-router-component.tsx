@@ -877,7 +877,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         prevUrl,
         navCountBefore,
         action ? (actionLoaderHashes ?? null) : undefined,
-        action ?? navigation
+        action ?? navigation,
+        navigation.forceReload
       );
       // Trigger loader signals to fetch data for the new route. No await —
       // we want to render ASAP. Loaders update the page when they resolve.

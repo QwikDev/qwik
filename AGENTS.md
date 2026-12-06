@@ -149,6 +149,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change, or writing a PR description                             |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-issue-triage`          | Triaging open issues: labels, reproduction requests, `IMPORTANT`           |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 

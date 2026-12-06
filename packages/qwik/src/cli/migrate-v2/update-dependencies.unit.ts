@@ -24,7 +24,10 @@ describe('update-dependencies', () => {
     execSync.mockReset();
     installDeps.mockClear();
   });
-  afterEach(() => project.cleanup());
+  afterEach(() => {
+    project.cleanup();
+    vi.unstubAllEnvs();
+  });
 
   const pkg = () => JSON.parse(project.read('package.json'));
 
@@ -129,6 +132,17 @@ describe('update-dependencies', () => {
       });
       await updateDependencies();
       expect(pkg().devDependencies['@qwik.dev/core']).toBe('2.0.0');
+    });
+
+    test("uses the package manager of the project's lockfile, e.g. pnpm when run through npx", async () => {
+      execSync.mockReturnValue('latest: 2.0.0\n');
+      vi.stubEnv('npm_config_user_agent', 'npm/10.9.0 node/v22.0.0');
+      project = createTmpProject({
+        'package.json': JSON.stringify({}),
+        'pnpm-lock.yaml': `lockfileVersion: '9.0'\n`,
+      });
+      await updateDependencies();
+      expect(installDeps).toHaveBeenCalledWith('pnpm', expect.any(String));
     });
 
     test('throws when the install fails', async () => {

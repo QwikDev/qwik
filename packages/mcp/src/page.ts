@@ -4,6 +4,12 @@ import type { InspectInput, LocateInput } from './protocol';
 import { readSerializedState, readSerializedVNodeTree } from './serialized';
 
 const outputLimit = 65536;
+// randomUUID needs a secure context; getRandomValues does not.
+export const createPageId = (): string =>
+  crypto.randomUUID?.() ??
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
 const inspectorLocation = /^(.*):(\d+):(\d+)$/;
 const bounded = (content: string, source: 'live-dom' | 'serialized-dom', offset = 0) => {
   const bytes = new TextEncoder().encode(content);

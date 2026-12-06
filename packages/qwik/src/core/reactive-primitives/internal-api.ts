@@ -5,7 +5,7 @@ import { _CONST_PROPS, _IMMUTABLE, _VAR_PROPS } from '../shared/utils/constants'
 import { isObject } from '../shared/utils/types';
 import { ComputedSignalImpl } from './impl/computed-signal-impl';
 import type { SignalImpl } from './impl/signal-impl';
-import { getStoreTarget, isStore } from './impl/store';
+import { getStoreTarget } from './impl/store';
 import { WrappedSignalImpl } from './impl/wrapped-signal-impl';
 import { isSignal, type Signal } from './signal.public';
 
@@ -22,10 +22,8 @@ const getWrapped = <T extends object>(args: [T, (keyof T | undefined)?]) => {
         args,
         null
       ));
-    } else if (isStore(args[0])) {
-      return new WrappedSignalImpl(null, getValueProp, args, null);
     }
-    return (args[0] as { value: T }).value;
+    return new WrappedSignalImpl(null, getValueProp, args, null);
   } else {
     return new WrappedSignalImpl(null, getProp, args, null);
   }

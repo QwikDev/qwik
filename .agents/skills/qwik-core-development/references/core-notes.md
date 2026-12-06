@@ -309,6 +309,10 @@ A handler, a task and a component's diff run only once the logic they can reach 
   from (`rootOf`, set by `beforeRootRestore`/`afterRootRestore` and `noteInlineValue`), or listed
   when it is a QRL or a computed. A new restore path must call those hooks, or its values look
   browser-made and their computeds load late.
+- `noteInlineValue` records a nested value only when it holds a lead to code: a reference to a root,
+  or a value whose type is not in `PLAIN_DATA_TYPES` (`serdes/constants.ts`). Plain data stays out
+  of `rootOf`, which keeps a big server-written store's first click cheap. Add a new type to
+  `PLAIN_DATA_TYPES` only when its value can't hold code or a reference by itself.
 - This is safe because only a render can hand on logic with no code: the search after every
   render, before its diff, covers what the component holds and the computeds it made
   (`computedsMadeBy`, noted in `ownedByRenderingComponent`). A computed a timer makes is not

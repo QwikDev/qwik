@@ -47,11 +47,11 @@ import {
   resolvers,
   toRootId,
 } from './allocate';
-import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
+import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
 import { loadingHolder } from './loading-holder';
-import { noteInlineValue } from './page-state';
+import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
 
 export { loadingHolder };
 
@@ -163,11 +163,15 @@ function* deserializeDataIterator(
   if (typeId === TypeIds.Plain) {
     return value;
   }
+  const leads = leadsToCodeSoFar();
   const propValue = allocate(container, typeId, value);
-  noteInlineValue(propValue);
   if (needsInflation(typeId)) {
     yield* inflateIterator(container, propValue, typeId, value);
   }
+  if (!isPlainDataType(typeId)) {
+    noteLeadToCode();
+  }
+  noteInlineValue(propValue, leads);
   return propValue;
 }
 

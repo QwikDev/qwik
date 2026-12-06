@@ -30,15 +30,36 @@ export const rootOf = /*#__PURE__*/ registerSingleton(
   () => new WeakMap<object, number>()
 );
 
-/** The page root being restored, so that the values written inline in it map to it. */
-const restoring = /*#__PURE__*/ registerSingleton('restoringRoot', () => ({ $id$: -1 }));
+/**
+ * The page root being restored, so that the values written inline in it map to it, and how many
+ * restored values so far can lead to code.
+ */
+const restoring = /*#__PURE__*/ registerSingleton('restoringRoot', () => ({
+  $id$: -1,
+  $leads$: 0,
+}));
 
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' && value !== null) || typeof value === 'function';
 
-/** Notes a value restored inside the page root being restored. */
-export const noteInlineValue = (value: unknown): void => {
-  if (restoring.$id$ !== -1 && isObjectLike(value) && !rootOf.has(value)) {
+/** Counts a restored value that can lead to code: a reference to a root, or a value not plain data. */
+export const noteLeadToCode = (): void => {
+  restoring.$leads$++;
+};
+
+export const leadsToCodeSoFar = (): number => restoring.$leads$;
+
+/**
+ * Notes a value restored inside the page root being restored, when it holds a lead to code: plain
+ * data can't reach code, so the search treats it like a value the browser made.
+ */
+export const noteInlineValue = (value: unknown, leadsBefore: number): void => {
+  if (
+    restoring.$id$ !== -1 &&
+    restoring.$leads$ !== leadsBefore &&
+    isObjectLike(value) &&
+    !rootOf.has(value)
+  ) {
     rootOf.set(value, restoring.$id$);
   }
 };

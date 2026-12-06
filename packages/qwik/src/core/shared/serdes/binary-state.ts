@@ -3,11 +3,11 @@ import { StoreFlags } from '../../reactive-primitives/types';
 import { QError, qError } from '../error/error';
 import type { DeserializeContainer } from '../types';
 import { allocate } from './allocate';
-import { _constants, Constants, TypeIds } from './constants';
+import { _constants, Constants, isPlainDataType, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import { inflateRestored } from './inflate';
 import { ItemKind, type StateCursor } from './state-scan';
-import { noteInlineValue } from './page-state';
+import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
 import type { VNodeRefId } from '../../client/vnode-utils';
 
 /**
@@ -726,8 +726,10 @@ export class BinaryStateReader implements StateCursor {
         // The root owns the value so that every reference resolves to one object.
         this.$pos$ = end;
         this.$skip$();
+        noteLeadToCode();
         return this.$getRoot$(container, sharedRoot);
       }
+      const leads = leadsToCodeSoFar();
       let value: unknown;
       if (code === BinaryCode.ArrayEnd) {
         const array: unknown[] = (value = Array(this.$openArray$()));
@@ -736,10 +738,14 @@ export class BinaryStateReader implements StateCursor {
         }
         this.$restoreItems$(container, array);
       } else {
-        value = this.$restoreTyped$(container, code - BinaryCode.Type0, rootIndex);
+        const typeId = code - BinaryCode.Type0;
+        value = this.$restoreTyped$(container, typeId, rootIndex);
+        if (!isPlainDataType(typeId)) {
+          noteLeadToCode();
+        }
       }
       if (isNested) {
-        noteInlineValue(value);
+        noteInlineValue(value, leads);
         this.$restoredByOffset$?.set(end, value);
       }
       return value;
@@ -761,6 +767,7 @@ export class BinaryStateReader implements StateCursor {
       return -this.$uint$(code - BinaryCode.NegInt1 + 1);
     }
     if (code < BinaryCode.Shared1) {
+      noteLeadToCode();
       return this.$getRoot$(container, this.$uint$(code - BinaryCode.Root1 + 1));
     }
     throw qError(QError.serializeErrorNotImplemented, [code]);

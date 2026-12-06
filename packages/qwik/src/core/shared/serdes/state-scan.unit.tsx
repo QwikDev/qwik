@@ -396,6 +396,27 @@ describe('where a live value came from', () => {
     }
   );
 
+  it.each(pages)(
+    'records an inline value holding a reference to another root: a box { shared } inside root 0 maps to 0, on %s state',
+    async (_form, page) => {
+      const shared = { n: 1 };
+      const state = await page([{ box: { shared } }, shared]);
+
+      expect(rootOf.get(state[0].box)).toBe(0);
+    }
+  );
+
+  it.each(pages)(
+    'records nothing for an inline value holding only plain data: a row { id, name, tags } inside root 0 maps to no root, on %s state',
+    async (_form, page) => {
+      const state = await page([{ rows: [{ id: 1, name: 'product 1', tags: ['a', 'b'] }] }]);
+
+      expect(rootOf.has(state[0].rows)).toBe(false);
+      expect(rootOf.has(state[0].rows[0])).toBe(false);
+      expect(rootOf.has(state[0].rows[0].tags)).toBe(false);
+    }
+  );
+
   it("records nothing for a _deserialize payload: a server function's result maps to no root", async () => {
     const result = await _deserialize<{ row: object }>(await serializeJson([{ row: { id: 1 } }]));
 

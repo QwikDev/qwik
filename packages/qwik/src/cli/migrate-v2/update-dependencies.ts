@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { updatePackageJsons } from './replace-package';
 import { installDeps } from '../utils/install-deps';
 import { getPackageManager, readPackageJson, writePackageJson } from './../utils/utils';
@@ -44,7 +45,7 @@ const V1_REDIRECTS = [
 async function overrideV1Packages(version: string, hasV1Libraries: boolean) {
   const packageJson = await readPackageJson(process.cwd());
   const fields: Record<string, any> = packageJson;
-  const pm = getPackageManager();
+  const pm = projectPackageManager();
   const parent = pm === 'pnpm' ? (fields.pnpm ?? {}) : fields;
   const field = pm === 'yarn' ? 'resolutions' : 'overrides';
   const overrides = { ...parent[field] };
@@ -67,6 +68,18 @@ async function overrideV1Packages(version: string, hasV1Libraries: boolean) {
     fields.pnpm = parent;
   }
   await writePackageJson(process.cwd(), packageJson);
+}
+
+const LOCKFILES = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lock', 'bun'],
+  ['bun.lockb', 'bun'],
+  ['package-lock.json', 'npm'],
+];
+
+function projectPackageManager() {
+  return LOCKFILES.find(([lockfile]) => existsSync(lockfile))?.[1] ?? getPackageManager();
 }
 
 /** Keeps a newer version, so running the migration again never downgrades Qwik. */
@@ -142,7 +155,7 @@ export async function installTsMorph() {
 }
 
 async function runInstall() {
-  const { install } = installDeps(getPackageManager(), process.cwd());
+  const { install } = installDeps(projectPackageManager(), process.cwd());
   const passed = await install;
   if (!passed) {
     throw new Error('Failed to install dependencies');

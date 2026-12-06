@@ -1,5 +1,7 @@
 # @builder.io/qwik-city
 
+## 1.20.5
+
 ## 1.20.4
 
 ### Patch Changes

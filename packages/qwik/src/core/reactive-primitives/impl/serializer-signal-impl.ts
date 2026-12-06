@@ -42,7 +42,7 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
     if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
       return;
     }
-    throwIfQRLNotResolved(this.$computeQrl$);
+    throwIfQRLNotResolved(this.$computeQrl$, this.$container$);
 
     const arg = untrack((this.$computeQrl$ as any as QRLInternal<SerializerArg<T, S>>).resolved!);
 

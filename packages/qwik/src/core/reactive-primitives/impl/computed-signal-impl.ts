@@ -507,7 +507,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       return this.$computeAsync$();
     }
     const computeQrl = this.$computeQrl$;
-    throwIfQRLNotResolved(computeQrl);
+    throwIfQRLNotResolved(computeQrl, this.$container$);
 
     // The previous compute's cleanups run before the new compute, like the async engine
     const prevJob = this.$current$;

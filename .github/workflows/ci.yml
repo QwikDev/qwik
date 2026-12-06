@@ -676,7 +676,8 @@ jobs:
     strategy:
       matrix:
         settings:
-          - host: ubuntu-latest
+          # Playwright 1.54 has no browser builds for ubuntu 26.04
+          - host: ubuntu-24.04
             browser: chromium
           # too slow and flaky. Perhaps better in v2?
           # - host: ubuntu-latest

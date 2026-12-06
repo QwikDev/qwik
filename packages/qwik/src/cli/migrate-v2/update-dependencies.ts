@@ -53,7 +53,10 @@ async function overrideV1Packages(version: string, hasV1Libraries: boolean) {
   let changed = false;
   for (const [v1, v2] of V1_REDIRECTS) {
     // the app's own range, e.g. a newer prerelease that the update kept
-    const redirect = `npm:${v2}@${validRange(deps[v2]) ? deps[v2] : version}`;
+    const range = deps[v2];
+    const redirect = /^(https?|file):/.test(range)
+      ? range
+      : `npm:${v2}@${validRange(range) ? range : version}`;
     const isOwnOverride = String(overrides[v1]).startsWith(`npm:${v2}@`);
     if (overrides[v1] !== redirect && (hasV1Libraries || isOwnOverride)) {
       overrides[v1] = redirect;
@@ -84,7 +87,10 @@ function projectPackageManager() {
 
 /** Keeps a newer version, so running the migration again never downgrades Qwik. */
 function qwikVersion(range: string, version: string) {
-  const current = validRange(range) && minVersion(range);
+  if (!validRange(range)) {
+    return range;
+  }
+  const current = minVersion(range);
   return current && gt(current, version) ? range : version;
 }
 

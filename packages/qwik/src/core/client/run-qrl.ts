@@ -17,6 +17,9 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { collectComputedLoads } from '../shared/serdes/loading-holder';
+import { startFromValues } from '../shared/qrl/reachable-code';
 
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
@@ -45,14 +48,29 @@ export function runEventHandlerQRL(
   }
   const container = ctx.$container$!;
   const hostElement = ctx.$hostElement$ as ElementVNode;
-  vnode_ensureElementInflated(container, hostElement);
+  const loads = collectComputedLoads(() => vnode_ensureElementInflated(container, hostElement));
   // Sync handlers must not defer subsequent handlers.
   const handlerFn = isSyncQrl(handler)
     ? (...args: any[]) =>
         ((handler as QRLInternal).$lazy$.$load$() as (...args: any[]) => void)(...args)
     : handler;
   let realHandler = handlerFn;
+  const start = isSyncQrl(handler) ? null : codeStartOf(handler as QRLInternal);
 
+  if (hostElement.flags & VNodeFlags.HasIterationItems && start) {
+    const rawItems = [
+      hostElement.props?.[ITERATION_ITEM_SINGLE],
+      hostElement.props?.[ITERATION_ITEM_MULTI],
+    ];
+    for (let i = 0; i < rawItems.length; i++) {
+      const raw = rawItems[i];
+      if (typeof raw === 'string') {
+        start.$roots$.push(parseInt(raw, 10));
+      } else if (raw != null) {
+        startFromValues(Array.isArray(raw) ? raw : [raw], start.$roots$, start.$qrls$);
+      }
+    }
+  }
   if (hostElement.flags & VNodeFlags.HasIterationItems) {
     let shouldInflate: boolean | undefined;
     if (!(hostElement.flags & VNodeFlags.InflatedIterationItems)) {
@@ -60,35 +78,45 @@ export function runEventHandlerQRL(
       hostElement.flags |= VNodeFlags.InflatedIterationItems;
     }
     const getObj = shouldInflate ? container.$getObjectById$ : null;
-    const singleItem = vnode_getProp<unknown>(hostElement, ITERATION_ITEM_SINGLE, getObj);
-    if (singleItem !== null || hostElement.props?.[ITERATION_ITEM_SINGLE] === null) {
-      realHandler = (() => handlerFn(event, element, singleItem)) as typeof handler;
-    } else {
-      const multiItems = vnode_getProp<unknown[]>(hostElement, ITERATION_ITEM_MULTI, getObj);
-      if (multiItems !== null) {
-        realHandler = (() => handlerFn(event, element, ...multiItems)) as typeof handler;
+    const itemLoads = collectComputedLoads(() => {
+      const singleItem = vnode_getProp<unknown>(hostElement, ITERATION_ITEM_SINGLE, getObj);
+      if (singleItem !== null || hostElement.props?.[ITERATION_ITEM_SINGLE] === null) {
+        realHandler = (() => handlerFn(event, element, singleItem)) as typeof handler;
+      } else {
+        const multiItems = vnode_getProp<unknown[]>(hostElement, ITERATION_ITEM_MULTI, getObj);
+        if (multiItems !== null) {
+          realHandler = (() => handlerFn(event, element, ...multiItems)) as typeof handler;
+        }
       }
-    }
+    });
+    loads.push(...itemLoads);
+  }
+  if (start) {
+    start.$loads$ = loads;
   }
 
-  return retryOnPromise(
-    () => {
-      // Check if the host element was deleted while waiting for the promise to resolve
-      if (!(hostElement.flags & VNodeFlags.Deleted)) {
-        return invokeApply(ctx, realHandler, [event, element]);
-      }
-    },
-    (err) => {
-      if (isQrlImportError(err)) {
-        // Import failures bypass error boundaries, matching qwikloader (#8962).
-        if (event.type !== 'qerror') {
-          dispatchQrlImportError(element, err);
-        }
-        return;
-      }
-      return container.handleError(err, hostElement, CatchPhase.Event);
+  const reportImportError = (err: unknown) => {
+    // Import failures bypass error boundaries, matching qwikloader (#8962).
+    if (event.type !== 'qerror') {
+      dispatchQrlImportError(element, err);
     }
-  );
+  };
+  const run = () =>
+    retryOnPromise(
+      () => {
+        // Check if the host element was deleted while waiting for the promise to resolve
+        if (!(hostElement.flags & VNodeFlags.Deleted)) {
+          return invokeApply(ctx, realHandler, [event, element]);
+        }
+      },
+      (err) => {
+        if (isQrlImportError(err)) {
+          return reportImportError(err);
+        }
+        return container.handleError(err, hostElement, CatchPhase.Event);
+      }
+    );
+  return start ? whenCodeReady(container, start, run, reportImportError) : run();
 }
 
 /**

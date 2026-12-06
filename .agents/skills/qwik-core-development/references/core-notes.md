@@ -293,6 +293,38 @@ Out-of-order (OOOS) invariants:
   code every interaction needs behind one: measured on the preloader app, re-render code in its own
   chunk cost more bytes than it saved and didn't change first-click latency.
 
+## Code Before A Run
+
+A handler, a task and a component's diff run only once the logic they can reach is loaded
+(`shared/qrl/wait-for-code.ts`), so a sync read of a computed never starts them over. Keep:
+
+- Every wait goes through `whenCodeReady`: it runs synchronously when nothing is missing, hints
+  render functions and gives up after `CODE_WAIT_TIMEOUT`. Clicks stay in order through Qwik
+  Loader's queue, which waits for a handler's promise.
+- Capture and QRL root ids are parsed in one place, `shared/qrl/capture-deltas.ts`.
+- The search (`shared/qrl/reachable-code.ts`) reads the page's state through `StateCursor`
+  (`shared/serdes/state-scan.ts`) and never restores anything. A new serialized type or payload item
+  needs its `SKIPPED_ITEMS` entry; a new state form only needs a cursor.
+- A value the browser made is never walked. A live value is followed by the root it was restored
+  from (`rootOf`, set by `beforeRootRestore`/`afterRootRestore` and `noteInlineValue`), or listed
+  when it is a QRL or a computed. A new restore path must call those hooks, or its values look
+  browser-made and their computeds load late.
+- `noteInlineValue` records a nested value only when it holds a lead to code: a reference to a root,
+  or a value whose type is not in `PLAIN_DATA_TYPES` (`serdes/constants.ts`). Plain data stays out
+  of `rootOf`, which keeps a big server-written store's first click cheap. Add a new type to
+  `PLAIN_DATA_TYPES` only when its value can't hold code or a reference by itself.
+- This is safe because only a render can hand on logic with no code: the search after every
+  render, before its diff, covers what the component holds and the computeds it made
+  (`computedsMadeBy`, noted in `ownedByRenderingComponent`). A computed a timer makes is not
+  covered.
+- Only computeds and serializer signals are read synchronously; the wait covers the computed loads
+  a run's own restores start, gathered by `collectComputedLoads` (`shared/serdes/loading-holder.ts`).
+  Waiting on every load in flight instead held a Link click behind another click's chunk. Keep
+  `loading-holder.ts` and `page-state.ts` free of imports that reach `serdes/constants.ts`: the
+  handler runner loads early in core's import cycle.
+- Spec tests that need code to arrive late use `tests/held-code.ts`; a handler must log a marker
+  before the read, or a second run doesn't show.
+
 ## Focused Verification
 
 Use the closest command first:

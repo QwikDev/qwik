@@ -1,11 +1,19 @@
 type Preload = (item: string | string[], priority?: number, isPageToRender?: boolean) => void;
 
+/** A chunk as the bundle graph knows it: its kind, and the QRL chunks its code can make. */
+export type ChunkInGraph = { kind: number; qrlChunks: string[] };
+
 export type PreloaderGlobal = typeof globalThis & {
   qPreload?: Preload;
   /** Hints sent before the preloader loaded; shared by core, qwikloader and the preloader. */
   qPreloadQueue?: Parameters<Preload>[];
   qPreloadStart?: () => void;
+  /** Undefined until the bundle graph loaded, null for a name it doesn't know. */
+  qChunkInGraph?: (name: string) => ChunkInGraph | null | undefined;
 };
+
+export const getChunkInGraph = (name: string): ChunkInGraph | null | undefined =>
+  (globalThis as PreloaderGlobal).qChunkInGraph?.(name);
 
 /** @internal */
 export const requestPreload: Preload = (...hint) => {

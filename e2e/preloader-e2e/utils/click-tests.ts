@@ -8,7 +8,7 @@ import {
 import { formatRoundTrips, releaseAll, waitForNetworkIdle, type RoundTrip } from './gate';
 import { coldClick, expectResult, fixtureRoot, openFixture } from './scenarios';
 
-export const ROUND_TRIPS_PER_CLICK = 2;
+export const ROUND_TRIPS_PER_CLICK = 1;
 
 export const expectRoundTrips = (roundTrips: RoundTrip[], onMain?: RoundTripsOnMain, label = '') =>
   expect

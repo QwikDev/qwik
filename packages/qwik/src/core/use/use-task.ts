@@ -26,6 +26,8 @@ import { useSequentialScope } from './use-sequential-scope';
 import { cleanupAsyncDestroyable } from './utils/destroyable';
 import { cleanupFn, trackFn } from './utils/tracker';
 import { Brand, brandClass, hasBrand } from '../shared/utils/brand';
+import { isBrowser } from '@qwik.dev/core/build';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /** @internal */
 export const enum TaskFlags {
@@ -187,7 +189,28 @@ export const runTask = (
   if (pendingTask) {
     return pendingTask;
   }
+  if (qTest ? isServerPlatform() : !isBrowser) {
+    return runTaskNow(task, container, host);
+  }
+  let waiting: ValueOrPromise<void> = undefined;
+  waiting = whenCodeReady(
+    container,
+    codeStartOf(task.$qrl$ as QRLInternal),
+    () => {
+      if (task.$taskPromise$ === waiting) {
+        task.$taskPromise$ = null;
+      }
+      return runTaskNow(task, container, host);
+    },
+    (error) => container.handleError(error, host, CatchPhase.Hook)
+  );
+  if (isPromise(waiting)) {
+    task.$taskPromise$ = waiting;
+  }
+  return waiting;
+};
 
+const runTaskNow = (task: Task, container: Container, host: HostElement): ValueOrPromise<void> => {
   const handleError = (reason: unknown) => {
     tagErrorPhase(reason, CatchPhase.Hook);
     container.handleError(reason, host, CatchPhase.Hook);
@@ -228,7 +251,7 @@ export const runTask = (
             if (isCurrent() && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
-              return runTask(task, container, host);
+              return runTaskNow(task, container, host);
             }
           }, handleRunError);
         } else {

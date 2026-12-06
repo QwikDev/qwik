@@ -25,6 +25,7 @@ import {
 import { getObjectById, parseQRL } from '../shared/serdes/index';
 import { preprocessStateIterator } from '../shared/serdes/preprocess-state';
 import { BinaryStateReader, isBinaryState } from '../shared/serdes/binary-state';
+import { JsonStateCursor, setPageStateCursor } from '../shared/serdes/state-scan';
 import { _SharedContainer } from '../shared/shared-container';
 import {
   QContainerValue,
@@ -240,10 +241,12 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
           reader.$restoredByOffset$ = new Map();
         }
         this.$rootForwardRefs$ = this.$forwardRefs$ = reader.$forwardRefs$;
+        setPageStateCursor(this, reader);
         this.$stateData$ = wrapBinaryStateProxy(this, reader);
       } else {
         this.$rawStateData$ = JSON.parse(stateText);
         yield* preprocessStateIterator(this.$rawStateData$, this);
+        setPageStateCursor(this, new JsonStateCursor(this.$rawStateData$, this));
         this.$rootForwardRefs$ = this.$forwardRefs$;
         this.$stateData$ = wrapDeserializerProxy(this, this.$rawStateData$) as unknown[];
       }

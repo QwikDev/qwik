@@ -5,6 +5,9 @@ import { executeComponent } from '../component-execution';
 import type { OnRenderFn } from '../component.public';
 import type { Props } from '../jsx/jsx-runtime';
 import type { QRLInternal } from '../qrl/qrl-class';
+import { isQrl } from '../qrl/qrl-utils';
+import { renderStartOf, whenCodeReady } from '../qrl/wait-for-code';
+import { collectComputedLoads } from '../serdes/loading-holder';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
 import { ELEMENT_SEQ, ELEMENT_PROPS, OnRenderProp, QScopedStyle } from '../utils/markers';
 import { addComponentStylePrefix } from '../utils/scoped-styles';
@@ -250,22 +253,42 @@ function executeComponentFunction(
    */
   scopedStyleIdPrefix?: string | null
 ) {
+  let loads: Promise<unknown>[] = [];
   const result = safeCall(
-    () => executeComponent(container, host, subscriptionHost, componentFn, props),
+    () => {
+      let jsx: ValueOrPromise<JSXOutput>;
+      loads = collectComputedLoads(
+        () => (jsx = executeComponent(container, host, subscriptionHost, componentFn, props))
+      );
+      return jsx!;
+    },
     (jsx) => {
       const styleScopedIdPrefix =
         scopedStyleIdPrefix === undefined
           ? addComponentStylePrefix(container.getHostProp<string>(host, QScopedStyle))
           : scopedStyleIdPrefix;
-      return retryOnPromise(() =>
-        vnode_diff(
-          container as ClientContainer,
-          journal,
-          jsx,
-          host as VNode,
-          cursor,
-          styleScopedIdPrefix
-        )
+      const diff = () =>
+        retryOnPromise(() =>
+          vnode_diff(
+            container as ClientContainer,
+            journal,
+            jsx,
+            host as VNode,
+            cursor,
+            styleScopedIdPrefix
+          )
+        );
+      if (!isQrl(componentFn)) {
+        return diff();
+      }
+      const start = renderStartOf(container, host, componentFn, props);
+      start.$loads$ = loads;
+      return whenCodeReady(
+        container,
+        start,
+        diff,
+        (error) => container.handleError(error, host),
+        true
       );
     },
     (err: any) => {

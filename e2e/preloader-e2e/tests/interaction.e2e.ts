@@ -75,10 +75,6 @@ test('qrl-prop: a click calling a QRL passed down as a prop fetches it with the 
   );
   expect(handlerRoundTrip).toBeGreaterThanOrEqual(0);
   expect(qrlRoundTrip).toBeGreaterThanOrEqual(0);
-  test.fail(
-    true,
-    "on main, the QRL from the parent's file is only requested once the child's handler runs it, a round trip later"
-  );
   expect(qrlRoundTrip).toBe(handlerRoundTrip);
 });
 
@@ -133,10 +129,6 @@ test.describe('tasks in several components', () => {
       chunkHoldsTaskFrom(url, `${TASKS_DIR}parent-child/child.tsx`)
     );
     expect(parentRoundTrip).toBeGreaterThanOrEqual(0);
-    test.fail(
-      true,
-      "on main, core asks for a child's task chunk only once its parent's tasks have run"
-    );
     expect(childRoundTrip).toBe(parentRoundTrip);
   });
 

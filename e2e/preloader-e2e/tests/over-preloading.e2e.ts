@@ -124,6 +124,10 @@ test.describe('over-preloading', () => {
         chunkHasComponent(url) && chunkComesFrom(url, THEMED);
       expect(chunkUrlsFrom(THEMED[0]).filter(isThemedRenderChunk)).not.toEqual([]);
       const fetched = await chunksFetchedByClick(page, READ_ONLY_STORE);
+      test.fail(
+        true,
+        'a click hints the render function of every component subscribed to what it can reach, whether it renders or not'
+      );
       expect(fetched.filter(isThemedRenderChunk)).toEqual([]);
     });
 

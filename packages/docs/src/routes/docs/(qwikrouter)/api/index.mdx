@@ -528,6 +528,27 @@ The `RouterOutlet` component is responsible for rendering the matched route at a
 
 This component is usually located as a child of `<body>`, in most of the starters you will find it in the `src/root.tsx` file (refer to the example in `QwikRouterProvider`).
 
+### Navigating plain links
+
+By default, only [`<Link>`](/docs/(qwikrouter)/api/index.mdx#link) navigates on the client. A plain `<a>`, such as a link in Markdown content, loads a new page. Set `interceptLinks` to navigate plain links on the client too:
+
+```tsx title="src/root.tsx"
+<body>
+  <RouterOutlet interceptLinks />
+</body>
+```
+
+Qwik Router then handles clicks on same-origin `<a href>` links like `<Link>` clicks: it loads the new route without reloading the page, and [`usePreventNavigate$()`](/docs/advanced/prevent-navigation/) receives the destination URL.
+
+The browser still handles a click when:
+
+- a modifier key or a button other than the primary button is used
+- the link has a `target` other than `_self`, a `download` attribute, or `rel="external"`
+- the link points to a file, such as `/report.pdf`
+- a click handler already called `preventDefault()`
+
+> Plain links are not prefetched. Use `<Link>` for links the user is likely to follow, such as a navigation menu.
+
 ## `<Form>`
 
 The `Form` component is a wrapper around the native `<form>` element, and it's designed to work side by side with [Server Actions](/docs/(qwikrouter)/action/index.mdx#using-actions-with-form).

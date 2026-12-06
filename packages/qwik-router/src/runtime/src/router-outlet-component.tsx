@@ -1,4 +1,5 @@
 import {
+  $,
   component$,
   jsx,
   type JSXNode,
@@ -27,7 +28,19 @@ export const handleRouterPopstate = (
 };
 
 /** @public */
-export const RouterOutlet = component$(() => {
+export interface RouterOutletProps {
+  /**
+   * Navigate plain same-origin `<a>` links on the client, like `<Link>`, instead of reloading the
+   * page. Links with a `target`, `download` or `rel="external"`, and links to files, still load
+   * natively.
+   *
+   * Default: `false`
+   */
+  interceptLinks?: boolean;
+}
+
+/** @public */
+export const RouterOutlet = component$<RouterOutletProps>((props) => {
   const serverData = useServerData<Record<string, string>>('containerAttributes');
   if (!serverData) {
     throw new Error('PrefetchServiceWorker component must be rendered on the server.');
@@ -55,6 +68,12 @@ export const RouterOutlet = component$(() => {
           <script
             document:onQCInit$={[spaInit, linkPrefetchInit]}
             document:onQRouterPopstate$={(event) => handleRouterPopstate(nav, event)}
+            data-q-intercept-links={props.interceptLinks || undefined}
+            document:onQRouterNavigate$={
+              props.interceptLinks
+                ? $((event: CustomEvent<RouterPopstateEventDetail>) => nav(event.detail.href))
+                : undefined
+            }
             document:onQInit$={sync$(() => {
               // Minify window and history
               // Write this as minified as possible, the optimizer does not really minify this code.

@@ -2,6 +2,7 @@ import { assert, test } from 'vitest';
 import {
   createCurrentPathTracker,
   dispatchRouterPopstate,
+  getInterceptedHref,
   isPlainPrimaryClick,
   Q_ROUTER_POPSTATE_EVENT,
 } from './spa-init';
@@ -47,4 +48,32 @@ test('isPlainPrimaryClick rejects modifier keys and non-primary buttons', () => 
   }
   assert.isFalse(isPlainPrimaryClick(click({ button: 1 })), 'middle button');
   assert.isFalse(isPlainPrimaryClick(click({ button: 2 })), 'secondary button');
+});
+
+test('getInterceptedHref only returns same-origin links to other pages', () => {
+  const current = new URL('http://localhost/docs/');
+  const clickOn = (href: string) =>
+    ({
+      button: 0,
+      target: {
+        closest: () => ({
+          getAttribute: (name: string) => (name === 'href' ? href : null),
+          hasAttribute: () => false,
+        }),
+      },
+    }) as unknown as MouseEvent;
+
+  assert.equal(getInterceptedHref(clickOn('/blog/'), current), 'http://localhost/blog/');
+  assert.equal(
+    getInterceptedHref(clickOn('guide/?q=1'), current),
+    'http://localhost/docs/guide/?q=1'
+  );
+  assert.isUndefined(getInterceptedHref(clickOn('https://example.com/'), current), 'other origin');
+  assert.isUndefined(getInterceptedHref(clickOn('#intro'), current), 'same page');
+  assert.isUndefined(
+    getInterceptedHref(clickOn('/docs/?#top'), current),
+    'same page, empty search'
+  );
+  assert.isUndefined(getInterceptedHref(clickOn('/report.pdf'), current), 'file');
+  assert.isUndefined(getInterceptedHref(clickOn('http://[::1'), current), 'invalid href');
 });

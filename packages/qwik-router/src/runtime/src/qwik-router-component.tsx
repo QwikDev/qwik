@@ -1377,6 +1377,8 @@ export interface ClientSPAWindow extends Window {
   /** @internal */
   _qRouterInitAnchors?: (event: MouseEvent) => void;
   /** @internal */
+  _qRouterLinks?: boolean;
+  /** @internal */
   _qRouterInitVisibility?: () => void;
   /** @internal */
   _qRouterInitScroll?: () => void;

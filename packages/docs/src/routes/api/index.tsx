@@ -2,14 +2,23 @@ import { $, component$, isBrowser, useOn, useSignal, useStore, useTask$ } from '
 import { Link } from '@qwik.dev/router';
 import { toSnakeCase } from '../../utils/utils';
 
-type ApiData = { id: string; package: string; members: { kind: string; name: string }[] };
+type ApiData = {
+  id: string;
+  package: string;
+  members: { id: string; kind: string; name: string }[];
+};
 
 const apiJsonModules = import.meta.glob<ApiData>('./*/api.json', { eager: true, import: 'default' });
 
 // Sorting by npm name keeps each package next to its subpaths.
-const apiPackages = Object.values(apiJsonModules).sort((a, b) =>
-  a.package.localeCompare(b.package)
-);
+// Keep only rendered fields, since they are serialized as props.
+const apiPackages = Object.values(apiJsonModules)
+  .sort((a, b) => a.package.localeCompare(b.package))
+  .map(({ id, package: pkg, members }) => ({
+    id,
+    package: pkg,
+    members: members.map(({ id, kind, name }) => ({ id, kind, name })),
+  }));
 
 const apiKinds = [
   ...new Set(apiPackages.flatMap((api) => api.members.map((member) => toSnakeCase(member.kind)))),

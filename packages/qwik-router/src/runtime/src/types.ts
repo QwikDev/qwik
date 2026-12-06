@@ -313,6 +313,11 @@ export interface RouteData {
   _I?: ContentModuleLoader | ModuleLoader[];
   /** Rewrite/goto target path. Matcher re-walks trie from root using this path's keys. */
   _G?: string;
+  /**
+   * Declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`): the destination's
+   * route name, then pairs of a param and the literal value the rule gives it.
+   */
+  _X?: string[];
   /** The JS bundle names for this route (SSR only) */
   _B?: string[];
   /**
@@ -456,6 +461,8 @@ export interface LoadedRoute {
   $routeBundleNames$?: string[] | undefined;
   /** Whether this route is a not-found (404) route */
   $notFound$?: boolean;
+  /** Matched through a declared rewrite: no need to ask the server where the URL goes */
+  $rewritten$?: boolean;
   /** The nearest _E (error.tsx) boundary's chain to render on a thrown ServerError (in its layouts). */
   $errorLoader$?: ModuleLoader[];
   /** Merged array of routeLoader$ hashes from all matched nodes (layouts + page) */

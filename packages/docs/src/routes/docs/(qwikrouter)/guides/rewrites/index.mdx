@@ -66,6 +66,25 @@ export const onRequest: RequestHandler = async ({ url, rewrite, cacheControl, he
 };
 ```
 
+### Declared rewrites
+
+When the URL alone decides the route, declare the rewrite in the router's `rewriteRoutes` option instead. The build adds it to the route table that the server and the client share, so a navigation, back and forward included, renders the destination right away and never asks `q-route.json`. A Link to it preloads the destination's bundles like any other route.
+
+```ts title="vite.config.ts"
+qwikRouter({
+  rewriteRoutes: [
+    { source: '/artists/[name]/', destination: '/artist-page/lyrics/[name]/' },
+    { source: '/artists/[name]/chords/', destination: '/artist-page/chords/[name]/' },
+  ],
+});
+```
+
+- `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path.
+- `destination` is a page route. A `[param]` takes the source's value. A literal segment where the route has a param sets that param: `/artist-page/chords/[name]/` serves `src/routes/artist-page/[view]/[name]/` with `view` set to `chords`.
+- Loader data is still requested under the visible URL, so your middleware runs for it as on a page load: it can still redirect, or answer with a 404. If it rewrites the URL to another page, the client does a full page load of that page.
+
+A rewrite that depends on the request (a cookie, the database) stays in middleware.
+
 The `rewrite()` function, which was destructured in the RequestHandler function arguments, is invoked with a pathname string.
 
 ```tsx

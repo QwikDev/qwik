@@ -1,14 +1,21 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { chunkComesFrom, getManifest, ORIGIN } from '../utils/app';
-import { fixtureById, NAVIGATION_SOURCES, type Fixture } from '../utils/fixtures';
+import { chunkComesFrom, chunkHoldsComputedFrom, getManifest, ORIGIN } from '../utils/app';
+import {
+  fixtureById,
+  NAVIGATION_SOURCES,
+  TYPING_WITH_A_BIG_STORE,
+  type Fixture,
+} from '../utils/fixtures';
 import {
   createGate,
   preloaderLinks,
   recordSpeculativePreloads,
   release,
+  releaseAll,
   resultIsDone,
   waitForNetworkIdle,
   waitForQwikloader,
+  withoutSpeculativePreloads,
 } from '../utils/gate';
 import {
   findLongTasks,
@@ -180,5 +187,48 @@ test.describe('during a SPA navigation', () => {
     );
     await report(testInfo, cpuRate, tasks);
     expect(longTasksFromThePreloader(tasks)).toEqual([]);
+  });
+});
+
+test.describe("typing into an input whose handler captures a big store, while a computed's chunk is held", () => {
+  test('only the first key makes a long task: 5 keys typed with 60,000 rows in the store give no long task after the first', async ({
+    browser,
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await recordSpeculativePreloads(page);
+    const cpuRate = await throttleLikeAMidTierPhone(page);
+    const gate = await createGate(page);
+    gate.holdWhilePassing = (url) =>
+      chunkHoldsComputedFrom(url, 'src/components/fixtures/computeds/big-store/index.tsx');
+    await page.goto(withoutSpeculativePreloads(TYPING_WITH_A_BIG_STORE.path));
+    await waitForQwikloader(page);
+    const root = fixtureRoot(page, TYPING_WITH_A_BIG_STORE);
+    await root.locator('[data-testid=load-rows]').click();
+    await expect(root.locator('[data-testid=row-count]')).toHaveText('60000');
+    await expect.poll(() => gate.held.length).toBe(1);
+    const search = root.locator('[data-testid=search]');
+    const result = fixtureResult(page, TYPING_WITH_A_BIG_STORE);
+    await search.press('a');
+    await expect(result).toHaveText('a');
+
+    const tasks = await traceLongTasks(
+      browser,
+      page,
+      async () => {
+        const laterKeys = 'bcde';
+        for (let i = 0; i < laterKeys.length; i++) {
+          await search.press(laterKeys[i]);
+        }
+        await expect(result).toHaveText('abcde');
+        await page.waitForTimeout(500);
+      },
+      preloaderUrl,
+      preloadedUrls(page)
+    );
+    await report(testInfo, cpuRate, tasks);
+    expect(gate.held.length).toBe(1);
+    expect(tasks).toEqual([]);
+    await releaseAll(gate);
   });
 });

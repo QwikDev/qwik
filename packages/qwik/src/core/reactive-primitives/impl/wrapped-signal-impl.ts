@@ -8,7 +8,7 @@ import { getValueProp } from '../internal-api';
 import type { AllSignalFlags, EffectSubscription } from '../types';
 import { EffectProperty, NEEDS_COMPUTATION, ComputedSignalFlags } from '../types';
 import { invalidateDerived, isSignal, pullSourcesIfCheck, scheduleEffects } from '../utils';
-import { SignalImpl } from './signal-impl';
+import { SignalImpl, writeUncountedSignalValue } from './signal-impl';
 import { markVNodeDirty } from '../../shared/vnode/vnode-dirty';
 import { _EFFECT_BACK_REF } from '../backref';
 import { HOST_SIGNAL } from '../../shared/cursor/cursor-props';
@@ -107,7 +107,7 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
       untrackedValue !== this.$untrackedValue$;
     // Only a tracked compute may be cached; INVALID is restored whenever subscriptions are cleared
     this.$flags$ &= ~ComputedSignalFlags.DIRTY_FLAGS;
-    this.$untrackedValue$ = untrackedValue;
+    writeUncountedSignalValue(this, untrackedValue);
     if (shouldNotify) {
       scheduleEffects(this.$container$, this, this.$effects$);
     }

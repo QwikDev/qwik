@@ -1,6 +1,6 @@
 import { basename } from 'path';
 import { isBinaryPath } from './tools/binary-extensions';
-import { visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
+import { visitFiles, visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
 import { readFileSync, writeFileSync } from 'fs';
 import { log } from '@clack/prompts';
 
@@ -12,13 +12,14 @@ function updateFileContent(path: string, content: string) {
 export function replacePackage(
   oldPackageName: string,
   newPackageName: string,
-  skipDependencies = false
+  skipDependencies = false,
+  paths?: string[]
 ): void {
   if (!skipDependencies) {
     replacePackageInDependencies(oldPackageName, newPackageName);
   }
 
-  replaceMentions(oldPackageName, newPackageName);
+  replaceMentions(oldPackageName, newPackageName, paths);
 }
 
 /** Removes a package from the dependencies of every package.json. */
@@ -70,8 +71,8 @@ export function updatePackageJsons(update: (deps: Record<string, string>) => boo
   });
 }
 
-function replaceMentions(oldPackageName: string, newPackageName: string) {
-  visitNotIgnoredFiles('.', (path) => {
+function replaceMentions(oldPackageName: string, newPackageName: string, paths?: string[]) {
+  visitFiles(paths, (path) => {
     if (isBinaryPath(path)) {
       return;
     }
@@ -89,8 +90,13 @@ function replaceMentions(oldPackageName: string, newPackageName: string) {
 
     try {
       const contents = readFileSync(path, 'utf-8');
-
-      const newContents = contents.replace(packageNameRegExp(oldPackageName), newPackageName);
+      const name = packageNameRegExp(oldPackageName);
+      const newContents =
+        basename(path) === 'package.json'
+          ? renameInPackageJson(contents, name, newPackageName)
+          : basename(path) === 'pnpm-workspace.yaml'
+            ? renameInPnpmCatalogs(contents, name, newPackageName)
+            : contents.replace(name, newPackageName);
       if (newContents === contents) {
         return;
       }
@@ -104,6 +110,34 @@ function replaceMentions(oldPackageName: string, newPackageName: string) {
       );
     }
   });
+}
+
+const DEPENDENCY_TREE_FIELDS = ['overrides', 'resolutions', 'pnpm'];
+
+function renameInPackageJson(contents: string, name: RegExp, newName: string) {
+  const packageJson = JSON.parse(contents);
+  const renamed = JSON.parse(JSON.stringify(packageJson).replace(name, newName));
+  for (const field of DEPENDENCY_TREE_FIELDS) {
+    if (field in packageJson) {
+      renamed[field] = packageJson[field];
+    }
+  }
+  return JSON.stringify(renamed) === JSON.stringify(packageJson)
+    ? contents
+    : JSON.stringify(renamed, null, 2) + '\n';
+}
+
+function renameInPnpmCatalogs(contents: string, name: RegExp, newName: string) {
+  let inCatalog = false;
+  return contents
+    .split('\n')
+    .map((line) => {
+      if (/^[^\s#]/.test(line)) {
+        inCatalog = /^catalogs?:/.test(line);
+      }
+      return inCatalog ? line.replace(name, newName) : line;
+    })
+    .join('\n');
 }
 
 /**

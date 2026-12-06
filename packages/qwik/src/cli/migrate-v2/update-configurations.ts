@@ -34,13 +34,22 @@ function setTypeModule() {
   if (packageJson.has('type') && packageJson.get('type').toJSON() === 'module') {
     return;
   }
-  packageJson.set('type', 'module');
-  writeFileSync(packageJsonPath, packageJson.toString());
+  const commonJsFiles: string[] = [];
   visitNotIgnoredFiles('.', (path) => {
     if (path.endsWith('.js') && CJS.test(readFileSync(path, 'utf-8'))) {
-      warn(path, 'the app is now an ES module, rename this CommonJS file to `.cjs`.');
+      commonJsFiles.push(path);
     }
   });
+  for (const path of commonJsFiles) {
+    warn(
+      path,
+      'the app stays CommonJS because of this file, rename it to `.cjs` and run migrate-v2 again to make the app an ES module.'
+    );
+  }
+  if (commonJsFiles.length === 0) {
+    packageJson.set('type', 'module');
+    writeFileSync(packageJsonPath, packageJson.toString());
+  }
 }
 
 const NODE_MODULES = ['node16', 'node18', 'nodenext'];

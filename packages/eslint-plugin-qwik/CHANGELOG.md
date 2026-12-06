@@ -1,5 +1,11 @@
 # eslint-plugin-qwik
 
+## 2.0.0-rc.6
+
+### Patch Changes
+
+- 🐞🩹 eslint-plugin-qwik uses your project's typescript instead of another installed copy (by [@rapporian](https://github.com/rapporian) in [#9676](https://github.com/QwikDev/qwik/pull/9676))
+
 ## 2.0.0-rc.5
 
 ## 2.0.0-rc.4

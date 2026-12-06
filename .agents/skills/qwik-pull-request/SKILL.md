@@ -51,8 +51,9 @@ place of the Issue section, and keep a two-line summary of the current state and
 reviewers don't need to open the issue; still write the Problem space when the issue doesn't lay it
 out clearly.
 
-Link every issue the PR fixes with `fixes #1234`, and related issues that are already filed the
-same way. A PR that fixes an `IMPORTANT` issue takes over that issue's card on the project board.
+Link every issue the PR fixes with `fixes #1234`. Link related issues with a plain reference
+(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
+that fixes an `IMPORTANT` issue takes over that issue's card on the project board.
 
 ## Assignee And IMPORTANT
 
@@ -63,7 +64,8 @@ reworks a mechanism with a high risk of bugs or of breaking current APIs (schedu
 streaming, Catch and Pending boundaries, signals and computeds, qwikloader, preloader, routeLoaders
 and server functions), or for 2000+ added or removed lines, lockfile and generated files aside. A
 small fix in one of those areas doesn't count. Remove the label when none of these fit. A PR that
-fixes an `IMPORTANT` issue joins the board without it. Other contributors skip both steps.
+fixes an `IMPORTANT` issue joins the board without it, unless it comes from a fork. Other
+contributors skip both steps.
 
 ## Issues
 

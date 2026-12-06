@@ -812,6 +812,20 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
  */
 export type VNodeRefId = string | number | number[];
 
+let isLocatingSoftly = false;
+
+/** Like `vnode_locate`, but null when the ref no longer points at a node of the page. */
+export const vnode_tryLocate = (rootVNode: ElementVNode, id: VNodeRefId): VNode | null => {
+  isLocatingSoftly = true;
+  try {
+    return vnode_locate(rootVNode, id);
+  } catch {
+    return null;
+  } finally {
+    isLocatingSoftly = false;
+  }
+};
+
 export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element): VNode => {
   ensureElementVNode(rootVNode);
   let vNode: VNode = rootVNode;
@@ -822,7 +836,7 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
   const localId = typeof id === 'string' ? id : '';
   const isRefId = typeof id !== 'object' || Array.isArray(id);
   if (isRefId) {
-    isDev && assertDefined(qVNodeRefs, 'Missing qVNodeRefs.');
+    isDev && !isLocatingSoftly && assertDefined(qVNodeRefs, 'Missing qVNodeRefs.');
     elementOffset = typeof id === 'number' ? id : Array.isArray(id) ? id[0] : parseInt(localId);
     refElement = qVNodeRefs!.get(elementOffset)!;
   } else {
@@ -834,7 +848,9 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
       return cachedVNode;
     }
   }
-  isDev && assertDefined(refElement, 'Missing refElement ' + (isRefId ? `for id ${id}` : ''));
+  isDev &&
+    !isLocatingSoftly &&
+    assertDefined(refElement, 'Missing refElement ' + (isRefId ? `for id ${id}` : ''));
   if (!vnode_isVNode(refElement)) {
     // We need to find the vnode.
     let parent = refElement;
@@ -845,6 +861,7 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
     }
     // Content of a removed Slot is off the page, but its top elements have vnodes.
     isDev &&
+      !isLocatingSoftly &&
       assertDefined(
         parent,
         `Couldn't find the element inside the container while locating the VNode.`
@@ -908,10 +925,10 @@ export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element):
 
 const vnode_getChildWithIdx = (vNode: VNode, childIdx: number): VNode => {
   let child = vnode_getFirstChild(vNode);
-  isDev && assertDefined(child, 'Missing child.');
+  isDev && !isLocatingSoftly && assertDefined(child, 'Missing child.');
   while (child!.flags >>> VNodeFlagsIndex.shift !== childIdx) {
     child = child!.nextSibling as VNode | null;
-    isDev && assertDefined(child, 'Missing child.');
+    isDev && !isLocatingSoftly && assertDefined(child, 'Missing child.');
   }
   return child!;
 };

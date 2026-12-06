@@ -1,3 +1,5 @@
+import type { DomContainer } from '../../client/dom-container';
+import { vnode_tryLocate, type VNodeRefId } from '../../client/vnode-utils';
 import { getChunkInGraph } from '../../preloader/bridge';
 import { getPageState, getRootScan, rootOf, type PageState } from '../serdes/page-state';
 import { Brand, hasBrand } from '../utils/brand';
@@ -60,14 +62,10 @@ export const captureRootIds = (captures: string): number[] => {
 
 /** The render function of the component at `host`, read from the state without restoring it. */
 const renderOf = (container: Container, state: PageState, host: unknown): FoundQrl | null => {
-  let vnode = host;
-  if (typeof host !== 'object' || Array.isArray(host)) {
-    try {
-      vnode = (container as any).vNodeLocate(host);
-    } catch {
-      return null;
-    }
-  }
+  const vnode =
+    typeof host === 'object' && !Array.isArray(host)
+      ? host
+      : vnode_tryLocate((container as DomContainer).rootVNode, host as VNodeRefId);
   const raw = (vnode as { props?: Record<string, unknown> } | null)?.props?.[OnRenderProp];
   if (isQrl(raw)) {
     return { $chunk$: raw.$chunk$ || '', $symbol$: raw.$symbol$ };

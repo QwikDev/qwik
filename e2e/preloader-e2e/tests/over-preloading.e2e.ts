@@ -148,10 +148,6 @@ test.describe('over-preloading', () => {
     }) => {
       expect(Object.keys(getManifest().bundles).filter(holdsCoreBindHandler)).not.toEqual([]);
       const fetched = await chunksFetchedByClick(page, CONDITIONAL_CHAIN);
-      test.fail(
-        true,
-        "on main, the first click's chunks bring core's bind:value and bind:checked handlers, which this page never uses"
-      );
       expect(fetched.map(bundleFile).filter(holdsCoreBindHandler)).toEqual([]);
     });
   });

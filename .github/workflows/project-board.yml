@@ -9,9 +9,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: project-board-${{ github.event.pull_request.number || github.event.issue.number }}
-
 jobs:
   reconcile:
     name: Move IMPORTANT cards on the Qwik Development board
@@ -19,6 +16,9 @@ jobs:
       (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
       && (!github.event.label || github.event.label.name == 'IMPORTANT')
     runs-on: ubuntu-latest
+    concurrency:
+      group: project-board
+      queue: max
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -115,7 +115,7 @@ jobs:
               return option.id;
             };
 
-            const reconcile = async (content, column, linked = false) => {
+            const reconcile = async (content, column) => {
               if (!inThisRepo(content)) return;
               const existing = content.projectItems.nodes.find((item) => item.project.id === project.id);
               if (!column) {
@@ -129,9 +129,7 @@ jobs:
                 core.info(`#${content.number}: archived`);
                 return;
               }
-              if (existing && !existing.isArchived && (linked || existing.status?.name === column)) {
-                return;
-              }
+              if (existing && !existing.isArchived && existing.status?.name === column) return;
               let itemId = existing?.id;
               if (!existing) {
                 const added = await github.graphql(
@@ -169,11 +167,11 @@ jobs:
             if (item.__typename === 'PullRequest') {
               await reconcile(item, prColumn(item));
               for (const issue of item.closingIssuesReferences.nodes) {
-                await reconcile(issue, issueColumn(issue, true), true);
+                await reconcile(issue, issueColumn(issue, true));
               }
             } else {
               await reconcile(item, issueColumn(item));
               for (const pr of item.closedByPullRequestsReferences.nodes) {
-                await reconcile(pr, prColumn(pr), true);
+                await reconcile(pr, prColumn(pr));
               }
             }

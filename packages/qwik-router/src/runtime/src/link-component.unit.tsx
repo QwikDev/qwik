@@ -478,3 +478,19 @@ describe.each([
     expect(onMouseOverMock).not.toHaveBeenCalled();
   });
 });
+
+it('shares the intent handlers of all links instead of serializing them per link', async () => {
+  const TwoLinksRoot = component$(() => {
+    return (
+      <QwikRouterMockProvider>
+        <Link href="/test">One</Link>
+        <Link href="/test">Two</Link>
+      </QwikRouterMockProvider>
+    );
+  });
+  const { document } = await ssrRenderToDom(<TwoLinksRoot />, { debug });
+  const [first, second] = Array.from(document.querySelectorAll('a'));
+
+  expect(first.getAttribute('q-e:pointerenter')).toBeTruthy();
+  expect(second.getAttribute('q-e:pointerenter')).toBe(first.getAttribute('q-e:pointerenter'));
+});

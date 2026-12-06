@@ -3,16 +3,28 @@ import { preloadRouteBundles } from './client-navigate';
 import { prefetchRoute } from './prefetch-route';
 import { findRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, matchRouteTree } from './routing';
-import { useDocumentHead, useLocation, useNavigate } from './use-functions';
+import { useLocation, useNavigate } from './use-functions';
 import { getClientNavPath, shouldPreload } from './utils';
 
 const INTENT_PRIORITY = 0.9;
+
+// Capture-free, so every link shares it instead of serializing its own copy.
+const handleDataPrefetch = $((_: any, elm: HTMLAnchorElement) => {
+  if ((navigator as any).connection?.saveData) {
+    return;
+  }
+
+  if (elm && elm.href) {
+    const url = new URL(elm.href);
+    const manifestHash = elm.closest('[q\\:manifest-hash]')?.getAttribute('q:manifest-hash');
+    prefetchRoute(url, true, 0.8, manifestHash || 'dev', false);
+  }
+});
 
 /** @public */
 export const Link = component$<LinkProps>((props) => {
   const nav = useNavigate();
   const loc = useLocation();
-  const head = useDocumentHead();
   const originalHref = props.href;
   const {
     onClick$,
@@ -91,19 +103,6 @@ export const Link = component$<LinkProps>((props) => {
       })
     : null;
 
-  const handleDataPrefetch = shouldPrefetchData
-    ? $((_: any, elm: HTMLAnchorElement) => {
-        if ((navigator as any).connection?.saveData) {
-          return;
-        }
-
-        if (elm && elm.href) {
-          const url = new URL(elm.href);
-          prefetchRoute(url, true, 0.8, head.manifestHash, false);
-        }
-      })
-    : null;
-
   const preventDefault = clientNavPath
     ? sync$((event: MouseEvent) => {
         if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
@@ -112,16 +111,14 @@ export const Link = component$<LinkProps>((props) => {
       })
     : null;
 
-  const prefetchData = $(async (_: any, elm: HTMLAnchorElement) => {
-    handleDataPrefetch?.(null, elm);
-  });
+  const prefetchData = shouldPrefetchData ? handleDataPrefetch : null;
 
   const onEnterKeyDown = $((event: KeyboardEvent, element: HTMLAnchorElement) => {
     if (event.key !== 'Enter') {
       return;
     }
     if (prefetchDataProp === 'commit') {
-      prefetchData(null, element);
+      prefetchData?.(null, element);
     }
     if (prefetchBundlesProp === 'commit') {
       handleBundlePrefetch?.(null, element);

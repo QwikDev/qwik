@@ -8,6 +8,7 @@ export default extendConfig(baseConfig, () => {
       ssr: true,
       rolldownOptions: {
         input: ["src/entry.deno.ts"],
+        external: [/^jsr:/],
       },
       minify: false,
     },

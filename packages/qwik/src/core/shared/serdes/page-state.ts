@@ -3,9 +3,9 @@ import type { RootScan, StateCursor } from './state-scan';
 
 /** The page's state reader and what it read so far. */
 export type PageState = {
-  cursor: StateCursor;
-  scans: Map<number, RootScan>;
-  scanRoot: (rootId: number) => RootScan;
+  $cursor$: StateCursor;
+  $scans$: Map<number, RootScan>;
+  $scanRoot$: (rootId: number) => RootScan;
 };
 
 export const pageStates = /*#__PURE__*/ registerSingleton(
@@ -17,9 +17,9 @@ export const getPageState = (container: object): PageState | undefined => pageSt
 
 /** The scan of root `rootId`, read once per page. */
 export const getRootScan = (state: PageState, rootId: number): RootScan => {
-  let scan = state.scans.get(rootId);
+  let scan = state.$scans$.get(rootId);
   if (!scan) {
-    state.scans.set(rootId, (scan = state.scanRoot(rootId)));
+    state.$scans$.set(rootId, (scan = state.$scanRoot$(rootId)));
   }
   return scan;
 };
@@ -31,27 +31,27 @@ export const rootOf = /*#__PURE__*/ registerSingleton(
 );
 
 /** The page root being restored, so that the values written inline in it map to it. */
-const restoring = /*#__PURE__*/ registerSingleton('restoringRoot', () => ({ id: -1 }));
+const restoring = /*#__PURE__*/ registerSingleton('restoringRoot', () => ({ $id$: -1 }));
 
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' && value !== null) || typeof value === 'function';
 
 /** Notes a value restored inside the page root being restored. */
 export const noteInlineValue = (value: unknown): void => {
-  if (restoring.id !== -1 && isObjectLike(value) && !rootOf.has(value)) {
-    rootOf.set(value, restoring.id);
+  if (restoring.$id$ !== -1 && isObjectLike(value) && !rootOf.has(value)) {
+    rootOf.set(value, restoring.$id$);
   }
 };
 
 /** Around a restore of root `rootId` of the page's state; returns what `endRootRestore` takes. */
 export const beginRootRestore = (rootId: number): number => {
-  const outer = restoring.id;
-  restoring.id = rootId;
+  const outer = restoring.$id$;
+  restoring.$id$ = rootId;
   return outer;
 };
 
 export const endRootRestore = (outer: number): void => {
-  restoring.id = outer;
+  restoring.$id$ = outer;
 };
 
 /** Notes that `value` is root `rootId` of the page's state. */

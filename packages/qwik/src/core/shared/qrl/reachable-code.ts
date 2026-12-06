@@ -7,21 +7,21 @@ import type { QRLInternal } from './qrl-class';
 import type { Container } from '../types';
 import { OnRenderProp } from '../utils/markers';
 import { getSymbolHash, isQrl } from './qrl-utils';
+import { qrlCaptureRootIds } from './capture-deltas';
 
 /** A QRL found in the state, enough to load its code, or a live one to resolve. */
 export type FoundQrl = { $chunk$: string; $symbol$: string; $qrl$?: QRLInternal };
 
 export type ReachableCode = {
   /** Handlers, tasks, computeds and inline QRLs the run can reach. */
-  logic: FoundQrl[];
+  $logic$: FoundQrl[];
   /** Chunks the logic's code can make, handlers left out: they wait for an event. */
-  logicChunks: string[];
+  $logicChunks$: string[];
   /** Chunks of the render functions of the components that may render. */
-  renderChunks: string[];
+  $renderChunks$: string[];
 };
 
 const enum ChunkKind {
-  Unknown = 0,
   Handler = 1,
   Render = 3,
 }
@@ -32,32 +32,6 @@ const stripDot = (chunk: string) => (chunk.startsWith('./') ? chunk.slice(2) : c
 const chunkOf = (found: FoundQrl): string => {
   const inGraph = getChunkInGraph(getSymbolHash(found.$symbol$))?.qrlChunks[0];
   return stripDot(inGraph || found.$chunk$);
-};
-
-/** Root ids in a QRL's serialized captures: `chunk#symbolDelta#deltas` or bare deltas. */
-export const captureRootIds = (captures: string): number[] => {
-  const ids: number[] = [];
-  const firstHash = captures.indexOf('#');
-  const secondHash = firstHash === -1 ? -1 : captures.indexOf('#', firstHash + 1);
-  if (firstHash !== -1 && secondHash === -1) {
-    return ids;
-  }
-  let previous: number | undefined =
-    firstHash === -1
-      ? undefined
-      : Number(captures.slice(0, firstHash)) + Number(captures.slice(firstHash + 1, secondHash));
-  let start = firstHash === -1 ? 0 : secondHash + 1;
-  for (let i = start; i <= captures.length; i++) {
-    if (i === captures.length || captures.charCodeAt(i) === 32) {
-      if (i > start) {
-        const delta = Number(captures.slice(start, i));
-        previous = previous === undefined ? delta : previous + delta;
-        ids.push(previous);
-      }
-      start = i + 1;
-    }
-  }
-  return ids;
 };
 
 /** The render function of the component at `host`, read from the state without restoring it. */
@@ -74,12 +48,12 @@ const renderOf = (container: Container, state: PageState, host: unknown): FoundQ
     return null;
   }
   const scan = getRootScan(state, Number(raw));
-  return scan.qrls.length ? qrlAt(state, scan.qrls, 0) : null;
+  return scan.$qrls$.length ? qrlAt(state, scan.$qrls$, 0) : null;
 };
 
 const qrlAt = (state: PageState, qrls: number[], i: number): FoundQrl => ({
-  $chunk$: state.cursor.$rootString$(qrls[i]) || '',
-  $symbol$: state.cursor.$rootString$(qrls[i + 1]) || '',
+  $chunk$: state.$cursor$.$rootString$(qrls[i]) || '',
+  $symbol$: state.$cursor$.$rootString$(qrls[i + 1]) || '',
 });
 
 /**
@@ -116,7 +90,7 @@ export const startFromValues = (
     qrls.push({ $chunk$: qrl.$chunk$ || '', $symbol$: qrl.$symbol$, $qrl$: qrl });
     const captures = qrl.$captures$;
     if (typeof captures === 'string') {
-      roots.push(...captureRootIds(captures));
+      roots.push(...qrlCaptureRootIds(captures));
     } else if (captures) {
       stack.push(...captures);
     }
@@ -148,11 +122,11 @@ export const findReachableCode = (
       }
       seenRoots.add(rootId);
       const scan = getRootScan(state, rootId);
-      for (let i = 0; i < scan.qrls.length; i += 2) {
-        logic.push(qrlAt(state, scan.qrls, i));
+      for (let i = 0; i < scan.$qrls$.length; i += 2) {
+        logic.push(qrlAt(state, scan.$qrls$, i));
       }
-      for (let i = 0; i < scan.hosts.length; i++) {
-        const host = scan.hosts[i];
+      for (let i = 0; i < scan.$hosts$.length; i++) {
+        const host = scan.$hosts$[i];
         const key = Array.isArray(host) ? host.join(' ') : host;
         if (!seenHosts.has(key)) {
           seenHosts.add(key);
@@ -160,59 +134,51 @@ export const findReachableCode = (
           render && renders.push(render);
         }
       }
-      for (let i = 0; i < scan.refs.length; i++) {
-        stack.push(scan.refs[i]);
-      }
+      stack.push(...scan.$refs$);
     }
   }
   return chunksOf(logic, renders);
 };
 
 const chunksOf = (logic: FoundQrl[], renders: FoundQrl[]): ReachableCode => {
-  const logicChunks = new Set<string>();
-  const madeFollowed = new Set<string>();
-  const addMade = (chunk: string) => {
-    if (madeFollowed.has(chunk)) {
+  const followed = new Set<string>();
+  const logicChunks: string[] = [];
+  const follow = (chunk: string, isMade?: boolean) => {
+    if (followed.has(chunk)) {
       return;
     }
-    madeFollowed.add(chunk);
+    followed.add(chunk);
+    if (isMade) {
+      logicChunks.push(chunk);
+    }
     const made = getChunkInGraph(chunk)?.qrlChunks;
     for (let i = 0; made && i < made.length; i++) {
       if (getChunkInGraph(made[i])?.kind !== ChunkKind.Handler) {
-        logicChunks.add(made[i]);
-        addMade(made[i]);
+        follow(made[i], true);
       }
     }
   };
   const symbols = new Set<string>();
   const uniqueLogic: FoundQrl[] = [];
   const addLogic = (found: FoundQrl) => {
-    if (!found.$symbol$ || (symbols.has(found.$symbol$) && !found.$qrl$)) {
-      return;
+    if (found.$symbol$ && (!symbols.has(found.$symbol$) || found.$qrl$)) {
+      symbols.add(found.$symbol$);
+      uniqueLogic.push(found);
+      follow(chunkOf(found));
     }
-    symbols.add(found.$symbol$);
-    uniqueLogic.push(found);
-    addMade(chunkOf(found));
   };
   for (let i = 0; i < logic.length; i++) {
     addLogic(logic[i]);
   }
-  const renderChunks = new Set<string>();
+  const renderChunks: string[] = [];
   for (let i = 0; i < renders.length; i++) {
     const chunk = chunkOf(renders[i]);
-    const kind = getChunkInGraph(chunk)?.kind ?? ChunkKind.Unknown;
-    if (kind === ChunkKind.Render || kind === ChunkKind.Unknown) {
-      renderChunks.add(chunk);
+    const kind = getChunkInGraph(chunk)?.kind;
+    if (!kind || kind === ChunkKind.Render) {
+      renderChunks.push(chunk);
     } else {
       addLogic(renders[i]);
     }
   }
-  for (let i = 0; i < uniqueLogic.length; i++) {
-    logicChunks.delete(chunkOf(uniqueLogic[i]));
-  }
-  return {
-    logic: uniqueLogic,
-    logicChunks: Array.from(logicChunks),
-    renderChunks: Array.from(renderChunks),
-  };
+  return { $logic$: uniqueLogic, $logicChunks$: logicChunks, $renderChunks$: renderChunks };
 };

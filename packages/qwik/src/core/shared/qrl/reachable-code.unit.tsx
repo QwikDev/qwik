@@ -14,17 +14,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DomContainer } from '../../client/dom-container';
 import type { PreloaderGlobal } from '../../preloader/bridge';
 import { getPageState } from '../serdes/page-state';
-import {
-  captureRootIds,
-  findReachableCode,
-  startFromValues,
-  type FoundQrl,
-} from './reachable-code';
+import { qrlCaptureRootIds } from './capture-deltas';
+import { findReachableCode, startFromValues, type FoundQrl } from './reachable-code';
 
 /** The roots a click on `button` starts from: the handler's captures and its element's items. */
 const clickRoots = (button: Element): number[] => {
   const handler = button.getAttribute('q-e:click')!;
-  const roots = captureRootIds(handler.slice(handler.lastIndexOf('#') + 1));
+  const roots = qrlCaptureRootIds(handler.slice(handler.lastIndexOf('#') + 1));
   const items = button.getAttribute('q:ps') ?? button.getAttribute('q:p');
   if (items) {
     roots.push(...items.split(' ').map(Number));
@@ -39,7 +35,8 @@ const searchClick = async (jsx: any, selector = 'button') => {
   return { container, document, code, roots };
 };
 
-const symbolsOf = (code: { logic: { $symbol$: string }[] }) => code.logic.map((q) => q.$symbol$);
+const symbolsOf = (code: { $logic$: { $symbol$: string }[] }) =>
+  code.$logic$.map((q) => q.$symbol$);
 
 describe('server-written state', () => {
   afterEach(() => {
@@ -111,7 +108,7 @@ describe('server-written state', () => {
 
       const { code } = await searchClick(<App />);
 
-      expect(code.renderChunks.length).toBeGreaterThan(0);
+      expect(code.$renderChunks$.length).toBeGreaterThan(0);
       expect(symbolsOf(code).some((s) => s.includes('Panel_component'))).toBe(false);
     });
   });
@@ -134,8 +131,8 @@ describe('server-written state', () => {
 
       const { code } = await searchClick(<App />);
 
-      expect(code.logicChunks).toContain('save.js');
-      expect(code.logicChunks).not.toContain('child-click.js');
+      expect(code.$logicChunks$).toContain('save.js');
+      expect(code.$logicChunks$).not.toContain('child-click.js');
     });
 
     it("counts a chunk holding logic and a render function as logic: the 'single' strategy's one chunk is logic", async () => {
@@ -156,14 +153,14 @@ describe('server-written state', () => {
 
       const { code } = await searchClick(<Toggle />);
 
-      expect(code.renderChunks).toEqual([]);
+      expect(code.$renderChunks$).toEqual([]);
       expect(symbolsOf(code).some((s) => s.includes('Panel_component'))).toBe(true);
     });
 
     it("lists only a QRL's own chunk before the bundle graph loads: a handler capturing total lists total's chunk alone", async () => {
       const { code } = await searchClick(<App />);
 
-      expect(code.logicChunks).toEqual([]);
+      expect(code.$logicChunks$).toEqual([]);
       expect(symbolsOf(code).some((s) => s.includes('useComputed'))).toBe(true);
     });
   });
@@ -176,7 +173,7 @@ describe('server-written state', () => {
         return <button onClick$={() => console.warn(store.total.value)}>total</button>;
       });
       const { container, code, roots } = await searchClick(<Cart />);
-      const cursor = getPageState(container)!.cursor;
+      const cursor = getPageState(container)!.$cursor$;
       const open = vi.spyOn(cursor, '$open$');
 
       const again = findReachableCode(container as DomContainer, roots);
@@ -244,8 +241,8 @@ describe('values the browser made or passed on', () => {
 
     const code = searchFrom(container as DomContainer, [{ doubled }, doubled]);
 
-    expect(code.logic).toHaveLength(1);
-    expect(code.logic[0].$symbol$).toContain('createComputed');
+    expect(code.$logic$).toHaveLength(1);
+    expect(code.$logic$[0].$symbol$).toContain('createComputed');
   });
 
   it('never looks inside a value the browser made: a handler capturing a browser-made array reads none of its items or keys', async () => {

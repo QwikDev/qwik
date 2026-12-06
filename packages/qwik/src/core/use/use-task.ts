@@ -27,7 +27,7 @@ import { cleanupAsyncDestroyable } from './utils/destroyable';
 import { cleanupFn, trackFn } from './utils/tracker';
 import { Brand, brandClass, hasBrand } from '../shared/utils/brand';
 import { isBrowser } from '@qwik.dev/core/build';
-import { codeStartOf, WaitFor, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /** @internal */
 export const enum TaskFlags {
@@ -202,8 +202,7 @@ export const runTask = (
       }
       return runTaskNow(task, container, host);
     },
-    (error) => container.handleError(error, host, CatchPhase.Hook),
-    WaitFor.Task
+    (error) => container.handleError(error, host, CatchPhase.Hook)
   );
   if (isPromise(waiting)) {
     task.$taskPromise$ = waiting;

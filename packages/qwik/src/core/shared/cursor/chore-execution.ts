@@ -6,7 +6,7 @@ import type { OnRenderFn } from '../component.public';
 import type { Props } from '../jsx/jsx-runtime';
 import type { QRLInternal } from '../qrl/qrl-class';
 import { isQrl } from '../qrl/qrl-utils';
-import { renderStartOf, WaitFor, whenCodeReady } from '../qrl/wait-for-code';
+import { renderStartOf, whenCodeReady } from '../qrl/wait-for-code';
 import { collectComputedLoads } from '../serdes/loading-holder';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
 import { ELEMENT_SEQ, ELEMENT_PROPS, OnRenderProp, QScopedStyle } from '../utils/markers';
@@ -282,13 +282,13 @@ function executeComponentFunction(
         return diff();
       }
       const start = renderStartOf(container, host, componentFn, props);
-      start.loads = loads;
+      start.$loads$ = loads;
       return whenCodeReady(
         container,
         start,
         diff,
         (error) => container.handleError(error, host),
-        WaitFor.Render
+        true
       );
     },
     (err: any) => {

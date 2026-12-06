@@ -116,15 +116,15 @@ const reachOf = (cursor: StateCursor, rootId: number) => {
   let hosts = 0;
   while (stack.length) {
     const scan = scanRoot(cursor, stack.pop()!);
-    tasks += scan.isTask ? 1 : 0;
-    hosts += scan.hosts.length;
-    for (let i = 0; i < scan.qrls.length; i += 2) {
-      qrls.add(`${cursor.$rootString$(scan.qrls[i])}#${cursor.$rootString$(scan.qrls[i + 1])}`);
+    tasks += scan.$isTask$ ? 1 : 0;
+    hosts += scan.$hosts$.length;
+    for (let i = 0; i < scan.$qrls$.length; i += 2) {
+      qrls.add(`${cursor.$rootString$(scan.$qrls$[i])}#${cursor.$rootString$(scan.$qrls$[i + 1])}`);
     }
-    for (let i = 0; i < scan.refs.length; i++) {
-      if (!seen.has(scan.refs[i])) {
-        seen.add(scan.refs[i]);
-        stack.push(scan.refs[i]);
+    for (let i = 0; i < scan.$refs$.length; i++) {
+      if (!seen.has(scan.$refs$[i])) {
+        seen.add(scan.$refs$[i]);
+        stack.push(scan.$refs$[i]);
       }
     }
   }
@@ -162,24 +162,24 @@ describe('server-written state', () => {
         return <button onClick$={() => count.value++}>few</button>;
       });
       const { container } = await ssrRenderToDom(<Counter />);
-      const { cursor } = getPageState(container)!;
+      const { $cursor$: cursor } = getPageState(container)!;
       const scans = scanEvery(cursor, rootsOf(container).count);
-      const withHosts = scans.filter((scan) => scan.hosts.length);
+      const withHosts = scans.filter((scan) => scan.$hosts$.length);
 
       expect(withHosts).toHaveLength(1);
-      expect(withHosts[0].refs).toEqual([]);
-      const [host] = withHosts[0].hosts;
+      expect(withHosts[0].$refs$).toEqual([]);
+      const [host] = withHosts[0].$hosts$;
       const vnode = vnode_isVNode(host) ? host : container.vNodeLocate(host as any);
       expect(container.getHostProp(vnode as any, OnRenderProp)).toBeTruthy();
     });
 
     it("reads a QRL's chunk, symbol and captures from its text: '7#1#3 1' lists roots 11 and 12", () => {
-      const scan: RootScan = { refs: [], qrls: [], hosts: [], isTask: false };
+      const scan: RootScan = { $refs$: [], $qrls$: [], $hosts$: [], $isTask$: false };
 
       scanQrlText(scan, '7#1#3 1');
 
-      expect(scan.qrls).toEqual([7, 8]);
-      expect(scan.refs).toEqual([11, 12]);
+      expect(scan.$qrls$).toEqual([7, 8]);
+      expect(scan.$refs$).toEqual([11, 12]);
     });
   });
 
@@ -213,7 +213,7 @@ describe('server-written state', () => {
         [],
       ];
 
-      expect(scanRoot(jsonCursor(data), 0).refs).toEqual([3]);
+      expect(scanRoot(jsonCursor(data), 0).$refs$).toEqual([3]);
     });
 
     it("skips the items an entry names: a computed's owner, item 3, is not listed", () => {
@@ -230,8 +230,8 @@ describe('server-written state', () => {
 
       const scan = scanRoot(jsonCursor(data), 0);
 
-      expect(scan.refs).toEqual([]);
-      expect(scan.qrls).toEqual([1, 2]);
+      expect(scan.$refs$).toEqual([]);
+      expect(scan.$qrls$).toEqual([1, 2]);
     });
   });
 
@@ -246,7 +246,7 @@ describe('server-written state', () => {
       const { count, restored } = rootsOf(container);
       const restoredBefore = restored();
 
-      scanEvery(getPageState(container)!.cursor, count);
+      scanEvery(getPageState(container)!.$cursor$, count);
 
       expect(restored()).toBe(restoredBefore);
     });
@@ -280,7 +280,7 @@ describe('server-written state', () => {
 
       void (container as any).$state$[1];
 
-      expect(state.scans.get(1)).toEqual(scanBefore);
+      expect(state.$scans$.get(1)).toEqual(scanBefore);
     });
 
     it('scans it before a value set from outside overwrites it: setting root 1 keeps the scan from before the write', async () => {
@@ -288,7 +288,7 @@ describe('server-written state', () => {
 
       (container as any).$state$[1] = 'replaced';
 
-      expect(state.scans.get(1)).toEqual(scanBefore);
+      expect(state.$scans$.get(1)).toEqual(scanBefore);
     });
   });
 });

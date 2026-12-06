@@ -298,8 +298,10 @@ Out-of-order (OOOS) invariants:
 A handler, a task and a component's diff run only once the logic they can reach is loaded
 (`shared/qrl/wait-for-code.ts`), so a sync read of a computed never starts them over. Keep:
 
-- Every wait goes through `whenCodeReady`: it runs synchronously when nothing is missing, chains
-  events so they run in order, hints render functions and gives up after `CODE_WAIT_TIMEOUT`.
+- Every wait goes through `whenCodeReady`: it runs synchronously when nothing is missing, hints
+  render functions and gives up after `CODE_WAIT_TIMEOUT`. Clicks stay in order through Qwik
+  Loader's queue, which waits for a handler's promise.
+- Capture and QRL root ids are parsed in one place, `shared/qrl/capture-deltas.ts`.
 - The search (`shared/qrl/reachable-code.ts`) reads the page's state through `StateCursor`
   (`shared/serdes/state-scan.ts`) and never restores anything. A new serialized type or payload item
   needs its `SKIPPED_ITEMS` entry; a new state form only needs a cursor.
@@ -311,9 +313,11 @@ A handler, a task and a component's diff run only once the logic they can reach 
   render, before its diff, covers what the component holds and the computeds it made
   (`computedsMadeBy`, noted in `ownedByRenderingComponent`). A computed a timer makes is not
   covered.
-- Only computeds and serializer signals are read synchronously; the wait covers them through
-  `settleComputedLoads` (`shared/serdes/loading-holder.ts`). Keep that module free of imports that
-  reach `serdes/constants.ts`: the handler runner loads early in core's import cycle.
+- Only computeds and serializer signals are read synchronously; the wait covers the computed loads
+  a run's own restores start, gathered by `collectComputedLoads` (`shared/serdes/loading-holder.ts`).
+  Waiting on every load in flight instead held a Link click behind another click's chunk. Keep
+  `loading-holder.ts` and `page-state.ts` free of imports that reach `serdes/constants.ts`: the
+  handler runner loads early in core's import cycle.
 - Spec tests that need code to arrive late use `tests/held-code.ts`; a handler must log a marker
   before the read, or a second run doesn't show.
 

@@ -45,12 +45,12 @@ export interface StateCursor {
 /** What one root reaches in one step. */
 export type RootScan = {
   /** Roots it refers to: values, QRL captures, effect consumers that are not components. */
-  refs: number[];
+  $refs$: number[];
   /** Its QRLs, as pairs of chunk and symbol root ids. */
-  qrls: number[];
+  $qrls$: number[];
   /** Components that render when it changes: vnode refs, or restored vnodes. */
-  hosts: unknown[];
-  isTask: boolean;
+  $hosts$: unknown[];
+  $isTask$: boolean;
 };
 
 /**
@@ -119,7 +119,7 @@ const isEffectSubscription = (type: TypeIds) =>
 
 const walkItem = (cursor: StateCursor, scan: RootScan, kind: ItemKind): void => {
   if (kind === ItemKind.Root) {
-    scan.refs.push(cursor.$id$);
+    scan.$refs$.push(cursor.$id$);
   } else if (kind === ItemKind.Qrl) {
     scanQrlText(scan, cursor.$qrlText$);
   } else if (kind === ItemKind.Array) {
@@ -167,7 +167,7 @@ const walkConsumer = (
 ): void => {
   if (kind === ItemKind.Host) {
     if (isComponent) {
-      scan.hosts.push(cursor.$host$);
+      scan.$hosts$.push(cursor.$host$);
     }
     return;
   }
@@ -175,9 +175,9 @@ const walkConsumer = (
     const rootId = cursor.$id$;
     const host = cursor.$rootHost$(rootId);
     if (host == null) {
-      scan.refs.push(rootId);
+      scan.$refs$.push(rootId);
     } else if (isComponent) {
-      scan.hosts.push(host);
+      scan.$hosts$.push(host);
     }
     return;
   }
@@ -186,11 +186,11 @@ const walkConsumer = (
 
 /** What root `rootId` reaches in one step, read without restoring anything. */
 export const scanRoot = (cursor: StateCursor, rootId: number): RootScan => {
-  const scan: RootScan = { refs: [], qrls: [], hosts: [], isTask: false };
+  const scan: RootScan = { $refs$: [], $qrls$: [], $hosts$: [], $isTask$: false };
   if (cursor.$open$(rootId)) {
     try {
       const kind = cursor.$next$();
-      scan.isTask = kind === ItemKind.Typed && cursor.$type$ === TypeIds.Task;
+      scan.$isTask$ = kind === ItemKind.Typed && cursor.$type$ === TypeIds.Task;
       walkItem(cursor, scan, kind);
     } finally {
       cursor.$close$();
@@ -210,7 +210,7 @@ export const scanQrlText = (scan: RootScan, text: string): void => {
   const symbolRootId =
     chunkRootId +
     Number(secondHash === -1 ? text.slice(firstHash + 1) : text.slice(firstHash + 1, secondHash));
-  scan.qrls.push(chunkRootId, symbolRootId);
+  scan.$qrls$.push(chunkRootId, symbolRootId);
   if (secondHash === -1) {
     return;
   }
@@ -220,7 +220,7 @@ export const scanQrlText = (scan: RootScan, text: string): void => {
     if (i === text.length || text.charCodeAt(i) === 32) {
       if (i > start) {
         previous += Number(text.slice(start, i));
-        scan.refs.push(previous);
+        scan.$refs$.push(previous);
       }
       start = i + 1;
     }
@@ -341,9 +341,9 @@ export class JsonStateCursor implements StateCursor {
 
 export const setPageStateCursor = (container: object, cursor: StateCursor): void => {
   pageStates.set(container, {
-    cursor,
-    scans: new Map(),
-    scanRoot: (rootId) => scanRoot(cursor, rootId),
+    $cursor$: cursor,
+    $scans$: new Map(),
+    $scanRoot$: (rootId) => scanRoot(cursor, rootId),
   });
 };
 
@@ -359,10 +359,13 @@ export const beforeRootRestore = (
   rootId: number
 ): number | null => {
   const state = pageStates.get(container);
-  if (!state || (state.cursor !== source && (state.cursor as JsonStateCursor).$data$ !== source)) {
+  if (
+    !state ||
+    (state.$cursor$ !== source && (state.$cursor$ as JsonStateCursor).$data$ !== source)
+  ) {
     return null;
   }
-  if (state.cursor !== source) {
+  if (state.$cursor$ !== source) {
     getRootScan(state, rootId);
   }
   return beginRootRestore(rootId);

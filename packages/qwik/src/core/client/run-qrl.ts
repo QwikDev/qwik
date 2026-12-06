@@ -17,7 +17,7 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
-import { codeStartOf, WaitFor, whenCodeReady } from '../shared/qrl/wait-for-code';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 import { collectComputedLoads } from '../shared/serdes/loading-holder';
 import { startFromValues } from '../shared/qrl/reachable-code';
 
@@ -63,13 +63,12 @@ export function runEventHandlerQRL(
       hostElement.props?.[ITERATION_ITEM_MULTI],
     ];
     for (let i = 0; i < rawItems.length; i++) {
-      typeof rawItems[i] === 'string'
-        ? start.roots.push(...itemRootIds(rawItems[i]))
-        : startFromValues(
-            Array.isArray(rawItems[i]) ? (rawItems[i] as unknown[]) : [rawItems[i]],
-            start.roots,
-            start.qrls
-          );
+      const raw = rawItems[i];
+      if (typeof raw === 'string') {
+        start.$roots$.push(parseInt(raw, 10));
+      } else if (raw != null) {
+        startFromValues(Array.isArray(raw) ? raw : [raw], start.$roots$, start.$qrls$);
+      }
     }
   }
   if (hostElement.flags & VNodeFlags.HasIterationItems) {
@@ -93,7 +92,7 @@ export function runEventHandlerQRL(
     loads.push(...itemLoads);
   }
   if (start) {
-    start.loads = loads;
+    start.$loads$ = loads;
   }
 
   const reportImportError = (err: unknown) => {
@@ -117,24 +116,8 @@ export function runEventHandlerQRL(
         return container.handleError(err, hostElement, CatchPhase.Event);
       }
     );
-  return start ? whenCodeReady(container, start, run, reportImportError, WaitFor.Event) : run();
+  return start ? whenCodeReady(container, start, run, reportImportError) : run();
 }
-
-/** Root ids of an element's iteration items, while they are still serialized. */
-const itemRootIds = (raw: unknown): number[] => {
-  if (typeof raw !== 'string') {
-    return [];
-  }
-  const ids: number[] = [];
-  const parts = raw.split(' ');
-  for (let i = 0; i < parts.length; i++) {
-    const id = parseInt(parts[i], 10);
-    if (id >= 0) {
-      ids.push(id);
-    }
-  }
-  return ids;
-};
 
 /**
  * This is called by qwik-loader to run a QRL. It has to be synchronous when possible.

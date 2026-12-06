@@ -497,10 +497,12 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       // and adding an import + wrapper to every QRL bundle. Qwik has its own
       // preloader, so the helper is pure overhead. `build.modulePreload: false`
       // does NOT disable this — see https://github.com/vitejs/vite/issues/18551.
+      // Keep Vite's helper when a lazy import needs to load a split stylesheet.
       if (
         viteCommand === 'build' &&
         !qwikViteOpts.csr &&
-        qwikPlugin.getOptions().target === 'client'
+        qwikPlugin.getOptions().target === 'client' &&
+        !config.build.cssCodeSplit
       ) {
         const names = ['vite:build-import-analysis', 'native:import-analysis-build'];
         const plugins = config.plugins as VitePlugin[];

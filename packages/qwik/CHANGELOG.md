@@ -1,5 +1,13 @@
 # @builder.io/qwik
 
+## 1.20.5
+
+### Patch Changes
+
+- 🐞🩹 prevent unintended server-prefixed functions from becoming callable remotely (by [@Varixo](https://github.com/Varixo) in [`b671e5a`](https://github.com/QwikDev/qwik/commit/b671e5a014683b20e04b6e9ad1e7bdda22888f9a))
+
+- 🐞🩹 discard unsafe object keys when deserializing Qwik state (by [@Varixo](https://github.com/Varixo) in [`0754fd5`](https://github.com/QwikDev/qwik/commit/0754fd5751e27b50c1809a975ef728a12d18cdfc))
+
 ## 1.20.4
 
 ### Patch Changes

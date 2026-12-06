@@ -1,5 +1,12 @@
 # @qwik.dev/core
 
+## 2.0.0-rc.7
+
+### Patch Changes
+
+- Updated dependencies [[`68127b8`](https://github.com/QwikDev/qwik/commit/68127b8a22c5f54d4a4c5c11412aae0964b1ba5f)]:
+  - @qwik.dev/optimizer@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Major Changes

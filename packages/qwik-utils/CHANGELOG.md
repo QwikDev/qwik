@@ -1,5 +1,12 @@
 # @qwik.dev/utils
 
+## 2.0.0-rc.7
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @qwik.dev/core@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Patch Changes

@@ -34,7 +34,8 @@ for (const type of ['empty', 'playground'] as QwikProjectType[]) {
         }
         config.cleanupFn();
       };
-    });
+      // scaffolding installs dependencies, too slow for the 10s default
+    }, DEFAULT_TIMEOUT);
 
     if (type === 'playground') {
       test(

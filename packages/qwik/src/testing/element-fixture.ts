@@ -110,11 +110,12 @@ export async function trigger(
       container = getDomContainer(element as HTMLElement);
     }
 
-    const { bubbles = true, cancelable = true, ...rest } = eventPayload ?? {};
+    const { bubbles = true, cancelable = true, target, ...rest } = eventPayload ?? {};
     event = new Event(eventName, {
       bubbles,
       cancelable,
     });
+    Object.defineProperty(event, 'target', { value: target ?? element });
     Object.assign(event, rest);
     for (let i = 0; i < scopedEventNames.length; i++) {
       const { scope, scopedKebabName } = scopedEventNames[i];

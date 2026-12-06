@@ -222,6 +222,77 @@ describe.each([
     (globalThis as any).logs = undefined;
   });
 
+  it("an event's target is the element it fired on: a click on a button gives that button", async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          id="save"
+          onClick$={(event) => {
+            (globalThis as any).logs.push((event.target as Element | null)?.id);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click');
+
+    expect((globalThis as any).logs).toEqual(['save']);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a bubbling event keeps its target: a click on a button that its parent div handles gives the button', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          id="toolbar"
+          onClick$={(event) => {
+            (globalThis as any).logs.push((event.target as Element | null)?.id);
+          }}
+        >
+          <button id="save"></button>
+        </div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click');
+
+    expect((globalThis as any).logs).toEqual(['save']);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a target in the payload replaces the default: a focusout with a target and a relatedTarget gives both to the handler', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          id="date"
+          onFocusOut$={(event) => {
+            (globalThis as any).logs.push([
+              (event.target as Element | null)?.id,
+              (event.relatedTarget as Element | null)?.id,
+            ]);
+          }}
+        >
+          <input id="day" />
+          <input id="year" />
+        </div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#date', 'focusout', {
+      target: document.querySelector('#day'),
+      relatedTarget: document.querySelector('#year'),
+    });
+
+    expect((globalThis as any).logs).toEqual([['day', 'year']]);
+    (globalThis as any).logs = undefined;
+  });
+
   it("an event settles without waiting for other events' pending handlers: a click on an element with no handler settles while another click's handler is pending", async () => {
     holdPendingClick();
     const Cmp = component$(() => {

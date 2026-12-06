@@ -444,10 +444,8 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       return updatedViteConfig;
     },
 
-    configEnvironment(name: string, _config: EnvironmentOptions, _env: ConfigEnv) {
-      // Use environment name to distinguish server vs client — config.consumer is not yet set
-      // at the time this hook is called. Adapters may add their own server environment (e.g. `ssg`
-      // for static generation), which needs the same server treatment as `ssr`.
+    async configEnvironment(name: string, config: EnvironmentOptions, _env: ConfigEnv) {
+      // Some adapters use an `ssg` environment, which needs the same treatment as `ssr`.
       const isServer = name === 'ssr' || name === 'ssg';
       if (isServer) {
         return {
@@ -462,12 +460,17 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
           },
         } satisfies EnvironmentOptions;
       }
-      // Client environment — only add 'min' conditions in production to avoid overriding
-      // adapter-provided conditions (e.g. ['webworker', 'worker'] for edge adapters).
       if (buildMode === 'production') {
+        const consumer = config.consumer ?? (name === 'client' ? 'client' : 'server');
+        let conditions = ['min'];
+        if (consumer === 'client' && config.resolve?.conditions === undefined) {
+          // Vite applies its defaults after this hook, only if conditions are still unset.
+          const { defaultClientConditions } = await import('vite');
+          conditions = [...defaultClientConditions, ...conditions];
+        }
         return {
           resolve: {
-            conditions: ['min'],
+            conditions,
           },
         } satisfies EnvironmentOptions;
       }

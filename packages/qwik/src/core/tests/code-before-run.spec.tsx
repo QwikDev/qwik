@@ -17,6 +17,9 @@ import { holdCodeOf } from './held-code';
 import { qrl } from '../shared/qrl/qrl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay } from '../shared/utils/promises';
+import { pathToFileURL } from 'node:url';
+import type { PreloaderGlobal } from '../preloader/bridge';
+import { SERIALIZABLE_STATE } from '../shared/component.public';
 
 const log = () => (globalThis as any).log as unknown[];
 
@@ -28,7 +31,9 @@ const heldQrl = <T,>(symbol: string, fn: () => T) => {
 };
 
 const doubled = heldQrl('s_doubled', () => 8);
-const total = heldQrl('s_total', () => 10);
+const fromProps = heldQrl('s_fromProps', () => 7);
+const renderTotal = heldQrl('s_renderTotal', () => 10);
+const sharedTotal = heldQrl('s_sharedTotal', () => 20);
 
 let heldCode: ReturnType<typeof holdCodeOf> | null = null;
 
@@ -60,6 +65,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete (globalThis as PreloaderGlobal).qChunkInGraph;
   heldCode?.restore();
   heldCode = null;
   consoleError.mockRestore();
@@ -349,9 +355,36 @@ describe('state the browser made or changed', () => {
       expect(log()).toEqual(['click', 8]);
     });
 
-    it('reruns a render that reads a computed with no code, as on main: Total renders twice, its handler logs once', async () => {
+    it('loads a computed a render gets from props before it runs: Child reading the total a handler made renders once', async () => {
+      const Child = component$((props: { total: ReadonlySignal<number> }) => {
+        log().push('render');
+        const isBig = props.total.value > 100;
+        return <p>{isBig ? 'big' : 'small'}</p>;
+      });
+      const App = component$(() => {
+        const made = useSignal<ReadonlySignal<number> | null>(null);
+        return (
+          <>
+            <button id="make" onClick$={() => (made.value = createComputedQrl(fromProps.qrl))}>
+              make
+            </button>
+            {made.value && <Child total={made.value} />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+
+      const making = trigger(document.body, '#make', 'click');
+      await delay(10);
+      fromProps.release();
+      await making;
+
+      expect(log()).toEqual(['render']);
+    });
+
+    it('runs a render reading a computed with no code once: Total renders once, its handler logs once', async () => {
       const Total = component$(() => {
-        const value = useComputedQrl<number>(total.qrl);
+        const value = useComputedQrl<number>(renderTotal.qrl);
         log().push('render');
         if (value.value > 100) {
           return <p>big</p>;
@@ -379,15 +412,80 @@ describe('state the browser made or changed', () => {
           </>
         );
       });
+      const { document, container } = await ssrRenderToDom(<App />);
+      container.element.setAttribute('q:base', pathToFileURL(__dirname + '/').href);
+      const totalRender = (Total as any)[SERIALIZABLE_STATE][0].getHash();
+      (globalThis as PreloaderGlobal).qChunkInGraph = (name) =>
+        name === totalRender
+          ? { kind: 0, qrlChunks: ['total-render.js'] }
+          : name === 'total-render.js'
+            ? { kind: 3, qrlChunks: ['render-logic-chunk.ts'] }
+            : name === 'render-logic-chunk.ts'
+              ? { kind: 2, qrlChunks: [] }
+              : null;
+
+      await trigger(document.body, '#show', 'click');
+      await trigger(document.body, '#total', 'click');
+
+      expect(log()).toEqual(['render', 'click', 10]);
+    });
+
+    it("resolves a render's computed only from code its own container imported: Total reads 20 after another container imported s_sharedTotal", async () => {
+      const Total = component$(() => {
+        const value = useComputedQrl<number>(sharedTotal.qrl);
+        if (value.value > 100) {
+          return <p>big</p>;
+        }
+        return (
+          <button id="total" onClick$={() => log().push(value.value)}>
+            total
+          </button>
+        );
+      });
+      const App = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Total />}
+          </>
+        );
+      });
+      const Seeder = component$(() => <p>seeded</p>);
+      const OtherApp = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="seed" onClick$={() => (isShown.value = true)}>
+              seed
+            </button>
+            {isShown.value && <Seeder />}
+          </>
+        );
+      });
+      const other = await ssrRenderToDom(<OtherApp />);
+      other.container.element.setAttribute('q:base', pathToFileURL(__dirname + '/').href);
+      const seederRender = (Seeder as any)[SERIALIZABLE_STATE][0].getHash();
+      (globalThis as PreloaderGlobal).qChunkInGraph = (name) =>
+        name === seederRender
+          ? { kind: 0, qrlChunks: ['seeder-render.js'] }
+          : name === 'seeder-render.js'
+            ? { kind: 3, qrlChunks: ['other-app-chunk.ts'] }
+            : name === 'other-app-chunk.ts'
+              ? { kind: 2, qrlChunks: [] }
+              : null;
+      await trigger(other.document.body, '#seed', 'click');
       const { document } = await ssrRenderToDom(<App />);
 
       const showing = trigger(document.body, '#show', 'click');
       await delay(10);
-      total.release();
+      sharedTotal.release();
       await showing;
       await trigger(document.body, '#total', 'click');
 
-      expect(log()).toEqual(['render', 'render', 'click', 10]);
+      expect(log()).toEqual([20]);
     });
   });
 });

@@ -1,16 +1,18 @@
 import { requestPreload } from '../../preloader/bridge';
-import { getPlatform, toImportUrl } from '../platform/platform';
+import { getPlatform, noteImportedModule, toImportUrl } from '../platform/platform';
 import { registerSingleton } from '../singletons';
 import type { Props } from '../jsx/jsx-runtime';
 import { computedsMadeBy } from '../serdes/page-state';
 import type { Container, HostElement } from '../types';
 import { _CONST_PROPS, _VAR_PROPS } from '../utils/constants';
+import { Brand, hasBrand } from '../utils/brand';
 import { ELEMENT_SEQ } from '../utils/markers';
 import { isPromise } from '../utils/promises';
 import type { ValueOrPromise } from '../utils/types';
 import { qTest } from '../utils/qdev';
 import { qrlCaptureRootIds } from './capture-deltas';
 import { markQrlImportError, type QRLInternal } from './qrl-class';
+import { isQrl } from './qrl-utils';
 import {
   findReachableCode,
   startFromValues,
@@ -66,7 +68,11 @@ const loadChunks = (container: Container, code: ReachableCode): Promise<void> | 
   }
   for (let i = 0; element && i < code.$logicChunks$.length; i++) {
     const chunk = code.$logicChunks$[i];
-    load(chunk, chunk, () => import(/* @vite-ignore */ toImportUrl(element, chunk)));
+    load(chunk, chunk, () =>
+      import(/* @vite-ignore */ toImportUrl(element, chunk)).then((mod) =>
+        noteImportedModule(element, mod)
+      )
+    );
   }
   if (toPreload.length) {
     requestPreload(toPreload, 1);
@@ -81,6 +87,8 @@ export type CodeStart = {
   $qrls$: FoundQrl[];
   /** Computed code loads that restoring what the run reads started. */
   $loads$?: Promise<unknown>[];
+  /** Chunks the run's own code can make that hold logic. */
+  $chunks$?: string[];
 };
 
 /** Where a run of `qrl` starts: the QRL itself and what it captures. */
@@ -100,15 +108,29 @@ export const codeStartOf = (qrl: QRLInternal): CodeStart => {
   return start;
 };
 
+/** A prop's value: what a wrapped prop expression gives now, else the value itself. */
+const propValueOf = (value: unknown): unknown => {
+  if (!hasBrand(value, Brand.WrappedSignal)) {
+    return value;
+  }
+  try {
+    return (value as { untrackedValue: unknown }).untrackedValue;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
- * Where the search after a render starts: what the component holds (props, hook state, what its
- * render function captures) and the computeds the render made.
+ * Where the search around a render starts: what the component gets (props, what its render function
+ * captures) and, after the render, its hook state and the computeds the render made. Before the
+ * render, QRLs are left out: only a computed's code is read before it is called.
  */
 export const renderStartOf = (
   container: Container,
   host: HostElement,
   render: QRLInternal,
-  props: Props | null
+  props: Props | null,
+  isAfterRender = true
 ): CodeStart => {
   const captures = render.$captures$;
   const start: CodeStart = {
@@ -122,20 +144,24 @@ export const renderStartOf = (
     if (values && typeof values === 'object') {
       const keys = Object.keys(values);
       for (let j = 0; j < keys.length; j++) {
-        held.push(values[keys[j]]);
+        held.push(propValueOf(values[keys[j]]));
       }
     }
   }
-  const seq = container.getHostProp<unknown[]>(host, ELEMENT_SEQ);
+  const seq = isAfterRender && container.getHostProp<unknown[]>(host, ELEMENT_SEQ);
   if (seq) {
     held.push(...seq);
   }
-  const made = computedsMadeBy.get(host);
+  const made = isAfterRender && computedsMadeBy.get(host);
   if (made) {
     computedsMadeBy.delete(host);
     held.push(...made);
   }
-  startFromValues(held, start.$roots$, start.$qrls$);
+  startFromValues(
+    isAfterRender ? held : held.filter((value) => !isQrl(value)),
+    start.$roots$,
+    start.$qrls$
+  );
   return start;
 };
 
@@ -155,6 +181,9 @@ export const whenCodeReady = <T>(
   let loading: Promise<unknown> | undefined;
   try {
     const code = findReachableCode(container, start.$roots$, start.$qrls$);
+    if (start.$chunks$) {
+      code.$logicChunks$.push(...start.$chunks$);
+    }
     loading = loadChunks(container, code);
     if (!isRender && code.$renderChunks$.length) {
       requestPreload(code.$renderChunks$, 1);

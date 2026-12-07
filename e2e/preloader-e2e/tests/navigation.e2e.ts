@@ -1183,11 +1183,46 @@ test.describe('a second Link click before a routeLoader$ page shows', () => {
   test("the loader's late data doesn't bring its page back", async ({ page }) => {
     const { gate, ongoing } = await clickTheSmallLinkWhileTheLoaderDataLoads(page);
     await releaseEverything(page, gate, ongoing);
-    test.fail(
-      true,
-      'on main, the routeLoader$ page shows without its data once the second click aborts its loader'
-    );
     expect(await shownFixtures(page)).not.toContain(TO_DATA.id);
     expect(pathOf(page)).toBe(TO_SMALL.path);
+  });
+
+  test('a third Link click shows only its own page: clicks on the routeLoader$ page, the small page, then the tree page show the tree page alone', async ({
+    page,
+  }) => {
+    const { gate, ongoing } = await startAndKeepOngoing(
+      page,
+      FROM.off,
+      () => dataLink(page, FROM.off).click(),
+      (url) => isLoaderData(url) || chunkComesFrom(url, TO_SMALL.sources)
+    );
+    await collectUntilQuiet(page, gate, () => smallLink(page, FROM.off).click());
+    const stillOngoing = ongoing.routes.map((route) => route.request().url());
+    await collectUntilQuiet(page, gate, () => treeLink(page, FROM.off).click());
+    await releaseEverything(page, gate, ongoing);
+    expect(stillOngoing.some((url) => !isLoaderData(url))).toBe(true);
+    await expectResult(page, TO_TREE);
+    expect(pathOf(page)).toBe(TO_TREE.path);
+    const shown = await shownFixtures(page);
+    expect(shown).not.toContain(TO_DATA.id);
+    expect(shown).not.toContain(TO_SMALL.id);
+  });
+});
+
+test.describe('back button before a routeLoader$ page shows', () => {
+  test('the routeLoader$ page never shows: Back while /navigation/to-data/ waits for its loader shows /navigation/from/off/ alone', async ({
+    page,
+  }) => {
+    const { gate, ongoing } = await startAndKeepOngoing(
+      page,
+      FROM.off,
+      () => dataLink(page, FROM.off).click(),
+      isLoaderData
+    );
+    await collectUntilQuiet(page, gate, () => page.goBack());
+    await releaseEverything(page, gate, ongoing);
+    await expect(dataLink(page, FROM.off)).toBeVisible();
+    expect(pathOf(page)).toBe(FROM.off.path);
+    expect(await shownFixtures(page)).not.toContain(TO_DATA.id);
   });
 });

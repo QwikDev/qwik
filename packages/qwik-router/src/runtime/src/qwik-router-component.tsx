@@ -635,9 +635,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     ): Promise<NavigationStart> => {
       const { type, dest, forceReload, replaceState } = navigation;
       let historyUpdated = false;
-      if (isBrowser) {
-        getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
-      }
+      const loaders = isBrowser && getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
       if (isBrowser && type === 'link' && !forceReload) {
         // WebKit on iOS may treat async pushState() calls as skippable history entries.
         // Commit the navigation entry while the original tap/click is still active.
@@ -670,6 +668,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       navResolver.dest = undefined;
 
       if (wasNavigating) {
+        // A superseded page that is not on screen yet must never show.
+        if (loaders && loaders.current !== loaders.committed && !internalState.outletWait) {
+          internalState.outletWait = new Promise((resolve) => (internalState.outletGo = resolve));
+          contentInternal.trigger();
+        }
         abortRouteLoaderNavigation(routeLoaderCtx);
       }
       if (isBrowser) {
@@ -1089,6 +1092,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           clientNavigate(window, navType, prevUrl, trackUrl, replaceState);
         }
         const headUpdated = updateHead(nav.contentModules, nav.actionData, nav.navCount);
+        internalState.outletWait = undefined;
+        internalState.outletGo?.();
         contentInternal.trigger();
         return (navigatePromise = Promise.all([_waitUntilRendered(container), headUpdated]).then(
           () => {

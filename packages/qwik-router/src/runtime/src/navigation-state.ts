@@ -20,6 +20,9 @@ export const internalState: {
   navCount: number;
   attemptCount: number;
   currentTransition?: ViewTransition;
+  /** Pending while the outlet must not show a superseded page; `outletGo` resolves it. */
+  outletWait?: Promise<void>;
+  outletGo?: () => void;
 } = { navCount: 0, attemptCount: 0 };
 
 export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {

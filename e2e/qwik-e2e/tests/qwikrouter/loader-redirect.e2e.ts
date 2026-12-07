@@ -339,3 +339,34 @@ test.describe('route loader redirects', () => {
     }
   });
 });
+
+test.describe('a Link click away from a page that shows its loader as pending', () => {
+  test('the page stays on screen until the next page replaces it: a click on Home from the list keeps "Loading" visible while the home page loads', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await page.waitForFunction(() => (window as any)._qwikEv?.roots);
+    const held = await holdRedirect(page);
+    let releaseHome!: () => void;
+    const homeGate = new Promise<void>((resolve) => (releaseHome = resolve));
+    try {
+      await page.locator('#loader-redirect-list-link').click();
+      await expect(page.locator('#loader-redirect-loading')).toBeVisible();
+      const heldChunks: string[] = [];
+      await page.route('**/*.js', async (route) => {
+        heldChunks.push(route.request().url());
+        await homeGate;
+        await route.continue();
+      });
+      await page.locator('#loader-redirect-home-link').click();
+      await expect.poll(() => heldChunks.length).toBeGreaterThan(0);
+      await expect(page.locator('#loader-redirect-loading')).toBeVisible();
+      releaseHome();
+      await expect(page.locator('#loader-redirect-home')).toBeVisible();
+    } finally {
+      held.releaseRedirect();
+      held.releaseData();
+      releaseHome();
+    }
+  });
+});

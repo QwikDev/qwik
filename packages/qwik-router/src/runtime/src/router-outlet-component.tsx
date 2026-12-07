@@ -9,6 +9,7 @@ import {
 } from '@qwik.dev/core';
 import { ContentInternalContext } from './contexts';
 import { linkPrefetchInit } from './link-prefetch';
+import { internalState } from './navigation-state';
 import type { ClientSPAWindow } from './qwik-router-component';
 import type { ScrollHistoryState } from './scroll-restoration';
 import { type RouterPopstateEventDetail } from './spa-init';
@@ -37,6 +38,10 @@ export const RouterOutlet = component$(() => {
   const nav = useNavigate();
 
   const contents = internalContext.value;
+  if (internalState.outletWait) {
+    // A newer navigation is loading, so this page must not show.
+    throw internalState.outletWait;
+  }
 
   if (contents && contents.length > 0) {
     const contentsLen = contents.length;

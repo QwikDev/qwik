@@ -1,6 +1,6 @@
 import { component$, useStyles$, type FunctionComponent } from '@qwik.dev/core';
 import type { DocumentHead } from '@qwik.dev/router';
-import { Link } from '@qwik.dev/router';
+
 import ImgQwikNewsletter from '~/media/ecosystem/qwik-newsletter.svg?jsx';
 import styles from '../ecosystem.css?inline';
 import data from '../ecosystem.json';
@@ -42,7 +42,7 @@ export default component$(() => {
 
           <section class="scroll-m-20 lg:scroll-m-24" id="deployments">
             <h2>
-              <Link href="/docs/deployments/">Deployments</Link>
+              <a href="/docs/deployments/">Deployments</a>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
               {data.deployments.map((item, i) => (
@@ -64,12 +64,12 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="integrations">
             <h2>
               <span>
-                <Link href="/docs/integrations/">Integrations</Link>
+                <a href="/docs/integrations/">Integrations</a>
               </span>
               <span>
-                <Link href="/docs/integrations/" class="text-sm">
+                <a href="/docs/integrations/" class="text-sm">
                   See All
-                </Link>
+                </a>
               </span>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
@@ -129,12 +129,12 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="courses">
             <h2>
               <span>
-                <Link href="/media/#courses">Courses</Link>
+                <a href="/media/#courses">Courses</a>
               </span>
               <span>
-                <Link href="/media/#courses" class="text-sm">
+                <a href="/media/#courses" class="text-sm">
                   See All
-                </Link>
+                </a>
               </span>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
@@ -158,7 +158,7 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="videos">
             <h2>
               <span>
-                <Link href="/media/#videos">Videos</Link>
+                <a href="/media/#videos">Videos</a>
               </span>
               <span>
                 <a
@@ -186,12 +186,12 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="podcasts">
             <h2>
               <span>
-                <Link href="/media/#podcasts">Podcasts</Link>
+                <a href="/media/#podcasts">Podcasts</a>
               </span>
               <span>
-                <Link href="/media/#podcasts" class="text-sm">
+                <a href="/media/#podcasts" class="text-sm">
                   See All
-                </Link>
+                </a>
               </span>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
@@ -215,12 +215,12 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="showcase">
             <h2>
               <span>
-                <Link href="/showcase/">Showcase</Link>
+                <a href="/showcase/">Showcase</a>
               </span>
               <span>
-                <Link href="/showcase/" class="text-sm">
+                <a href="/showcase/" class="text-sm">
                   See All
-                </Link>
+                </a>
               </span>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
@@ -240,12 +240,12 @@ export default component$(() => {
           <section class="scroll-m-20 lg:scroll-m-24" id="presentations">
             <h2>
               <span>
-                <Link href="/media/#presentations">Presentations</Link>
+                <a href="/media/#presentations">Presentations</a>
               </span>
               <span>
-                <Link href="/media/#presentations" class="text-sm">
+                <a href="/media/#presentations" class="text-sm">
                   See All
-                </Link>
+                </a>
               </span>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
@@ -268,7 +268,7 @@ export default component$(() => {
 
           <section class="scroll-m-20 lg:scroll-m-24" id="community">
             <h2>
-              <Link href="/community/groups/">Community</Link>
+              <a href="/community/groups/">Community</a>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-4">
               {data.communities.map((item, i) => (
@@ -293,7 +293,7 @@ export default component$(() => {
 
           <section class="scroll-m-20 lg:scroll-m-24" id="social">
             <h2>
-              <Link href="/community/groups/">Social</Link>
+              <a href="/community/groups/">Social</a>
             </h2>
             <ul class="grid gap-8 grid-cols-2 md:grid-cols-3">
               {data.social.map((item, i) => (
@@ -314,12 +314,12 @@ export const head: DocumentHead = {
 export const GridItem: FunctionComponent<GridItemProps> = (props) => {
   return (
     <li class="grid-item">
-      <Link href={props.href}>
+      <a href={props.href}>
         <div class={{ thumbnail: props.thumbnailBg, cover: props.imgCover }}>
           <img src={props.imgSrc} alt={props.title} width="250" height="120" loading="lazy" />
         </div>
         <div class="text">{props.title}</div>
-      </Link>
+      </a>
     </li>
   );
 };
@@ -327,7 +327,7 @@ export const GridItem: FunctionComponent<GridItemProps> = (props) => {
 export const LibraryGridItem: FunctionComponent<LibraryGridItemProps> = (props) => {
   return (
     <li class="grid-item">
-      <Link href={props.href}>
+      <a href={props.href}>
         <div class={{ thumbnail: props.thumbnailBg, cover: props.imgCover }}>
           <img
             src={props.imgSrc}
@@ -339,7 +339,7 @@ export const LibraryGridItem: FunctionComponent<LibraryGridItemProps> = (props) 
         </div>
         <div class="text">{props.title}</div>
         <div class="description">{props.description}</div>
-      </Link>
+      </a>
     </li>
   );
 };
@@ -347,14 +347,14 @@ export const LibraryGridItem: FunctionComponent<LibraryGridItemProps> = (props) 
 export const AddIntegrationItem: FunctionComponent<GridItemProps> = (props) => {
   return (
     <li class="grid-item add-integration">
-      <Link href={props.href}>
+      <a href={props.href}>
         <div class="thumbnail">
           <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 64 64">
             <path fill="currentColor" d="M38 26V2H26v24H2v12h24v24h12V38h24V26z" />
           </svg>
         </div>
         <div class="text">{props.title}</div>
-      </Link>
+      </a>
     </li>
   );
 };

@@ -313,7 +313,7 @@ describe.each([
     (globalThis as any).logs = undefined;
   });
 
-  it("a window event's target is the window: a resize through window:onResize$ gives the window", async () => {
+  it('a window event gets no target from trigger: a resize through window:onResize$ gives null', async () => {
     (globalThis as any).logs = [];
     const Cmp = component$(() => {
       return (
@@ -328,12 +328,11 @@ describe.each([
     const { document } = await render(<Cmp />, { debug });
     await trigger(document.body, null, 'w:resize');
 
-    expect((globalThis as any).logs).toHaveLength(1);
-    expect((globalThis as any).logs[0]).toBe(document.defaultView);
+    expect((globalThis as any).logs).toEqual([null]);
     (globalThis as any).logs = undefined;
   });
 
-  it("a document event's target is the document: DOMContentLoaded through document:onDOMContentLoaded$ gives the document", async () => {
+  it('a document event gets no target from trigger: DOMContentLoaded through document:onDOMContentLoaded$ gives null', async () => {
     (globalThis as any).logs = [];
     const Cmp = component$(() => {
       return (
@@ -348,8 +347,7 @@ describe.each([
     const { document } = await render(<Cmp />, { debug });
     await trigger(document.body, null, 'd:DOMContentLoaded');
 
-    expect((globalThis as any).logs).toHaveLength(1);
-    expect((globalThis as any).logs[0]).toBe(document);
+    expect((globalThis as any).logs).toEqual([null]);
     (globalThis as any).logs = undefined;
   });
 

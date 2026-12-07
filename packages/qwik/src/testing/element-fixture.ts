@@ -116,9 +116,11 @@ export async function trigger(
       bubbles,
       cancelable,
     });
-    Object.defineProperty(event, 'target', {
-      value: hasPayloadTarget ? target : getLoaderEventTarget(element, rootScope, kebabName),
-    });
+    if (hasPayloadTarget || (rootScope === 'e' && kebabName !== 'qvisible')) {
+      Object.defineProperty(event, 'target', {
+        value: hasPayloadTarget ? target : element,
+      });
+    }
     Object.assign(event, rest);
     for (let i = 0; i < scopedEventNames.length; i++) {
       const { scope, scopedKebabName } = scopedEventNames[i];
@@ -160,21 +162,6 @@ const parseTriggerEvent = (eventName: string) => {
       scopedKebabName: `${scope}:${kebabName}`,
     })),
   };
-};
-
-const UNDISPATCHED_LOADER_EVENTS = new Set(['qvisible', 'qinit', 'qidle']);
-
-const getLoaderEventTarget = (element: Element, rootScope: 'd' | 'e' | 'w', kebabName: string) => {
-  if (UNDISPATCHED_LOADER_EVENTS.has(kebabName)) {
-    return null;
-  }
-  if (rootScope === 'w') {
-    return element.ownerDocument.defaultView;
-  }
-  if (rootScope === 'd') {
-    return element.ownerDocument;
-  }
-  return element;
 };
 
 const PREVENT_DEFAULT = 'preventdefault:';

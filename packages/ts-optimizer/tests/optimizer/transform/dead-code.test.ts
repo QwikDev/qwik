@@ -111,6 +111,20 @@ describe('applySegmentDCE', () => {
     expect(out).toContain('live2()');
     expect(out).not.toContain('dead()');
   });
+
+  it('keeps `return` apart from what a fold leaves behind', () => {
+    const returned = (code: string) => {
+      const out = applySegmentDCE(`function f(a, b) {${code}}`);
+      const fn = parseSync('a.js', out).program.body[0] as any;
+      const arg = fn.body.body[0].argument;
+      return out.slice(arg.start, arg.end);
+    };
+    expect(returned('return!true')).toBe('false');
+    expect(returned('return!true&&a')).toBe('false');
+    expect(returned('return!false&&a')).toBe('a');
+    expect(returned('return(false)||a')).toBe('a');
+    expect(returned('return(true)?a:b')).toBe('a');
+  });
 });
 
 describe('else-if chains with folded conditions', () => {

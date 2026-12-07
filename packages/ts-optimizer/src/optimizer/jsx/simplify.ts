@@ -194,6 +194,15 @@ function buildSimplificationsCollector(skipLiterals: boolean): RangeReplacementC
     if (typeof node.start !== 'number' || typeof node.end !== 'number') {
       return null;
     }
+    // Rust parity: a minified boolean (`!0`, `!1`) stays as written.
+    if (
+      node.type === 'UnaryExpression' &&
+      node.operator === '!' &&
+      node.argument.type === 'Literal' &&
+      typeof node.argument.value === 'number'
+    ) {
+      return null;
+    }
 
     const result = simplifyExpression(node);
     if (!result.simplified) {
@@ -209,10 +218,12 @@ function buildSimplificationsCollector(skipLiterals: boolean): RangeReplacementC
       return { replacements: [], skipSubtree: true };
     }
     const originalText = ctx.exprText.slice(sliceStart, sliceEnd);
+    // `return!0` must not fold to `returntrue`, nor `a-1*-1` to `a--1`.
+    const glued = /\w\w|--/.test(ctx.exprText.charAt(sliceStart - 1) + formatted[0]);
     const replacements =
       formatted === originalText
         ? [] // no-op: source already has the canonical form
-        : [{ start: sliceStart, end: sliceEnd, replacement: formatted }];
+        : [{ start: sliceStart, end: sliceEnd, replacement: glued ? ' ' + formatted : formatted }];
     return { replacements, skipSubtree: true };
   };
 }

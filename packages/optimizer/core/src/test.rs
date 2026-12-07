@@ -11530,3 +11530,20 @@ export const read = component$((props) => {
 	assert!(code.contains("const alias = props;"), "{code}");
 	assert!(code.contains("const title = alias.title;"), "{code}");
 }
+
+#[test]
+fn keeps_return_apart_from_a_folded_constant() {
+	test_input!(TestInput {
+		code: r#"
+import { $ } from '@qwik.dev/core';
+
+export const isReady = $((value) => {
+  if (value === null) return!0;
+  if (value === 0) return-1+2;
+  return!1;
+});
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}

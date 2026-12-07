@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          github-token: ${{ secrets.QWIK_PROJECT_BOARD_PAT }}
+          github-token: ${{ secrets.QWIK_AUTO_ASSIGN_PR_PAT }}
           script: |
             const BOARD_LABELS = ['IMPORTANT', 'v2 GA'];
             const { owner, repo } = context.repo;

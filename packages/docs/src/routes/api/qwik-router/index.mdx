@@ -2796,6 +2796,8 @@ boolean
 
 _(Optional)_ Navigate plain same-origin `<a>` links on the client, like `<Link>`, instead of reloading the page. Links with a `target`, `download` or `rel="external"`, and links to files, still load natively.
 
+Plain links are prefetched on hover and focus, and get `data-navigating` while their navigation runs. The router keeps `aria-current="page"` on the links to the current page.
+
 Default: `false`
 
 </td></tr>

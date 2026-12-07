@@ -1160,9 +1160,6 @@ test.describe('a Link click while its own prefetch is ongoing', () => {
 });
 
 test.describe('a second Link click before a routeLoader$ page shows', () => {
-  const SECOND_CLICK_NEVER_NAVIGATES =
-    "on main, a click on another Link while a loader's data is ongoing never navigates, and the first page shows";
-
   const clickTheSmallLinkWhileTheLoaderDataLoads = async (page: Page) => {
     const started = await startAndKeepOngoing(
       page,
@@ -1180,14 +1177,16 @@ test.describe('a second Link click before a routeLoader$ page shows', () => {
     const isSecondPageShown = await isShown(page, TO_SMALL)();
     await releaseEverything(page, gate, ongoing);
     expect(stillOngoing).toBeGreaterThan(0);
-    test.fail(true, SECOND_CLICK_NEVER_NAVIGATES);
     expect(isSecondPageShown).toBe(true);
   });
 
   test("the loader's late data doesn't bring its page back", async ({ page }) => {
     const { gate, ongoing } = await clickTheSmallLinkWhileTheLoaderDataLoads(page);
     await releaseEverything(page, gate, ongoing);
-    test.fail(true, SECOND_CLICK_NEVER_NAVIGATES);
+    test.fail(
+      true,
+      'on main, the routeLoader$ page shows without its data once the second click aborts its loader'
+    );
     expect(await shownFixtures(page)).not.toContain(TO_DATA.id);
     expect(pathOf(page)).toBe(TO_SMALL.path);
   });

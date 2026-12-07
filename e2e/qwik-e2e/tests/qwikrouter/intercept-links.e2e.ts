@@ -63,6 +63,36 @@ test.describe('plain link interception', () => {
     }
   });
 
+  test('marks the navigating link and the links to the current page', async ({ page }) => {
+    await open(page, `${PAGE}?interceptlinks`);
+    await expect(page.locator('#self')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#plain')).not.toHaveAttribute('aria-current');
+    await page.evaluate(() => {
+      const plain = document.querySelector('#plain')!;
+      new MutationObserver(() => {
+        (window as any).__navigating ||= plain.hasAttribute('data-navigating');
+      }).observe(plain, { attributes: true });
+    });
+
+    await page.locator('#plain').click();
+
+    await expect(page.locator('#intercept-links-target')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__navigating)).toBe(true);
+    await expect(page.locator('#target-self')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#back')).not.toHaveAttribute('aria-current');
+  });
+
+  test('prefetches the data of a plain link on hover', async ({ page }) => {
+    await open(page, '/qwikrouter-test.prod/intercept-links/?interceptlinks');
+    const prefetch = page.waitForResponse(
+      (response) => response.url().includes('/intercept-links/target/q-loader-') && response.ok()
+    );
+
+    await page.locator('#plain').hover();
+
+    await prefetch;
+  });
+
   for (const id of ['endpoint', 'endpoint-link']) {
     test(`loads an endpoint under a catch-all route from #${id}`, async ({ page }) => {
       await open(page, `${PAGE}?interceptlinks`);
@@ -76,6 +106,41 @@ test.describe('plain link interception', () => {
       expect(await isSamePage(page)).toBe(false);
     });
   }
+
+  test('keeps the page usable when an endpoint answers with a download', async ({ page }) => {
+    await open(page, `${PAGE}?interceptlinks`);
+
+    const download = page.waitForEvent('download');
+    await page.locator('#attachment').click();
+    await download;
+
+    await expect(page.locator('#attachment')).not.toHaveAttribute('data-navigating');
+    expect(new URL(page.url()).pathname).toBe(PAGE);
+    expect(await isSamePage(page)).toBe(true);
+    const again = page.waitForEvent('download');
+    await page.locator('#attachment').click();
+    await again;
+    expect(new URL(page.url()).pathname).toBe(PAGE);
+    await page.locator('#plain').click();
+    await expect(page.locator('#intercept-links-target')).toBeVisible();
+  });
+
+  test('lets the browser load a same-origin page of another app', async ({ page }) => {
+    await open(page, `${PAGE}?interceptlinks`);
+    const loaded: string[] = [];
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) {
+        loaded.push(new URL(request.url()).pathname);
+      }
+    });
+
+    await page.locator('#other-app').click();
+
+    // The dev server builds the other app on its first request.
+    await expect.poll(() => isSamePage(page).catch(() => true), { timeout: 60_000 }).toBe(false);
+    // The browser gets the link as written, without the slash this app would add.
+    expect(loaded[0]).toBe('/qwikrouter-test.prod/intercept-links');
+  });
 
   test('asks usePreventNavigate$ with the destination of a plain link', async ({ page }) => {
     await open(page, '/qwikrouter-test/prevent-navigate/?interceptlinks');

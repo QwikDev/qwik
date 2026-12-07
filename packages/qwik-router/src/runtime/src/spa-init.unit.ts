@@ -2,7 +2,7 @@ import { assert, test } from 'vitest';
 import {
   createCurrentPathTracker,
   dispatchRouterPopstate,
-  getInterceptedHref,
+  getInterceptableHref,
   isPlainPrimaryClick,
   Q_ROUTER_POPSTATE_EVENT,
 } from './spa-init';
@@ -50,30 +50,27 @@ test('isPlainPrimaryClick rejects modifier keys and non-primary buttons', () => 
   assert.isFalse(isPlainPrimaryClick(click({ button: 2 })), 'secondary button');
 });
 
-test('getInterceptedHref only returns same-origin links to other pages', () => {
+test('getInterceptableHref only returns same-origin links to other pages', () => {
   const current = new URL('http://localhost/docs/');
-  const clickOn = (href: string) =>
+  const link = (href: string) =>
     ({
-      button: 0,
-      target: {
-        closest: () => ({
-          getAttribute: (name: string) => (name === 'href' ? href : null),
-          hasAttribute: () => false,
-        }),
-      },
-    }) as unknown as MouseEvent;
+      getAttribute: (name: string) => (name === 'href' ? href : null),
+      hasAttribute: (name: string) => name === 'href',
+    }) as unknown as Element;
+  const check = (href: string) => getInterceptableHref(link(href), current);
 
-  assert.equal(getInterceptedHref(clickOn('/blog/'), current), 'http://localhost/blog/');
-  assert.equal(
-    getInterceptedHref(clickOn('guide/?q=1'), current),
-    'http://localhost/docs/guide/?q=1'
-  );
-  assert.isUndefined(getInterceptedHref(clickOn('https://example.com/'), current), 'other origin');
-  assert.isUndefined(getInterceptedHref(clickOn('#intro'), current), 'same page');
+  assert.equal(check('/blog/'), 'http://localhost/blog/');
+  assert.equal(check('guide/?q=1'), 'http://localhost/docs/guide/?q=1');
+  assert.isUndefined(check('https://example.com/'), 'other origin');
+  assert.isUndefined(check('#intro'), 'same page');
+  assert.isUndefined(check('/docs/?#top'), 'same page, empty search');
+  assert.isUndefined(check('/report.pdf'), 'file');
+  assert.isUndefined(check('http://[::1'), 'invalid href');
+  assert.isUndefined(check('blob:http://localhost/0d1c'), 'blob URL');
+  assert.isUndefined(check('/.//evil.com/'), 'path that reads as another host');
+  assert.isUndefined(getInterceptableHref(null, current), 'no link');
   assert.isUndefined(
-    getInterceptedHref(clickOn('/docs/?#top'), current),
-    'same page, empty search'
+    getInterceptableHref({ ...link('/blog/'), isContentEditable: true } as Element, current),
+    'link in an editor'
   );
-  assert.isUndefined(getInterceptedHref(clickOn('/report.pdf'), current), 'file');
-  assert.isUndefined(getInterceptedHref(clickOn('http://[::1'), current), 'invalid href');
 });

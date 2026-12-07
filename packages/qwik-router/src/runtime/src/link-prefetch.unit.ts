@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createLinkPrefetchObserver,
   linkPrefetchInit,
+  refreshLinkPrefetchObserver,
   resetLinkPrefetchState,
 } from './link-prefetch';
 
@@ -59,6 +60,27 @@ const createAnchor = (href: string, mode: string, routeName?: string) => {
   anchor.href = href;
   document.body.appendChild(anchor);
   return anchor;
+};
+
+const createPlainLink = (href: string) => {
+  const link = document.createElement('a') as HTMLAnchorElement;
+  link.setAttribute('href', href);
+  link.href = new URL(href, location.href).href;
+  document.body.appendChild(link);
+  return link;
+};
+
+// The server DOM only dispatches its own events.
+const fire = (target: Element, type: string) => {
+  const event = document.createEvent('Event');
+  event.initEvent(type, true, true);
+  target.dispatchEvent(event);
+};
+
+const interceptLinks = () => {
+  const script = document.createElement('script');
+  script.setAttribute('data-q-intercept-links', '');
+  document.body.appendChild(script);
 };
 
 const manifestHash = 'test-manifest';
@@ -205,5 +227,98 @@ describe('link prefetch observer', () => {
     expect(prefetchRouteMock).not.toHaveBeenCalled();
     cleanup();
     cleanupSaveData();
+  });
+  describe('with interceptLinks', () => {
+    beforeEach(interceptLinks);
+
+    const navigateTo = (href: string) => {
+      vi.stubGlobal('location', { href });
+      refreshLinkPrefetchObserver(manifestHash);
+    };
+
+    it('prefetches plain links only on intent, not when visible: hovering /next/ prefetches it once', () => {
+      const link = createPlainLink('/next/');
+      const label = document.createElement('span');
+      link.appendChild(label);
+
+      refreshLinkPrefetchObserver(manifestHash);
+      expect(MockIntersectionObserver.instances[0].observed).toEqual([]);
+      fire(label, 'pointerover');
+      fire(link, 'focusin');
+
+      expect(prefetchRouteMock).toHaveBeenCalledTimes(1);
+      expectPrefetchRouteCall(0, '/next/', true, 0.9, manifestHash);
+    });
+
+    it('does not prefetch links marked nofollow or ugc: a comment link is left alone', () => {
+      const comment = createPlainLink('/settings/unsubscribe/');
+      comment.setAttribute('rel', 'nofollow ugc');
+
+      refreshLinkPrefetchObserver(manifestHash);
+      fire(comment, 'pointerover');
+
+      expect(prefetchRouteMock).not.toHaveBeenCalled();
+    });
+
+    describe('aria-current', () => {
+      it('marks the links to the current page: /current and /current/ on /current/', () => {
+        const withSlash = createPlainLink('/current/');
+        const withoutSlash = createPlainLink('/current');
+        const other = createPlainLink('/next/');
+
+        refreshLinkPrefetchObserver(manifestHash);
+
+        expect(withSlash.getAttribute('aria-current')).toBe('page');
+        expect(withoutSlash.getAttribute('aria-current')).toBe('page');
+        expect(other.hasAttribute('aria-current')).toBe(false);
+      });
+
+      it('skips links to a section or another query of the current page: #intro, ?page=2', () => {
+        const section = createPlainLink('#intro');
+        const query = createPlainLink('?page=2');
+
+        refreshLinkPrefetchObserver(manifestHash);
+
+        expect(section.hasAttribute('aria-current')).toBe(false);
+        expect(query.hasAttribute('aria-current')).toBe(false);
+      });
+
+      it('moves the mark after a navigation: /current/ to /next/', () => {
+        const current = createPlainLink('/current/');
+        current.setAttribute('aria-current', 'page');
+        const next = createPlainLink('/next/');
+        refreshLinkPrefetchObserver(manifestHash);
+
+        navigateTo('http://localhost/next/');
+
+        expect(current.hasAttribute('aria-current')).toBe(false);
+        expect(next.getAttribute('aria-current')).toBe('page');
+      });
+
+      it('keeps marks the app manages: a /docs/ section mark and aria-current="step"', () => {
+        refreshLinkPrefetchObserver(manifestHash);
+        const section = createPlainLink('/docs/');
+        section.setAttribute('aria-current', 'page');
+        const step = createPlainLink('/step/');
+        step.setAttribute('aria-current', 'step');
+
+        navigateTo('http://localhost/docs/intro/');
+
+        expect(section.getAttribute('aria-current')).toBe('page');
+        expect(step.getAttribute('aria-current')).toBe('step');
+      });
+    });
+  });
+
+  it('leaves plain links alone without interceptLinks', () => {
+    const link = createPlainLink('/next/');
+    const current = createPlainLink('/current/');
+
+    refreshLinkPrefetchObserver(manifestHash);
+    fire(link, 'pointerover');
+
+    expect(MockIntersectionObserver.instances[0].observed).toEqual([]);
+    expect(prefetchRouteMock).not.toHaveBeenCalled();
+    expect(current.hasAttribute('aria-current')).toBe(false);
   });
 });

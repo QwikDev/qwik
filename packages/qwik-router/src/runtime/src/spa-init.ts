@@ -37,29 +37,39 @@ export const dispatchRouterPopstate = (document: Document, href: string) => {
 export const isPlainPrimaryClick = (event: MouseEvent) =>
   event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
-/** The destination of a click on a plain link the router can navigate to, if any. */
-export const getInterceptedHref = (event: MouseEvent, current: URL): string | undefined => {
-  if (event.defaultPrevented || !isPlainPrimaryClick(event)) {
-    return;
-  }
-  const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-  const target = anchor?.getAttribute('target');
-  if (
-    !anchor ||
-    (target && target !== '_self') ||
-    anchor.hasAttribute('download') ||
-    anchor.relList?.contains('external')
-  ) {
-    return;
-  }
-  let dest: URL;
+/** Where a link points, resolved against the current page. */
+export const resolveLink = (link: Element, current: URL): URL | undefined => {
   try {
-    dest = new URL(anchor.getAttribute('href')!, current);
+    return new URL(link.getAttribute('href')!, current);
   } catch {
     return;
   }
+};
+
+/** The destination of a plain link the router can navigate to, if any. */
+export const getInterceptableHref = (
+  link: Element | null | undefined,
+  current: URL
+): string | undefined => {
+  const target = link?.getAttribute('target');
   if (
+    !link?.hasAttribute('href') ||
+    (target && target !== '_self') ||
+    link.hasAttribute('download') ||
+    (link as HTMLAnchorElement).relList?.contains('external') ||
+    // Editors don't follow links.
+    (link as HTMLElement).isContentEditable
+  ) {
+    return;
+  }
+  const dest = resolveLink(link, current);
+  if (
+    !dest ||
     dest.origin !== current.origin ||
+    // `blob:` URLs share the page's origin.
+    dest.protocol !== current.protocol ||
+    // Read as a path, `//host/` leaves the origin.
+    dest.pathname.startsWith('//') ||
     // Same-page links are handled by the hash link listeners.
     dest.pathname + dest.search === current.pathname + current.search ||
     // A file is never a page.
@@ -84,11 +94,24 @@ export default event$((_: Event, el: Element) => {
   if (el.hasAttribute('data-q-intercept-links') && !window._qRouterLinks) {
     window._qRouterLinks = true;
     document.addEventListener('click', (event) => {
-      const href = getInterceptedHref(event, new URL(location.href));
+      if (
+        event.defaultPrevented ||
+        !isPlainPrimaryClick(event) ||
+        // Nothing would handle the navigation once the router outlet is gone.
+        !document.querySelector('[data-q-intercept-links]')
+      ) {
+        return;
+      }
+      const link = (event.target as Element | null)?.closest?.('a[href]');
+      const href = getInterceptableHref(link, new URL(location.href));
       if (href) {
         event.preventDefault();
-        document.dispatchEvent(
-          new CustomEvent<RouterPopstateEventDetail>(Q_ROUTER_NAVIGATE_EVENT, { detail: { href } })
+        // Sent from the link, so the router can mark it while navigating.
+        link!.dispatchEvent(
+          new CustomEvent<RouterPopstateEventDetail>(Q_ROUTER_NAVIGATE_EVENT, {
+            bubbles: true,
+            detail: { href },
+          })
         );
       }
     });

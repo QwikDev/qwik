@@ -1076,7 +1076,7 @@
         }
       ],
       "kind": "Interface",
-      "content": "```typescript\nexport interface RouterOutletProps \n```\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\ninterceptLinks?\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n_(Optional)_ Navigate plain same-origin `<a>` links on the client, like `<Link>`<!-- -->, instead of reloading the page. Links with a `target`<!-- -->, `download` or `rel=\"external\"`<!-- -->, and links to files, still load natively.\n\nDefault: `false`\n\n\n</td></tr>\n</tbody></table>",
+      "content": "```typescript\nexport interface RouterOutletProps \n```\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\ninterceptLinks?\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n_(Optional)_ Navigate plain same-origin `<a>` links on the client, like `<Link>`<!-- -->, instead of reloading the page. Links with a `target`<!-- -->, `download` or `rel=\"external\"`<!-- -->, and links to files, still load natively.\n\nPlain links are prefetched on hover and focus, and get `data-navigating` while their navigation runs. The router keeps `aria-current=\"page\"` on the links to the current page.\n\nDefault: `false`\n\n\n</td></tr>\n</tbody></table>",
       "editUrl": "https://github.com/QwikDev/qwik/tree/main/packages/qwik-router/src/runtime/src/router-outlet-component.tsx",
       "mdFile": "router.routeroutletprops.md"
     },

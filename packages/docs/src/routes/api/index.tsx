@@ -1,5 +1,5 @@
 import { $, component$, isBrowser, useOn, useSignal, useStore, useTask$ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+
 import { toSnakeCase } from '../../utils/utils';
 
 type ApiData = {
@@ -124,7 +124,7 @@ export const ApiMemberList = component$(({ id, data, filters }: any) => {
               (kind in filters && !filters[kind] && 'hidden') || ''
             }`}
           >
-            <Link href={`/api/${data.id}/#${anchorId}`}>{member.name}</Link>
+            <a href={`/api/${data.id}/#${anchorId}`}>{member.name}</a>
           </li>
         );
       })}

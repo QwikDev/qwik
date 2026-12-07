@@ -9,7 +9,7 @@ import {
   useTask$,
   type NoSerialize,
 } from '@qwik.dev/core';
-import { Link, useLocation } from '@qwik.dev/router';
+import { useLocation } from '@qwik.dev/router';
 import { lucide, modal } from '@qds.dev/ui';
 import { AutocompleteInput } from '../input/autocomplete-input';
 import {
@@ -331,7 +331,7 @@ type SearchResultLinkProps = {
 const SearchResultLink = component$<SearchResultLinkProps>(({ item }) => {
   return (
     <li>
-      <Link
+      <a
         href={item.href}
         class="flex gap-3 items-center px-4 pt-4 pb-3 relative rounded-[4px] bg-secondary-background-base hover:bg-secondary-background-accent transition-colors shadow-secondary-border-inset"
       >
@@ -345,7 +345,7 @@ const SearchResultLink = component$<SearchResultLinkProps>(({ item }) => {
             />
           )}
         </div>
-      </Link>
+      </a>
     </li>
   );
 });

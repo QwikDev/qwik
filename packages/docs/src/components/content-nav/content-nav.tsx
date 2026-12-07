@@ -1,5 +1,5 @@
 import { component$, useSignal, useStyles$, useTask$ } from '@qwik.dev/core';
-import { type ContentMenu, Link, useContent, useLocation } from '@qwik.dev/router';
+import { type ContentMenu, useContent, useLocation } from '@qwik.dev/router';
 import styles from './content-nav.css?inline';
 
 export const ContentNav = component$(() => {
@@ -27,17 +27,17 @@ export const ContentNav = component$(() => {
     <nav class="content-nav flex flex-wrap py-4">
       <div class="flex-1">
         {prev.value ? (
-          <Link class="px-3 py-1 prev" href={prev.value?.href}>
+          <a class="px-3 py-1 prev" href={prev.value?.href}>
             {prev.value?.text}
-          </Link>
+          </a>
         ) : null}
       </div>
 
       <div class="flex-1 text-right">
         {next.value ? (
-          <Link class="px-3 py-1 next" href={next.value?.href}>
+          <a class="px-3 py-1 next" href={next.value?.href}>
             {next.value?.text}
-          </Link>
+          </a>
         ) : null}
       </div>
     </nav>

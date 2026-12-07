@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+
 import { Image } from 'qwik-image';
 import { blogArticles } from '../../data';
 import { lucide } from '@qds.dev/ui';
@@ -10,7 +10,7 @@ export const FeaturedArticle = component$(() => {
 
   return (
     <article class="relative group cursor-pointer">
-      <Link href={blogArticles[0].path}>
+      <a href={blogArticles[0].path}>
         <div class="relative max-w-[1280px] overflow-hidden rounded-xl border-b-[1.6px] border-border-base bg-background-accent shadow-base">
           <Image
             layout="fullWidth"
@@ -47,7 +47,7 @@ export const FeaturedArticle = component$(() => {
             </div>
           </div>
         </div>
-      </Link>
+      </a>
     </article>
   );
 });

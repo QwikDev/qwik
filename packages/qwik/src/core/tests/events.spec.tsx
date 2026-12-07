@@ -293,6 +293,85 @@ describe.each([
     (globalThis as any).logs = undefined;
   });
 
+  it('a null target in the payload stays null: a click with { target: null } gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          id="save"
+          onClick$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click', { target: null });
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it("a window event's target is the window: a resize through window:onResize$ gives the window", async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          window:onResize$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, null, 'w:resize');
+
+    expect((globalThis as any).logs).toHaveLength(1);
+    expect((globalThis as any).logs[0]).toBe(document.defaultView);
+    (globalThis as any).logs = undefined;
+  });
+
+  it("a document event's target is the document: DOMContentLoaded through document:onDOMContentLoaded$ gives the document", async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          document:onDOMContentLoaded$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, null, 'd:DOMContentLoaded');
+
+    expect((globalThis as any).logs).toHaveLength(1);
+    expect((globalThis as any).logs[0]).toBe(document);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a lifecycle event has no target, as the loader never dispatches it: a qvisible gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          onQVisible$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, 'div', 'qvisible');
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
   it("an event settles without waiting for other events' pending handlers: a click on an element with no handler settles while another click's handler is pending", async () => {
     holdPendingClick();
     const Cmp = component$(() => {

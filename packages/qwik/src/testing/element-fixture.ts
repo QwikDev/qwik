@@ -110,12 +110,15 @@ export async function trigger(
       container = getDomContainer(element as HTMLElement);
     }
 
+    const hasPayloadTarget = !!eventPayload && 'target' in eventPayload;
     const { bubbles = true, cancelable = true, target, ...rest } = eventPayload ?? {};
     event = new Event(eventName, {
       bubbles,
       cancelable,
     });
-    Object.defineProperty(event, 'target', { value: target ?? element });
+    Object.defineProperty(event, 'target', {
+      value: hasPayloadTarget ? target : getLoaderEventTarget(element, rootScope, kebabName),
+    });
     Object.assign(event, rest);
     for (let i = 0; i < scopedEventNames.length; i++) {
       const { scope, scopedKebabName } = scopedEventNames[i];
@@ -157,6 +160,21 @@ const parseTriggerEvent = (eventName: string) => {
       scopedKebabName: `${scope}:${kebabName}`,
     })),
   };
+};
+
+const UNDISPATCHED_LOADER_EVENTS = new Set(['qvisible', 'qinit', 'qidle']);
+
+const getLoaderEventTarget = (element: Element, rootScope: 'd' | 'e' | 'w', kebabName: string) => {
+  if (UNDISPATCHED_LOADER_EVENTS.has(kebabName)) {
+    return null;
+  }
+  if (rootScope === 'w') {
+    return element.ownerDocument.defaultView;
+  }
+  if (rootScope === 'd') {
+    return element.ownerDocument;
+  }
+  return element;
 };
 
 const PREVENT_DEFAULT = 'preventdefault:';

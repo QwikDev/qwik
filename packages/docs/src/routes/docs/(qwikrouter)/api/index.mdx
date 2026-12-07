@@ -538,12 +538,12 @@ By default, only [`<Link>`](/docs/(qwikrouter)/api/index.mdx#link) navigates on 
 </body>
 ```
 
-Qwik Router then handles clicks on same-origin `<a href>` links like `<Link>` clicks: it loads the new route without reloading the page, and [`usePreventNavigate$()`](/docs/advanced/prevent-navigation/) receives the destination URL.
+Qwik Router then handles clicks on same-origin `<a href>` links like `<Link>` clicks: it loads the new route without reloading the page, or scrolls to the top for a link to the current page, and [`usePreventNavigate$()`](/docs/advanced/prevent-navigation/) receives the destination URL.
 
 The browser still handles a click when:
 
 - a modifier key or a button other than the primary button is used
-- the link has a `target` other than `_self`, a `download` attribute, or `rel="external"`
+- the link has a `target` other than `_self` (its own, or the page's `<base target>`), a `download` attribute, or `rel="external"`
 - the link is inside an editor (`contenteditable`)
 - the last part of the link's path has a dot, as in a file such as `/report.pdf`
 - a click handler already called `preventDefault()`

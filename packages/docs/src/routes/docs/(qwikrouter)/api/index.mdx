@@ -544,10 +544,25 @@ The browser still handles a click when:
 
 - a modifier key or a button other than the primary button is used
 - the link has a `target` other than `_self`, a `download` attribute, or `rel="external"`
-- the link points to a file, such as `/report.pdf`
+- the link is inside an editor (`contenteditable`)
+- the last part of the link's path has a dot, as in a file such as `/report.pdf`
 - a click handler already called `preventDefault()`
 
-> Plain links are not prefetched. Use `<Link>` for links the user is likely to follow, such as a navigation menu.
+When the app has no page for a link, such as a static page in `public/`, another app on the same domain or an endpoint, Qwik Router lets the browser load it. An app with a catch-all route, such as `src/routes/[...slug]/`, renders every unknown URL itself; mark links to pages it doesn't serve with `rel="external"`.
+
+Plain links also get some `<Link>` behavior:
+
+- their route's JavaScript and data are prefetched when the user hovers over or focuses them, unless they have `rel="nofollow"` or `rel="ugc"`
+- the clicked link gets a `data-navigating` attribute until the navigation ends
+- links to the current page get `aria-current="page"`, so a menu can highlight the current page without re-rendering. Links to a section (`#intro`) or another query of the page aren't marked. After a navigation, the router removes the mark from links to the previous page and leaves other `aria-current` values alone:
+
+```css
+nav a[aria-current='page'] {
+  font-weight: bold;
+}
+```
+
+Use `<Link>` when a link needs other settings, such as `prefetchBundles="visible"`, `replaceState` or `reload`.
 
 ## `<Form>`
 

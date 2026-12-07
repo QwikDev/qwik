@@ -34,6 +34,9 @@ export interface RouterOutletProps {
    * page. Links with a `target`, `download` or `rel="external"`, and links to files, still load
    * natively.
    *
+   * Plain links are prefetched on hover and focus, and get `data-navigating` while their navigation
+   * runs. The router keeps `aria-current="page"` on the links to the current page.
+   *
    * Default: `false`
    */
   interceptLinks?: boolean;
@@ -71,7 +74,13 @@ export const RouterOutlet = component$<RouterOutletProps>((props) => {
             data-q-intercept-links={props.interceptLinks || undefined}
             document:onQRouterNavigate$={
               props.interceptLinks
-                ? $((event: CustomEvent<RouterPopstateEventDetail>) => nav(event.detail.href))
+                ? $((event: CustomEvent<RouterPopstateEventDetail>) => {
+                    const link = event.target as Element;
+                    link.setAttribute('data-navigating', '');
+                    return nav(event.detail.href).finally(() =>
+                      link.removeAttribute('data-navigating')
+                    );
+                  })
                 : undefined
             }
             document:onQInit$={sync$(() => {

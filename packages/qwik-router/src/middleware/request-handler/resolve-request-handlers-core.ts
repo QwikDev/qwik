@@ -98,6 +98,11 @@ function createResolveRequestHandlers() {
       requestHandlers.push(runServerFunction);
     }
 
+    if (!isPageRoute) {
+      // Answer before the endpoint's own handlers, so asking about it doesn't run it.
+      requestHandlers.push(routeResolveHandler(true));
+    }
+
     const routeModules = route.$mods$;
     _resolveRequestHandlers(
       routeLoaders,

@@ -646,10 +646,7 @@ test.describe('loader lifecycle', () => {
         const cachePage = await context.newPage();
         cachePage.on('pageerror', (error) => errors.get(page)!.push(error.message));
         await cachePage.goto('/qwikrouter-test.prod/loader-cache/');
-        await cachePage.waitForFunction(() => (window as any)._qwikEv?.roots);
-        const cacheLink = cachePage.locator('#prefetch-cache-loaders');
-        // Click without starting a competing hover or focus prefetch.
-        await cacheLink.dispatchEvent('click');
+        await cachePage.locator('#prefetch-cache-loaders').click();
         await expect(cachePage.locator('#cached-loader-token')).not.toBeEmpty();
         await expect(cachePage.locator('#immutable-loader-token')).not.toBeEmpty();
         await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
@@ -659,7 +656,7 @@ test.describe('loader lifecycle', () => {
         await expect(cachePage.locator('#cached-loader-token')).toHaveCount(0);
         await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
         expect((await snapshot(cachePage)).signals).toEqual({});
-        await cacheLink.dispatchEvent('click');
+        await cachePage.locator('#prefetch-cache-loaders').click();
         await expect(cachePage.locator('#cached-loader-token')).toHaveText(cached!);
         await expect(cachePage.locator('#immutable-loader-token')).toHaveText(immutable!);
       } finally {

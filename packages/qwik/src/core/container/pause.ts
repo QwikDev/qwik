@@ -302,19 +302,28 @@ Task Symbol: ${task.$qrl$.$symbol$}
   // If at this point any component can render, we need to capture Context and Props
   const canRender = collector.$elements$.length > 0;
   if (canRender) {
-    for (const elCtx of collector.$deferElements$) {
-      collectElementData(elCtx, collector, elCtx.$element$);
-    }
+    let deferIndex = 0;
+    let prevElementsLen = 0;
+    do {
+      prevElementsLen = collector.$elements$.length;
+      while (deferIndex < collector.$deferElements$.length) {
+        const elCtx = collector.$deferElements$[deferIndex++];
+        collectElementData(elCtx, collector, elCtx.$element$);
+      }
 
-    for (const ctx of allContexts) {
-      collectProps(ctx, collector);
-    }
-  }
+      for (const ctx of allContexts) {
+        collectProps(ctx, collector);
+      }
 
-  // Wait for remaining promises
-  while ((promises = collector.$promises$).length > 0) {
-    collector.$promises$ = [];
-    await Promise.all(promises);
+      // Wait for remaining promises
+      while ((promises = collector.$promises$).length > 0) {
+        collector.$promises$ = [];
+        await Promise.all(promises);
+      }
+    } while (
+      deferIndex < collector.$deferElements$.length ||
+      collector.$elements$.length > prevElementsLen
+    );
   }
 
   // Convert objSet to array

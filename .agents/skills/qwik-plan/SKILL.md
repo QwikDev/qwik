@@ -29,9 +29,10 @@ A forked session starts a fresh plan.
 
    Start all of them at once, in parallel.
 
-3. **Offer a problem-space study when it's worth it.** When the design holds several separate
-   choices, or a choice needs careful trade-offs, offer a problem-space study laid out as in
-   [references/problem-space.md](references/problem-space.md). Start it only on my yes.
+3. **Offer a comparative analysis when it's worth it.** When the design holds several separate
+   choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
+   [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
+   yes.
 4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, then call
    ExitPlanMode for my review.
 
@@ -52,8 +53,8 @@ project's words.
 3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
    leaves out on purpose.
 4. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
-   numbered A1, A2: how it could break things compared with today. With a problem-space study, the
-   study takes this section's place.
+   numbered A1, A2: how it could break things compared with today. With a comparative analysis, the
+   analysis takes this section's place.
 5. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
 6. **Plan**: the steps, with every test of the target design grouped in `describe` blocks, as a tree
@@ -69,17 +70,18 @@ project's words.
    a moved test as `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at
    least one test, tagged with its ID.
    So does another solution's risk that could hit the chosen one too, or that a later change could
-   bring back. With a problem-space study, each use case the chosen options pass that a test can
-   check, tagged UC1, UC2. Approving the plan approves these tests.
+   bring back. With a comparative analysis, each use case the chosen options pass that a test can
+   check, tagged with its ID (D1.2). Approving the plan approves these tests.
 7. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
 8. **Further exploration**: questions not clear enough to plan yet; they need research first.
 
 Mark with ⚠ any risk, use case or test that could let a bug through unless I review it closely:
 you're unsure the design handles it, unsure the test would catch it, or a mistake would break
-behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠`), and right after
-the `+`/`~`/`-` symbol on tests (`+⚠`). Give a few words on why next to each marked risk or use
-case, and next to a test only when the test itself is the doubt. List every marked item in a
-**Review first** line under the plan's title. Keep them few: if everything is marked, nothing is.
+behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠`, `D1.2⚠`), and
+right after the `+`/`~`/`-` symbol on tests (`+⚠`). Give a few words on why next to each marked
+risk or use case, and next to a test only when the test itself is the doubt. List every marked item
+in a **Review first** line under the plan's title. Keep them few: if everything is marked, nothing
+is.
 
 Test tree example, with B chosen:
 

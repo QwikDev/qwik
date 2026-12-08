@@ -1171,7 +1171,7 @@ test.describe('a second Link click before a routeLoader$ page shows', () => {
     return started;
   };
 
-  test("the second page shows without the loader's data", async ({ page }) => {
+  test("shows the second page while the first page's loader is pending", async ({ page }) => {
     const { gate, ongoing } = await clickTheSmallLinkWhileTheLoaderDataLoads(page);
     const stillOngoing = ongoing.routes.length;
     const isSecondPageShown = await isShown(page, TO_SMALL)();
@@ -1180,7 +1180,7 @@ test.describe('a second Link click before a routeLoader$ page shows', () => {
     expect(isSecondPageShown).toBe(true);
   });
 
-  test("the loader's late data doesn't bring its page back", async ({ page }) => {
+  test('never shows the first page when its loader data arrives late', async ({ page }) => {
     const { gate, ongoing } = await clickTheSmallLinkWhileTheLoaderDataLoads(page);
     await releaseEverything(page, gate, ongoing);
     expect(await shownFixtures(page)).not.toContain(TO_DATA.id);

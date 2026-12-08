@@ -111,6 +111,8 @@ export function applySegmentDCE(
     inStatementList: boolean;
   }
   const EXPR_CTX: FoldContext = { inStatementList: false };
+  /** A fold must not glue what it leaves to a keyword: `return!true`. */
+  const gap = (start: number) => (/\w/.test(code.charAt(start - 1)) ? ' ' : '');
 
   function foldIf(node: AstNode & { type: 'IfStatement' }, ctx: FoldContext, value: boolean): void {
     changed = true;
@@ -168,6 +170,7 @@ export function applySegmentDCE(
           /^[{(]?\s*$|^[{]|^function\b|^class\b/.test(code.slice(leading.start, leading.end));
         // Trim around the kept branch instead of overwriting it, so nested folds can still edit it.
         s.remove(node.start, kept.start);
+        s.appendLeft(node.start, gap(node.start));
         s.remove(kept.end, node.end);
         walk(kept, EXPR_CTX);
         if (needsParens) {
@@ -187,17 +190,19 @@ export function applySegmentDCE(
       if (node.operator === '&&' && left === true) {
         changed = true;
         s.remove(node.start, node.right.start);
+        s.appendLeft(node.start, gap(node.start));
         walk(node.right, EXPR_CTX);
         return;
       }
       if (node.operator === '&&' && left === false) {
         changed = true;
-        s.overwrite(node.start, node.end, 'false');
+        s.overwrite(node.start, node.end, gap(node.start) + 'false');
         return;
       }
       if (node.operator === '||' && left === false) {
         changed = true;
         s.remove(node.start, node.right.start);
+        s.appendLeft(node.start, gap(node.start));
         walk(node.right, EXPR_CTX);
         return;
       }
@@ -210,7 +215,7 @@ export function applySegmentDCE(
       const value = resolveBoolValue(node);
       if (value !== undefined) {
         changed = true;
-        s.overwrite(node.start, node.end, String(value));
+        s.overwrite(node.start, node.end, gap(node.start) + value);
         return;
       }
     }

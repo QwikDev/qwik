@@ -201,7 +201,7 @@ function buildSimplificationsCollector(skipLiterals: boolean): RangeReplacementC
       node.argument.type === 'Literal' &&
       typeof node.argument.value === 'number'
     ) {
-      return null;
+      return { replacements: [], skipSubtree: true };
     }
 
     const result = simplifyExpression(node);

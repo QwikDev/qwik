@@ -619,8 +619,18 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
         const isSSR = this.environment.config.consumer === 'server';
 
         if (isClient) {
-          // client build
           const opts = qwikPlugin.getOptions();
+
+          stubRemovedChunkImports(
+            rollupBundle,
+            bundleFileNamesBeforeCssCleanup.get(this.environment) ?? new Set(),
+            (code) => this.parse(code)
+          );
+
+          if (opts.target === 'lib') {
+            await opts.transformedModuleOutput?.(qwikPlugin.getTransformedOutputs());
+            return;
+          }
 
           for (const [fileName, b] of Object.entries(rollupBundle)) {
             if (b.type === 'asset') {
@@ -648,12 +658,6 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
               }
             }
           }
-
-          stubRemovedChunkImports(
-            rollupBundle,
-            bundleFileNamesBeforeCssCleanup.get(this.environment) ?? new Set(),
-            (code) => this.parse(code)
-          );
 
           const manifest = await qwikPlugin.generateManifest(
             this,

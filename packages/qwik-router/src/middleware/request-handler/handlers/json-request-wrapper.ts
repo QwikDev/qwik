@@ -2,7 +2,7 @@ import { isDev } from '@qwik.dev/core';
 import { FULLPATH_HEADER, ROUTE_PATH_HEADER } from '../../../runtime/src/route-loaders';
 import { RedirectMessage } from '../redirect-handler';
 import type { RequestEventInternal } from '../request-event-core';
-import { resolveValidInternalFullPathname } from '../request-path';
+import { IsQRoute, resolveValidInternalFullPathname } from '../request-path';
 import { ServerError } from '../server-error';
 import type { RequestHandler, RequestEvent } from '../types';
 import { addVaryHeader, sendJsonResponse, sendActionResponse } from './loader-handler';
@@ -36,8 +36,9 @@ export function jsonRequestWrapper(): RequestHandler {
 
     const isLoader = requestEv.internalRequest === 'loader';
     const isActionJson = requestEv.internalRequest === 'action';
+    const isRoute = requestEv.sharedMap.has(IsQRoute);
 
-    if (!isLoader && !isActionJson) {
+    if (!isLoader && !isActionJson && !isRoute) {
       return;
     }
 
@@ -64,13 +65,19 @@ export function jsonRequestWrapper(): RequestHandler {
       if (err instanceof RedirectMessage) {
         const location = requestEv.headers.get('Location') || '/';
         requestEv.headers.delete('Location');
-        if (isLoader) {
+        if (isRoute) {
+          requestEv.headers.set('Cache-Control', 'no-store');
+          requestEv.json(200, { r: location });
+        } else if (isLoader) {
           await sendJsonResponse(requestEv, { r: location });
         } else {
           // Return the redirect as JSON (status 200) so the client navigates itself. A real HTTP
           // 3xx would be auto-followed by fetch, turning the action POST into a GET of the target.
           await sendActionResponse(requestEv, { redirect: location });
         }
+      } else if (isRoute) {
+        // A failed route check keeps its normal error response.
+        throw err;
       } else if (err instanceof ServerError) {
         requestEv.headers.set('Cache-Control', 'no-store');
         if (isLoader) {

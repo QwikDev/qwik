@@ -214,7 +214,9 @@ const ensureRouteInternal = (
  * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
  * `undefined` when the URL is not rewritten.
  */
-const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
+const resolveServerRewrite = async (
+  url: URL
+): Promise<{ p?: string; r?: string } | 'reload' | undefined> => {
   try {
     const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
       redirect: 'manual',
@@ -224,8 +226,7 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
       return 'reload';
     }
     if (response.ok) {
-      const { p } = await response.json();
-      return typeof p === 'string' ? p : undefined;
+      return await response.json();
     }
   } catch {
     // Fall back to rendering what the client matched.
@@ -791,18 +792,23 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         loadedRoute.$routeName$.includes('[')
       ) {
         // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
-        const resolved = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
+        const answer = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
         if (internalState.navCount !== navCountBefore) {
           abandonAction();
           return;
         }
-        if (resolved === 'reload') {
+        if (answer === 'reload') {
           // With an action, skip the reload so the submission is not dropped; the action still runs.
           if (!action) {
             window.location.href = trackUrl.href;
             return;
           }
-        } else if (resolved && resolved !== trackUrl.pathname) {
+        } else if (answer?.r && !action) {
+          // The server redirects: go there before anything of this route shows.
+          startNavigation(toSafeRedirectUrl(answer.r, routeLocation.url), { replaceState: true });
+          return;
+        } else if (answer?.p && answer.p !== trackUrl.pathname) {
+          const resolved = answer.p;
           try {
             const config = await getRouterConfig();
             loadedRoute = await loadRoute(config.routes, config.cacheModules, resolved);

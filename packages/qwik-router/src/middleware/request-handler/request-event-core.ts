@@ -16,6 +16,7 @@ import { Cookie } from './cookie';
 import {
   IsQAction,
   IsQLoader,
+  IsQRoute,
   QActionId,
   QLoaderId,
   recognizeRequest,
@@ -300,7 +301,7 @@ export function createRequestEvent(
       if (statusCode > 301) {
         headers.set('Cache-Control', 'no-store');
       }
-      if (internalRequest === 'loader') {
+      if (internalRequest === 'loader' || sharedMap.has(IsQRoute)) {
         return new RedirectMessage();
       }
       return exit(new RedirectMessage());

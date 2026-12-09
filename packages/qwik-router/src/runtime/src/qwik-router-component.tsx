@@ -408,8 +408,15 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   _waitOn(
     whenReady(() => {
       for (const loader of loaders) {
-        if (!isImmutableLoader(loader.__id)) {
-          (loaderState[loader.__id] as _ComputedSignalInternal<unknown>).untrackedPending;
+        if (isImmutableLoader(loader.__id)) {
+          continue;
+        }
+        const signal = loaderState[loader.__id];
+        if (loader.__blockSSR) {
+          (signal as _ComputedSignalInternal<unknown>).untrackedPending;
+        } else {
+          // A non-blocking loader starts here, and the render does not wait for it.
+          signal.promise().catch(() => {});
         }
       }
     })

@@ -1,9 +1,59 @@
 import { expect, test } from '@playwright/test';
 
+/** When each mark of a server-rendered page reaches the client, in ms from the request. */
+const arrivals = async (url: string, marks: string[]) => {
+  const startedAt = Date.now();
+  const response = await fetch(url);
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  const arrivedAt: Record<string, number> = {};
+  let html = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return arrivedAt;
+    }
+    html += decoder.decode(value, { stream: true });
+    for (const mark of marks) {
+      if (!(mark in arrivedAt) && html.includes(mark)) {
+        arrivedAt[mark] = Date.now() - startedAt;
+      }
+    }
+  }
+};
+
 test.describe('loaders', () => {
   test.describe('mpa', () => {
     test.use({ javaScriptEnabled: false });
     tests();
+
+    const streamed = '/qwikrouter-test/loaders/non-blocking-streamed/';
+    // Half the loader's 1500 ms: far above jitter, far below the loader.
+    const longBefore = 750;
+
+    test('a non-blocking loader under <Pending> does not hold the response: the fallback arrives before a 1500 ms loader answers, its value after', async ({
+      baseURL,
+    }) => {
+      const at = await arrivals(`${baseURL}${streamed}under-pending/`, [
+        'streamed fallback',
+        'text after the loader',
+        'streamed value',
+      ]);
+      expect(at['streamed value'] - at['streamed fallback']).toBeGreaterThan(longBefore);
+      expect(at['streamed value'] - at['text after the loader']).toBeGreaterThan(longBefore);
+    });
+
+    test('a non-blocking loader read outside <Pending> holds the stream at the read: the text after it arrives with the value', async ({
+      baseURL,
+    }) => {
+      const at = await arrivals(`${baseURL}${streamed}outside-pending/`, [
+        'text before the loader',
+        'streamed value',
+        'text after the loader',
+      ]);
+      expect(at['streamed value'] - at['text before the loader']).toBeGreaterThan(longBefore);
+      expect(at['text after the loader'] - at['streamed value']).toBeLessThan(longBefore);
+    });
   });
 
   test.describe('spa', () => {

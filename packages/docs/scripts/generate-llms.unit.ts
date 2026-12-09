@@ -13,6 +13,7 @@ import {
   transformSourceToMarkdown,
   type LlmsManifestEntry,
 } from './generate-llms';
+import { glossaryEntries } from '../src/components/glossary/glossary.data';
 
 const tempDirs: string[] = [];
 
@@ -124,6 +125,22 @@ export const message = 'hello';
     expect(markdown).toContain("export const message = 'hello';");
     expect(markdown).not.toContain('<CodeSandbox');
     expect(markdown).not.toContain('import { Note }');
+  });
+
+  test('keeps the id of an html heading so its anchor matches the site: <h2 id="usesignal-variable"> becomes ## useSignal {#usesignal-variable}', () => {
+    const markdown = transformSourceToMarkdown(
+      '<h2 id="usesignal-variable">useSignal</h2>\n\n<h3>Example</h3>\n'
+    );
+
+    expect(markdown).toBe('## useSignal {#usesignal-variable}\n\n### Example\n');
+  });
+
+  test("keeps each glossary key as its heading's anchor, as on the site: Network Waterfall becomes ## Network Waterfall {#waterfall}", () => {
+    const glossary = createLlmsManifest().find((entry) => entry.pathname === '/docs/glossary/');
+    expect(glossary?.inlineContent).toContain('\n## Network Waterfall {#waterfall}\n');
+    for (const [id, entry] of glossaryEntries) {
+      expect(glossary?.inlineContent).toContain(`\n## ${entry.display} {#${id}}\n`);
+    }
   });
 
   test('flattens card grids into markdown lists', () => {
@@ -359,6 +376,47 @@ title: Diagram
     expect(mirror).not.toContain('📂');
     expect(mirror).not.toContain('📄');
     expect(mirror).not.toContain('🖼️');
+  });
+
+  /** Generates the mirror of one docs page written as `source`. */
+  function generateMirror(source: string) {
+    const packageDir = createTempDir();
+    const outputDir = path.join(packageDir, 'dist');
+    const sourceDir = path.join(packageDir, 'src', 'routes', 'docs');
+    fs.mkdirSync(sourceDir, { recursive: true });
+    fs.writeFileSync(path.join(sourceDir, 'page.mdx'), source);
+    generateLlmsFiles({
+      baseUrl: 'https://qwik.dev',
+      packageDir,
+      outputDir,
+      entries: [
+        {
+          section: 'Guides',
+          title: 'Page',
+          pathname: '/docs/page/',
+          sourcePath: path.join('src', 'routes', 'docs', 'page.mdx'),
+          description: 'Page guide.',
+        },
+      ],
+    });
+    return fs.readFileSync(path.join(outputDir, getMirrorRelativePath('/docs/page/')), 'utf-8');
+  }
+
+  test('keeps emoji in headings so section anchors match the docs site: ## 📚 Over-the-Air Updates and ### ⚛️ From React keep their emoji', () => {
+    const mirror = generateMirror(
+      '# Cheat sheet\n\n## 📚 Over-the-Air Updates\n\n### ⚛️ From React\n\n- **📂 Directories:** Define URL segments.\n'
+    );
+    expect(mirror).toContain('\n## 📚 Over-the-Air Updates\n');
+    expect(mirror).toContain('\n### ⚛️ From React\n');
+    expect(mirror).toContain('\n- **Directories:** Define URL segments.\n');
+  });
+
+  test('strips a trailing emoji without joining the next line: Built with care 💜 loses 💜 and stays its own paragraph', () => {
+    const mirror = generateMirror(
+      '# Astro\n\n## @qwik.dev/astro 💜\n\nBuilt with care 💜\n\nThis integration leverages Astro.\n'
+    );
+    expect(mirror).toContain('\n## @qwik.dev/astro 💜\n\nBuilt with care');
+    expect(mirror).toMatch(/\nBuilt with care[ \t]*\n\nThis integration leverages Astro\.\n/);
   });
 
   test('renders llms.txt with markdown mirror links', () => {

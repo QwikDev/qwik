@@ -395,6 +395,9 @@ importers:
       superjson:
         specifier: ^2.2.6
         version: 2.2.6
+      valibot:
+        specifier: 1.4.2
+        version: 1.4.2(typescript@5.9.3)
       vite-hot-client:
         specifier: ^2.2.0
         version: 2.2.0(vite@8.3.8(@types/node@25.6.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.46.0)(tsx@4.23.15)(yaml@2.9.1))

@@ -129,6 +129,26 @@ test.describe('a guard in middleware', () => {
     expect(seen).not.toContain(base + 'b/');
   });
 
+  test('runs on Back: Back to /settings/ after signing out elsewhere goes to /login/', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.locator('#server-checks-settings-link').click();
+    await expect(page.locator('#server-checks-settings')).toBeVisible();
+    await page.locator('#server-checks-settings-dashboard-link').click();
+    await expect(page.locator('#server-checks-dashboard')).toBeVisible();
+    await page.context().clearCookies();
+    await recordShown(page, ['#server-checks-settings']);
+
+    await page.goBack();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page).toHaveURL(base + 'login/');
+    expect(await shown(page)).toEqual([]);
+  });
+
   test('shows the error page when it fails: a click on /admin/ as a non-admin shows the 403 page', async ({
     page,
   }) => {

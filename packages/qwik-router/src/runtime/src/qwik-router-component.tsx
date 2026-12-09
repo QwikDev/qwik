@@ -641,7 +641,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       let historyUpdated = false;
       const loaders = isBrowser && getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
       // Asked before the first await, so the request leaves with the route's first chunks.
-      const routeCheck = isBrowser && type !== 'popstate' ? fetchRouteCheck(dest) : undefined;
+      const routeCheck = isBrowser ? fetchRouteCheck(dest) : undefined;
       if (isBrowser && type === 'link' && !forceReload) {
         // WebKit on iOS may treat async pushState() calls as skippable history entries.
         // Commit the navigation entry while the original tap/click is still active.
@@ -780,7 +780,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         return;
       }
 
-      // A link navigation always has the server's answer. The others ask when nothing, or only a
+      // A navigation always has the server's answer. An action asks when nothing, or only a
       // dynamic route, matched: a server `rewrite()` is invisible to the client's route table.
       let rewrittenTo: string | undefined;
       const lastModule = loadedRoute.$mods$[loadedRoute.$mods$.length - 1] as

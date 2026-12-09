@@ -351,6 +351,57 @@ describe.each([
     (globalThis as any).logs = undefined;
   });
 
+  it('a document event attribute is written once: a component rendering again keeps its new handler and leaves the attribute as the loader left it', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      const count = useSignal(0);
+      const n = count.value;
+      return (
+        <button
+          data-n={n}
+          onClick$={() => count.value++}
+          document:onCustom$={() => {
+            (globalThis as any).logs.push(n);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    const button = document.querySelector('button')!;
+    await trigger(document.body, 'button', 'click');
+    await trigger(document.body, null, 'd:custom');
+    expect((globalThis as any).logs).toEqual([1]);
+
+    // The loader removes the attributes of events it scans for, like qinit.
+    button.removeAttribute('q-d:custom');
+    await trigger(document.body, 'button', 'click');
+
+    expect(button.getAttribute('data-n')).toBe('2');
+    expect(button.hasAttribute('q-d:custom')).toBe(false);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a document event handler added on a later render gets its attribute, so the loader finds it', async () => {
+    const Cmp = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button
+          onClick$={() => count.value++}
+          document:onCustom$={count.value ? [$(() => {})] : []}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    const button = document.querySelector('button')!;
+    // The loader removes the attributes of events it scans for, like qinit.
+    button.removeAttribute('q-d:custom');
+    await trigger(document.body, 'button', 'click');
+
+    expect(button.hasAttribute('q-d:custom')).toBe(true);
+  });
+
   it('a lifecycle event has no target, as the loader never dispatches it: a qvisible gives null', async () => {
     (globalThis as any).logs = [];
     const Cmp = component$(() => {

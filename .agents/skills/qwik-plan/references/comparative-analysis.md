@@ -4,8 +4,9 @@ Title it `# <Topic> — comparative analysis`, then open with one paragraph on t
 general problem, outside this codebase, and the choices it forces.
 
 A **dimension** is one choice the design must make; its **options** are the possible answers. A
-**use case** is a real situation an option passes (1) or fails (0). Weight each use case: ×3
-decisive, ×2 or ×1. An option that fails a decisive use case is out, whatever its total.
+**use case** is a real situation an option passes (1), passes in part (0.5) or fails (0). Weight
+each use case: ×3 decisive, ×2 or ×1. An option that fails a decisive use case is out, whatever its
+total.
 
 A dimension can end with no option left, when each one fails a decisive use case. That is a valid
 result: report it as it is. Never lower a weight or raise a score to get a winner.
@@ -54,13 +55,15 @@ Grouped by dimension, under `### D1 — <the choice> — <Option> vs <Option>`. 
 
 <minimal code example, when one applies>
 
-✅ **Desired (<options that pass>)** — what happens.
+✅ **<options that score 1>** — what happens.
 
-❌ **Violation (<options that fail>)** — what goes wrong, in product terms.
+☑️ **<options that score 0.5>** — what holds and what doesn't. (only when an option scores 0.5)
 
-| a — <Option> | b — <Option> |
-| ------------ | ------------ |
-| 1            | 0            |
+❌ **<options that score 0>** — what goes wrong, in product terms. (`❌ **No option.**` when none)
+
+| a — <Option> | b — <Option> | c — <Option> |
+| ------------ | ------------ | ------------ |
+| 1            | 0.5          | 0            |
 
 **Eliminated: <options>.** (decisive use cases only)
 

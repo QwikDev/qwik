@@ -757,18 +757,40 @@ describe('configEnvironment', () => {
     const hook = (plugin as any).configEnvironment;
     assert.isFunction(hook);
 
-    const result = hook('ssr', { consumer: 'server' }, { command: 'serve', mode: 'development' });
+    const result = await hook(
+      'ssr',
+      { consumer: 'server' },
+      { command: 'serve', mode: 'development' }
+    );
     assert.deepEqual(result.resolve.noExternal, noExternal);
   });
 
-  test('should set resolve conditions for client environments in production', async () => {
+  test('should preserve Vite default conditions for the production client', async () => {
     const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
     await plugin.config.call(configHookPluginContext, {}, { command: 'build', mode: 'production' });
 
     const hook = (plugin as any).configEnvironment;
-    const result = hook('client', { consumer: 'client' }, { command: 'build', mode: 'production' });
-    assert.deepEqual(result.resolve.conditions, ['min']);
+    const result = await hook('client', {}, { command: 'build', mode: 'production' });
+    assert.deepEqual(result.resolve.conditions, [
+      'module',
+      'browser',
+      'development|production',
+      'min',
+    ]);
   });
+
+  test.each([{ conditions: ['custom'] }, { conditions: [] }])(
+    'should only append min to explicit client conditions ($conditions)',
+    async ({ conditions }) => {
+      const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
+      const env = { command: 'build', mode: 'production' } as const;
+      await plugin.config.call(configHookPluginContext, {}, env);
+
+      const hook = (plugin as any).configEnvironment;
+      const result = await hook('client', { resolve: { conditions } }, env);
+      assert.deepEqual(result.resolve.conditions, ['min']);
+    }
+  );
 
   test('should return empty config for client environments in development', async () => {
     const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
@@ -779,7 +801,7 @@ describe('configEnvironment', () => {
     );
 
     const hook = (plugin as any).configEnvironment;
-    const result = hook(
+    const result = await hook(
       'client',
       { consumer: 'client' },
       { command: 'serve', mode: 'development' }

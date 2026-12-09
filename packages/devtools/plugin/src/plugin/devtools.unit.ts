@@ -24,6 +24,7 @@ describe('devtools plugin transform', () => {
           views: { hostStatic: vi.fn() },
           docks: { register: vi.fn() },
           commands: { register: vi.fn() },
+          rpc: { register: vi.fn() },
           viteConfig: { base: '/' },
         },
       ]);
@@ -58,11 +59,13 @@ describe('devtools plugin transform', () => {
     const registerDock = vi.fn();
     const activate = vi.fn();
     const registerCommand = vi.fn();
+    const registerRpc = vi.fn();
     Reflect.apply(setup, undefined, [
       {
         views: { hostStatic },
         docks: { register: registerDock, activate },
         commands: { register: registerCommand },
+        rpc: { register: registerRpc },
         viteConfig: { base: '/docs/' },
       },
     ]);
@@ -76,6 +79,38 @@ describe('devtools plugin transform', () => {
     expect(registerCommand.mock.calls[0][0].icon).toBe('logos:qwik-icon');
     registerCommand.mock.calls[0][0].handler();
     expect(activate).toHaveBeenCalledWith('qwik-devtools');
+    expect(registerRpc).toHaveBeenCalledTimes(14);
+    expect(
+      registerRpc.mock.calls.every(([definition]) => definition.name.startsWith('qwik:'))
+    ).toBe(true);
+  });
+
+  test('keeps the dock when rpc registration fails: the overlay is not injected', () => {
+    const plugin = devtoolsPlugin({ mode: 'auto' });
+    const setup = plugin.devtools?.setup;
+    if (!setup || !plugin.transform || typeof plugin.transform !== 'object') {
+      throw new Error('DevTools setup or transform is missing');
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    Reflect.apply(setup, undefined, [
+      {
+        views: { hostStatic: vi.fn() },
+        docks: { register: vi.fn() },
+        commands: { register: vi.fn() },
+        rpc: {
+          register: vi.fn(() => {
+            throw new Error('rpc unsupported');
+          }),
+        },
+        viteConfig: { base: '/' },
+      },
+    ]);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('RPC functions'));
+    warn.mockRestore();
+    const root = `import { component$ } from '@qwik.dev/core'; export default component$(() => <body></body>);`;
+    const { code } = Reflect.apply(plugin.transform.handler, {}, [root, '/app/root.tsx']);
+    expect(code).toContain('<QwikDevtoolsCollector />');
   });
 
   test.each(['auto', 'dock'] as const)(
@@ -107,7 +142,7 @@ describe('devtools plugin transform', () => {
     }
   );
 
-  test('does not register the dock in overlay mode', () => {
+  test('does not register the dock or rpc functions in overlay mode', () => {
     const plugin = devtoolsPlugin({ mode: 'overlay' });
     const register = vi.fn();
     const setup = plugin.devtools?.setup;
@@ -119,6 +154,7 @@ describe('devtools plugin transform', () => {
         views: { hostStatic: register },
         docks: { register },
         commands: { register },
+        rpc: { register },
       },
     ]);
     expect(register).not.toHaveBeenCalled();

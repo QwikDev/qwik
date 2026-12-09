@@ -2169,6 +2169,53 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     }
   });
 
+  it('should leave an unserializable computed settled in a segment for the client to compute', async () => {
+    let resolveSlow!: () => void;
+    const slow = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    (globalThis as any).__ooosUnitUnserializableSlow = slow;
+
+    const ColumnHeader = component$<{ columnId: string }>((props) => (
+      <th class="ooos-unit-column">{props.columnId}</th>
+    ));
+    const Table = component$<{ headers: { value: { column: { id: string } }[] } }>(
+      ({ headers }) => (
+        <tr>
+          {headers.value.map((header) => (
+            <ColumnHeader key={header.column.id} columnId={header.column.id} />
+          ))}
+        </tr>
+      )
+    );
+    const App = component$(() => {
+      const headers = useComputed$(async () => {
+        await (globalThis as any).__ooosUnitUnserializableSlow;
+        // Table libraries hand out column objects that carry render functions.
+        return [{ column: { id: 'name', columnDef: { cell: () => 'Name' } } }];
+      });
+      return (
+        <Pending fallback$={() => <p>Waiting columns</p>}>
+          <Table headers={headers} />
+        </Pending>
+      );
+    });
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(<App />, chunks);
+
+    try {
+      await vi.waitFor(() => expect(chunks.join('')).toMatch(/type="qwik\/state"(?![^>]*q:patch)/));
+      resolveSlow();
+      const { document } = await renderPromise;
+      expect(document.querySelector('.ooos-unit-column')?.textContent).toBe('name');
+    } finally {
+      resolveSlow();
+      await renderPromise.catch(() => undefined);
+      delete (globalThis as any).__ooosUnitUnserializableSlow;
+    }
+  });
+
   it('should let resolved segment QRLs capture root-owned state', async () => {
     let resolveSlow!: (value: JSXOutput) => void;
     const slow = new Promise<JSXOutput>((resolve) => {

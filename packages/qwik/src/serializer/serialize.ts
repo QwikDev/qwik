@@ -641,7 +641,8 @@ export class Serializer {
         value.unsettledComputed instanceof ComputedSignalImpl
           ? this.getSerializableComputedValue(value.unsettledComputed)
           : NEEDS_COMPUTATION;
-      if (settledValue !== NEEDS_COMPUTATION) {
+      // A value the client can't receive (e.g. objects holding functions) is computed there instead.
+      if (settledValue !== NEEDS_COMPUTATION && canSerialize(settledValue)) {
         out.push(settledValue === undefined ? explicitUndefined : settledValue);
       }
       this.output(TypeIds.SubscriptionPatch, out);

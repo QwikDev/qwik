@@ -15,6 +15,8 @@ export interface OptimizerOptions {
   inlineStylesUpToBytes?: number;
   /** Enable sourcemaps */
   sourcemap?: boolean;
+  /** Is `pathId` a library module? Internal hook used in vite plugin. You can add more checks here. */
+  isLibraryModule?: (pathId: string) => boolean;
   /**
    * Use the TypeScript optimizer (`@qwik.dev/ts-optimizer`) instead of the Rust one. The
    * `QWIK_OPTIMIZER` environment variable (`ts` or `rust`) overrides this, so a project can be

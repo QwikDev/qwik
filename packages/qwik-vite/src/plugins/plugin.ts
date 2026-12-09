@@ -1479,10 +1479,12 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           includeDependenciesRecursively: false,
+          debugName: 'qwik-segments',
           name: getGroupName,
         },
         {
           ...QWIK_OWNED_GROUP,
+          debugName: 'qwik-core',
           name: (id, ctx) => {
             const code = CORE_SEGMENT_MODULE.test(id) && ctx.getModuleInfo(id)?.code;
             return CORE_MODULE.test(id) || (code && isReExportSegment(code)) ? 'qwik-core' : null;

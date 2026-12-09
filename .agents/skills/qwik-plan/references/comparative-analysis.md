@@ -59,7 +59,7 @@ Grouped by dimension, under `### D1 — <the choice> — <Option> vs <Option>`. 
 
 ☑️ **<options that score 0.5>** — what holds and what doesn't. (only when an option scores 0.5)
 
-❌ **<options that score 0>** — what goes wrong, in product terms. (`❌ **No option.**` when none)
+❌ **<options that score 0>** — what goes wrong, in product terms. (only when an option scores 0)
 
 | a — <Option> | b — <Option> | c — <Option> |
 | ------------ | ------------ | ------------ |

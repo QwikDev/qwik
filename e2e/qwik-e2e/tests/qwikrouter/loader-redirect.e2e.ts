@@ -7,7 +7,7 @@ async function holdRedirect(page: Page) {
   let releaseData!: () => void;
   const redirectGate = new Promise<void>((resolve) => (releaseRedirect = resolve));
   const dataGate = new Promise<void>((resolve) => (releaseData = resolve));
-  await page.route('**/q-loader-*', async (route) => {
+  await page.route('**/q-loader-redirect-list.*', async (route) => {
     const response = await route.fetch();
     await (new URL(route.request().url()).searchParams.has('sort') ? dataGate : redirectGate);
     await route.fulfill({ response });
@@ -69,8 +69,8 @@ test.describe('route loader redirects', () => {
       await page.locator('#loader-redirect-block').click();
       await expect(page.locator('#loader-redirect-block')).toHaveText('blocked');
       held.releaseRedirect();
-      // Both layout and page loaders request the redirect.
-      await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('2');
+      // A non-blocking loader runs for its own request alone, so it redirects once.
+      await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('1');
       await expect(page.locator('#loader-redirect-pending')).toHaveText('ready');
       await expect(page.locator('#loader-redirect-error')).toHaveText(
         'Route loader redirect completed without data.'
@@ -145,7 +145,7 @@ test.describe('route loader redirects', () => {
         await page.locator('#loader-redirect-again').click();
         await expect(page.locator('#loader-redirect-pending')).toHaveText('pending');
         held.releaseRedirect();
-        await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('2');
+        await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('1');
         await page.locator('#loader-redirect-settle').click();
         await expect(page.locator('#loader-redirect-completed')).toHaveText('1');
         await expect(page.locator('#loader-redirect-pending')).toHaveText('ready');

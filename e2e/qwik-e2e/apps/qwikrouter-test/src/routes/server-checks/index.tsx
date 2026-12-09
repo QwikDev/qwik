@@ -42,5 +42,19 @@ export default component$(() => (
     >
       Admin
     </Link>
+    <Link
+      id="server-checks-product-link"
+      href="/qwikrouter-test/server-checks/product/"
+      prefetch={false}
+    >
+      Product
+    </Link>
+    <Link
+      id="server-checks-deleted-order-link"
+      href="/qwikrouter-test/server-checks/order/deleted/"
+      prefetch={false}
+    >
+      A deleted order
+    </Link>
   </div>
 ));

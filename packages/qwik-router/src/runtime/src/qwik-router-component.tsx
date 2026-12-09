@@ -340,7 +340,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   };
   const routeLocation = useStore<MutableRouteLocation>(routeLocationTarget, { deep: false });
   const navResolver: {
-    r?: () => void;
+    /** Settles `p`: resolves it, or rejects it when given an error. */
+    r?: (error?: unknown) => void;
     p?: Promise<void>;
     cancel?: () => void;
     dest?: URL;
@@ -689,11 +690,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
       }
 
-      navResolver.p = new Promise<void>((resolve) => {
-        navResolver.r = () => {
+      navResolver.p = new Promise<void>((resolve, reject) => {
+        navResolver.r = (error) => {
           navResolver.r = undefined;
           navResolver.p = undefined;
-          resolve();
+          error ? reject(error) : resolve();
         };
       });
       const navigated = navResolver.p;
@@ -897,18 +898,23 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         action ?? navigation,
         navigation.forceReload
       );
-      // Trigger loader signals to fetch data for the new route. No await —
-      // we want to render ASAP. Loaders update the page when they resolve.
-      // A loader that redirects fires goto() directly; the new nav starts while
-      // this one finishes committing, producing a brief flash of the current page.
+      // Trigger loader signals to fetch data for the new route. The page changes once its
+      // blocking loaders have answered; the others update it when they resolve.
       // Immutable loaders stay lazy: they download only when actually read,
       // and are then browser-cached for the life of the deploy.
+      const blocking: Promise<unknown>[] = [];
       await whenReady(() => {
         for (let i = 0; i < routeLoaders.length; i++) {
           const loader = routeLoaders[i];
           if (!isImmutableLoader(loader.__id)) {
+            const signal = loaderState[loader.__id];
             // trigger load
-            (loaderState[loader.__id] as _ComputedSignalInternal<unknown>).untrackedPending;
+            if (
+              (signal as _ComputedSignalInternal<unknown>).untrackedPending &&
+              loader.__blockSSR
+            ) {
+              blocking.push(signal.promise().catch(() => {}));
+            }
           }
         }
       });
@@ -919,94 +925,108 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         return;
       }
 
-      // Update httpStatus for 404/error pages
-      if ($notFound$) {
-        httpStatus.value = { status: 404, message: 'Not Found' };
-      } else if (actionData) {
-        httpStatus.value = { status: actionData.status, message: 'OK' };
-      } else {
-        httpStatus.value = { status: 200, message: 'OK' };
-      }
-      const pageModule = contentModules[contentModules.length - 1] as PageModule;
-
-      if (isSamePath(trackUrl, navigation.dest)) {
-        trackUrl.hash = navigation.dest.hash;
-      }
-
-      // Restore search params unless it's a redirect
-      if (navigation.dest.search && !!isSamePath(trackUrl, prevUrl)) {
-        trackUrl.search = navigation.dest.search;
-      }
-      let shouldForcePrevUrl = false;
-      let shouldForceUrl = false;
-      let shouldForceParams = false;
-      // Update route location
-      if (!isSamePath(trackUrl, prevUrl)) {
-        if (_hasStoreEffects(routeLocation, 'prevUrl')) {
-          shouldForcePrevUrl = true;
+      const commit = () => {
+        // Update httpStatus for 404/error pages
+        if ($notFound$) {
+          httpStatus.value = { status: 404, message: 'Not Found' };
+        } else if (actionData) {
+          httpStatus.value = { status: actionData.status, message: 'OK' };
+        } else {
+          httpStatus.value = { status: 200, message: 'OK' };
         }
-        routeLocationTarget.prevUrl = prevUrl;
-      }
+        const pageModule = contentModules[contentModules.length - 1] as PageModule;
 
-      if (routeLocationTarget.url !== trackUrl) {
-        if (_hasStoreEffects(routeLocation, 'url')) {
-          shouldForceUrl = true;
+        if (isSamePath(trackUrl, navigation.dest)) {
+          trackUrl.hash = navigation.dest.hash;
         }
-        routeLocationTarget.url = trackUrl;
-      }
 
-      if (routeLocationTarget.params !== $params$) {
-        if (_hasStoreEffects(routeLocation, 'params')) {
-          shouldForceParams = true;
+        // Restore search params unless it's a redirect
+        if (navigation.dest.search && !!isSamePath(trackUrl, prevUrl)) {
+          trackUrl.search = navigation.dest.search;
         }
-        routeLocationTarget.params = $params$;
-      }
+        let shouldForcePrevUrl = false;
+        let shouldForceUrl = false;
+        let shouldForceParams = false;
+        // Update route location
+        if (!isSamePath(trackUrl, prevUrl)) {
+          if (_hasStoreEffects(routeLocation, 'prevUrl')) {
+            shouldForcePrevUrl = true;
+          }
+          routeLocationTarget.prevUrl = prevUrl;
+        }
 
-      const nextRouteInternal: RouteStateInternal = {
-        type: navType,
-        dest: trackUrl,
+        if (routeLocationTarget.url !== trackUrl) {
+          if (_hasStoreEffects(routeLocation, 'url')) {
+            shouldForceUrl = true;
+          }
+          routeLocationTarget.url = trackUrl;
+        }
+
+        if (routeLocationTarget.params !== $params$) {
+          if (_hasStoreEffects(routeLocation, 'params')) {
+            shouldForceParams = true;
+          }
+          routeLocationTarget.params = $params$;
+        }
+
+        const nextRouteInternal: RouteStateInternal = {
+          type: navType,
+          dest: trackUrl,
+        };
+        if (navigation.forceReload !== undefined) {
+          nextRouteInternal.forceReload = navigation.forceReload;
+        }
+        if (navigation.replaceState !== undefined) {
+          nextRouteInternal.replaceState = navigation.replaceState;
+        }
+        if (navigation.scroll !== undefined) {
+          nextRouteInternal.scroll = navigation.scroll;
+        }
+        if (navigation.historyUpdated !== undefined) {
+          nextRouteInternal.historyUpdated = navigation.historyUpdated;
+        }
+        routeInternal.untrackedValue = nextRouteInternal;
+
+        // Update content.
+        // IMPORTANT: contentInternal must use .untrackedValue, NOT .value. RouterOutlet
+        // is fired later by contentInternal.trigger() inside navigate(), which runs
+        // inside the view-transition's update callback. Using .value here would fire it
+        // before startViewTransition captures the old DOM, breaking view transitions
+        // (the update callback never gets invoked).
+        content.headings = pageModule.headings;
+        content.menu = $menu$;
+        contentInternal.untrackedValue = noSerialize(contentModules);
+        actionDataSignal.untrackedValue = actionData;
+
+        commitNavigation(
+          {
+            routeName: $routeName$,
+            navType,
+            prevUrl,
+            replaceState,
+            shouldForcePrevUrl,
+            shouldForceUrl,
+            shouldForceParams,
+            navCount: navCountBefore,
+            contentModules,
+            actionData,
+          },
+          nextRouteInternal,
+          container
+        );
       };
-      if (navigation.forceReload !== undefined) {
-        nextRouteInternal.forceReload = navigation.forceReload;
+      if (!blocking.length) {
+        commit();
+        return;
       }
-      if (navigation.replaceState !== undefined) {
-        nextRouteInternal.replaceState = navigation.replaceState;
-      }
-      if (navigation.scroll !== undefined) {
-        nextRouteInternal.scroll = navigation.scroll;
-      }
-      if (navigation.historyUpdated !== undefined) {
-        nextRouteInternal.historyUpdated = navigation.historyUpdated;
-      }
-      routeInternal.untrackedValue = nextRouteInternal;
-
-      // Update content.
-      // IMPORTANT: contentInternal must use .untrackedValue, NOT .value. RouterOutlet
-      // is fired later by contentInternal.trigger() inside navigate(), which runs
-      // inside the view-transition's update callback. Using .value here would fire it
-      // before startViewTransition captures the old DOM, breaking view transitions
-      // (the update callback never gets invoked).
-      content.headings = pageModule.headings;
-      content.menu = $menu$;
-      contentInternal.untrackedValue = noSerialize(contentModules);
-      actionDataSignal.untrackedValue = actionData;
-
-      commitNavigation(
-        {
-          routeName: $routeName$,
-          navType,
-          prevUrl,
-          replaceState,
-          shouldForcePrevUrl,
-          shouldForceUrl,
-          shouldForceParams,
-          navCount: navCountBefore,
-          contentModules,
-          actionData,
-        },
-        nextRouteInternal,
-        container
-      );
+      // Not awaited: a loader's redirect needs this function to return before the loader settles.
+      Promise.all(blocking)
+        .then(() => {
+          if (internalState.navCount === navCountBefore) {
+            commit();
+          }
+        })
+        .catch((error) => (navResolver.r ? navResolver.r(error) : console.error(error)));
     };
 
     const updateHead = (

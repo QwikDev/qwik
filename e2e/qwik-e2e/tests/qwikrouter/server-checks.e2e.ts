@@ -21,6 +21,21 @@ const recordShown = (page: Page, selectors: string[]) =>
     }).observe(document, { childList: true, subtree: true });
   }, selectors);
 
+/** Holds the answers of the loader with this id until the returned function is called. */
+const holdLoader = async (page: Page, id: string) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/q-loader-${id}.*`, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  return release;
+};
+
+/** Long enough for a page that does not wait for its held loader to show. */
+const whileHeld = (page: Page) => page.waitForTimeout(300);
+
 const shown = (page: Page) => page.evaluate(() => [...(window as any).__shown]);
 const seenPathnames = (page: Page) => page.evaluate(() => (window as any).__seenPathnames);
 
@@ -161,5 +176,91 @@ test.describe('a guard in middleware', () => {
     await expect(page.locator('.error-status')).toHaveText('403');
     await expect(page.locator('.error-message')).toHaveText('Admins only');
     await expect(page).toHaveURL(base + 'admin/');
+  });
+});
+
+test.describe('a blocking loader', () => {
+  test('keeps the previous page until it answers: the home page stays while the product loader is held', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const release = await holdLoader(page, 'server-checks-product');
+    await recordShown(page, ['#server-checks-product']);
+    const requested = page.waitForRequest('**/q-loader-server-checks-product.*');
+
+    await page.locator('#server-checks-product-link').click();
+    await requested;
+    await whileHeld(page);
+
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    expect(await shown(page)).toEqual([]);
+    expect(await seenPathnames(page)).not.toContain(base + 'product/');
+
+    release();
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+    await expect(page.locator('#server-checks-home')).toHaveCount(0);
+  });
+
+  test('never shows the page it redirects from: a click on a deleted order shows /orders/ alone', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    // Any loader request of the route runs this loader and carries its redirect.
+    const release = await holdLoader(page, '*');
+    await recordShown(page, ['#server-checks-order']);
+    const requested = page.waitForRequest('**/q-loader-server-checks-order.*');
+
+    await page.locator('#server-checks-deleted-order-link').click();
+    await requested;
+    await whileHeld(page);
+    release();
+
+    await expect(page.locator('#server-checks-orders')).toBeVisible();
+    await expect(page).toHaveURL(base + 'orders/');
+    expect(await shown(page)).toEqual([]);
+    expect(await seenPathnames(page)).not.toContain(base + 'order/deleted/');
+  });
+
+  test("gives the page and its title together: the product page never shows under the previous page's title", async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const release = await holdLoader(page, 'server-checks-product');
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('#server-checks-product')) {
+          (window as any).__titleWhenShown ??= document.title;
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const requested = page.waitForRequest('**/q-loader-server-checks-product.*');
+
+    await page.locator('#server-checks-product-link').click();
+    await requested;
+    release();
+
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+    expect(await page.evaluate(() => (window as any).__titleWhenShown)).toBe('Lamp - Qwik');
+  });
+});
+
+test.describe('a non-blocking loader', () => {
+  test('does not hold the page: a click shows the product at once and its recommendations in their <Pending>', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const release = await holdLoader(page, 'server-checks-recommendations');
+
+    await page.locator('#server-checks-product-link').click();
+
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+    await expect(page.locator('#server-checks-recommendations-loading')).toBeVisible();
+
+    release();
+    await expect(page.locator('#server-checks-recommendations')).toHaveText('Shade');
   });
 });

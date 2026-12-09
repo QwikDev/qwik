@@ -18,5 +18,29 @@ export default component$(() => (
     >
       An item that is gone
     </Link>
+    <Link
+      id="server-checks-sign-in-link"
+      href="/qwikrouter-test/server-checks/sign-in/"
+      prefetch={false}
+    >
+      Sign in
+    </Link>
+    <Link
+      id="server-checks-settings-link"
+      href="/qwikrouter-test/server-checks/settings/"
+      prefetch={false}
+    >
+      Settings
+    </Link>
+    <Link id="server-checks-chain-link" href="/qwikrouter-test/server-checks/a/" prefetch={false}>
+      A chain of redirects
+    </Link>
+    <Link
+      id="server-checks-admin-link"
+      href="/qwikrouter-test/server-checks/admin/"
+      prefetch={false}
+    >
+      Admin
+    </Link>
   </div>
 ));

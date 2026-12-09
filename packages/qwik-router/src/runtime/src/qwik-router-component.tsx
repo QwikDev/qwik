@@ -210,27 +210,23 @@ const ensureRouteInternal = (
   (routeInternal.untrackedValue ||= { type: 'initial', dest: routeLocation.url });
 
 /**
- * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
- * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
- * `undefined` when the URL is not rewritten.
+ * Asks the server what it does with a URL: `{ p }` routes it there, `{ r }` redirects, `'reload'`
+ * is an answer that is not the router's, `undefined` is no answer.
  */
-const resolveServerRewrite = async (
+const fetchRouteCheck = async (
   url: URL
 ): Promise<{ p?: string; r?: string } | 'reload' | undefined> => {
+  let response: Response;
   try {
-    const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+    response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
       redirect: 'manual',
       headers: { accept: 'application/json' },
     });
-    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
-      return 'reload';
-    }
-    if (response.ok) {
-      return await response.json();
-    }
   } catch {
     // Fall back to rendering what the client matched.
+    return;
   }
+  return response.ok ? response.json().catch(() => 'reload') : 'reload';
 };
 
 const getRouterContainer = () => _getDomContainer(document.documentElement);
@@ -644,6 +640,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const { type, dest, forceReload, replaceState } = navigation;
       let historyUpdated = false;
       const loaders = isBrowser && getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
+      // Asked before the first await, so the request leaves with the route's first chunks.
+      const routeCheck = isBrowser && type !== 'popstate' ? fetchRouteCheck(dest) : undefined;
       if (isBrowser && type === 'link' && !forceReload) {
         // WebKit on iOS may treat async pushState() calls as skippable history entries.
         // Commit the navigation entry while the original tap/click is still active.
@@ -702,7 +700,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       await loadNavigation(
         navigation,
         undefined,
-        (container as ClientContainer | undefined) ?? getRouterContainer()
+        (container as ClientContainer | undefined) ?? getRouterContainer(),
+        routeCheck
       );
       return { type: NavigationStartType.Prepared, finished: navigated };
     };
@@ -710,7 +709,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     const loadNavigation = async (
       navigation: RouteStateInternal,
       action: RouteActionValue,
-      container: ClientContainer
+      container: ClientContainer,
+      routeCheck?: ReturnType<typeof fetchRouteCheck>
     ) => {
       action?.resolveDispatch?.();
       if (action) {
@@ -780,19 +780,20 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         return;
       }
 
-      // A server `rewrite()` is invisible to the client's route table. If nothing, or only a
-      // dynamic route, matched, let the server resolve the URL and load that route, keeping the URL.
+      // A link navigation always has the server's answer. The others ask when nothing, or only a
+      // dynamic route, matched: a server `rewrite()` is invisible to the client's route table.
       let rewrittenTo: string | undefined;
       const lastModule = loadedRoute.$mods$[loadedRoute.$mods$.length - 1] as
         | PageModule
         | undefined;
       if (
+        routeCheck ||
         loadedRoute.$notFound$ ||
         typeof lastModule?.default !== 'function' ||
         loadedRoute.$routeName$.includes('[')
       ) {
         // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
-        const answer = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
+        const answer = await Promise.race([routeCheck || fetchRouteCheck(trackUrl), canceled]);
         if (internalState.navCount !== navCountBefore) {
           abandonAction();
           return;

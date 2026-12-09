@@ -1,7 +1,28 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { waitForQwikloader } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/server-checks/';
+
+const signInAs = (page: Page, role: string) =>
+  page
+    .context()
+    .addCookies([{ name: 'server-checks-role', value: role, url: 'http://localhost:3301' }]);
+
+/** Records which of `selectors` enter the DOM from now on; read them with `shown()`. */
+const recordShown = (page: Page, selectors: string[]) =>
+  page.evaluate((selectors) => {
+    const shown = ((window as any).__shown = new Set<string>());
+    new MutationObserver(() => {
+      for (const selector of selectors) {
+        if (document.querySelector(selector)) {
+          shown.add(selector);
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  }, selectors);
+
+const shown = (page: Page) => page.evaluate(() => [...(window as any).__shown]);
+const seenPathnames = (page: Page) => page.evaluate(() => (window as any).__seenPathnames);
 
 test.describe('a route check', () => {
   test("follows a middleware redirect without a page load: a click on /item/gone/ shows /items/ and keeps the page's JS state", async ({
@@ -32,5 +53,93 @@ test.describe('a route check', () => {
 
     expect((await error).message).toContain('Unsupported redirect protocol: javascript:');
     expect(await page.evaluate(() => (window as any).__unsafe)).toBeUndefined();
+  });
+
+  test("loads the page from the server when the answer is not the router's: an HTML answer to the check gives a full page load", async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.evaluate(() => ((window as any).__kept = true));
+    await page.route('**/item/1/q-route.json', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<html></html>' })
+    );
+
+    await page.locator('#server-checks-item-link').click();
+
+    await expect(page.locator('#server-checks-item')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
+  });
+});
+
+test.describe('a guard in middleware', () => {
+  test("runs on a click to a page with no loader: a signed-in user who clicks 'Sign in' lands on /dashboard/", async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await page.goto(base);
+    await waitForQwikloader(page);
+
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-dashboard')).toBeVisible();
+    await expect(page).toHaveURL(base + 'dashboard/');
+  });
+
+  test('never shows the page it redirects from: a click on /settings/ while signed out shows /login/ and never /settings/', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await recordShown(page, ['#server-checks-settings']);
+
+    await page.locator('#server-checks-settings-link').click();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page).toHaveURL(base + 'login/');
+    expect(await shown(page)).toEqual([]);
+  });
+
+  test('lets nothing react to the route it redirects from: a task that tracks the URL never sees /settings/', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+
+    await page.locator('#server-checks-settings-link').click();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    expect(await seenPathnames(page)).not.toContain(base + 'settings/');
+  });
+
+  test('follows a chain without showing a step: /a/ to /b/ to /login/ shows /login/ alone', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await recordShown(page, ['#server-checks-a', '#server-checks-b']);
+
+    await page.locator('#server-checks-chain-link').click();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page).toHaveURL(base + 'login/');
+    expect(await shown(page)).toEqual([]);
+    const seen = await seenPathnames(page);
+    expect(seen).not.toContain(base + 'a/');
+    expect(seen).not.toContain(base + 'b/');
+  });
+
+  test('shows the error page when it fails: a click on /admin/ as a non-admin shows the 403 page', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await page.goto(base);
+    await waitForQwikloader(page);
+
+    await page.locator('#server-checks-admin-link').click();
+
+    await expect(page.locator('.error-status')).toHaveText('403');
+    await expect(page.locator('.error-message')).toHaveText('Admins only');
+    await expect(page).toHaveURL(base + 'admin/');
   });
 });

@@ -1014,7 +1014,7 @@ importers:
         specifier: ^5.0.0
         version: 5.1.0
       valibot:
-        specifier: '>=0.36.0 <2'
+        specifier: 1.4.2
         version: 1.4.2(typescript@5.9.3)
       vfile:
         specifier: 6.0.3

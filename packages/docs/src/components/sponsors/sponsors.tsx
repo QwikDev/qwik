@@ -2,7 +2,7 @@ import { component$ } from '@qwik.dev/core';
 import { BuilderLogo } from '../svgs/builder-logo';
 
 export const Sponsors = component$(() => {
-  // the margin tops are to counterract the margin in the builder block
+  // the margin tops are to counteract the margin in the builder block
   return (
     <div class="mb-5 2xl:mb-20 border-t border-b border-dotted border-[#343434] px-4 mt-[-19px] 2xl:mt-[-80px] isolate">
       <div class="max-w-screen-2xl mx-auto flex items-center py-4 2xl:justify-center justify-center flex-col 2xl:flex-row gap-4 2xl:gap-8">

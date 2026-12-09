@@ -757,6 +757,48 @@ export const Cmp = componentQrl(inlinedQrl(() => null, 'Cmp_component_abc123'));
   }
 );
 
+test('transforms library modules marked by isLibraryModule without HMR instrumentation', async () => {
+  // e.g. a JSR-distributed library: plain js output that keeps its `$()` calls
+  const isLibraryModule = (pathId: string) => pathId.includes('/@jsr/');
+  const plugin = await mockPlugin(process.platform, true, false, isLibraryModule);
+  await plugin.normalizeOptions({ rootDir: '/root' });
+  plugin.configureServer({
+    hot: {},
+    moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
+  } as any);
+  const ctx = { addWatchFile: () => undefined, emitFile: () => undefined } as any;
+  const transformWithSegments = async (code: string, id: string) => {
+    const result = await plugin.transform(ctx, code, id);
+    const segments = await Promise.all(
+      (result?.meta?.qwikdeps ?? []).map((segmentId: string) => plugin.load({} as any, segmentId))
+    );
+    return {
+      code: [result?.code, ...segments.map((segment) => (segment as { code: string }).code)].join(
+        '\n'
+      ),
+      qwikdeps: result?.meta?.qwikdeps,
+    };
+  };
+
+  const app = await transformWithSegments(
+    `import { component$ } from '@qwik.dev/core';
+export const Cmp = component$(() => null);
+`,
+    '/root/src/routes/index.tsx'
+  );
+  const library = await transformWithSegments(
+    `import { component$ } from '@qwik.dev/core';
+export const Cmp = component$(() => null);
+`,
+    '/root/node_modules/@jsr/greet__lib/index.js'
+  );
+
+  // The library's `$()` is segmented like prebuilt output, without HMR instrumentation
+  expect(app.code).toContain('_useHmr');
+  expect(library.qwikdeps).toHaveLength(1);
+  expect(library.code).not.toContain('_useHmr');
+});
+
 test('load skips HMR wrapper for worker$ segments', async () => {
   const plugin = await mockPlugin(process.platform, true);
   await plugin.normalizeOptions({ rootDir: '/root' });
@@ -1076,9 +1118,15 @@ export const Cold = component$(() => <div>hi</div>);
   expect((loaded as { code: string })?.code).toBeTypeOf('string');
 });
 
-async function mockPlugin(os = process.platform, useRealOptimizer = false, tsOptimizer = false) {
+async function mockPlugin(
+  os = process.platform,
+  useRealOptimizer = false,
+  tsOptimizer = false,
+  isLibraryModule?: (pathId: string) => boolean
+) {
   const plugin = createQwikPlugin({
     tsOptimizer,
+    isLibraryModule,
     sys: {
       cwd: () => process.cwd(),
       env: 'node',

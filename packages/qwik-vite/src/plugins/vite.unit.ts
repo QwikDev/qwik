@@ -1293,6 +1293,189 @@ describe('qwik libraries as server externals', () => {
       await fs.promises.rm(root, { recursive: true, force: true });
     }
   });
+
+  test('bundles JSR Qwik libraries and optimizes their source modules', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qwik-vite-externals-'));
+    try {
+      await fs.promises.writeFile(
+        path.join(root, 'package.json'),
+        JSON.stringify({
+          name: 'app',
+          dependencies: { '@jsr/greet__lib': '*', 'plain-lib': '*', 'helper-lib': '*' },
+        })
+      );
+      await writeInstalledPackage(fs, root, '@jsr/greet__lib', {
+        peerDependencies: { '@qwik.dev/core': '*' },
+        dependencies: { '@jsr/deep__lib': '*' },
+      });
+      await writeInstalledPackage(fs, root, 'plain-lib', {
+        peerDependencies: { '@qwik.dev/core': '*' },
+      });
+      // A non-Qwik dependency can carry a JSR Qwik package deeper in the graph
+      await writeInstalledPackage(fs, root, 'helper-lib', {
+        qwik: undefined,
+        dependencies: { '@jsr/deep__lib': '*' },
+      });
+      await writeInstalledPackage(fs, root, '@jsr/deep__lib', {
+        peerDependencies: { '@qwik.dev/core': '*' },
+      });
+
+      const [prePlugin, , externalsFactory] = qwikVite({
+        optimizerOptions: mockOptimizerOptions(),
+      }) as any[];
+      const externalsPlugin = await externalsFactory;
+      // JSR packages distribute source keeping `$()`, so even a production build bundles them
+      const production = await runConfigHook(root, 'build', 'production', externalsPlugin);
+      assert.deepEqual([...production.resolve.noExternal].sort(), [
+        '@jsr/deep__lib',
+        '@jsr/greet__lib',
+      ]);
+      // Every discovered package keeps its source out of dep optimization
+      assert.deepEqual([...production.optimizeDeps.exclude].sort(), [
+        '@jsr/deep__lib',
+        '@jsr/greet__lib',
+        'plain-lib',
+      ]);
+
+      let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+      prePlugin.configureVitest({
+        defineCacheKeyGenerator: (generator: typeof generateCacheKey) =>
+          (generateCacheKey = generator),
+      });
+      const isCompiled = (id: string) => generateCacheKey({ id }) === false;
+      assert.isTrue(isCompiled(path.join(root, 'node_modules', '@jsr/greet__lib', 'index.js')));
+      // Transitive JSR Qwik packages are optimized too
+      assert.isTrue(isCompiled(path.join(root, 'node_modules', '@jsr/deep__lib', 'index.js')));
+      // Non-JSR libraries only get their prebuilt `.qwik.mjs` output optimized
+      assert.isFalse(isCompiled(path.join(root, 'node_modules', 'plain-lib', 'index.js')));
+      assert.isTrue(isCompiled(path.join(root, 'node_modules', 'plain-lib', 'index.qwik.mjs')));
+      assert.isFalse(isCompiled(path.join(root, 'node_modules', 'helper-lib', 'index.js')));
+      // Non-js files are never optimized
+      assert.isFalse(isCompiled(path.join(root, 'node_modules', '@jsr/greet__lib', 'styles.css')));
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'optimizes JSR library modules under their resolved install paths',
+    async () => {
+      const fs = await import('node:fs');
+      const os = await import('node:os');
+      const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qwik-vite-externals-'));
+      try {
+        await fs.promises.writeFile(
+          path.join(root, 'package.json'),
+          JSON.stringify({ name: 'app', dependencies: { '@jsr/greet__lib': '*' } })
+        );
+        // A pnpm-style install: the store keeps the real package, node_modules only symlinks to it
+        await writeInstalledPackage(
+          fs,
+          path.join(root, 'node_modules', '.pnpm', '@jsr+greet__lib@1.0.0'),
+          '@jsr/greet__lib',
+          { peerDependencies: { '@qwik.dev/core': '*' } }
+        );
+        const storeDir = path.join(
+          root,
+          'node_modules',
+          '.pnpm',
+          '@jsr+greet__lib@1.0.0',
+          'node_modules',
+          '@jsr',
+          'greet__lib'
+        );
+        const linkDir = path.join(root, 'node_modules', '@jsr');
+        await fs.promises.mkdir(linkDir, { recursive: true });
+        await fs.promises.symlink(storeDir, path.join(linkDir, 'greet__lib'), 'dir');
+
+        const [prePlugin, , externalsFactory] = qwikVite({
+          optimizerOptions: mockOptimizerOptions(),
+        }) as any[];
+        const externalsPlugin = await externalsFactory;
+        await runConfigHook(root, 'build', 'production', externalsPlugin);
+
+        let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+        prePlugin.configureVitest({
+          defineCacheKeyGenerator: (generator: typeof generateCacheKey) =>
+            (generateCacheKey = generator),
+        });
+        const isCompiled = (id: string) => generateCacheKey({ id }) === false;
+        // Modules match both the install path and the resolved store path behind the symlink
+        assert.isTrue(isCompiled(path.join(root, 'node_modules', '@jsr/greet__lib', 'index.js')));
+        assert.isTrue(isCompiled(path.join(storeDir, 'index.js')));
+        // A store copy the dependency scan never identified stays outside the optimizer
+        assert.isFalse(
+          isCompiled(
+            path.join(
+              root,
+              'node_modules',
+              '.pnpm',
+              '@jsr+unused@1.0.0',
+              'node_modules',
+              '@jsr',
+              'unused',
+              'index.js'
+            )
+          )
+        );
+      } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+      }
+    }
+  );
+
+  test('bundles JSR Qwik libraries installed under npm aliases', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qwik-vite-externals-'));
+    try {
+      // e.g. "@yozora-tech/qfluent": "npm:@jsr/yozora-tech__qfluent@^0.1.4"
+      await fs.promises.writeFile(
+        path.join(root, 'package.json'),
+        JSON.stringify({
+          name: 'app',
+          dependencies: { '@yozora-tech/qfluent': 'npm:@jsr/yozora-tech__qfluent@^0.1.4' },
+        })
+      );
+      // The alias sets the install path while the package keeps its @jsr name;
+      // JSR source distributions list core as a plain dependency
+      await writeInstalledPackage(fs, root, '@yozora-tech/qfluent', {
+        name: '@jsr/yozora-tech__qfluent',
+        qwik: undefined,
+        dependencies: { '@fluent/bundle': '^0.19.1', '@qwik.dev/core': '^2.0.0-rc.5' },
+      });
+      await writeInstalledPackage(fs, root, '@fluent/bundle', { qwik: undefined });
+      await writeInstalledPackage(fs, root, '@qwik.dev/core', {
+        qwik: undefined,
+        version: '2.0.0-rc.5',
+      });
+
+      const [prePlugin, , externalsFactory] = qwikVite({
+        optimizerOptions: mockOptimizerOptions(),
+      }) as any[];
+      const externalsPlugin = await externalsFactory;
+      const production = await runConfigHook(root, 'build', 'production', externalsPlugin);
+      // Everything keys off the alias name the app imports, not the @jsr package name
+      assert.deepEqual(production.resolve.noExternal, ['@yozora-tech/qfluent']);
+      assert.deepEqual(production.optimizeDeps.exclude, ['@yozora-tech/qfluent']);
+
+      let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+      prePlugin.configureVitest({
+        defineCacheKeyGenerator: (generator: typeof generateCacheKey) =>
+          (generateCacheKey = generator),
+      });
+      const isCompiled = (id: string) => generateCacheKey({ id }) === false;
+      assert.isTrue(
+        isCompiled(path.join(root, 'node_modules', '@yozora-tech', 'qfluent', 'src', 'mod.js'))
+      );
+      // Plain npm dependencies of the library stay outside the optimizer
+      assert.isFalse(isCompiled(path.join(root, 'node_modules', '@fluent', 'bundle', 'index.js')));
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 test('opts Qwik-compiled modules out of the vitest module cache', () => {
@@ -1305,6 +1488,40 @@ test('opts Qwik-compiled modules out of the vitest module cache', () => {
   assert.equal(generateCacheKey({ id: '/app/src/routes/index.tsx' }), false);
   assert.equal(generateCacheKey({ id: '/app/node_modules/lib/index.qwik.mjs' }), false);
   assert.notEqual(generateCacheKey({ id: '/app/node_modules/lodash/index.js' }), false);
+});
+
+const cacheKeyFor = (opts: QwikVitePluginOptions) => {
+  const [plugin] = qwikVite(opts) as any[];
+  let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+  plugin.configureVitest({
+    defineCacheKeyGenerator: (generator: typeof generateCacheKey) => (generateCacheKey = generator),
+  });
+  return generateCacheKey;
+};
+
+test('leaves unrelated JSR packages outside the optimizer', () => {
+  const generateCacheKey = cacheKeyFor({ optimizerOptions: mockOptimizerOptions() });
+  // No dependency scan identified these install paths
+  assert.notEqual(
+    generateCacheKey({
+      id: '/app/node_modules/.pnpm/@jsr+greet__lib@1.0.0/node_modules/@jsr/greet__lib/index.js',
+    }),
+    false
+  );
+  assert.notEqual(generateCacheKey({ id: '/app/node_modules/@jsr/greet__lib/index.js' }), false);
+});
+
+test('optimizes modules marked by optimizerOptions.isLibraryModule', () => {
+  const generateCacheKey = cacheKeyFor({
+    optimizerOptions: {
+      ...mockOptimizerOptions(),
+      isLibraryModule: (pathId: string) => pathId.startsWith('/app/vendor/'),
+    },
+  });
+  assert.equal(generateCacheKey({ id: '/app/vendor/widget.js' }), false);
+  assert.notEqual(generateCacheKey({ id: '/app/src/widget.js' }), false);
+  // the prebuilt library rule still applies alongside the user hook
+  assert.equal(generateCacheKey({ id: '/app/node_modules/prebuilt/index.qwik.mjs' }), false);
 });
 
 test('keys cached modules by the experimental flags the transform bakes in', async () => {

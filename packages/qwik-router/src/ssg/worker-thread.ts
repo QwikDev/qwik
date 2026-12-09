@@ -250,6 +250,24 @@ export async function workerRender(
           },
           async close() {
             const writePromises: Promise<any>[] = [];
+            const writeDataFile = (filePath: string, content: string) => {
+              deps.announceFile(staticRoute.pathname, filePath);
+              const writer = sys.createWriteStream(filePath);
+              writer.on('error', (e) => {
+                console.error(e);
+                result.error = {
+                  message: e.message,
+                  stack: e.stack,
+                };
+              });
+              writer.write(content);
+              writePromises.push(
+                new Promise<void>((resolve) => {
+                  result.filePath = routeFilePath;
+                  writer.end(resolve);
+                })
+              );
+            };
 
             try {
               if (writeLoaderDataEnabled && !isNotFoundPage) {
@@ -269,33 +287,21 @@ export async function workerRender(
                   if (data === undefined) {
                     continue;
                   }
-                  const loaderFilePath = sys.getLoaderFilePath(
-                    url.pathname,
-                    loader.__id,
-                    manifestHash
-                  );
-                  deps.announceFile(staticRoute.pathname, loaderFilePath);
-                  const loaderWriter = sys.createWriteStream(loaderFilePath);
-                  loaderWriter.on('error', (e) => {
-                    console.error(e);
-                    result.error = {
-                      message: e.message,
-                      stack: e.stack,
-                    };
-                  });
-
                   // Match the LoaderResponse envelope { d, r, e } produced by loaderHandler
                   // so the client deserializer reads the same shape from static and dynamic responses.
-                  const serialized = await deps.serialize({ d: data });
-                  loaderWriter.write(serialized);
-
-                  writePromises.push(
-                    new Promise<void>((resolve) => {
-                      result.filePath = routeFilePath;
-                      loaderWriter.end(resolve);
-                    })
+                  writeDataFile(
+                    sys.getLoaderFilePath(url.pathname, loader.__id, manifestHash),
+                    await deps.serialize({ d: data })
                   );
                 }
+              }
+
+              if (routeWriter && isHtml && !url.pathname.endsWith('.html')) {
+                // A static page answers its route check from a file, as a server would.
+                writeDataFile(
+                  routeFilePath.replace(/index\.html$/, 'q-route.json'),
+                  JSON.stringify({ p: requestEv.url.pathname })
+                );
               }
 
               if (routeWriter) {

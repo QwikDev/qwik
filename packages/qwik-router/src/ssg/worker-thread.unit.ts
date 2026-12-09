@@ -103,9 +103,11 @@ function renderRoute(
   sys: System,
   render: any,
   routeModule: object = { default: () => null },
-  pathname = '/'
+  pathname = '/',
+  ssgOpts: Partial<SsgHandlerOptions> = {}
 ) {
   const opts: SsgHandlerOptions = {
+    ...ssgOpts,
     outDir: '/out',
     origin: 'https://example.com',
     render,
@@ -254,7 +256,26 @@ describe('SSG worker output files', () => {
     const { sys } = createSystem();
     await renderRoute(sys, createRender());
 
-    expect(fileEvents).toEqual(['announce /out/index.html', 'write /out/index.html']);
+    expect(fileEvents).toEqual([
+      'announce /out/index.html',
+      'write /out/index.html',
+      'announce /out/q-route.json',
+      'write /out/q-route.json',
+    ]);
+  });
+
+  it("writes the page's route check beside it: / gets /out/q-route.json holding { p: '/' }", async () => {
+    const { sys, written } = createSystem();
+    await renderRoute(sys, createRender());
+
+    expect(JSON.parse(written.get('/out/q-route.json')!.join(''))).toEqual({ p: '/' });
+  });
+
+  it("writes no route check when the page's HTML is not written: emitHtml false writes nothing for a page without loaders", async () => {
+    const { sys, written } = createSystem();
+    await renderRoute(sys, createRender(), undefined, '/', { emitHtml: false });
+
+    expect([...written.keys()]).toEqual([]);
   });
 
   it.each([
@@ -276,7 +297,11 @@ describe('SSG worker output files', () => {
 
     expect(result.ok).toBe(true);
     expect(written.get('/out/index.html')?.join('')).toContain('q:manifest-hash="build-hash"');
-    expect([...written.keys()]).toEqual(['/out/index.html', '/out/q-loader-data.build-hash.json']);
+    expect([...written.keys()]).toEqual([
+      '/out/index.html',
+      '/out/q-loader-data.build-hash.json',
+      '/out/q-route.json',
+    ]);
   });
 
   it('tells the pool about loader data files before writing them', async () => {
@@ -289,6 +314,8 @@ describe('SSG worker output files', () => {
       'write /out/index.html',
       'announce /out/q-loader-data.dev.json',
       'write /out/q-loader-data.dev.json',
+      'announce /out/q-route.json',
+      'write /out/q-route.json',
     ]);
   });
 });

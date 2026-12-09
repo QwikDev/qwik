@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { QwikManifest } from '@qwik.dev/core/optimizer';
 import { rm } from 'node:fs/promises';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/loader-navigation/';
 type Snapshot = {
@@ -646,7 +647,10 @@ test.describe('loader lifecycle', () => {
         const cachePage = await context.newPage();
         cachePage.on('pageerror', (error) => errors.get(page)!.push(error.message));
         await cachePage.goto('/qwikrouter-test.prod/loader-cache/');
-        await cachePage.locator('#prefetch-cache-loaders').click();
+        await waitForQwikloader(cachePage);
+        const link = cachePage.locator('#prefetch-cache-loaders');
+        // Dispatch clicks directly to avoid racing navigation with intent prefetch.
+        await link.dispatchEvent('click');
         await expect(cachePage.locator('#cached-loader-token')).not.toBeEmpty();
         await expect(cachePage.locator('#immutable-loader-token')).not.toBeEmpty();
         await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
@@ -656,7 +660,7 @@ test.describe('loader lifecycle', () => {
         await expect(cachePage.locator('#cached-loader-token')).toHaveCount(0);
         await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
         expect((await snapshot(cachePage)).signals).toEqual({});
-        await cachePage.locator('#prefetch-cache-loaders').click();
+        await link.dispatchEvent('click');
         await expect(cachePage.locator('#cached-loader-token')).toHaveText(cached!);
         await expect(cachePage.locator('#immutable-loader-token')).toHaveText(immutable!);
       } finally {

@@ -1,0 +1,134 @@
+import * as v from 'valibot';
+import { DEVTOOLS_MESSAGES } from './messages';
+import type { DevtoolsVNodeTreeNode } from './vnode';
+import type { DevtoolsRenderEvent } from './perf';
+
+const MAX_TREE_DEPTH = 500;
+const MAX_TREE_NODES = 50_000;
+const MAX_STRING_LENGTH = 10_000;
+
+const boundedString = v.pipe(v.string(), v.maxLength(MAX_STRING_LENGTH));
+
+const TreeNodeSchema: v.GenericSchema<DevtoolsVNodeTreeNode> = v.object({
+  name: v.optional(boundedString),
+  id: boundedString,
+  source: v.optional(v.object({ file: boundedString })),
+  label: v.optional(boundedString),
+  props: v.optional(v.record(v.string(), v.unknown())),
+  children: v.optional(v.array(v.lazy(() => TreeNodeSchema))),
+});
+
+const RenderEventSchema: v.GenericSchema<DevtoolsRenderEvent> = v.object({
+  component: boundedString,
+  phase: boundedString,
+  duration: v.number(),
+  timestamp: v.number(),
+});
+
+const ContainerInfoSchema = v.object({
+  detected: v.boolean(),
+  version: v.nullable(boundedString),
+  renderMode: v.nullable(boundedString),
+  containerState: v.nullable(boundedString),
+  base: v.nullable(boundedString),
+  manifestHash: v.nullable(boundedString),
+  containerCount: v.number(),
+  runtime: v.nullable(boundedString),
+});
+
+const pageSource = v.literal(DEVTOOLS_MESSAGES.pageSource);
+
+/** What the inspected page posts on `window`: untrusted, so every field is checked. */
+const PageWindowMessageSchema = v.variant('type', [
+  v.object({
+    source: pageSource,
+    type: v.literal(DEVTOOLS_MESSAGES.types.componentTreeUpdate),
+    tree: v.array(TreeNodeSchema),
+  }),
+  v.object({
+    source: pageSource,
+    type: v.literal(DEVTOOLS_MESSAGES.types.render),
+    event: RenderEventSchema,
+  }),
+  v.object({
+    type: v.literal('__QWIK_DT_ELEMENT_PICKED'),
+    treeNodeId: v.nullish(boundedString),
+  }),
+]);
+
+const ErrorTypeSchema = v.custom<`${string}_ERROR`>(
+  (input) => typeof input === 'string' && input.endsWith('_ERROR')
+);
+
+/** What the content script, background and panel exchange over the extension channel. */
+const ExtensionMessageSchema = v.union([
+  v.object({
+    type: v.picklist(['DETECT_QWIK', 'START_INSPECT', 'STOP_INSPECT', 'PAGE_CHANGED', 'OK']),
+  }),
+  v.object({ type: v.literal('QWIK_DETECTION_RESULT'), payload: ContainerInfoSchema }),
+  v.object({
+    type: v.literal('ELEMENT_PICKED'),
+    payload: v.object({
+      qId: v.optional(boundedString),
+      colonId: v.optional(boundedString),
+      treeNodeId: v.optional(boundedString),
+    }),
+  }),
+  v.object({
+    type: v.literal(DEVTOOLS_MESSAGES.types.componentTreeUpdate),
+    payload: v.array(TreeNodeSchema),
+  }),
+  v.object({ type: v.literal(DEVTOOLS_MESSAGES.types.render), payload: RenderEventSchema }),
+  v.object({ type: ErrorTypeSchema, payload: v.object({ error: boundedString }) }),
+]);
+
+export type PageWindowMessage = v.InferOutput<typeof PageWindowMessageSchema>;
+export type ExtensionMessage = v.InferOutput<typeof ExtensionMessageSchema>;
+export type QwikContainerInfo = v.InferOutput<typeof ContainerInfoSchema>;
+
+/** Walks `children` iteratively so a deep or cyclic tree is rejected before schema recursion. */
+function exceedsTreeLimits(message: unknown): boolean {
+  const candidate = message as { tree?: unknown; payload?: unknown } | null;
+  const root = candidate?.tree ?? candidate?.payload;
+  if (!Array.isArray(root)) {
+    return false;
+  }
+
+  const stack: Array<[unknown[], number]> = [[root, 1]];
+  let nodes = 0;
+  while (stack.length > 0) {
+    const [list, depth] = stack.pop()!;
+    if (depth > MAX_TREE_DEPTH) {
+      return true;
+    }
+    for (const node of list) {
+      if (++nodes > MAX_TREE_NODES) {
+        return true;
+      }
+      const children = (node as { children?: unknown } | null)?.children;
+      if (Array.isArray(children)) {
+        stack.push([children, depth + 1]);
+      }
+    }
+  }
+  return false;
+}
+
+function parseWith<TSchema extends v.GenericSchema>(
+  schema: TSchema,
+  value: unknown
+): v.InferOutput<TSchema> | null {
+  if (exceedsTreeLimits(value)) {
+    return null;
+  }
+  const result = v.safeParse(schema, value);
+  return result.success ? result.output : null;
+}
+
+export function parsePageWindowMessage(value: unknown): PageWindowMessage | null {
+  return parseWith(PageWindowMessageSchema, value);
+}
+
+export function parseExtensionMessage(value: unknown): ExtensionMessage | null {
+  return parseWith(ExtensionMessageSchema, value);
+}

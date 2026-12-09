@@ -1,8 +1,13 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { QWIK_ATTR, QWIK_CONTAINER_SELECTOR, V2_BINDING_ATTR } from '@qwik.dev/devtools/kit';
+import {
+  parseExtensionMessage,
+  QWIK_ATTR,
+  QWIK_CONTAINER_SELECTOR,
+  V2_BINDING_ATTR,
+} from '@qwik.dev/devtools/kit';
+import { acceptPageMessage } from '../shared/page-messages.js';
 import type { ExtensionMessage, QwikContainerInfo } from '../shared/types.js';
-import { isExtensionMessage } from '../shared/types.js';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -277,41 +282,17 @@ export default defineContentScript({
 
     // Forward devtools messages from page main world to background/panel
     const handleDevtoolsMessage = (e: MessageEvent) => {
-      if (e.source !== window || !e.data) {
+      const message = acceptPageMessage(e, window, pendingPick);
+      if (!message) {
         return;
       }
-
-      // Forward component tree updates and render events
-      if (
-        e.data.source === 'qwik-devtools' &&
-        (e.data.type === 'COMPONENT_TREE_UPDATE' || e.data.type === 'RENDER_EVENT')
-      ) {
-        try {
-          browser.runtime.sendMessage({
-            type: e.data.type,
-            payload: e.data.tree || e.data.event,
-          });
-        } catch {
-          // extension context invalidated
-        }
-      }
-
-      // Forward element pick from main-world inspect hook, only after a real user press.
-      // treeNodeId comes from the page's devtools hook, so it stays page-trusted data.
-      if (e.data.type === '__QWIK_DT_ELEMENT_PICKED' && pendingPick) {
-        const pick = pendingPick;
+      if (message.type === 'ELEMENT_PICKED') {
         stopInspect();
-        try {
-          browser.runtime.sendMessage({
-            type: 'ELEMENT_PICKED',
-            payload: {
-              ...pick,
-              treeNodeId: typeof e.data.treeNodeId === 'string' ? e.data.treeNodeId : undefined,
-            },
-          });
-        } catch {
-          // extension context invalidated
-        }
+      }
+      try {
+        browser.runtime.sendMessage(message);
+      } catch {
+        // extension context invalidated
       }
     };
 
@@ -332,8 +313,9 @@ export default defineContentScript({
       signal: navAbort.signal,
     });
 
-    browser.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
-      if (!isExtensionMessage(msg)) {
+    browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
+      const msg = sender.id === browser.runtime.id ? parseExtensionMessage(raw) : null;
+      if (!msg) {
         return;
       }
       let response: ExtensionMessage;

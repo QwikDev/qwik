@@ -6,7 +6,8 @@ import type {
 import type { QwikPerfStoreRemembered, QwikPreloadStoreRemembered } from './globals';
 import { getQwikDevtoolsGlobal } from './global-store';
 import { QWIK_DEVTOOLS_GLOBAL } from './protocol/globals';
-import { DEVTOOLS_MESSAGES, type QwikDevtoolsPageMessage } from './protocol/messages';
+import { DEVTOOLS_MESSAGES } from './protocol/messages';
+import { parsePageWindowMessage } from './protocol/page-messages';
 import type { DevtoolsVNodeTreeNode } from './protocol/vnode';
 import type { DevtoolsRenderEvent } from './protocol/perf';
 import type { DevtoolsComponentDetailEntry } from './protocol/hooks';
@@ -147,14 +148,10 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
       if (!pageWindow) {
         return null;
       }
-      const handler = (event: MessageEvent<QwikDevtoolsPageMessage>) => {
-        const message = event.data;
-        if (
-          message?.source === DEVTOOLS_MESSAGES.pageSource &&
-          message.type === DEVTOOLS_MESSAGES.types.componentTreeUpdate &&
-          Array.isArray(message.tree)
-        ) {
-          cb(message.tree as DevtoolsVNodeTreeNode[]);
+      const handler = (event: MessageEvent) => {
+        const message = parsePageWindowMessage(event.data);
+        if (message?.type === DEVTOOLS_MESSAGES.types.componentTreeUpdate) {
+          cb(message.tree);
         }
       };
       pageWindow.addEventListener('message', handler);
@@ -181,14 +178,10 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
       if (!pageWindow) {
         return null;
       }
-      const handler = (event: MessageEvent<QwikDevtoolsPageMessage>) => {
-        const message = event.data;
-        if (
-          message?.source === DEVTOOLS_MESSAGES.pageSource &&
-          message.type === DEVTOOLS_MESSAGES.types.render &&
-          message.event
-        ) {
-          cb(message.event as DevtoolsRenderEvent);
+      const handler = (event: MessageEvent) => {
+        const message = parsePageWindowMessage(event.data);
+        if (message?.type === DEVTOOLS_MESSAGES.types.render) {
+          cb(message.event);
         }
       };
       pageWindow.addEventListener('message', handler);

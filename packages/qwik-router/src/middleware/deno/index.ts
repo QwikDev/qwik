@@ -39,7 +39,7 @@ export interface QwikRouterDenoMiddleware {
   staticFile: (request: Request) => Promise<Response | null>;
 }
 
-function getRequestUrl(request: Request, opts: QwikCityDenoOptions, info?: ServeHandlerInfo) {
+function getRequestUrl(request: Request, opts: QwikRouterDenoOptions, info?: ServeHandlerInfo) {
   const url = new URL(request.url);
   const origin = opts.getOrigin?.(request, info) ?? Deno.env?.get?.('ORIGIN');
   if (!origin) {

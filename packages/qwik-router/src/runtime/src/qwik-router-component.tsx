@@ -423,6 +423,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
    * make sure to change the address bar before awaiting anything.
    */
   const goto: RouteNavigate = $((path, opt) => {
+    // Redirects the server answered since this navigation started.
+    let redirects = 0;
     const startNavigation: Navigate = async (path, opt) => {
       if ((path as unknown) === REFRESH_HEAD) {
         const contentModules = contentInternal.untrackedValue;
@@ -438,6 +440,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           getRouterContainer()
         );
       }
+      // Back and Forward keep starting here, in the closure of an earlier navigation.
+      redirects = 0;
       return prepareNavigation(path, opt).started.then((started) => started.finished);
     };
 
@@ -804,8 +808,13 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           noAnswer(answer.e);
           return;
         } else if (answer?.r && !action) {
+          // A page load gives up after 20 redirects too.
+          if (++redirects > 20) {
+            noAnswer(new Error('Too many redirects'));
+            return;
+          }
           // The server redirects: go there before anything of this route shows.
-          startNavigation(toSafeRedirectUrl(answer.r, routeLocation.url), { replaceState: true });
+          prepareNavigation(toSafeRedirectUrl(answer.r, routeLocation.url), { replaceState: true });
           return;
         } else if (answer?.p && answer.p !== trackUrl.pathname) {
           const resolved = answer.p;

@@ -243,6 +243,8 @@ export default component$(() => {
 
 This layout reports the failure for every `<Link>`, for Back and Forward, and for `nav()`. The promise that `nav()` returns resolves in this case too, so read `loc.error` after awaiting it.
 
+A redirect loop ends the same way. A navigation follows up to 20 redirects, as a page load does, then stops, and `loc.error` holds an `Error` with the message `Too many redirects`.
+
 ### `useLocation` in `root.tsx` is not supported
 
 To access the current url from `root.tsx` use this pattern:

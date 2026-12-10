@@ -13,7 +13,7 @@ export default component$(() => {
   return (
     <>
       <output id="server-checks-navigating">{loc.isNavigating ? 'navigating' : 'idle'}</output>
-      {loc.error && <p id="server-checks-error">Could not open the page</p>}
+      {loc.error && <p id="server-checks-error">{loc.error.message}</p>}
       <Slot />
     </>
   );

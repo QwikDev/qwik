@@ -39,6 +39,17 @@ const whileHeld = (page: Page) => page.waitForTimeout(300);
 const shown = (page: Page) => page.evaluate(() => [...(window as any).__shown]);
 const seenPathnames = (page: Page) => page.evaluate(() => (window as any).__seenPathnames);
 
+/** Collects the URL of every route check the page sends from now on. */
+const recordChecks = (page: Page) => {
+  const checks: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('q-route.json')) {
+      checks.push(request.url());
+    }
+  });
+  return checks;
+};
+
 test.describe('a route check', () => {
   test("follows a middleware redirect without a page load: a click on /item/gone/ shows /items/ and keeps the page's JS state", async ({
     page,
@@ -142,6 +153,48 @@ test.describe('a guard in middleware', () => {
     const seen = await seenPathnames(page);
     expect(seen).not.toContain(base + 'a/');
     expect(seen).not.toContain(base + 'b/');
+  });
+
+  test('stops a redirect loop with an error: a click on /x/, which redirects to /y/ and back, keeps the home page with loc.error set after 20 redirects', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const checks = recordChecks(page);
+
+    await page.locator('#server-checks-loop-link').click();
+
+    await expect(page.locator('#server-checks-error')).toHaveText('Too many redirects');
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    // Long enough for a loop that still runs to ask again.
+    await page.waitForTimeout(300);
+    expect(checks).toHaveLength(21);
+    const seen = await seenPathnames(page);
+    expect(seen).not.toContain(base + 'x/');
+    expect(seen).not.toContain(base + 'y/');
+  });
+
+  test('counts the redirects of each navigation apart: after a click that took 20 redirects, Back to /settings/ while signed out still lands on /login/', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.locator('#server-checks-hops-link').click();
+    await expect(page.locator('#server-checks-hops')).toBeVisible();
+    await expect(page).toHaveURL(base + 'hops/0/');
+    await page.locator('#server-checks-hops-settings-link').click();
+    await expect(page.locator('#server-checks-settings')).toBeVisible();
+    await page.locator('#server-checks-settings-dashboard-link').click();
+    await expect(page.locator('#server-checks-dashboard')).toBeVisible();
+    await page.context().clearCookies();
+
+    await page.goBack();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page.locator('#server-checks-error')).toBeHidden();
   });
 
   test('runs on Back: Back to /settings/ after signing out elsewhere goes to /login/', async ({
@@ -288,16 +341,6 @@ test.describe('a non-blocking loader', () => {
 test.describe('prefetch', () => {
   // A dev build prefetches nothing, so these run on the production app.
   const prodBase = '/qwikrouter-test.prod/server-checks/';
-
-  const recordChecks = (page: Page) => {
-    const checks: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().includes('q-route.json')) {
-        checks.push(request.url());
-      }
-    });
-    return checks;
-  };
 
   test('keeps a prefetched answer as long as the page allows: after a hover, a click on a page with cacheControl({ maxAge: 30 }) does not reach the server again', async ({
     page,

@@ -55,6 +55,16 @@ export default component$(() => (
     <Link id="server-checks-chain-link" href="/qwikrouter-test/server-checks/a/" prefetch={false}>
       A chain of redirects
     </Link>
+    <Link id="server-checks-loop-link" href="/qwikrouter-test/server-checks/x/" prefetch={false}>
+      A redirect loop
+    </Link>
+    <Link
+      id="server-checks-hops-link"
+      href="/qwikrouter-test/server-checks/hops/20/"
+      prefetch={false}
+    >
+      A chain of 20 redirects
+    </Link>
     <Link
       id="server-checks-admin-link"
       href="/qwikrouter-test/server-checks/admin/"

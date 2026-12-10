@@ -87,6 +87,8 @@ export interface RouteLocation {
   readonly url: URL;
   readonly isNavigating: boolean;
   readonly prevUrl: URL | undefined;
+  /** Why the last navigation got no answer from the server; unset once one succeeds. */
+  readonly error?: Error;
 }
 
 /** @public */

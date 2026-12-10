@@ -334,3 +334,71 @@ test.describe('prefetch', () => {
     expect(checks).toHaveLength(1);
   });
 });
+
+test.describe('no answer', () => {
+  // The route's code still loads; only the server's answer for the route is lost.
+  const dropCheck = (page: Page) => page.route('**/sign-in/q-route.json', (route) => route.abort());
+
+  test('keeps the current page and reports it: nav() to /sign-in/ settles with loc.error set, and the URL and Back are as before', async ({
+    page,
+  }) => {
+    await page.goto(base + 'login/');
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await dropCheck(page);
+
+    await page.locator('#server-checks-nav-button').click();
+
+    await expect(page.locator('#server-checks-nav-result')).toHaveText('settled');
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    expect(await seenPathnames(page)).not.toContain(base + 'sign-in/');
+
+    await page.goBack();
+    await expect(page).toHaveURL(base + 'login/');
+  });
+
+  test('keeps the current page on Back: Back from /sign-in/ with no answer leaves /sign-in/ and its URL, with loc.error set', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.locator('#server-checks-sign-in-link').click();
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    await page.route('**/server-checks/q-route.json', (route) => route.abort());
+
+    await page.goBack();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base + 'sign-in/');
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+  });
+
+  test('leaves a Link usable: a click keeps the page with loc.error set and nothing thrown, and the same click navigates and clears it once the server answers', async ({
+    page,
+  }) => {
+    const thrown: string[] = [];
+    page.on('pageerror', (error) => thrown.push(error.message));
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await dropCheck(page);
+
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+
+    await page.unroute('**/sign-in/q-route.json');
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    await expect(page).toHaveURL(base + 'sign-in/');
+    await expect(page.locator('#server-checks-error')).toBeHidden();
+    expect(thrown).toEqual([]);
+  });
+});

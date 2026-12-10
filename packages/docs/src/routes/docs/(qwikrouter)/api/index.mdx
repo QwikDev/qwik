@@ -176,6 +176,10 @@ export interface RouteLocation {
    * True if the app is currently navigating.
    */
   readonly isNavigating: boolean;
+  /**
+   * Set when the last navigation got no answer from the server.
+   */
+  readonly error?: Error;
 }
 ```
 
@@ -216,6 +220,28 @@ The above code would generate:
 <p>pathname: /sku/1234/</p>
 <p>skuId: 1234</p>
 ```
+
+### A navigation the server does not answer
+
+Before a page changes, the router asks the server about the target route. If no answer comes, for example offline, the current page and its URL stay, and `loc.error` holds the error of the failed request. It is unset again once a navigation succeeds.
+
+```tsx title="src/routes/layout.tsx"
+import { component$, Slot } from '@qwik.dev/core';
+import { useLocation } from '@qwik.dev/router';
+
+export default component$(() => {
+  const loc = useLocation();
+
+  return (
+    <>
+      {loc.error && <p role="alert">You are offline</p>}
+      <Slot />
+    </>
+  );
+});
+```
+
+This layout reports the failure for every `<Link>`, for Back and Forward, and for `nav()`. The promise that `nav()` returns resolves in this case too, so read `loc.error` after awaiting it.
 
 ### `useLocation` in `root.tsx` is not supported
 

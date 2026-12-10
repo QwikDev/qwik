@@ -1,9 +1,29 @@
-import { component$ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+import { component$, useSignal } from '@qwik.dev/core';
+import { Link, useNavigate } from '@qwik.dev/router';
+
+const NavButton = component$(() => {
+  const nav = useNavigate();
+  const result = useSignal('');
+  return (
+    <>
+      <button
+        id="server-checks-nav-button"
+        onClick$={async () => {
+          await nav('/qwikrouter-test/server-checks/sign-in/');
+          result.value = 'settled';
+        }}
+      >
+        Sign in with nav()
+      </button>
+      <output id="server-checks-nav-result">{result.value}</output>
+    </>
+  );
+});
 
 export default component$(() => (
   <div>
     <h1 id="server-checks-home">Server checks</h1>
+    <NavButton />
     <Link
       id="server-checks-item-link"
       href="/qwikrouter-test/server-checks/item/1/"

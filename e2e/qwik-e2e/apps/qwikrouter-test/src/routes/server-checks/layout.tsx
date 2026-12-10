@@ -10,5 +10,11 @@ export default component$(() => {
       ((window as any).__seenPathnames ||= []).push(pathname);
     }
   });
-  return <Slot />;
+  return (
+    <>
+      <output id="server-checks-navigating">{loc.isNavigating ? 'navigating' : 'idle'}</output>
+      {loc.error && <p id="server-checks-error">Could not open the page</p>}
+      <Slot />
+    </>
+  );
 });

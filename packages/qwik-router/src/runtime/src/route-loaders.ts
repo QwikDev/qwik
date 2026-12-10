@@ -110,7 +110,7 @@ let navFetchCache = new Map<string, Promise<LoaderFetchResult | undefined>>();
 const signalFetches = new WeakSet<Promise<LoaderFetchResult | undefined>>();
 
 /** Route checks that Links prefetched since the last navigation. */
-const routeChecks = new Map<string, Promise<{ p?: string; r?: string } | 'reload' | undefined>>();
+const routeChecks = new Map<string, Promise<{ p?: string; r?: string; e?: Error } | 'reload'>>();
 
 export const clearNavFetchCache = () => {
   navFetchCache = new Map();
@@ -119,7 +119,7 @@ export const clearNavFetchCache = () => {
 
 /**
  * Asks the server what it does with a URL: `{ p }` routes it there, `{ r }` redirects, `'reload'`
- * is an answer that is not the router's, `undefined` is no answer.
+ * is an answer that is not the router's, `{ e }` is no answer.
  */
 export const fetchRouteCheck = (url: URL, prefetch?: boolean) => {
   const checkUrl = `${ensureSlash(url.pathname)}q-route.json${url.search}`;
@@ -130,8 +130,11 @@ export const fetchRouteCheck = (url: URL, prefetch?: boolean) => {
       headers: { accept: 'application/json' },
     }).then(
       (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
-      // Fall back to rendering what the client matched, and ask again next time.
-      () => void routeChecks.delete(checkUrl)
+      (e) => {
+        // Ask again next time.
+        routeChecks.delete(checkUrl);
+        return { e };
+      }
     );
   }
   if (prefetch) {

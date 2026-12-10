@@ -786,6 +786,20 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             window.location.href = trackUrl.href;
             return;
           }
+        } else if (answer?.e && !action) {
+          // No answer: the page on screen stays, its URL comes back and `loc.error` says why.
+          if (navigation.historyUpdated && !replaceState) {
+            history.back();
+          } else if (navigation.historyUpdated || navType === 'popstate') {
+            // Nothing to go back to: write the URL of the page on screen instead.
+            history[replaceState ? 'replaceState' : 'pushState'](null, '', prevUrl);
+          }
+          window._qRouterScrollEnabled = true;
+          routeInternal.untrackedValue = { type: navType, dest: prevUrl };
+          routeLocation.error = answer.e;
+          routeLocation.isNavigating = false;
+          navResolver.r?.();
+          return;
         } else if (answer?.r && !action) {
           // The server redirects: go there before anything of this route shows.
           startNavigation(toSafeRedirectUrl(answer.r, routeLocation.url), { replaceState: true });
@@ -1170,6 +1184,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         if (nav.shouldForceParams) {
           forceStoreEffects(routeLocation, 'params');
+        }
+        if (routeLocationTarget.error) {
+          routeLocation.error = undefined;
         }
         // A route that reuses the current component renders its new data only when its loaders
         // resolve, after the commit above has already settled.

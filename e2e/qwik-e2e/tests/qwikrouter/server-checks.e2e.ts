@@ -96,6 +96,20 @@ test.describe('a route check', () => {
     await expect(page.locator('#server-checks-item')).toBeVisible();
     expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
   });
+
+  test("loads the page from the server when only the route's code is missing: with the script of /sign-in/ dropped, as after a new deploy, a click gives a full page load", async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.evaluate(() => ((window as any).__kept = true));
+    await page.route(/\/build\/sign-in[^/]*\.js$/, (route) => route.abort());
+
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
+  });
 });
 
 test.describe('a guard in middleware', () => {
@@ -445,6 +459,37 @@ test.describe('no answer', () => {
     await expect(page).toHaveURL(base + 'sign-in/');
     await expect(page.locator('#server-checks-sign-in')).toBeVisible();
     await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+  });
+
+  test("keeps the current page when the route's code does not load either: offline, a click on /sign-in/ keeps the home page with loc.error set, and the same click opens it once the network is back", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    // Offline the layout cannot download the code that shows the error, so show it once before.
+    await page.route('**/settings/q-route.json', (route) => route.abort());
+    await page.locator('#server-checks-settings-link').click();
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await page.locator('#server-checks-item-link').click();
+    await expect(page.locator('#server-checks-item')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-error')).toBeHidden();
+    await context.setOffline(true);
+
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+
+    await context.setOffline(false);
+    await page.locator('#server-checks-sign-in-link').click();
+
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    await expect(page).toHaveURL(base + 'sign-in/');
   });
 
   test('leaves history as before the click when a redirect leads nowhere: a click on /a/, redirected to /b/ which gets no answer, keeps the home page and Back opens the page before it', async ({

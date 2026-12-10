@@ -766,6 +766,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         loadedRoute = route;
       } catch (e) {
+        // An answer to the check means the server is there and this client's code is outdated.
+        const answer = await routeCheck;
         if (internalState.navCount !== navCountBefore) {
           abandonAction();
           return;
@@ -773,6 +775,10 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         const preparedNavCount = getClientRouteLoaders(routeLoaderCtx).navCount;
         if (preparedNavCount !== undefined) {
           restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
+        }
+        if (answer !== 'reload' && answer?.e) {
+          noAnswer(e as Error);
+          return;
         }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
         window.location.href = trackUrl.href;

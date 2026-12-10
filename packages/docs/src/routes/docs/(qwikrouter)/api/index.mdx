@@ -245,6 +245,8 @@ This layout reports the failure for every `<Link>`, for Back and Forward, and fo
 
 A redirect loop ends the same way. A navigation follows up to 20 redirects, as a page load does, then stops, and `loc.error` holds an `Error` with the message `Too many redirects`.
 
+The code of the target page is one of these requests. When it cannot be downloaded and the server gives no answer either, the current page stays in the same way. When the server does answer, the browser holds an outdated version of the app, for example after a new deploy, so the router loads the page from the server.
+
 ### `useLocation` in `root.tsx` is not supported
 
 To access the current url from `root.tsx` use this pattern:

@@ -329,25 +329,24 @@ function createResolveRequestHandlers() {
       }
       setRouteLoaderData(requestEv, routeLoaders, route);
 
-      // Start every loader concurrently. `blockSSR` loaders (the default) are awaited before SSR so
-      // a redirect/error short-circuits the response; the first one in route order wins. Loaders
-      // with `blockSSR: false` resolve in the background and only surface when their `.value` is
-      // read.
-      let allBlockSSRLoaders: Promise<void> | undefined;
+      // Start every loader concurrently. Blocking loaders are awaited before SSR so a
+      // redirect/error short-circuits the response; the first one in route order wins. Streamed
+      // loaders resolve in the background and only surface when their `.value` is read.
+      let allBlockingLoaders: Promise<void> | undefined;
       for (let i = 0; i < routeLoaders.length; i++) {
         const loader = routeLoaders[i];
         const promise = loadRouteLoader(loader, requestEv);
         // Handle every rejection so a background loader can't crash the request.
         promise.catch(() => {});
-        if (loader.__blockSSR) {
+        if (loader.__blocking) {
           // Chain the promises so a thrown error is handled in route order
           // Note: status changes are last-writer wins, but that's fine
-          allBlockSSRLoaders = (
-            allBlockSSRLoaders ? allBlockSSRLoaders.then(() => promise) : promise
+          allBlockingLoaders = (
+            allBlockingLoaders ? allBlockingLoaders.then(() => promise) : promise
           ) as Promise<void>;
         }
       }
-      return allBlockSSRLoaders;
+      return allBlockingLoaders;
     };
   }
 

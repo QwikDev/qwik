@@ -16,7 +16,7 @@ import {
 
 export const useSharedData = routeLoader$(
   ({ url }) => ({ pathname: url.pathname, token: crypto.randomUUID() }),
-  { id: 'lifecycle-layout' }
+  { id: 'lifecycle-layout', blocking: true }
 );
 export const useRefreshAction = routeAction$((input, { redirect }) => {
   if (input.value === 'redirect') {

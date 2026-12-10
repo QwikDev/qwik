@@ -216,7 +216,7 @@ class ServerRouteLoaderCapture {
     readonly hash: string,
     readonly qrl: QRL<(event: RequestEventLoader) => unknown>,
     readonly validators: DataValidator[] | undefined,
-    readonly blockSSR: boolean,
+    readonly blocking: boolean,
     readonly loader: LoaderInternal,
     readonly requestEv?: RequestEvent
   ) {}
@@ -244,8 +244,8 @@ class ServerRouteLoaderCapture {
     if (this.hash in values) {
       return values[this.hash];
     }
-    // A background (blockSSR:false) loader must not touch the page response.
-    const ev = this.blockSSR ? requestEv : detachResponseFromEvent(requestEv);
+    // A streamed loader must not touch the page response.
+    const ev = this.blocking ? requestEv : detachResponseFromEvent(requestEv);
     return loadRouteLoaderByQrl(this.hash, this.qrl, this.validators, ev);
   }
 
@@ -401,7 +401,7 @@ const createRouteLoaderSignal = (
         id,
         loader.__qrl,
         loader.__validators,
-        loader.__blockSSR,
+        loader.__blocking,
         loader,
         requestEv
       )
@@ -556,7 +556,7 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
   let eTag: LoaderOptions['eTag'] | undefined;
   let cacheKey: LoaderOptions['cacheKey'] | undefined;
   let search: string[] | undefined;
-  let blockSSR = true;
+  let blocking = !__EXPERIMENTAL__.streamedLoaders;
   const validators: DataValidator[] = [];
 
   if (rest.length === 1) {
@@ -588,14 +588,12 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
         } else if (globalThis.__STRICT_LOADERS__) {
           search = [];
         }
-        if (options.blockSSR === false) {
-          if (!__EXPERIMENTAL__.blockSSR) {
-            throw new Error(
-              '`blockSSR: false` is an experimental feature and is not enabled. Please enable the feature flag by adding `experimental: ["blockSSR"]` to your qwikVite plugin options.'
-            );
-          }
-          blockSSR = false;
+        if (options.blocking === false && !__EXPERIMENTAL__.streamedLoaders) {
+          throw new Error(
+            '`blocking: false` is an experimental feature and is not enabled. Please enable the feature flag by adding `experimental: ["streamedLoaders"]` to your qwikVite plugin options.'
+          );
         }
+        blocking = options.blocking ?? blocking;
       }
     }
   } else if (rest.length > 1) {
@@ -610,7 +608,7 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
     eTag,
     cacheKey,
     search,
-    blockSSR,
+    blocking,
   };
 }
 
@@ -1080,9 +1078,9 @@ export const getLoaderRequestEvent = (
 
 /**
  * View of a request event whose response controls (status/headers/redirect/error/fail/cacheControl)
- * are captured locally, so a background (`blockSSR: false`) loader's status/redirect/error surfaces
- * on its own signal instead of mutating the page response. The originals also call `check()`, which
- * throws once SSR streaming has started — a background loader must fail on its signal, not crash.
+ * are captured locally, so a streamed loader's status/redirect/error surfaces on its own signal
+ * instead of mutating the page response. The originals also call `check()`, which throws once SSR
+ * streaming has started — a streamed loader must fail on its signal, not crash.
  */
 const detachResponseFromEvent = (requestEv: RequestEvent): RequestEvent => {
   let status = 200;
@@ -1133,8 +1131,8 @@ export const loadRouteLoader = (loader: LoaderInternal, requestEv: RequestEvent)
     loader.__id,
     loader.__qrl,
     loader.__validators,
-    // A background (blockSSR:false) loader must not touch the page response.
-    loader.__blockSSR ? loaderEv : detachResponseFromEvent(loaderEv)
+    // A streamed loader must not touch the page response.
+    loader.__blocking ? loaderEv : detachResponseFromEvent(loaderEv)
   );
 };
 
@@ -1172,7 +1170,7 @@ export function routeLoaderQrl(
   loaderQrl: QRL<(event: RequestEventLoader) => unknown>,
   ...rest: (LoaderOptions | DataValidator)[]
 ): LoaderInternal {
-  const { id, validators, serializationStrategy, cacheControl, eTag, cacheKey, search, blockSSR } =
+  const { id, validators, serializationStrategy, cacheControl, eTag, cacheKey, search, blocking } =
     getLoaderOptions(rest);
 
   function loader() {
@@ -1192,7 +1190,7 @@ export function routeLoaderQrl(
   loader.__eTag = eTag;
   loader.__cacheKey = cacheKey;
   loader.__search = search;
-  loader.__blockSSR = blockSSR;
+  loader.__blocking = blocking;
   Object.freeze(loader);
   return loader;
 }

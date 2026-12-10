@@ -251,7 +251,7 @@ describe('route loader store + computed signal tracking', () => {
     });
   });
 
-  it('resolves a pending blockSSR:false loader without AsyncLocalStorage', async () => {
+  it('resolves a pending streamed loader without AsyncLocalStorage', async () => {
     let resolve!: (value: string) => void;
     const pendingValue = new Promise<string>((r) => (resolve = r));
     const loader = Object.assign(() => {}, {
@@ -264,7 +264,7 @@ describe('route loader store + computed signal tracking', () => {
       __eTag: undefined,
       __cacheKey: undefined,
       __search: undefined,
-      __blockSSR: false,
+      __blocking: false,
     }) as unknown as LoaderInternal;
     const requestEv = {
       sharedMap: new Map(),

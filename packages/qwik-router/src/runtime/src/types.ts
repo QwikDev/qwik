@@ -895,6 +895,12 @@ export type LoaderOptions = {
 
 /** @public */
 export type LoaderConstructor = {
+  // With validation in the options
+  <OBJ extends Record<string, any> | void | null, REST extends readonly DataValidator[]>(
+    loaderFn: (event: RequestEventLoader) => ValueOrPromise<OBJ>,
+    options: LoaderOptions & { readonly validation: REST }
+  ): Loader<StrictUnion<OBJ | FailReturn<FailOfRest<REST>>>>;
+
   // Without validation
   <OBJ>(
     loaderFn: (event: RequestEventLoader) => ValueOrPromise<OBJ>,
@@ -910,6 +916,12 @@ export type LoaderConstructor = {
 
 /** @public */
 export type LoaderConstructorQRL = {
+  // With validation in the options
+  <OBJ extends Record<string, any> | void | null, REST extends readonly DataValidator[]>(
+    loaderQrl: QRL<(event: RequestEventLoader) => ValueOrPromise<OBJ>>,
+    options: LoaderOptions & { readonly validation: REST }
+  ): Loader<StrictUnion<OBJ | FailReturn<FailOfRest<REST>>>>;
+
   // Without validation
   <OBJ>(
     loaderQrl: QRL<(event: RequestEventLoader) => ValueOrPromise<OBJ>>,

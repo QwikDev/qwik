@@ -14,5 +14,8 @@ export default component$(() => (
     >
       Change password, bundles only
     </Link>
+    <Link id="server-checks-account-link" href="/qwikrouter-test.prod/server-checks/account/">
+      Account
+    </Link>
   </div>
 ));

@@ -299,11 +299,16 @@ test.describe('prefetch', () => {
     return checks;
   };
 
-  test('makes the click ask nothing: after a hover, a click on a guarded page sends no q-route.json', async ({
+  test('keeps a prefetched answer as long as the page allows: after a hover, a click on a page with cacheControl({ maxAge: 30 }) does not reach the server again', async ({
     page,
   }) => {
     await signInAs(page, 'user');
-    const checks = recordChecks(page);
+    const answeredAt: string[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('q-route.json')) {
+        answeredAt.push(response.headers()['x-answered-at']);
+      }
+    });
     await page.goto(prodBase);
     await waitForQwikloader(page);
     const prefetched = page.waitForResponse('**/password/q-route.json', { timeout: 5000 });
@@ -313,7 +318,29 @@ test.describe('prefetch', () => {
     await page.locator('#server-checks-password-link').click();
 
     await expect(page.locator('#server-checks-password')).toBeVisible();
-    expect(checks).toHaveLength(1);
+    expect(answeredAt[0]).toMatch(/^\d+$/);
+    expect(new Set(answeredAt).size).toBe(1);
+  });
+
+  test('asks again when the page sets no cacheControl(): after a hover while signed in and a sign-out, the click is sent back to the home page', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await page.goto(prodBase);
+    await waitForQwikloader(page);
+    const prefetched = page.waitForResponse('**/account/q-route.json', { timeout: 5000 });
+
+    await page.locator('#server-checks-account-link').hover();
+    await prefetched;
+    await page.context().clearCookies();
+    const asked = page.waitForResponse('**/account/q-route.json', { timeout: 5000 });
+    const redirected = page.waitForResponse('**/server-checks/q-route.json', { timeout: 5000 });
+    await page.locator('#server-checks-account-link').click();
+
+    expect(await (await asked).json()).toEqual({ r: prodBase });
+    await redirected;
+    await expect(page).toHaveURL(prodBase);
+    await expect(page.locator('#server-checks-account')).toBeHidden();
   });
 
   test('sends no check when data prefetch is off: a hover on a prefetch="js" link requests no q-route.json before the click', async ({

@@ -317,7 +317,19 @@ are prefetched when the link enters the viewport and route data is prefetched wh
 navigation intent.
 
 Route data includes the server's answer for the route, which comes from your plugins and
-middleware, so the click that follows does not wait for it.
+middleware. The browser keeps that answer for the click as long as the route's `cacheControl()`
+allows:
+
+```tsx title="src/routes/products/[id]/index.tsx"
+import type { RequestHandler } from '@qwik.dev/router';
+
+export const onGet: RequestHandler = ({ cacheControl }) => {
+  cacheControl({ private: true, maxAge: 30 });
+};
+```
+
+A click within 30 seconds of the prefetch does not wait for the server. A route that sets no
+`cacheControl()` is asked again on the click, so a guard in its middleware always runs then.
 
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).

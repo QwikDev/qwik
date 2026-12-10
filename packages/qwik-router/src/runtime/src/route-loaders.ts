@@ -109,42 +109,24 @@ let navFetchCache = new Map<string, Promise<LoaderFetchResult | undefined>>();
 /** Entries a loader signal already used: they only dedupe prefetches, so `invalidate()` refetches. */
 const signalFetches = new WeakSet<Promise<LoaderFetchResult | undefined>>();
 
-/** Route checks that Links prefetched since the last navigation. */
-const routeChecks = new Map<string, Promise<{ p?: string; r?: string; e?: Error } | 'reload'>>();
-
 export const clearNavFetchCache = () => {
   navFetchCache = new Map();
-  routeChecks.clear();
 };
 
 /**
  * Asks the server what it does with a URL: `{ p }` routes it there, `{ r }` redirects, `'reload'`
  * is an answer that is not the router's, `{ e }` is no answer.
  */
-export const fetchRouteCheck = (url: URL, prefetch?: boolean) => {
-  const checkUrl = `${ensureSlash(url.pathname)}q-route.json${url.search}`;
-  let check = routeChecks.get(checkUrl);
-  if (!check) {
-    check = fetch(checkUrl, {
-      redirect: 'manual',
-      headers: { accept: 'application/json' },
-    }).then(
-      (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
-      (e) => {
-        // Ask again next time.
-        routeChecks.delete(checkUrl);
-        return { e };
-      }
-    );
-  }
-  if (prefetch) {
-    routeChecks.set(checkUrl, check);
-  } else {
-    // A navigation uses the answer up, so a redirect back to this URL asks again.
-    routeChecks.delete(checkUrl);
-  }
-  return check;
-};
+export const fetchRouteCheck = (
+  url: URL
+): Promise<{ p?: string; r?: string; e?: Error } | 'reload'> =>
+  fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+    redirect: 'manual',
+    headers: { accept: 'application/json' },
+  }).then(
+    (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
+    (e) => ({ e })
+  );
 
 const isRedirectStatus = (status: number) => status >= 300 && status < 400;
 

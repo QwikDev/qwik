@@ -52,8 +52,8 @@ export async function prefetchRoute(
       return;
     }
     if (shouldPrefetchData) {
-      // Asked with the data, so the navigation that follows has the answer.
-      fetchRouteCheck(url, true);
+      // The browser keeps the answer for the click as long as the page's cacheControl() allows.
+      fetchRouteCheck(url);
     }
 
     const loadedRoute = await loadRoute(routes, cacheModules, url.pathname);

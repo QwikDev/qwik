@@ -1,6 +1,6 @@
 import { isBrowser, isDev } from '@qwik.dev/core';
 import { preloadRouteBundles } from './client-navigate';
-import { fetchRouteLoaderData, getModuleRouteLoaders } from './route-loaders';
+import { fetchRouteCheck, fetchRouteLoaderData, getModuleRouteLoaders } from './route-loaders';
 import { getBasePathname, getRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, loadRoute, matchRouteTree } from './routing';
 import type { LoadedRoute, RouteModule } from './types';
@@ -51,6 +51,10 @@ export async function prefetchRoute(
     if (!isNavigating && !shouldPrefetchData) {
       return;
     }
+    if (shouldPrefetchData) {
+      // Asked with the data, so the navigation that follows has the answer.
+      fetchRouteCheck(url, true);
+    }
 
     const loadedRoute = await loadRoute(routes, cacheModules, url.pathname);
     if (!loadedRoute || !shouldPrefetchData) {
@@ -66,8 +70,8 @@ export async function prefetchRoute(
 /**
  * Prefetch a route's loader data in parallel (fire-and-forget). The per-nav fetch map dedupes
  * repeat hovers and shares the promise with the navigation's own fetch; the browser HTTP cache
- * handles freshness. Immutable loaders are skipped: they download lazily on first actual read and
- * are then browser-cached for the life of the deploy.
+ * handles freshness. Immutable loaders are skipped: they download with the navigation or on first
+ * read, and are then browser-cached for the life of the deploy.
  */
 export const prefetchLoaderData = (loadedRoute: LoadedRoute, url: URL, manifestHash: string) => {
   if (!loadedRoute.$loaders$?.length || !loadedRoute.$loaderPaths$) {

@@ -316,6 +316,9 @@ By default, `prefetchBundles` uses `visible`, while `prefetchData` uses `intent`
 are prefetched when the link enters the viewport and route data is prefetched when the user shows
 navigation intent.
 
+Route data includes the server's answer for the route, which comes from your plugins and
+middleware, so the click that follows does not wait for it.
+
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).
 

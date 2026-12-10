@@ -284,3 +284,53 @@ test.describe('a non-blocking loader', () => {
     await expect(page.locator('#server-checks-recommendations')).toHaveText('Shade');
   });
 });
+
+test.describe('prefetch', () => {
+  // A dev build prefetches nothing, so these run on the production app.
+  const prodBase = '/qwikrouter-test.prod/server-checks/';
+
+  const recordChecks = (page: Page) => {
+    const checks: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('q-route.json')) {
+        checks.push(request.url());
+      }
+    });
+    return checks;
+  };
+
+  test('makes the click ask nothing: after a hover, a click on a guarded page sends no q-route.json', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    const checks = recordChecks(page);
+    await page.goto(prodBase);
+    await waitForQwikloader(page);
+    const prefetched = page.waitForResponse('**/password/q-route.json', { timeout: 5000 });
+
+    await page.locator('#server-checks-password-link').hover();
+    await prefetched;
+    await page.locator('#server-checks-password-link').click();
+
+    await expect(page.locator('#server-checks-password')).toBeVisible();
+    expect(checks).toHaveLength(1);
+  });
+
+  test('sends no check when data prefetch is off: a hover on a prefetch="js" link requests no q-route.json before the click', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    const checks = recordChecks(page);
+    await page.goto(prodBase);
+    await waitForQwikloader(page);
+
+    await page.locator('#server-checks-password-js-link').hover();
+    // Long enough for a prefetch to leave.
+    await page.waitForTimeout(300);
+    expect(checks).toEqual([]);
+
+    await page.locator('#server-checks-password-js-link').click();
+    await expect(page.locator('#server-checks-password')).toBeVisible();
+    expect(checks).toHaveLength(1);
+  });
+});

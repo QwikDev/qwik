@@ -92,6 +92,7 @@ import {
 import spaInit, { isPlainPrimaryClick } from './spa-init';
 import {
   clearNavFetchCache,
+  fetchRouteCheck,
   abortRouteLoaderNavigation,
   prepareRouteLoaders,
   commitRouteLoaders,
@@ -208,26 +209,6 @@ const ensureRouteInternal = (
   routeLocation: RouteLocation
 ): RouteStateInternal =>
   (routeInternal.untrackedValue ||= { type: 'initial', dest: routeLocation.url });
-
-/**
- * Asks the server what it does with a URL: `{ p }` routes it there, `{ r }` redirects, `'reload'`
- * is an answer that is not the router's, `undefined` is no answer.
- */
-const fetchRouteCheck = async (
-  url: URL
-): Promise<{ p?: string; r?: string } | 'reload' | undefined> => {
-  let response: Response;
-  try {
-    response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
-      redirect: 'manual',
-      headers: { accept: 'application/json' },
-    });
-  } catch {
-    // Fall back to rendering what the client matched.
-    return;
-  }
-  return response.ok ? response.json().catch(() => 'reload') : 'reload';
-};
 
 const getRouterContainer = () => _getDomContainer(document.documentElement);
 

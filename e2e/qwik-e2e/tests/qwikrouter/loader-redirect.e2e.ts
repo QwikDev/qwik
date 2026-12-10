@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaderRequests } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/loader-redirect/';
 
@@ -7,7 +8,7 @@ async function holdRedirect(page: Page) {
   let releaseData!: () => void;
   const redirectGate = new Promise<void>((resolve) => (releaseRedirect = resolve));
   const dataGate = new Promise<void>((resolve) => (releaseData = resolve));
-  await page.route('**/q-loader-redirect-list.*', async (route) => {
+  await page.route(loaderRequests('redirect-list'), async (route) => {
     const response = await route.fetch();
     await (new URL(route.request().url()).searchParams.has('sort') ? dataGate : redirectGate);
     await route.fulfill({ response });

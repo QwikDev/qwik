@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { rm } from 'node:fs/promises';
-import { waitForQwikloader } from '../e2e-helpers';
+import {
+  isRouteCheck,
+  loaderRequests,
+  routeCheckOf,
+  routeCodeOf,
+  waitForQwikloader,
+} from '../e2e-helpers';
 
 const base = '/qwikrouter-test/server-checks/';
 
@@ -22,11 +28,11 @@ const recordShown = (page: Page, selectors: string[]) =>
     }).observe(document, { childList: true, subtree: true });
   }, selectors);
 
-/** Holds the answers of the loader with this id until the returned function is called. */
-const holdLoader = async (page: Page, id: string) => {
+/** Holds the answers of this loader, or of every loader, until the returned function is called. */
+const holdLoader = async (page: Page, id?: string) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/q-loader-${id}.*`, async (route) => {
+  await page.route(loaderRequests(id), async (route) => {
     const response = await route.fetch();
     await held;
     await route.fulfill({ response });
@@ -44,7 +50,7 @@ const seenPathnames = (page: Page) => page.evaluate(() => (window as any).__seen
 const recordChecks = (page: Page) => {
   const checks: string[] = [];
   page.on('request', (request) => {
-    if (request.url().includes('q-route.json')) {
+    if (isRouteCheck(request.url())) {
       checks.push(request.url());
     }
   });
@@ -71,7 +77,7 @@ test.describe('a route check', () => {
   }) => {
     await page.goto(base);
     await waitForQwikloader(page);
-    await page.route('**/item/1/q-route.json', (route) =>
+    await page.route(routeCheckOf(base + 'item/1/'), (route) =>
       route.fulfill({ json: { r: 'javascript:window.__unsafe=true' } })
     );
 
@@ -88,7 +94,7 @@ test.describe('a route check', () => {
     await page.goto(base);
     await waitForQwikloader(page);
     await page.evaluate(() => ((window as any).__kept = true));
-    await page.route('**/item/1/q-route.json', (route) =>
+    await page.route(routeCheckOf(base + 'item/1/'), (route) =>
       route.fulfill({ contentType: 'text/html', body: '<html></html>' })
     );
 
@@ -104,7 +110,7 @@ test.describe('a route check', () => {
     await page.goto(base);
     await waitForQwikloader(page);
     await page.evaluate(() => ((window as any).__kept = true));
-    await page.route(/\/build\/sign-in[^/]*\.js$/, (route) => route.abort());
+    await page.route(routeCodeOf('sign-in'), (route) => route.abort());
 
     await page.locator('#server-checks-sign-in-link').click();
 
@@ -255,7 +261,7 @@ test.describe('a blocking loader', () => {
     await waitForQwikloader(page);
     const release = await holdLoader(page, 'server-checks-product');
     await recordShown(page, ['#server-checks-product']);
-    const requested = page.waitForRequest('**/q-loader-server-checks-product.*');
+    const requested = page.waitForRequest(loaderRequests('server-checks-product'));
 
     await page.locator('#server-checks-product-link').click();
     await requested;
@@ -276,9 +282,9 @@ test.describe('a blocking loader', () => {
     await page.goto(base);
     await waitForQwikloader(page);
     // Any loader request of the route runs this loader and carries its redirect.
-    const release = await holdLoader(page, '*');
+    const release = await holdLoader(page);
     await recordShown(page, ['#server-checks-order']);
-    const requested = page.waitForRequest('**/q-loader-server-checks-order.*');
+    const requested = page.waitForRequest(loaderRequests('server-checks-order'));
 
     await page.locator('#server-checks-deleted-order-link').click();
     await requested;
@@ -304,7 +310,7 @@ test.describe('a blocking loader', () => {
         }
       }).observe(document, { childList: true, subtree: true });
     });
-    const requested = page.waitForRequest('**/q-loader-server-checks-product.*');
+    const requested = page.waitForRequest(loaderRequests('server-checks-product'));
 
     await page.locator('#server-checks-product-link').click();
     await requested;
@@ -321,7 +327,7 @@ test.describe('a blocking loader', () => {
     await waitForQwikloader(page);
     const release = await holdLoader(page, 'server-checks-glossary');
     await recordShown(page, ['#server-checks-glossary']);
-    const requested = page.waitForRequest('**/q-loader-server-checks-glossary.*');
+    const requested = page.waitForRequest(loaderRequests('server-checks-glossary'));
 
     await page.locator('#server-checks-glossary-link').click();
     await requested;
@@ -373,13 +379,15 @@ test.describe('prefetch', () => {
       await signInAs(page, 'user');
       const answeredAt: string[] = [];
       page.on('response', (response) => {
-        if (response.url().includes('q-route.json')) {
+        if (isRouteCheck(response.url())) {
           answeredAt.push(response.headers()['x-answered-at']);
         }
       });
       await page.goto(prodBase);
       await waitForQwikloader(page);
-      const prefetched = page.waitForResponse('**/password/q-route.json', { timeout: 5000 });
+      const prefetched = page.waitForResponse(routeCheckOf(prodBase + 'password/'), {
+        timeout: 5000,
+      });
 
       await page.locator('#server-checks-password-link').hover();
       await prefetched;
@@ -400,13 +408,13 @@ test.describe('prefetch', () => {
     await signInAs(page, 'user');
     await page.goto(prodBase);
     await waitForQwikloader(page);
-    const prefetched = page.waitForResponse('**/account/q-route.json', { timeout: 5000 });
+    const prefetched = page.waitForResponse(routeCheckOf(prodBase + 'account/'), { timeout: 5000 });
 
     await page.locator('#server-checks-account-link').hover();
     await prefetched;
     await page.context().clearCookies();
-    const asked = page.waitForResponse('**/account/q-route.json', { timeout: 5000 });
-    const redirected = page.waitForResponse('**/server-checks/q-route.json', { timeout: 5000 });
+    const asked = page.waitForResponse(routeCheckOf(prodBase + 'account/'), { timeout: 5000 });
+    const redirected = page.waitForResponse(routeCheckOf(prodBase), { timeout: 5000 });
     await page.locator('#server-checks-account-link').click();
 
     expect(await (await asked).json()).toEqual({ r: prodBase });
@@ -436,7 +444,8 @@ test.describe('prefetch', () => {
 
 test.describe('no answer', () => {
   // The route's code still loads; only the server's answer for the route is lost.
-  const dropCheck = (page: Page) => page.route('**/sign-in/q-route.json', (route) => route.abort());
+  const dropCheck = (page: Page) =>
+    page.route(routeCheckOf(base + 'sign-in/'), (route) => route.abort());
 
   test('keeps the current page and reports it: nav() to /sign-in/ settles with loc.error set, and the URL and Back are as before', async ({
     page,
@@ -466,7 +475,7 @@ test.describe('no answer', () => {
     await waitForQwikloader(page);
     await page.locator('#server-checks-sign-in-link').click();
     await expect(page.locator('#server-checks-sign-in')).toBeVisible();
-    await page.route('**/server-checks/q-route.json', (route) => route.abort());
+    await page.route(routeCheckOf(base), (route) => route.abort());
 
     await page.goBack();
 
@@ -483,7 +492,7 @@ test.describe('no answer', () => {
     await page.goto(base);
     await waitForQwikloader(page);
     // Offline the layout cannot download the code that shows the error, so show it once before.
-    await page.route('**/settings/q-route.json', (route) => route.abort());
+    await page.route(routeCheckOf(base + 'settings/'), (route) => route.abort());
     await page.locator('#server-checks-settings-link').click();
     await expect(page.locator('#server-checks-error')).toBeVisible();
     await page.locator('#server-checks-item-link').click();
@@ -513,7 +522,7 @@ test.describe('no answer', () => {
     await page.goto(base + 'login/');
     await page.goto(base);
     await waitForQwikloader(page);
-    await page.route('**/b/q-route.json', (route) => route.abort());
+    await page.route(routeCheckOf(base + 'b/'), (route) => route.abort());
 
     await page.locator('#server-checks-chain-link').click();
 
@@ -541,7 +550,7 @@ test.describe('no answer', () => {
     await expect(page.locator('#server-checks-home')).toBeVisible();
     await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
 
-    await page.unroute('**/sign-in/q-route.json');
+    await page.unroute(routeCheckOf(base + 'sign-in/'));
     await page.locator('#server-checks-sign-in-link').click();
 
     await expect(page.locator('#server-checks-sign-in')).toBeVisible();
@@ -555,7 +564,7 @@ test.describe('no answer', () => {
   }) => {
     await page.goto(base);
     await waitForQwikloader(page);
-    await page.route('**/q-loader-server-checks-product.*', (route) => route.abort());
+    await page.route(loaderRequests('server-checks-product'), (route) => route.abort());
 
     await page.locator('#server-checks-product-link').click();
 
@@ -565,7 +574,7 @@ test.describe('no answer', () => {
     await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
     expect(await seenPathnames(page)).not.toContain(base + 'product/');
 
-    await page.unroute('**/q-loader-server-checks-product.*');
+    await page.unroute(loaderRequests('server-checks-product'));
     await page.locator('#server-checks-product-link').click();
 
     await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
@@ -578,7 +587,7 @@ test.describe('no answer', () => {
   }) => {
     await page.goto(base + 'product/');
     await waitForQwikloader(page);
-    await page.route('**/q-loader-*', (route) => route.abort());
+    await page.route(loaderRequests(), (route) => route.abort());
 
     await page.locator('#server-checks-order-link').click();
 

@@ -39,7 +39,7 @@ if (isServer) {
     valibot: __EXPERIMENTAL__.valibot,
     noSPA: __EXPERIMENTAL__.noSPA,
     insights: __EXPERIMENTAL__.insights,
-    blockSSR: __EXPERIMENTAL__.blockSSR,
+    streamedLoaders: __EXPERIMENTAL__.streamedLoaders,
     binaryState: __EXPERIMENTAL__.binaryState,
   };
   // Only a bundled copy has literal flags; an unbundled copy reads `undefined` until published.

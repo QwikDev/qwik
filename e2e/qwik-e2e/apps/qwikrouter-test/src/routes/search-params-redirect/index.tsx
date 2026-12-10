@@ -3,6 +3,7 @@ import { component$ } from '@qwik.dev/core';
 
 export const useLoader = routeLoader$(({ query }) => `${query.has('redirected')}`, {
   search: ['redirected'],
+  blocking: true,
 });
 
 export const useAction = routeAction$((_, { redirect, url }) => {

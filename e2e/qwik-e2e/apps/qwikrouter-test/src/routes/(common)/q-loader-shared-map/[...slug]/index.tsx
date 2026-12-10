@@ -12,7 +12,7 @@ export const useQLoaderSharedMap = routeLoader$(
       value: shared?.value ?? 'missing',
     };
   },
-  { serializationStrategy: 'always' }
+  { serializationStrategy: 'always', blocking: true }
 );
 
 export default component$(() => {

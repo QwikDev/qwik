@@ -158,7 +158,7 @@ async function runRouteGuards(
   requestEv: RequestEventInternal
 ) {
   for (const loader of routeLoaders) {
-    if (loader !== targetLoader && loader.__blockSSR) {
+    if (loader !== targetLoader && loader.__blocking) {
       await loadRouteLoader(loader, requestEv);
     }
   }

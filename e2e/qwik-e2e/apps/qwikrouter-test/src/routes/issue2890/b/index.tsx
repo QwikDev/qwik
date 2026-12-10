@@ -1,16 +1,22 @@
 import { routeLoader$ } from '@qwik.dev/router';
 import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 
-export const useUndefined = routeLoader$(() => {
-  return undefined;
-});
+export const useUndefined = routeLoader$(
+  () => {
+    return undefined;
+  },
+  { blocking: true }
+);
 
-export const useGetQuery = routeLoader$(({ query }) => {
-  return {
-    query: query.get('query') ?? 'NONE',
-    hash: query.get('hash') ?? 'NONE',
-  };
-});
+export const useGetQuery = routeLoader$(
+  ({ query }) => {
+    return {
+      query: query.get('query') ?? 'NONE',
+      hash: query.get('hash') ?? 'NONE',
+    };
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const signal = useSignal({});

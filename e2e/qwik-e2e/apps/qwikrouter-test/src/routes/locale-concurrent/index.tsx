@@ -53,11 +53,14 @@ export const getAsyncLocale = server$((locale: string) => {
   });
 });
 
-export const useBarrier = routeLoader$(({ url }) => {
-  const group = url.searchParams.get('group') || 'default';
-  const id = url.searchParams.get('id') || Math.random().toString(36).slice(2);
-  return waitForBoth(group, id).then(() => ({ done: true }));
-});
+export const useBarrier = routeLoader$(
+  ({ url }) => {
+    const group = url.searchParams.get('group') || 'default';
+    const id = url.searchParams.get('id') || Math.random().toString(36).slice(2);
+    return waitForBoth(group, id).then(() => ({ done: true }));
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const serverLocale = useSignal('unknown');

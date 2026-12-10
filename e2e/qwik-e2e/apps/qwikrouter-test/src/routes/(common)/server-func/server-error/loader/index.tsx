@@ -6,17 +6,20 @@ export const serverError = server$(() => {
   throw new ServerError(401, 'loader-error-data');
 });
 
-const useCatchServerErrorInLoader = routeLoader$(async () => {
-  try {
-    await serverError();
-  } catch (err: any) {
-    if (err instanceof ServerError && typeof err.data === 'string') {
-      return err.data;
+const useCatchServerErrorInLoader = routeLoader$(
+  async () => {
+    try {
+      await serverError();
+    } catch (err: any) {
+      if (err instanceof ServerError && typeof err.data === 'string') {
+        return err.data;
+      }
     }
-  }
 
-  return 'unknown error';
-});
+    return 'unknown error';
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const error = useCatchServerErrorInLoader();

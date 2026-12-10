@@ -53,11 +53,14 @@ const actionQrl = (data: JSONObject, { fail }: RequestEventAction) => {
   } as ActionSuccessObject;
 };
 
-export const useLoader = routeLoader$(() => {
-  return {
-    stuff: 'hello',
-  };
-}, dataValidator);
+export const useLoader = routeLoader$(
+  () => {
+    return {
+      stuff: 'hello',
+    };
+  },
+  { validation: [dataValidator], blocking: true }
+);
 
 export const useAction1 = routeAction$(actionQrl, {
   validation: [typedDataValidator, dataValidator],

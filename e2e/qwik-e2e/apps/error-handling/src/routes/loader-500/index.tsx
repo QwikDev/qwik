@@ -2,9 +2,12 @@ import { component$, Catch } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 import { defaultFallback } from '../../components/catch/catch';
 
-export const useLoader500 = routeLoader$(({ error }) => {
-  throw error(500, 'loader-500-boom');
-});
+export const useLoader500 = routeLoader$(
+  ({ error }) => {
+    throw error(500, 'loader-500-boom');
+  },
+  { blocking: true }
+);
 
 const LoaderConsumer = component$(() => {
   useLoader500();

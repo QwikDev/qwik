@@ -880,17 +880,18 @@ export type LoaderOptions = {
    */
   readonly search?: string[];
   /**
-   * When true (default), the loader is awaited before SSR renders, so its redirect or error can
-   * short-circuit the response and its value is ready for synchronous reads (e.g. in the head).
+   * When true, the loader is awaited before SSR renders, so its redirect or error can short-circuit
+   * the response and its value is ready for synchronous reads (e.g. in the head).
    *
-   * When false, the loader runs in the background without blocking SSR: rendering starts
-   * immediately and reading its `.value` suspends until it resolves. A background loader cannot
-   * redirect or error the initial SSR response; treat it as a separate request.
+   * When false, the loader is streamed: it runs in the background without blocking SSR, rendering
+   * starts immediately and reading its `.value` suspends until it resolves. A streamed loader
+   * cannot redirect or error the initial SSR response; treat it as a separate request.
    *
-   * Setting `false` is experimental and requires adding `experimental: ["blockSSR"]` to your
-   * qwikVite plugin options.
+   * Streamed loaders are experimental and require adding `experimental: ["streamedLoaders"]` to
+   * your qwikVite plugin options. With that flag on, `false` is the default; without it, every
+   * loader blocks.
    */
-  readonly blockSSR?: boolean;
+  readonly blocking?: boolean;
 };
 
 /** @public */
@@ -1059,7 +1060,7 @@ export interface LoaderInternal extends Loader<any> {
   __eTag: string | ((ev: RequestEvent) => string | null) | undefined;
   __cacheKey: CacheKeyFn | undefined;
   __search: string[] | undefined;
-  __blockSSR: boolean;
+  __blocking: boolean;
   (): LoaderSignal<unknown>;
 }
 

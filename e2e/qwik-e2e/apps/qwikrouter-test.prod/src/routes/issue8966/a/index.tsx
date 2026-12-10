@@ -1,7 +1,7 @@
 import { component$, useStore, useTask$ } from '@qwik.dev/core';
 import { Link, routeLoader$, useNavigate } from '@qwik.dev/router';
 
-export const useData = routeLoader$(() => 'a');
+export const useData = routeLoader$(() => 'a', { blocking: true });
 
 export default component$(() => {
   const data = useData();

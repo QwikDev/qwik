@@ -5,12 +5,12 @@ export const useImportedNeverLoader = routeLoader$(
   ({ sharedMap }) => {
     return sharedMap.get(IMPORTED_LOADER_SHARED_KEY) as { value: string };
   },
-  { serializationStrategy: 'never' }
+  { serializationStrategy: 'never', blocking: true }
 );
 
 export const useImportedAlwaysLoader = routeLoader$(
   ({ sharedMap }) => {
     return sharedMap.get(IMPORTED_LOADER_SHARED_KEY) as { value: string };
   },
-  { serializationStrategy: 'always' }
+  { serializationStrategy: 'always', blocking: true }
 );

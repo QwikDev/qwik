@@ -87,9 +87,8 @@ export type ExtensionMessage = v.InferOutput<typeof ExtensionMessageSchema>;
 export type QwikContainerInfo = v.InferOutput<typeof ContainerInfoSchema>;
 
 /** Walks `children` iteratively so a deep or cyclic tree is rejected before schema recursion. */
-function exceedsTreeLimits(message: unknown): boolean {
-  const candidate = message as { tree?: unknown; payload?: unknown } | null;
-  const root = candidate?.tree ?? candidate?.payload;
+function exceedsTreeLimits(value: unknown, field: 'tree' | 'payload'): boolean {
+  const root = (value as Record<string, unknown> | null)?.[field];
   if (!Array.isArray(root)) {
     return false;
   }
@@ -116,9 +115,10 @@ function exceedsTreeLimits(message: unknown): boolean {
 
 function parseWith<TSchema extends v.GenericSchema>(
   schema: TSchema,
-  value: unknown
+  value: unknown,
+  treeField: 'tree' | 'payload'
 ): v.InferOutput<TSchema> | null {
-  if (exceedsTreeLimits(value)) {
+  if (exceedsTreeLimits(value, treeField)) {
     return null;
   }
   const result = v.safeParse(schema, value);
@@ -126,9 +126,9 @@ function parseWith<TSchema extends v.GenericSchema>(
 }
 
 export function parsePageWindowMessage(value: unknown): PageWindowMessage | null {
-  return parseWith(PageWindowMessageSchema, value);
+  return parseWith(PageWindowMessageSchema, value, 'tree');
 }
 
 export function parseExtensionMessage(value: unknown): ExtensionMessage | null {
-  return parseWith(ExtensionMessageSchema, value);
+  return parseWith(ExtensionMessageSchema, value, 'payload');
 }

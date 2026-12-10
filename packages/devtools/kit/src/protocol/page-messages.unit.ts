@@ -85,6 +85,23 @@ describe('page message schemas', () => {
       expect(parseExtensionMessage({ type: 'COMPONENT_TREE_UPDATE', payload })).toBeNull();
     });
 
+    test('checks payload size even when an extra tree field is present', () => {
+      const payload = [
+        node(
+          'root',
+          Array.from({ length: 60_000 }, (_, i) => node(`c${i}`))
+        ),
+      ];
+
+      expect(
+        parseExtensionMessage({
+          type: 'COMPONENT_TREE_UPDATE',
+          payload,
+          tree: [{ id: 'small' }],
+        })
+      ).toBeNull();
+    });
+
     test('stops on a cyclic tree: a node that is its own child returns null (D3)', () => {
       const cyclic: Record<string, unknown> = { id: 'a' };
       cyclic.children = [cyclic];

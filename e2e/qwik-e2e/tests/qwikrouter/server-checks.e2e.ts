@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { rm } from 'node:fs/promises';
 import { waitForQwikloader } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/server-checks/';
@@ -357,26 +358,40 @@ test.describe('prefetch', () => {
   const prodBase = '/qwikrouter-test.prod/server-checks/';
 
   test('keeps a prefetched answer as long as the page allows: after a hover, a click on a page with cacheControl({ maxAge: 30 }) does not reach the server again', async ({
-    page,
-  }) => {
-    await signInAs(page, 'user');
-    const answeredAt: string[] = [];
-    page.on('response', (response) => {
-      if (response.url().includes('q-route.json')) {
-        answeredAt.push(response.headers()['x-answered-at']);
-      }
+    browser,
+    launchOptions,
+    baseURL,
+  }, testInfo) => {
+    const profileDir = testInfo.outputPath('http-cache-profile');
+    // WebKit's ephemeral contexts omit the network disk cache.
+    const context = await browser.browserType().launchPersistentContext(profileDir, {
+      ...launchOptions,
+      baseURL,
     });
-    await page.goto(prodBase);
-    await waitForQwikloader(page);
-    const prefetched = page.waitForResponse('**/password/q-route.json', { timeout: 5000 });
+    try {
+      const page = await context.newPage();
+      await signInAs(page, 'user');
+      const answeredAt: string[] = [];
+      page.on('response', (response) => {
+        if (response.url().includes('q-route.json')) {
+          answeredAt.push(response.headers()['x-answered-at']);
+        }
+      });
+      await page.goto(prodBase);
+      await waitForQwikloader(page);
+      const prefetched = page.waitForResponse('**/password/q-route.json', { timeout: 5000 });
 
-    await page.locator('#server-checks-password-link').hover();
-    await prefetched;
-    await page.locator('#server-checks-password-link').click();
+      await page.locator('#server-checks-password-link').hover();
+      await prefetched;
+      await page.locator('#server-checks-password-link').click();
 
-    await expect(page.locator('#server-checks-password')).toBeVisible();
-    expect(answeredAt[0]).toMatch(/^\d+$/);
-    expect(new Set(answeredAt).size).toBe(1);
+      await expect(page.locator('#server-checks-password')).toBeVisible();
+      expect(answeredAt[0]).toMatch(/^\d+$/);
+      expect(new Set(answeredAt).size).toBe(1);
+    } finally {
+      await context.close();
+      await rm(profileDir, { recursive: true, force: true });
+    }
   });
 
   test('asks again when the page sets no cacheControl(): after a hover while signed in and a sign-out, the click is sent back to the home page', async ({

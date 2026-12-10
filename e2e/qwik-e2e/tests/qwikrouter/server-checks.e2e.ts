@@ -447,6 +447,24 @@ test.describe('no answer', () => {
     await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
   });
 
+  test('leaves history as before the click when a redirect leads nowhere: a click on /a/, redirected to /b/ which gets no answer, keeps the home page and Back opens the page before it', async ({
+    page,
+  }) => {
+    await page.goto(base + 'login/');
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.route('**/b/q-route.json', (route) => route.abort());
+
+    await page.locator('#server-checks-chain-link').click();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(base + 'login/');
+  });
+
   test('leaves a Link usable: a click keeps the page with loc.error set and nothing thrown, and the same click navigates and clears it once the server answers', async ({
     page,
   }) => {

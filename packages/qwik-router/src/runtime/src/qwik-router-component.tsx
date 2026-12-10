@@ -425,6 +425,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   const goto: RouteNavigate = $((path, opt) => {
     // Redirects the server answered since this navigation started.
     let redirects = 0;
+    // Set at the click; the redirects after it only rewrite that entry.
+    let addedHistoryEntry = false;
     const startNavigation: Navigate = async (path, opt) => {
       if ((path as unknown) === REFRESH_HEAD) {
         const contentModules = contentInternal.untrackedValue;
@@ -442,6 +444,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       }
       // Back and Forward keep starting here, in the closure of an earlier navigation.
       redirects = 0;
+      addedHistoryEntry = false;
       return prepareNavigation(path, opt).started.then((started) => started.finished);
     };
 
@@ -640,6 +643,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         saveScrollHistory(scrollState);
         clientNavigate(window, type, new URL(location.href), dest, replaceState);
         historyUpdated = true;
+        addedHistoryEntry ||= !replaceState;
       }
 
       const wasNavigating = routeLocation.isNavigating;
@@ -719,7 +723,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       });
       // No answer: the page on screen stays, its URL comes back and `loc.error` says why.
       const noAnswer = (error: Error) => {
-        if (navigation.historyUpdated && !replaceState) {
+        if (addedHistoryEntry) {
           history.back();
         } else if (navigation.historyUpdated || navType === 'popstate') {
           // Nothing to go back to: write the URL of the page on screen instead.

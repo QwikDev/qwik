@@ -6,6 +6,7 @@ import {
   commitRouteLoaders,
   restoreRouteLoaders,
   clearNavFetchCache,
+  fetchRouteCheck,
   fetchRouteLoaderData,
   ensureRouteLoaderSignal,
   getClientRouteLoaders,
@@ -465,6 +466,20 @@ describe('fetchRouteLoaderData nav cache', () => {
       clearNavFetchCache();
       vi.unstubAllGlobals();
       globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
+    }
+  });
+});
+
+describe('fetchRouteCheck', () => {
+  it("asks the URL's own origin: a path of //evil.test/ on https://site.test is asked at https://site.test//evil.test/q-route.json", async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('{"p":"/"}'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await fetchRouteCheck(new URL('https://site.test//evil.test/?a=1'));
+
+      expect(fetchMock.mock.calls[0][0]).toBe('https://site.test//evil.test/q-route.json?a=1');
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -135,6 +135,26 @@ test.describe('a route check', () => {
     expect((await (await loaded).json()).params).toEqual({ org: 'builder.io', user: 'oss' });
     await expect(page).toHaveURL(endpoint);
   });
+
+  test('asks this site alone: Forward to a history entry whose path is //evil.test/ sends the route check to this site, not to evil.test', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.locator('#server-checks-sign-in-link').click();
+    await expect(page.locator('#server-checks-sign-in')).toBeVisible();
+    await page.evaluate(() => history.pushState(null, '', location.origin + '//evil.test/'));
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(base + 'sign-in/');
+    const asked = page.waitForRequest(
+      (request) => isRouteCheck(request.url()) && request.url().includes('//evil.test/'),
+      { timeout: 5000 }
+    );
+
+    await page.evaluate(() => history.forward());
+
+    expect(new URL((await asked).url()).origin).toBe(new URL(page.url()).origin);
+  });
 });
 
 test.describe('a guard in middleware', () => {

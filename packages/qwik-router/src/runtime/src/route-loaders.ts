@@ -120,7 +120,8 @@ export const clearNavFetchCache = () => {
 export const fetchRouteCheck = (
   url: URL
 ): Promise<{ p?: string; r?: string; e?: Error } | 'reload'> =>
-  fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+  // With the origin, a pathname that starts with // cannot name another host.
+  fetch(`${url.origin}${ensureSlash(url.pathname)}q-route.json${url.search}`, {
     redirect: 'manual',
     headers: { accept: 'application/json' },
   }).then(

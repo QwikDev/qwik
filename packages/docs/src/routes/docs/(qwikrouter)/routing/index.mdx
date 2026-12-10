@@ -328,8 +328,10 @@ export const onGet: RequestHandler = ({ cacheControl }) => {
 };
 ```
 
-A click within 30 seconds of the prefetch does not wait for the server. A route that sets no
-`cacheControl()` is asked again on the click, so a guard in its middleware always runs then.
+A click within 30 seconds of the prefetch does not wait for the server. The answer is kept whenever
+a plugin, a layout or the page calls `cacheControl()` for the route, and a kept answer is used even
+after the user signs out. When none of them calls it, the route is asked again on the click, so a
+guard in its middleware always runs then.
 
 <Note>A prefetch runs the route's plugins and middleware before the user clicks, so keep `onRequest` and `onGet` free of side effects. Set `prefetchData="off"` on a link to a page whose middleware changes something, such as a sign-out. A prefetch never runs an [endpoint](/docs/endpoints/), and a click on a `<Link>` to one loads it from the server like a plain `<a>`.</Note>
 

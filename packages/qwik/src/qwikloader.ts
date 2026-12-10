@@ -59,8 +59,12 @@ const resolveContainer = (containerEl: QContainerElement) => {
     let script = parentJSON.lastElementChild;
     while (script) {
       if (script.tagName === 'SCRIPT' && script.getAttribute('type') === 'qwik/json') {
+        // Count the backslashes before x3C: an even run is user data
+        // (escaped backslashes), an odd run ends in the escapeText marker.
         containerEl._qwikjson_ = JSON.parse(
-          script.textContent!.replace(/\\x3C(\/?script)/gi, '<$1')
+          script.textContent!.replace(/(\\+)x3C(\/?script)/gi, (all, bs, tag) =>
+            bs.length % 2 === 1 ? bs.slice(0, -1) + '<' + tag : all
+          )
         );
         break;
       }

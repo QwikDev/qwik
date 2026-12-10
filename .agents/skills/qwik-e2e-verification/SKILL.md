@@ -109,7 +109,7 @@ HTTPS (HTTP/2).
   not the generated files.
 - Every click expects exactly 2 round trips (none when warm). `ROUND_TRIPS_ON_MAIN` and
   `NOT_READY_WHEN_WARM` in `utils/fixtures.ts` list the clicks main does differently, each with a
-  reason; a fix fails the test until its entry is updated. `NEVER_SHOWS_RESULT` runs as `test.fail()`.
+  reason; a fix fails the test until its entry is updated.
   Each click's chunks are attached to the report.
 - A chain of visible tasks starts from the visible task, not from a click: its fixture has no
   trigger and sits a screen below the fold, and the test scrolls it into view

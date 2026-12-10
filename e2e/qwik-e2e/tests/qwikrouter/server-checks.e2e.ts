@@ -117,6 +117,24 @@ test.describe('a route check', () => {
     await expect(page.locator('#server-checks-sign-in')).toBeVisible();
     expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
   });
+
+  test('loads an endpoint from the server: a click on a Link to a JSON endpoint requests it as a page and shows its answer', async ({
+    page,
+  }) => {
+    const endpoint = '/qwikrouter-test/api/builder.io/oss.json/';
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const loaded = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === endpoint && response.request().isNavigationRequest(),
+      { timeout: 5000 }
+    );
+
+    await page.locator('#server-checks-endpoint-link').click();
+
+    expect((await (await loaded).json()).params).toEqual({ org: 'builder.io', user: 'oss' });
+    await expect(page).toHaveURL(endpoint);
+  });
 });
 
 test.describe('a guard in middleware', () => {
@@ -421,6 +439,28 @@ test.describe('prefetch', () => {
     await redirected;
     await expect(page).toHaveURL(prodBase);
     await expect(page.locator('#server-checks-account')).toBeHidden();
+  });
+
+  test('does not run an endpoint: a hover on a Link to /sign-out/ leaves the user signed in, and the click signs out', async ({
+    page,
+  }) => {
+    const role = async () =>
+      (await page.context().cookies()).find((cookie) => cookie.name === 'server-checks-role')
+        ?.value;
+    await signInAs(page, 'user');
+    await page.goto(prodBase);
+    await waitForQwikloader(page);
+    const prefetched = page.waitForResponse(routeCheckOf(prodBase + 'sign-out/'), {
+      timeout: 5000,
+    });
+
+    await page.locator('#server-checks-sign-out-link').hover();
+    await prefetched;
+    expect(await role()).toBe('user');
+
+    await page.locator('#server-checks-sign-out-link').click();
+    await expect.poll(role).toBeUndefined();
+    await expect(page).toHaveURL(prodBase);
   });
 
   test('sends no check when data prefetch is off: a hover on a prefetch="js" link requests no q-route.json before the click', async ({

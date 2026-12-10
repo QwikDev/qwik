@@ -93,5 +93,12 @@ export default component$(() => (
     >
       Glossary
     </Link>
+    <Link
+      id="server-checks-endpoint-link"
+      href="/qwikrouter-test/api/builder.io/oss.json/"
+      prefetch={false}
+    >
+      A JSON endpoint
+    </Link>
   </div>
 ));

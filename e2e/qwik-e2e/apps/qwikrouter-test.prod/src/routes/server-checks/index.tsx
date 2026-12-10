@@ -17,5 +17,8 @@ export default component$(() => (
     <Link id="server-checks-account-link" href="/qwikrouter-test.prod/server-checks/account/">
       Account
     </Link>
+    <Link id="server-checks-sign-out-link" href="/qwikrouter-test.prod/server-checks/sign-out/">
+      Sign out
+    </Link>
   </div>
 ));

@@ -231,6 +231,45 @@ describe('resolve-request-handler', () => {
     });
   });
 
+  describe('a route check of an endpoint route', () => {
+    const run = async (url: string) => {
+      const layoutOnRequest = vi.fn();
+      const endpointOnGet = vi.fn();
+      const route: LoadedRoute = {
+        $routeName$: '/sign-out/',
+        $params$: {},
+        $mods$: [{ onRequest: layoutOnRequest }, { onGet: endpointOnGet }] as any,
+      };
+      const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
+      const requestEv = createRequestEvent(
+        createMockServerRequestEvent(url),
+        route,
+        handlers,
+        '/',
+        vi.fn()
+      );
+      await requestEv.next();
+      return { layoutOnRequest, endpointOnGet, status: requestEv.status() };
+    };
+
+    it("does not run the endpoint: GET /sign-out/q-route.json runs the layout's onRequest and answers 404 without the endpoint's onGet", async () => {
+      const { layoutOnRequest, endpointOnGet, status } = await run(
+        'http://localhost:3000/sign-out/q-route.json'
+      );
+
+      expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnGet).not.toHaveBeenCalled();
+      expect(status).toBe(404);
+    });
+
+    it("leaves the endpoint's own request alone: GET /sign-out/ runs its onGet", async () => {
+      const { layoutOnRequest, endpointOnGet } = await run('http://localhost:3000/sign-out/');
+
+      expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnGet).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('server function request isolation', () => {
     it('runs server functions before route middleware and route loaders', async () => {
       const routeOnRequest = vi.fn();

@@ -331,6 +331,8 @@ export const onGet: RequestHandler = ({ cacheControl }) => {
 A click within 30 seconds of the prefetch does not wait for the server. A route that sets no
 `cacheControl()` is asked again on the click, so a guard in its middleware always runs then.
 
+<Note>A prefetch runs the route's plugins and middleware before the user clicks, so keep `onRequest` and `onGet` free of side effects. Set `prefetchData="off"` on a link to a page whose middleware changes something, such as a sign-out. A prefetch never runs an [endpoint](/docs/endpoints/), and a click on a `<Link>` to one loads it from the server like a plain `<a>`.</Note>
+
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).
 

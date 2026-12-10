@@ -401,4 +401,46 @@ test.describe('no answer', () => {
     await expect(page.locator('#server-checks-error')).toBeHidden();
     expect(thrown).toEqual([]);
   });
+
+  test('reports a blocking loader that gets none: with the product loader dropped the home page stays with loc.error set, and the same click opens the product once it answers', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    await page.route('**/q-loader-server-checks-product.*', (route) => route.abort());
+
+    await page.locator('#server-checks-product-link').click();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    expect(await seenPathnames(page)).not.toContain(base + 'product/');
+
+    await page.unroute('**/q-loader-server-checks-product.*');
+    await page.locator('#server-checks-product-link').click();
+
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+    await expect(page).toHaveURL(base + 'product/');
+    await expect(page.locator('#server-checks-error')).toBeHidden();
+  });
+
+  test('keeps the data of the page on screen: with every loader dropped, a click from the product to an order leaves the product readable', async ({
+    page,
+  }) => {
+    await page.goto(base + 'product/');
+    await waitForQwikloader(page);
+    await page.route('**/q-loader-*', (route) => route.abort());
+
+    await page.locator('#server-checks-order-link').click();
+
+    await expect(page.locator('#server-checks-error')).toBeVisible();
+    await expect(page).toHaveURL(base + 'product/');
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+
+    // A part of the page that reads the product only now.
+    await page.locator('#server-checks-product-details-button').click();
+    await expect(page.locator('#server-checks-product-details')).toHaveText('Lamp');
+  });
 });

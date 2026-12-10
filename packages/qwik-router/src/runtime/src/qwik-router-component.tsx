@@ -713,6 +713,20 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const canceled = new Promise<undefined>((resolve) => {
         navResolver.cancel = () => resolve(undefined);
       });
+      // No answer: the page on screen stays, its URL comes back and `loc.error` says why.
+      const noAnswer = (error: Error) => {
+        if (navigation.historyUpdated && !replaceState) {
+          history.back();
+        } else if (navigation.historyUpdated || navType === 'popstate') {
+          // Nothing to go back to: write the URL of the page on screen instead.
+          history[replaceState ? 'replaceState' : 'pushState'](null, '', prevUrl);
+        }
+        window._qRouterScrollEnabled = true;
+        routeInternal.untrackedValue = { type: navType, dest: prevUrl };
+        routeLocation.error = error;
+        routeLocation.isNavigating = false;
+        navResolver.r?.();
+      };
       // A navigation that bails before submitting must still settle the submit promise.
       const abandonAction = () => {
         action?.reject?.(new Error('Action submission was superseded by a navigation'));
@@ -787,18 +801,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             return;
           }
         } else if (answer?.e && !action) {
-          // No answer: the page on screen stays, its URL comes back and `loc.error` says why.
-          if (navigation.historyUpdated && !replaceState) {
-            history.back();
-          } else if (navigation.historyUpdated || navType === 'popstate') {
-            // Nothing to go back to: write the URL of the page on screen instead.
-            history[replaceState ? 'replaceState' : 'pushState'](null, '', prevUrl);
-          }
-          window._qRouterScrollEnabled = true;
-          routeInternal.untrackedValue = { type: navType, dest: prevUrl };
-          routeLocation.error = answer.e;
-          routeLocation.isNavigating = false;
-          navResolver.r?.();
+          noAnswer(answer.e);
           return;
         } else if (answer?.r && !action) {
           // The server redirects: go there before anything of this route shows.
@@ -897,18 +900,15 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       // blocking loaders have answered; the others update it when they resolve.
       // A non-blocking immutable loader stays lazy: it downloads only when actually read.
       // Either kind is then browser-cached for the life of the deploy.
-      const blocking: Promise<unknown>[] = [];
+      const blocking: Promise<Error | undefined>[] = [];
       await whenReady(() => {
         for (let i = 0; i < routeLoaders.length; i++) {
           const loader = routeLoaders[i];
           if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
-            const signal = loaderState[loader.__id];
+            const signal = loaderState[loader.__id] as _ComputedSignalInternal<unknown>;
             // trigger load
-            if (
-              (signal as _ComputedSignalInternal<unknown>).untrackedPending &&
-              loader.__blockSSR
-            ) {
-              blocking.push(signal.promise().catch(() => {}));
+            if (signal.untrackedPending && loader.__blockSSR) {
+              blocking.push(signal.promise().then(() => signal.untrackedError));
             }
           }
         }
@@ -1016,10 +1016,20 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       }
       // Not awaited: a loader's redirect needs this function to return before the loader settles.
       Promise.all(blocking)
-        .then(() => {
-          if (internalState.navCount === navCountBefore) {
-            commit();
+        .then((errors) => {
+          if (internalState.navCount !== navCountBefore) {
+            return;
           }
+          for (let i = 0; i < errors.length; i++) {
+            const error = errors[i];
+            // `fetch()` rejects with a TypeError when a request gets no answer.
+            if (error instanceof TypeError && !action) {
+              restoreRouteLoaders(loaderState, routeLoaderCtx, navCountBefore);
+              noAnswer(error);
+              return;
+            }
+          }
+          commit();
         })
         .catch((error) => (navResolver.r ? navResolver.r(error) : console.error(error)));
     };

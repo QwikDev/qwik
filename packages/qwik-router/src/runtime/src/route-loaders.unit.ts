@@ -194,6 +194,33 @@ describe('route loader execution', () => {
     expect(client.committed).toBe(client.current);
   });
 
+  it('asks again only what the abandoned navigation asked: restoring /a/ after a click to /a/child/ refetches the shared loader and leaves the page loader', () => {
+    const state: RouteLoaderState = {};
+    const ctx: RouteLoaderCtx = { loaderPaths: { parent: '/a/', shared: '/' } };
+    const parent = createLoader('parent', async () => 'parent');
+    const shared = createLoader('shared', async () => 'shared');
+    const child = createLoader('child', async () => 'child');
+    ensureRouteLoaderSignal(parent, state, ctx);
+    ensureRouteLoaderSignal(shared, state, ctx);
+    const sharedInvalidate = vi.spyOn(state.shared, 'invalidate').mockImplementation(() => {});
+    const parentInvalidate = vi.spyOn(state.parent, 'invalidate').mockImplementation(() => {});
+    prepareRouteLoaders(
+      [{ shared, child } as unknown as RouteModule],
+      state,
+      ctx,
+      { shared: '/', child: '/a/child/' },
+      new URL('http://test/a/child/'),
+      new URL('http://test/a/'),
+      1
+    );
+    sharedInvalidate.mockClear();
+
+    restoreRouteLoaders(state, ctx, 1);
+
+    expect(sharedInvalidate).toHaveBeenCalledOnce();
+    expect(parentInvalidate).not.toHaveBeenCalled();
+  });
+
   it('refreshes immutable inputs and forces actions once across task retries', () => {
     const state: RouteLoaderState = {};
     const ctx: RouteLoaderCtx = { loaderPaths: { immutable: '/a/' } };

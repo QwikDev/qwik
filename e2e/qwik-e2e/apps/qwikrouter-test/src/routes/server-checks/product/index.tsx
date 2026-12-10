@@ -1,5 +1,5 @@
-import { component$, Pending } from '@qwik.dev/core';
-import { routeLoader$, type DocumentHead } from '@qwik.dev/router';
+import { component$, Pending, useSignal } from '@qwik.dev/core';
+import { Link, routeLoader$, type DocumentHead } from '@qwik.dev/router';
 
 export const useProduct = routeLoader$(() => ({ name: 'Lamp' }), { id: 'server-checks-product' });
 
@@ -18,17 +18,40 @@ const Recommendations = component$(() => {
   return <p id="server-checks-recommendations">{recommendations.value}</p>;
 });
 
-export default component$(() => (
-  <div>
-    <h1 id="server-checks-product">Product</h1>
-    <Pending fallback$={() => <p id="server-checks-product-loading">Loading</p>} delay={0}>
-      <ProductName />
-    </Pending>
-    <Pending fallback$={() => <p id="server-checks-recommendations-loading">Loading</p>} delay={0}>
-      <Recommendations />
-    </Pending>
-  </div>
-));
+// Reads the product only once it is opened, after the page has rendered.
+const ProductDetails = component$(() => {
+  const product = useProduct();
+  return <p id="server-checks-product-details">{product.value.name}</p>;
+});
+
+export default component$(() => {
+  const open = useSignal(false);
+  return (
+    <div>
+      <h1 id="server-checks-product">Product</h1>
+      <Link
+        id="server-checks-order-link"
+        href="/qwikrouter-test/server-checks/order/7/"
+        prefetch={false}
+      >
+        Order 7
+      </Link>
+      <button id="server-checks-product-details-button" onClick$={() => (open.value = true)}>
+        Details
+      </button>
+      {open.value && <ProductDetails />}
+      <Pending fallback$={() => <p id="server-checks-product-loading">Loading</p>} delay={0}>
+        <ProductName />
+      </Pending>
+      <Pending
+        fallback$={() => <p id="server-checks-recommendations-loading">Loading</p>}
+        delay={0}
+      >
+        <Recommendations />
+      </Pending>
+    </div>
+  );
+});
 
 export const head: DocumentHead = ({ resolveValue }) => ({
   title: resolveValue(useProduct).name,

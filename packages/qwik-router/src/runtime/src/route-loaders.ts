@@ -907,11 +907,16 @@ export function restoreRouteLoaders(
   if (!client || client.navCount !== navCount) {
     return;
   }
+  const abandoned = client.current.requests;
   client.navigationKey = undefined;
   client.current = client.committed;
   pruneRouteLoaders(state, ctx);
-  for (const signal of client.current.requests.keys()) {
-    signal.invalidate();
+  for (const [signal, request] of client.current.requests) {
+    const asked = abandoned.get(signal);
+    // Only a loader the abandoned navigation asked again holds another page's data.
+    if (asked?.active && asked !== request) {
+      signal.invalidate();
+    }
   }
 }
 

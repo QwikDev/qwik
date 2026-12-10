@@ -223,7 +223,7 @@ The above code would generate:
 
 ### A navigation the server does not answer
 
-Before a page changes, the router asks the server about the target route. If no answer comes, for example offline, the current page and its URL stay, and `loc.error` holds the error of the failed request. It is unset again once a navigation succeeds.
+Before a page changes, the router asks the server about the target route and waits for its blocking loaders. If one of these requests gets no answer, for example offline, the current page and its URL stay, and `loc.error` holds the error of the failed request. It is unset again once a navigation succeeds.
 
 ```tsx title="src/routes/layout.tsx"
 import { component$, Slot } from '@qwik.dev/core';

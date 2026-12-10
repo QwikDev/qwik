@@ -26,7 +26,17 @@ sits in each, with an ID in each. When you add, drop or move a use case, renumbe
 only, and update every reference to the IDs that changed, in this doc and in the docs that cite it.
 Cite another doc's use case with its path: `(*router/navigation.md*, D2.3)`.
 
-Lay the analysis out in this order.
+Lay the analysis out in this order. Leave out Given or Out of scope when it has nothing to list.
+
+## Given
+
+One bullet per rule the use cases rely on and this analysis doesn't decide, with the doc that
+decides it.
+
+## Out of scope
+
+One bullet per topic this analysis leaves undecided, with the doc that owns it, and what is left for
+later.
 
 ## Summary
 
@@ -44,8 +54,7 @@ Then one table per dimension. Bold the winner; when every option is out, bold no
 ## Dimensions
 
 Per dimension, under **D1 — <the choice>**, one bullet per option: its letter and name, as in
-**a — Inline script**, one sentence on how it behaves, and a one-line code example. End with
-**Fixed outside this decision:** what the analysis takes as given.
+**a — Inline script**, one sentence on how it behaves, and a one-line code example.
 
 ## Use cases
 

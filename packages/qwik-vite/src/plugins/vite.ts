@@ -157,15 +157,44 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
   const userClientOutDir = qwikViteOpts.client?.outDir;
   // Cache the resolved plugin options from config() to reuse in configResolved()
   let cachedPluginOpts: QwikPluginOptions | null = null;
-  const fileFilter: QwikVitePluginOptions['fileFilter'] = qwikViteOpts.fileFilter
-    ? (id, type) => TRANSFORM_REGEX.test(id) || qwikViteOpts.fileFilter!(id, type)
-    : () => true;
   const injections: GlobalInjections[] = [];
   // Keyed by environment: shared plugins can run environment builds concurrently.
   const bundleFileNamesBeforeCssCleanup = new WeakMap<object, Set<string>>();
+
+  // Will be filled by `checkExternal`.
+  const libraryModuleDirs = new Set<string>();
+  const isLibraryModule = (pathId: string): boolean => {
+    const opts = qwikViteOpts.optimizerOptions;
+    if (opts && opts.isLibraryModule && opts.isLibraryModule(pathId)) {
+      return true;
+    }
+    // Filter out non-js files. Considers query imports like '.js?target=es2022'.
+    if (!/\.[cm]?js($|\?)/.test(pathId)) {
+      return false;
+    }
+    const normalized = pathId.replaceAll('\\', '/');
+    /**
+     * Also optimize JSR source-distributed Qwik packages: they keep $(), and have node-compat
+     * transpiled js files. Only identified package roots count (install path and resolved form), so
+     * unrelated JSR packages stay outside the optimizer.
+     */
+    for (const dir of libraryModuleDirs) {
+      if (normalized.startsWith(dir + '/')) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const fileFilter: QwikVitePluginOptions['fileFilter'] = qwikViteOpts.fileFilter
+    ? (id, type) =>
+        TRANSFORM_REGEX.test(id) || isLibraryModule(id) || qwikViteOpts.fileFilter!(id, type)
+    : () => true;
+
   const qwikPlugin = createQwikPlugin({
     tsOptimizer: qwikViteOpts.tsOptimizer,
     ...qwikViteOpts.optimizerOptions,
+    isLibraryModule,
   });
 
   const bundleGraphAdders = new Set<BundleGraphAdder>();
@@ -823,7 +852,13 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     },
   } as const satisfies VitePlugin<QwikVitePluginApi>;
 
-  return [vitePluginPre, vitePluginPost, checkExternals()];
+  return [
+    vitePluginPre,
+    vitePluginPost,
+    checkExternals({
+      libraryModuleDirs: libraryModuleDirs,
+    }),
+  ];
 }
 
 /**
@@ -840,15 +875,24 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
  * its QRLs into segments.
  */
 type PackageJson = {
+  name?: string;
   version?: string;
   qwik?: string;
   dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
 type InstalledPackage = { dir: string; json: PackageJson };
+type CheckExternalsOpts = {
+  /**
+   * This array will be filled with path to packages that needs optimization. Currently, it includes
+   * "JSR Qwik packages."
+   */
+  libraryModuleDirs: Set<string>;
+};
 
-async function checkExternals() {
+async function checkExternals({ libraryModuleDirs }: CheckExternalsOpts) {
   let fs: typeof import('fs').promises;
   let path: typeof import('path');
   let loaded = false;
@@ -870,6 +914,8 @@ async function checkExternals() {
   const seen: Set<string> = new Set();
   /** Qwik libraries that must stay in the server bundle. */
   const bundledDeps: string[] = [];
+  /** JSR Qwik libraries should be in resolve.noExternal. */
+  const jsrQwikDeps: string[] = [];
   /** Dependencies that production installs may leave out. */
   let devOnlyDeps = new Set<string>();
   /** Whether the server bundle carries the production core, the build Node loads for externals. */
@@ -948,10 +994,7 @@ async function checkExternals() {
       json.devDependencies?.[core1]
     );
 
-  async function isQwikDep(dep: string, dir: string) {
-    const installed = await readInstalledPackage(dep, dir);
-    return !!installed && isQwikPackage(installed.json);
-  }
+  const isJsrPackage = (json: PackageJson) => !!(json.name && json.name.startsWith('@jsr/'));
 
   const dependsOn = (json: PackageJson, dep: string) =>
     !!(json.dependencies?.[dep] || json.peerDependencies?.[dep]);
@@ -1000,7 +1043,7 @@ async function checkExternals() {
     configResolved: (config) => {
       rootDir = config.root;
     },
-    // Attempt to mark the Qwik dependencies as non-optimizeable
+    // Attempt to mark the Qwik dependencies as non-optimizable
     config: {
       order: 'post',
       async handler(config, env) {
@@ -1013,25 +1056,60 @@ async function checkExternals() {
         const optimizeDepsExclude = config.optimizeDeps?.exclude ?? [];
 
         /**
-         * Find Qwik libraries in the project's dependencies and exclude them from dep optimization
-         * so the Qwik plugin can transform their $() calls.
+         * Find Qwik libraries in the project's dependency graph and exclude them from dep
+         * optimization so the Qwik plugin can transform their $() calls. The scan reaches
+         * transitive dependencies: a JSR Qwik package can sit anywhere in the graph.
          */
         const installed = await getInstalledDependencies(root);
         devOnlyDeps = installed.devOnly;
         const qwikDeps: string[] = [];
         bundledDeps.length = 0;
-        for (const dep of installed.all) {
-          if (await isQwikDep(dep, root)) {
+        jsrQwikDeps.length = 0;
+        libraryModuleDirs.clear();
+        const queue = installed.all.map((dep) => ({ dep, from: root, direct: true }));
+        const visited = new Set<string>();
+        while (queue.length) {
+          const { dep, from, direct } = queue.shift()!;
+          const pkg = await readInstalledPackage(dep, from);
+          if (!pkg) {
+            continue;
+          }
+          // Vite ids dereference symlinks (e.g. pnpm stores), so match both install paths.
+          const resolvedDir = (await fs.realpath(pkg.dir).catch(() => pkg.dir)).replaceAll(
+            '\\',
+            '/'
+          );
+          if (visited.has(resolvedDir)) {
+            continue;
+          }
+          visited.add(resolvedDir);
+          const isQwik = isQwikPackage(pkg.json);
+          if (direct && isQwik) {
             qwikDeps.push(dep);
             if (!bundlesProductionCore) {
               bundledDeps.push(dep);
             }
           }
+          if (isQwik && isJsrPackage(pkg.json)) {
+            jsrQwikDeps.push(dep);
+            libraryModuleDirs.add(pkg.dir.replaceAll('\\', '/'));
+            libraryModuleDirs.add(resolvedDir);
+          }
+          for (const name of Object.keys({
+            ...pkg.json.optionalDependencies,
+            ...pkg.json.peerDependencies,
+            ...pkg.json.dependencies,
+          })) {
+            queue.push({ dep: name, from: pkg.dir, direct: false });
+          }
         }
-        const toExclude = qwikDeps.filter((dep) => !optimizeDepsExclude.includes(dep));
+        const toExclude = [...new Set([...qwikDeps, ...jsrQwikDeps])].filter(
+          (dep) => !optimizeDepsExclude.includes(dep)
+        );
         return {
           optimizeDeps: { exclude: toExclude },
           ssr: { noExternal: [...bundledDeps] },
+          resolve: { noExternal: [...jsrQwikDeps] },
         };
       },
     },

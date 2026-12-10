@@ -101,12 +101,9 @@ Compute handles HTTPS in front of your server. The server receives plain HTTP re
 
 Add a `getOrigin` function to `createQwikRouter()` in `src/entry.node-server.tsx` so the server reads the protocol from that header:
 
-```tsx {6-9} title="src/entry.node-server.tsx"
+```tsx {3-6} title="src/entry.node-server.tsx"
 const { router, staticFile } = createQwikRouter({
   render,
-  static: {
-    cacheControl: "public, max-age=31536000, immutable",
-  },
   getOrigin(req) {
     const protocol = req.headers["x-forwarded-proto"] ?? "http";
     return `${protocol}://${req.headers.host}`;

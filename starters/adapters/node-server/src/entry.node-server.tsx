@@ -18,9 +18,6 @@ const PORT = process.env.PORT ?? 3004;
 // Create the Qwik Router express middleware
 const { router, staticFile } = createQwikRouter({
   render,
-  static: {
-    cacheControl: "public, max-age=31536000, immutable",
-  },
 });
 
 const server = createServer();
@@ -45,7 +42,24 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 });
 
 server.on("request", (req, res) => {
+  let pathname: string;
+  try {
+    pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    pathname = "";
+  }
+  const base = import.meta.env.BASE_URL;
+  const cacheImmutable =
+    pathname.startsWith(`${base}build/`) ||
+    pathname.startsWith(`${base}assets/`) ||
+    /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname);
+  if (cacheImmutable) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  }
   staticFile(req, res, () => {
+    if (cacheImmutable && !res.headersSent) {
+      res.removeHeader("Cache-Control");
+    }
     router(req, res, () => {});
   });
 });

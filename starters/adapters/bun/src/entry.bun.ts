@@ -15,9 +15,6 @@ import render from "./entry.ssr";
 // Create the Qwik Router Bun middleware
 const { router, staticFile } = createQwikRouter({
   render,
-  static: {
-    cacheControl: "public, max-age=31536000, immutable",
-  },
 });
 
 // Allow for dynamic port
@@ -63,6 +60,20 @@ Bun.serve({
   maxRequestBodySize: 10 * 1024 * 1024,
   async fetch(request: Request) {
     const staticResponse = await staticFile(request);
+    if (staticResponse?.ok) {
+      const pathname = new URL(request.url).pathname;
+      const base = import.meta.env.BASE_URL;
+      if (
+        pathname.startsWith(`${base}build/`) ||
+        pathname.startsWith(`${base}assets/`) ||
+        /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname)
+      ) {
+        staticResponse.headers.set(
+          "Cache-Control",
+          "public, max-age=31536000, immutable",
+        );
+      }
+    }
     if (staticResponse) {
       return staticResponse;
     }

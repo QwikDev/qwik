@@ -245,6 +245,26 @@ test.describe('a blocking loader', () => {
     await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
     expect(await page.evaluate(() => (window as any).__titleWhenShown)).toBe('Lamp - Qwik');
   });
+
+  test('is fetched by the navigation when it is immutable: the home page stays while the glossary loader is held', async ({
+    page,
+  }) => {
+    await page.goto(base);
+    await waitForQwikloader(page);
+    const release = await holdLoader(page, 'server-checks-glossary');
+    await recordShown(page, ['#server-checks-glossary']);
+    const requested = page.waitForRequest('**/q-loader-server-checks-glossary.*');
+
+    await page.locator('#server-checks-glossary-link').click();
+    await requested;
+    await whileHeld(page);
+
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    expect(await shown(page)).toEqual([]);
+
+    release();
+    await expect(page.locator('#server-checks-glossary-term')).toHaveText('Resumability');
+  });
 });
 
 test.describe('a non-blocking loader', () => {

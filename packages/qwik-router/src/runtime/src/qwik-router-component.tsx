@@ -900,13 +900,13 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       );
       // Trigger loader signals to fetch data for the new route. The page changes once its
       // blocking loaders have answered; the others update it when they resolve.
-      // Immutable loaders stay lazy: they download only when actually read,
-      // and are then browser-cached for the life of the deploy.
+      // A non-blocking immutable loader stays lazy: it downloads only when actually read.
+      // Either kind is then browser-cached for the life of the deploy.
       const blocking: Promise<unknown>[] = [];
       await whenReady(() => {
         for (let i = 0; i < routeLoaders.length; i++) {
           const loader = routeLoaders[i];
-          if (!isImmutableLoader(loader.__id)) {
+          if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
             const signal = loaderState[loader.__id];
             // trigger load
             if (

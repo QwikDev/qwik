@@ -56,5 +56,12 @@ export default component$(() => (
     >
       A deleted order
     </Link>
+    <Link
+      id="server-checks-glossary-link"
+      href="/qwikrouter-test/server-checks/glossary/"
+      prefetch={false}
+    >
+      Glossary
+    </Link>
   </div>
 ));

@@ -59,6 +59,11 @@ Do not use `--project chromium` with `e2e/qwik-e2e/playwright.config.ts`; this c
   (`buildtime/vite/router-chunk.ts`), and a page with a `<Link>` fetches it at load. Keep out of that
   group what no navigation, form or action runs, and what brings a large dependency, as `server$`
   does with the serializer.
+- Resolve conditions for a deployed bundle belong in `ssr.resolve.conditions` (or the target
+  environment's `resolve.conditions`): Vite 8 never applies top-level `resolve.conditions` to
+  non-client environments. An explicit conditions list replaces Vite's defaults for the target, so
+  re-include them alongside adapter-specific ones like `deno`: `module`, `development|production`,
+  and `browser` for a webworker target or `node` for a Node one.
 - If router work exposes stale guidance here or in `AGENTS.md`, update the guidance before
   finishing or record why guidance edits were out of scope.
 

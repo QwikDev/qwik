@@ -19,6 +19,17 @@ export function denoServerAdapter(opts: DenoServerAdapterOptions = {}): any {
           target: 'webworker',
           noExternal: true,
           external: ['node:async_hooks'],
+          // Vite never applies the top-level resolve.conditions to SSR.
+          resolve: {
+            conditions: [
+              'deno',
+              'webworker',
+              'worker',
+              'module',
+              'browser',
+              'development|production',
+            ],
+          },
         },
         build: {
           ssr: true,

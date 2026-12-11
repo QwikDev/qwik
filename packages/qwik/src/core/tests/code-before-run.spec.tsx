@@ -10,6 +10,7 @@ import {
   useConstant,
   useSignal,
   useStore,
+  useTask$,
   useVisibleTask$,
   type ReadonlySignal,
 } from '@qwik.dev/core';
@@ -19,7 +20,7 @@ import { VNodeFlags } from '../client/types';
 import { qrl } from '../shared/qrl/qrl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay } from '../shared/utils/promises';
-import { computedsMadeBy } from '../shared/serdes/page-state';
+import { computedsMadeBy, getPageState } from '../shared/serdes/page-state';
 
 const log = () => (globalThis as any).log as unknown[];
 
@@ -232,6 +233,38 @@ describe('server-written state', () => {
       await Promise.all([clicking, taskRunning]);
 
       expect(log()).toEqual(['click', 2, 'task', 2]);
+    });
+
+    it("searches state whose code is loaded no more: a second click that runs a task in each of 20 rows reads nothing from the page's state", async () => {
+      const Row = component$((props: { shared: { picked: number } }) => {
+        useTask$(({ track }) => {
+          track(() => props.shared.picked);
+        });
+        return <li>row</li>;
+      });
+      const List = component$(() => {
+        const shared = useStore({ picked: 0 });
+        return (
+          <>
+            <button onClick$={() => shared.picked++}>next</button>
+            <ul>
+              {Array.from({ length: 20 }, (_, id) => (
+                <Row key={id} shared={shared} />
+              ))}
+            </ul>
+          </>
+        );
+      });
+      const { document, container } = await ssrRenderToDom(<List />);
+      await trigger(document.body, 'button', 'click');
+      const cursor = getPageState(container)!.$cursor$;
+      const readText = vi.spyOn(cursor, '$rootString$');
+      const openRoot = vi.spyOn(cursor, '$open$');
+
+      await trigger(document.body, 'button', 'click');
+
+      expect(readText).not.toHaveBeenCalled();
+      expect(openRoot).not.toHaveBeenCalled();
     });
 
     it("runs in the click's own task when its logic is loaded: a second click logs before any await", async () => {

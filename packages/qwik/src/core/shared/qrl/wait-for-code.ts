@@ -13,6 +13,7 @@ import { qrlCaptureRootIds } from './capture-deltas';
 import { markQrlImportError, type QRLInternal } from './qrl-class';
 import {
   findReachableCode,
+  markLoaded,
   startFromValues,
   type FoundQrl,
   type ReachableCode,
@@ -204,12 +205,14 @@ export const whenCodeReady = <T>(
   isDomUpdate?: boolean
 ): ValueOrPromise<T | void> => {
   let codeLoads: CodeLoads | undefined;
+  let searched: ReachableCode | undefined;
   try {
     const code = findReachableCode(container, start.$roots$, start.$qrls$, !isDomUpdate);
     codeLoads = loadChunks(container, code, isDomUpdate);
     if (!isDomUpdate && code.$renderChunks$.length) {
       requestPreload(code.$renderChunks$, 1);
     }
+    searched = code;
   } catch {
     // ignore
   }
@@ -218,6 +221,7 @@ export const whenCodeReady = <T>(
     loading = Promise.all([loading, ...start.$loads$]);
   }
   if (!loading) {
+    searched && markLoaded(container, searched, !isDomUpdate);
     return run();
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -237,6 +241,7 @@ export const whenCodeReady = <T>(
   return waited.then((isReady) => {
     try {
       if (isReady) {
+        searched && markLoaded(container, searched, !isDomUpdate);
         return run();
       }
       const error = new TypeError('Qwik: code needed before running did not arrive in time');

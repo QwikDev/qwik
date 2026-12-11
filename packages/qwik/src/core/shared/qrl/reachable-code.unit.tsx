@@ -15,7 +15,7 @@ import type { DomContainer } from '../../client/dom-container';
 import type { PreloaderGlobal } from '../../preloader/bridge';
 import { getPageState } from '../serdes/page-state';
 import { qrlCaptureRootIds } from './capture-deltas';
-import { findReachableCode, startFromValues, type FoundQrl } from './reachable-code';
+import { findReachableCode, markLoaded, startFromValues, type FoundQrl } from './reachable-code';
 
 const clickRoots = (button: Element): number[] => {
   const handler = button.getAttribute('q-e:click')!;
@@ -223,6 +223,59 @@ describe('server-written state', () => {
 
       expect(open).not.toHaveBeenCalled();
       expect(again).toEqual(code);
+    });
+
+    describe('state whose code is loaded', () => {
+      const Badge = component$((props: { count: { value: number } }) =>
+        props.count.value > 9 ? <b>many</b> : <b>few</b>
+      );
+      const Cart = component$(() => {
+        const count = useSignal(1);
+        const store = useStore({ total: useComputed$(() => count.value * 2) });
+        return (
+          <>
+            <button onClick$={() => console.warn(count.value++, store.total.value)}>add</button>
+            <Badge count={count} />
+          </>
+        );
+      });
+
+      it("is walked no more: once a handler's search is marked loaded, the same search lists nothing", async () => {
+        const { container, code, roots } = await searchClick(<Cart />);
+        markLoaded(container as DomContainer, code, true);
+
+        const again = findReachableCode(container as DomContainer, roots);
+
+        expect(symbolsOf(code).some((s) => s.includes('useComputed'))).toBe(true);
+        expect(symbolsOf(again)).toEqual([]);
+        expect(again.$renderChunks$).toEqual([]);
+      });
+
+      it("is walked again for a handler when only a DOM update searched it: the handler's search still lists Badge's render chunk", async () => {
+        const { container, roots } = await searchClick(<Cart />);
+        const forUpdate = findReachableCode(container as DomContainer, roots, [], false);
+        markLoaded(container as DomContainer, forUpdate, false);
+
+        const forHandler = findReachableCode(container as DomContainer, roots);
+        const forUpdateAgain = findReachableCode(container as DomContainer, roots, [], false);
+
+        expect(forHandler.$renderChunks$).toHaveLength(1);
+        expect(symbolsOf(forUpdateAgain)).toEqual([]);
+      });
+
+      it('is walked once more when the bundle graph arrives after it was marked: the next search lists the chunk total can make, the one after lists nothing', async () => {
+        const { container, code, roots } = await searchClick(<Cart />);
+        markLoaded(container as DomContainer, code, true);
+        (globalThis as PreloaderGlobal).qChunkInGraph = (name) =>
+          name === 'mock-chunk' ? { kind: 2, qrlChunks: ['made.js'] } : null;
+
+        const withTheGraph = findReachableCode(container as DomContainer, roots);
+        markLoaded(container as DomContainer, withTheGraph, true);
+        const again = findReachableCode(container as DomContainer, roots);
+
+        expect(withTheGraph.$logicChunks$).toEqual(['made.js']);
+        expect(symbolsOf(again)).toEqual([]);
+      });
     });
 
     it('drops the page state of a destroyed container: after $destroy$, Cart has none', async () => {

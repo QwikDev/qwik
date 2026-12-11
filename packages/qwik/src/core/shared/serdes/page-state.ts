@@ -5,6 +5,8 @@ export type PageState = {
   $cursor$: StateCursor;
   $scans$: Map<number, RootScan>;
   $scanRoot$: (rootId: number) => RootScan;
+  $loaded$: Map<number, boolean>;
+  $searchedWithoutGraph$?: boolean;
 };
 
 export const pageStates = /*#__PURE__*/ registerSingleton(

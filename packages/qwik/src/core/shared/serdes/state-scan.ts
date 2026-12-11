@@ -289,6 +289,7 @@ export const setPageStateCursor = (container: object, cursor: StateCursor): void
     $cursor$: cursor,
     $scans$: new Map(),
     $scanRoot$: (rootId) => scanRoot(cursor, rootId),
+    $loaded$: new Map(),
   });
 };
 

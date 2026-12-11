@@ -31,7 +31,7 @@ export const createPlatform = (): CorePlatform => {
       if (!containerEl) {
         throw qError(QError.qrlMissingContainer, [url, symbolName]);
       }
-      return import(/* @vite-ignore */ toImportUrl(containerEl, url)).then((mod) => {
+      return importChunk(containerEl, url).then((mod) => {
         return mod[symbolName];
       });
     },
@@ -47,6 +47,9 @@ export const createPlatform = (): CorePlatform => {
     },
   };
 };
+
+export const importChunk = (containerEl: Element, chunk: string | URL): Promise<any> =>
+  import(/* @vite-ignore */ toImportUrl(containerEl, chunk));
 
 /**
  * Convert relative base URI and relative URL into a fully qualified URL.

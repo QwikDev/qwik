@@ -41,6 +41,10 @@ const tagImportError = (err: unknown, symbol: string): never => {
   throw err;
 };
 
+export const markQrlImportError = (err: object, symbol: string): void => {
+  failedImportSymbols.set(err, symbol);
+};
+
 /** @internal Whether `err` came from a failed QRL import rather than from running user code. */
 export const isQrlImportError = (err: unknown): boolean => failedImportSymbols.has(err as object);
 

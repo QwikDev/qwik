@@ -1,8 +1,11 @@
-import { describe, expect, expectTypeOf, it, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, test, vi } from 'vitest';
+import { VNodeFlags } from '../client/types';
 import type { ReadonlySignal } from '../reactive-primitives/signal.public';
 import { component$ } from '../shared/component.public';
-import type { QRLInternal } from '../shared/qrl/qrl-class';
+import { getPlatform, setPlatform } from '../shared/platform/platform';
+import { createQRL, type QRLInternal } from '../shared/qrl/qrl-class';
 import type { Container, HostElement } from '../shared/types';
+import type { VNode } from '../shared/vnode/vnode';
 import { useResource$ } from './use-resource-dollar';
 import { useSignal } from './use-signal';
 import { useStore } from './use-store.public';
@@ -212,5 +215,79 @@ describe('runTask', () => {
 
     expect(run).toBe(2);
     expect(cleanupCalls).toBe(1);
+  });
+});
+
+describe('runTask waiting for code in the browser', () => {
+  const platform = getPlatform();
+
+  beforeEach(() => {
+    setPlatform({ ...platform, isServer: false });
+  });
+
+  afterEach(() => {
+    setPlatform(platform);
+    vi.useRealTimers();
+  });
+
+  const createTaskWaitingFor = (symbol: string, taskFn: () => void) => {
+    let arrive!: () => void;
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    const code = createQRL(null, symbol, null, () => arrived.then(() => ({ [symbol]: () => {} })));
+    const host = { flags: 0 } as unknown as HostElement;
+    const task = new Task(
+      TaskFlags.DIRTY | TaskFlags.TASK,
+      0,
+      host,
+      {
+        getFn: vi.fn(() => taskFn),
+        $symbol$: `${symbol}_task`,
+        $captures$: [code],
+      } as unknown as QRLInternal<unknown>,
+      null
+    );
+    return { host, task, arrive };
+  };
+
+  it('skips a task whose host was removed while it waited: the host is deleted before the code arrives, the task never runs', async () => {
+    const taskFn = vi.fn();
+    const { host, task, arrive } = createTaskWaitingFor('s_removed', taskFn);
+
+    const waiting = runTask(task, createMockContainer(), host);
+    (host as VNode).flags |= VNodeFlags.Deleted;
+    arrive();
+    await waiting;
+
+    expect(taskFn).not.toHaveBeenCalled();
+  });
+
+  it('runs a task again after its wait stalled: the code arrives after 10 s, the next run calls the task once', async () => {
+    vi.useFakeTimers();
+    const taskFn = vi.fn();
+    const container = createMockContainer();
+    const { host, task, arrive } = createTaskWaitingFor('s_stalled', taskFn);
+
+    const stalled = runTask(task, container, host);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await stalled;
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    await runTask(task, container, host);
+
+    expect(container.handleError).toHaveBeenCalledTimes(1);
+    expect(taskFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing when the wait of a removed host stalls: the host is deleted, 10 s pass, no error is handled', async () => {
+    vi.useFakeTimers();
+    const container = createMockContainer();
+    const { host, task } = createTaskWaitingFor('s_removed_stalled', vi.fn());
+
+    const stalled = runTask(task, container, host);
+    (host as VNode).flags |= VNodeFlags.Deleted;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await stalled;
+
+    expect(container.handleError).not.toHaveBeenCalled();
   });
 });

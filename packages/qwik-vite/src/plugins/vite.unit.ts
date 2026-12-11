@@ -1,6 +1,6 @@
 import path, { resolve } from 'node:path';
-import { parseAst, type Rolldown } from 'vite';
-import { assert, describe, test } from 'vitest';
+import { build, parseAst, type BuildOptions, type Rolldown } from 'vite';
+import { assert, describe, expect, test, vi } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { OptimizerOptions } from '../types';
 import { flattenToChunkName } from './vite-utils';
@@ -540,6 +540,63 @@ test('command: build, --mode lib', async () => {
   assert.deepEqual(c.build.outDir, normalizePath(resolve(cwd, 'lib')));
   assert.deepEqual(build.emptyOutDir, undefined);
   assert.deepEqual(opts.resolveQwikBuild, true);
+});
+
+describe('client manifest output', () => {
+  const srcDir = resolve(import.meta.dirname, 'fixtures');
+  const entry = resolve(srcDir, 'manifest-entry.tsx');
+
+  const buildFixture = async (
+    mode: 'lib' | 'production',
+    buildOptions: BuildOptions,
+    options?: QwikVitePluginOptions
+  ) => {
+    const result = await build({
+      configFile: false,
+      publicDir: false,
+      root: resolve(import.meta.dirname, '../../../..'),
+      mode,
+      logLevel: 'silent',
+      plugins: [qwikVite({ ...options, srcDir, tsOptimizer: true })],
+      build: { ...buildOptions, write: false },
+    });
+    const outputs = Array.isArray(result) ? result : [result as Rolldown.RolldownOutput];
+    return outputs.flatMap(({ output }) => output);
+  };
+
+  test('skips client manifest assets and warnings when Qwik is external to a library', async ({
+    onTestFinished,
+  }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const transformedModuleOutput = vi.fn();
+    const output = await buildFixture(
+      'lib',
+      { lib: { entry, formats: ['es'] } },
+      { transformedModuleOutput }
+    );
+
+    expect(output.flatMap((file) => (file.type === 'chunk' ? file.imports : []))).toContain(
+      '@qwik.dev/core'
+    );
+    expect(transformedModuleOutput).toHaveBeenCalledOnce();
+    expect
+      .soft(output.filter((file) => file.type === 'asset').map((file) => file.fileName))
+      .toEqual([]);
+    expect
+      .soft(warn)
+      .not.toHaveBeenCalledWith(expect.stringContaining('Client manifest generation:'));
+  });
+
+  test('emits the manifest and bundle graph for a client build', async () => {
+    const output = await buildFixture('production', { rolldownOptions: { input: entry } });
+    const assetNames = output.filter((file) => file.type === 'asset').map((file) => file.fileName);
+
+    expect(assetNames).toContain('q-manifest.json');
+    expect(assetNames).toContainEqual(expect.stringMatching(/-bundle-graph\.json$/));
+  });
 });
 
 test('command: build, --mode lib with multiple outputs', async () => {

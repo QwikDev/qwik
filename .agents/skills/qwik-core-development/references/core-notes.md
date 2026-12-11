@@ -293,6 +293,54 @@ Out-of-order (OOOS) invariants:
   code every interaction needs behind one: measured on the preloader app, re-render code in its own
   chunk cost more bytes than it saved and didn't change first-click latency.
 
+## Code Before A Run
+
+A handler, a task and a component's diff run only once the logic they can reach is loaded
+(`shared/qrl/wait-for-code.ts`), so a sync read of a computed never starts them over. Keep:
+
+- Every wait goes through `whenCodeReady`: it runs synchronously when nothing is missing, hints
+  render functions and gives up after `CODE_WAIT_TIMEOUT`. A handler or a task that gave up never
+  runs; a DOM update still does, since skipping it leaves the page behind the state. A container
+  remembers the code a wait gave up on (`$stalled$`): a DOM update never waits for it again, or
+  every update of that component lags by the timeout; a handler or a task still does.
+- Runs whose search reaches the same missing code start in the order they asked for it:
+  `loadChunks` queues them per symbol or chunk. Qwik Loader calls an already imported `_run` at
+  once, so its queue does not order them. A run whose state is all marked loaded searches nothing
+  and starts at once, even while an earlier run still waits for other code. A DOM update never
+  waits in that line, though later runs wait behind it: a render may ask again right after its
+  wait, and two callers that do so while queued behind each other never finish.
+- The search and the waits read QRL text through `splitQrlText` (`shared/qrl/capture-deltas.ts`).
+  The restore path in `serdes/allocate.ts` still parses it by itself.
+- The search (`shared/qrl/reachable-code.ts`) reads the page's state through `StateCursor`
+  (`shared/serdes/state-scan.ts`) and never restores anything. A new serialized type or payload item
+  needs its `SKIPPED_ITEMS` entry; a new state form only needs a cursor. Before a DOM update it
+  lists logic only: the update can't read the render functions of the components subscribed to what
+  it finds, and looking them up on every render makes a list's re-render cost its length squared.
+- The search stops at state whose code is loaded (`$loaded$` on the page state), so a warm run
+  reads nothing. Mark state loaded only once a wait is over and ready, never when it is made or
+  after a stall, and keep who searched it: a handler still walks what a DOM update covered, to
+  hint the subscribed components. A search made before the bundle graph loads can't list the chunks
+  its code can make, so the marks are dropped once when the graph arrives.
+- A value the browser made is never walked. A live value is followed by the root it was restored
+  from (`rootOf`, set by `beforeRootRestore`/`afterRootRestore` and `noteInlineValue`), or listed
+  when it is a QRL or a computed. A new restore path must call those hooks, or its values look
+  browser-made and their computeds load late.
+- `noteInlineValue` records a nested value only when it holds a lead to code: a reference to a root,
+  or a value whose type is not in `PLAIN_DATA_TYPES` (`serdes/constants.ts`). Plain data stays out
+  of `rootOf`, which keeps a big server-written store's first click cheap. Add a new type to
+  `PLAIN_DATA_TYPES` only when its value can't hold code or a reference by itself.
+- This is safe because only a render can hand on logic with no code: the search after every
+  `component$` render, before its diff, covers what the component holds and the computeds it made
+  (`computedsMadeBy`, noted in `ownedByRenderingComponent`). An inline component runs no search,
+  and a computed a timer makes is not covered.
+- Only computeds and serializer signals are read synchronously; the wait covers the computed loads
+  a run's own restores start, gathered by `collectComputedLoads` (`shared/serdes/loading-holder.ts`).
+  Waiting on every load in flight instead held a Link click behind another click's chunk. Keep
+  `loading-holder.ts` and `page-state.ts` free of imports that reach `serdes/constants.ts`: the
+  handler runner loads early in core's import cycle.
+- Spec tests that need code to arrive late use `tests/held-code.ts`; a handler must log a marker
+  before the read, or a second run doesn't show.
+
 ## Focused Verification
 
 Use the closest command first:

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VNodeFlags } from '../../client/types';
 import { vnode_setProp } from '../../client/vnode-utils';
+import { writeUncountedSignalValue } from '../../reactive-primitives/impl/signal-impl';
 import { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import { EffectProperty, NEEDS_COMPUTATION } from '../../reactive-primitives/types';
 import { ElementVNode } from '../vnode/element-vnode';
@@ -26,7 +27,7 @@ describe('inflateWrappedSignalValue', () => {
       [true],
       null
     );
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const element = {
       attributes: [{ name: 'class', value: 'active' }],
@@ -65,7 +66,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should read value from data-* attribute', () => {
     const signal = new WrappedSignalImpl(null, (val: string) => val, ['initial'], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const element = {
       attributes: [{ name: 'data-state', value: 'initial' }],
@@ -102,7 +103,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should skip non-string effect keys (EffectProperty enum)', () => {
     const signal = new WrappedSignalImpl(null, () => 'computed', [], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const element = {
       attributes: [],
@@ -131,7 +132,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should not set value when attribute is null', () => {
     const signal = new WrappedSignalImpl(null, () => 'computed', [], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const element = {
       attributes: [],
@@ -160,7 +161,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should take first non-null attribute when multiple effects exist', () => {
     const signal = new WrappedSignalImpl(null, () => 'computed', [], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const element = {
       attributes: [
@@ -207,7 +208,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should read from text node when used in text content (not attributes)', () => {
     const signal = new WrappedSignalImpl(null, () => 'hello', [], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     const textNode = { nodeValue: 'hello' } as any;
     const textVNode = new TextVNode(VNodeFlags.Text, null, null, null, null, textNode, 'hello');
@@ -234,7 +235,7 @@ describe('inflateWrappedSignalValue', () => {
 
   it('should prefer attribute over text node when both exist', () => {
     const signal = new WrappedSignalImpl(null, () => 'value', [], null);
-    signal.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeUncountedSignalValue(signal, NEEDS_COMPUTATION);
 
     // Element with both attribute and text child
     const textNode = { nodeValue: 'text-value' } as any;

@@ -2100,7 +2100,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
       } else if (key === 'ref') {
         const lastNode = this.getOrCreateLastNode();
         if (isSignal(value)) {
-          (value as SignalImpl<unknown>).$untrackedValue$ = new DomRef(lastNode);
+          (value as SignalImpl<unknown>).untrackedValue = new DomRef(lastNode);
           continue;
         } else if (typeof value === 'function') {
           value(new DomRef(lastNode));

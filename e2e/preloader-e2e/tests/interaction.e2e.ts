@@ -19,6 +19,7 @@ import {
   MODAL,
   NEVER_SHOWS_RESULT,
   QRL_PROP,
+  ROW_TASKS_SHARING_A_STORE,
   SCOPED_STYLES,
   SHARED_HELPER,
   SLOT,
@@ -230,6 +231,50 @@ test.describe('task reading a computed inside a store', () => {
       'tasks/computed-inside-store/index.tsx'
     );
     expect(taskRuns).toBe(1);
+  });
+});
+
+test.describe("row tasks sharing a store while a computed's chunk is held", () => {
+  const ROWS = 50;
+  type Counts = { looks?: number; taskRuns?: number };
+  const typeIntoTheFilter = async (page: Page, keys: string) => {
+    const { gate } = await openFixture(page, ROW_TASKS_SHARING_A_STORE, 'cold');
+    gate.mode = 'pass';
+    gate.holdWhilePassing = (url) =>
+      chunkHoldsComputedFrom(url, `${FIXTURES_DIR}computeds/shared-store/index.tsx`);
+    const root = fixtureRoot(page, ROW_TASKS_SHARING_A_STORE);
+    await root.locator('[data-testid=count-looks]').click();
+    await expect.poll(() => gate.held.length).toBe(1);
+    const filter = root.locator('[data-testid=filter]');
+    for (let typed = 1; typed <= keys.length; typed++) {
+      await filter.press(keys[typed - 1]);
+      await expect
+        .poll(() => page.evaluate(() => (globalThis as Counts).taskRuns))
+        .toBe(ROWS * typed);
+    }
+    const counts = await page.evaluate(() => {
+      const { looks, taskRuns } = globalThis as Counts;
+      return { looks, taskRuns };
+    });
+    await releaseAll(gate);
+    return counts;
+  };
+
+  test('the store is looked through once for the whole list: one key typed into the filter of 50 rows counts 1 look', async ({
+    page,
+  }) => {
+    const { looks } = await typeIntoTheFilter(page, '1');
+    expect(looks).toBe(1);
+  });
+
+  test('later keys reuse that answer: 3 keys typed still count 1 look', async ({ page }) => {
+    const { looks } = await typeIntoTheFilter(page, '123');
+    expect(looks).toBe(1);
+  });
+
+  test("each row's task runs once per key: 3 keys run 50 tasks 3 times", async ({ page }) => {
+    const { taskRuns } = await typeIntoTheFilter(page, '123');
+    expect(taskRuns).toBe(ROWS * 3);
   });
 });
 

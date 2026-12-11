@@ -41,7 +41,7 @@ import {
   scheduleEffects,
   throwIfQRLNotResolved,
 } from '../utils';
-import { SignalImpl } from './signal-impl';
+import { SignalImpl, writeSignalValue } from './signal-impl';
 import { Brand, brandClass } from '../../shared/utils/brand';
 
 const DEBUG = false;
@@ -183,7 +183,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     // Eagerly evaluate an initial value without clearing INVALID, so the compute still runs
     const initial = options.initial;
     if (initial !== undefined) {
-      this.$untrackedValue$ = typeof initial === 'function' ? (initial as () => T)() : initial;
+      writeSignalValue(this, typeof initial === 'function' ? (initial as () => T)() : initial);
     }
 
     const concurrency = options.concurrency;
@@ -205,7 +205,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
 
   /** Clear the value so readers see the loading state, then recompute. */
   clear(): void {
-    this.$untrackedValue$ = NEEDS_COMPUTATION;
+    writeSignalValue(this, NEEDS_COMPUTATION);
     this.invalidate();
   }
 
@@ -324,7 +324,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     return this.$untrackedValue$;
   }
   set untrackedValue(value: T) {
-    this.$untrackedValue$ = value;
+    writeSignalValue(this, value);
   }
 
   /**

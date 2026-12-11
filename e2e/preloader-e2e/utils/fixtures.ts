@@ -172,8 +172,6 @@ const TASKS_FOUND_LEVEL_BY_LEVEL =
 const RENDER_FOUND_AFTER_TASK =
   "over the 2-round-trip cap on main: the modal's task loads first, and its render chunk is only found once the task has run";
 
-export const NEVER_SHOWS_RESULT: Record<string, string> = {};
-
 export type RoundTripsOnMain = { roundTrips: number; reason: string };
 
 export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {

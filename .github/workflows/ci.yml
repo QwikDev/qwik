@@ -1321,6 +1321,11 @@ jobs:
       - name: Playwright Preloader E2E Tests
         run: pnpm test.e2e.preloader
 
+      - name: Playwright Preloader E2E Tests on JSON state
+        run: pnpm test.e2e.preloader e2e/preloader-e2e/tests/code-before-run.e2e.ts
+        env:
+          QWIK_JSON_STATE: '1'
+
       - name: Upload Playwright Traces
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: failure()

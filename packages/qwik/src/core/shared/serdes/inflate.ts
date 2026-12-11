@@ -48,9 +48,10 @@ import {
   resolvers,
   toRootId,
 } from './allocate';
-import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
+import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
+import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
 
 interface LoadingHolder {
   p: Promise<void>;
@@ -170,10 +171,15 @@ function* deserializeDataIterator(
   if (typeId === TypeIds.Plain) {
     return value;
   }
+  const leads = leadsToCodeSoFar();
   const propValue = allocate(container, typeId, value);
   if (needsInflation(typeId)) {
     yield* inflateIterator(container, propValue, typeId, value);
   }
+  if (!isPlainDataType(typeId)) {
+    noteLeadToCode();
+  }
+  noteInlineValue(propValue, leads);
   return propValue;
 }
 

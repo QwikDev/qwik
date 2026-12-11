@@ -39,6 +39,13 @@ const renderOf = (container: Container, state: PageState, host: unknown): FoundQ
   return scan.$qrls$.length ? qrlAt(state, scan.$qrls$, 0) : null;
 };
 
+export const renderLogicChunks = (render: QRLInternal): string[] => {
+  const made =
+    getChunkInGraph(chunkOf({ $chunk$: render.$chunk$ || '', $symbol$: render.$symbol$ }))
+      ?.qrlChunks || [];
+  return made.filter((chunk) => getChunkInGraph(chunk)?.kind !== ChunkKind.Render);
+};
+
 const qrlAt = (state: PageState, qrls: number[], i: number): FoundQrl => ({
   $chunk$: state.$cursor$.$rootString$(qrls[i]) || '',
   $symbol$: state.$cursor$.$rootString$(qrls[i + 1]) || '',

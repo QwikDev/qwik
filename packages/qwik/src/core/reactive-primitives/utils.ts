@@ -1,6 +1,7 @@
 import { qTest } from '../shared/utils/qdev';
 import { assertDefined } from '../shared/error/assert';
-import { isServerPlatform } from '../shared/platform/platform';
+import { importedSymbols, isServerPlatform } from '../shared/platform/platform';
+import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { QRL } from '../shared/qrl/qrl.public';
 import type { Container, SerializationStrategy } from '../shared/types';
 import { isOutOfOrderSegmentContainer } from '../shared/utils/container';
@@ -33,9 +34,15 @@ import { NODE_PROPS_DATA_KEY } from '../shared/cursor/cursor-props';
 import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { Brand, hasBrand } from '../shared/utils/brand';
 
-export const throwIfQRLNotResolved = (qrl: QRL) => {
+export const throwIfQRLNotResolved = (qrl: QRL, container: Container | null) => {
   const resolved = qrl.resolved;
   if (!resolved) {
+    const element = (container as { element?: Element } | null)?.element;
+    const imported = element && importedSymbols.get(element)?.get((qrl as QRLInternal).$symbol$);
+    if (imported) {
+      (qrl as QRLInternal).s(imported);
+      return;
+    }
     // When we are creating a signal using a use method, we need to ensure
     // that the computation can be lazy and therefore we need to unsure
     // that the QRL is resolved.

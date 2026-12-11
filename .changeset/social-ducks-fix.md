@@ -3,4 +3,4 @@
 '@qwik.dev/router': patch
 ---
 
-feat: Deno AsyncLocalStorage shim, Deno middleware works without node-compat
+feat: `getRequestEvent()` and `getLocale()` now keep the current request on Deno runtimes without Node compatibility

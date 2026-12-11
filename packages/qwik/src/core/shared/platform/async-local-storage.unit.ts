@@ -30,94 +30,96 @@ function fakeDeno() {
   return { internal: { core } };
 }
 
-test.each(['browser', 'deno', 'edge-light', 'node'])(
-  'selects ALS for the %s bundle',
-  async (runtime) => {
-    const result = await build({
-      stdin: {
-        contents:
-          "export { _getAsyncLocalStorage, getLocale, withLocale } from '@qwik.dev/core/internal';",
-        resolveDir: process.cwd(),
-      },
-      bundle: true,
-      platform: runtime === 'node' ? 'node' : 'browser',
-      conditions: [runtime],
-      external: ['node:async_hooks'],
-      format: 'cjs',
-      target: 'es2020',
-      write: false,
-      // The repo tsconfig maps @qwik.dev/core to src, which would duplicate core's self-import.
-      tsconfigRaw: '{}',
-      define: { __EXPERIMENTAL__: '{}', 'import.meta.hot': 'false', 'import.meta.env': '{}' },
-    });
-    const module = { exports: {} as typeof import('@qwik.dev/core/internal') };
-    const require = vi.fn((id: string) => {
-      expect(id).toBe('node:async_hooks');
-      return { AsyncLocalStorage };
-    });
-    runInNewContext(result.outputFiles[0].text, {
-      module,
-      require,
-      TextEncoder,
-      TextDecoder,
-      URL,
-      Deno: runtime === 'deno' ? fakeDeno() : undefined,
-    });
+async function loadInternalBundle(condition: string, globals: Record<string, unknown> = {}) {
+  const result = await build({
+    stdin: {
+      contents:
+        "export { _getAsyncLocalStorage, getLocale, withLocale } from '@qwik.dev/core/internal';",
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    platform: condition === 'node' ? 'node' : 'browser',
+    conditions: [condition],
+    external: ['node:async_hooks'],
+    format: 'cjs',
+    target: 'es2020',
+    write: false,
+    // The repo tsconfig maps @qwik.dev/core to src, which would duplicate core's self-import.
+    tsconfigRaw: '{}',
+    define: { __EXPERIMENTAL__: '{}', 'import.meta.hot': 'false', 'import.meta.env': '{}' },
+  });
+  const module = { exports: {} as typeof import('@qwik.dev/core/internal') };
+  const require = vi.fn((id: string) => {
+    expect(id).toBe('node:async_hooks');
+    return { AsyncLocalStorage };
+  });
+  runInNewContext(result.outputFiles[0].text, {
+    module,
+    require,
+    TextEncoder,
+    TextDecoder,
+    URL,
+    ...globals,
+  });
+  return { ...module.exports, require };
+}
 
-    const { _getAsyncLocalStorage, withLocale, getLocale } = module.exports;
-    if (runtime === 'browser') {
-      expect(_getAsyncLocalStorage()).toBeUndefined();
-      expect(require).not.toHaveBeenCalled();
-      await withLocale('zh-CN', async () => {
-        expect(getLocale()).toBe('zh-CN');
+test.each(['browser', 'edge-light', 'node'])('selects ALS for the %s bundle', async (runtime) => {
+  const { _getAsyncLocalStorage, withLocale, getLocale, require } =
+    await loadInternalBundle(runtime);
+  if (runtime === 'browser') {
+    expect(_getAsyncLocalStorage()).toBeUndefined();
+    expect(require).not.toHaveBeenCalled();
+    await withLocale('zh-CN', async () => {
+      expect(getLocale()).toBe('zh-CN');
+      await Promise.resolve();
+      expect(getLocale()).toBe('zh-CN');
+    });
+    await expect(
+      withLocale('zh-CN', async () => {
         await Promise.resolve();
-        expect(getLocale()).toBe('zh-CN');
-      });
-      await expect(
-        withLocale('zh-CN', async () => {
-          await Promise.resolve();
-          throw new Error('boom');
-        })
-      ).rejects.toThrow('boom');
-      expect(getLocale('outside')).toBe('outside');
-      return;
-    }
-
-    if (runtime === 'deno') {
-      // The shim is standalone, without node:async_hooks in the deno bundle.
-      expect(result.outputFiles[0].text).not.toContain('node:async_hooks');
-      expect(require).not.toHaveBeenCalled();
-      const als = new (_getAsyncLocalStorage()!)();
-      expect(als.getStore()).toBeUndefined();
-      expect(als.run('in', (suffix) => `${als.getStore()}-${suffix}`, 'sync')).toBe('in-sync');
-      expect(als.getStore()).toBeUndefined();
-      als.enterWith('sticky');
-      expect(als.getStore()).toBe('sticky');
-      await Promise.all(
-        ['pl', 'en'].map((locale) =>
-          withLocale(locale, async () => {
-            expect(getLocale()).toBe(locale);
-            await Promise.resolve();
-            expect(getLocale()).toBe(locale);
-          })
-        )
-      );
-      expect(getLocale('outside')).toBe('outside');
-      return;
-    }
-
-    expect(_getAsyncLocalStorage()).toBe(AsyncLocalStorage);
-    expect(require).toHaveBeenCalledOnce();
-    await Promise.all(
-      ['pl', 'en'].map((locale) =>
-        withLocale(locale, async () => {
-          await Promise.resolve();
-          expect(getLocale()).toBe(locale);
-        })
-      )
-    );
+        throw new Error('boom');
+      })
+    ).rejects.toThrow('boom');
+    expect(getLocale('outside')).toBe('outside');
+    return;
   }
-);
+
+  expect(_getAsyncLocalStorage()).toBe(AsyncLocalStorage);
+  expect(require).toHaveBeenCalledOnce();
+  await Promise.all(
+    ['pl', 'en'].map((locale) =>
+      withLocale(locale, async () => {
+        await Promise.resolve();
+        expect(getLocale()).toBe(locale);
+      })
+    )
+  );
+});
+
+test("falls back to Deno's internal async context in the deno bundle without Node compatibility, as on Deno forks", async () => {
+  const { _getAsyncLocalStorage, withLocale, getLocale, require } = await loadInternalBundle(
+    'deno',
+    { Deno: fakeDeno() }
+  );
+  expect(require).not.toHaveBeenCalled();
+  const als = new (_getAsyncLocalStorage()!)();
+  expect(als.getStore()).toBeUndefined();
+  expect(als.run('in', (suffix) => `${als.getStore()}-${suffix}`, 'sync')).toBe('in-sync');
+  expect(als.getStore()).toBeUndefined();
+  als.enterWith('sticky');
+  expect(als.getStore()).toBe('sticky');
+  await Promise.all(
+    ['pl', 'en'].map((locale) =>
+      withLocale(locale, async () => {
+        expect(getLocale()).toBe(locale);
+        await Promise.resolve();
+        expect(getLocale()).toBe(locale);
+      })
+    )
+  );
+  expect(getLocale('outside')).toBe('outside');
+});
 
 test('preserves concurrent locales without process.getBuiltinModule', async () => {
   vi.resetModules();

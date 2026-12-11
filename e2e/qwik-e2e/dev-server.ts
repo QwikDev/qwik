@@ -257,7 +257,7 @@ export { router }
             'show',
             'pendingBoundary',
             'catchBoundary',
-            'blockSSR',
+            'streamedLoaders',
             'binaryState',
           ],
         }),
@@ -285,7 +285,7 @@ export { router }
             'show',
             'pendingBoundary',
             'catchBoundary',
-            'blockSSR',
+            'streamedLoaders',
             'binaryState',
           ],
           ssr: {

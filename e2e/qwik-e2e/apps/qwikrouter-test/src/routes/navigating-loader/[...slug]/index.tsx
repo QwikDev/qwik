@@ -2,10 +2,13 @@ import { component$ } from '@qwik.dev/core';
 import { Link, routeLoader$, useLocation } from '@qwik.dev/router';
 
 // Every slug renders this same route, so a navigation between slugs only changes loader data.
-export const usePage = routeLoader$(async ({ params }) => {
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  return `Content for ${params.slug}`;
-});
+export const usePage = routeLoader$(
+  async ({ params }) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return `Content for ${params.slug}`;
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const loc = useLocation();

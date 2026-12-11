@@ -8,7 +8,7 @@ export const useList = routeLoader$(
     const q = url.searchParams.get('q') ?? '';
     return ['Bianchi', 'Rossi', 'Verdi'].filter((n) => n.toLowerCase().includes(q.toLowerCase()));
   },
-  { search: ['q'], blockSSR: false }
+  { search: ['q'] }
 );
 
 const List = component$(() => {

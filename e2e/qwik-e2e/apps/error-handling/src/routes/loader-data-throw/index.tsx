@@ -2,10 +2,13 @@ import { component$, Catch } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 import { resetFallback } from '../../components/catch/catch';
 
-export const useThrowingLoaderData = routeLoader$(() => ({
-  shouldThrow: true,
-  secret: 'loader-data-secret',
-}));
+export const useThrowingLoaderData = routeLoader$(
+  () => ({
+    shouldThrow: true,
+    secret: 'loader-data-secret',
+  }),
+  { blocking: true }
+);
 
 const LoaderDataThrower = component$(() => {
   const data = useThrowingLoaderData();

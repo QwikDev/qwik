@@ -8,7 +8,7 @@ export const onGet: RequestHandler<void> = ({ redirect }) => {
 
 // A routeLoader$ on this route ensures SPA navigation fetches from this path,
 // triggering the onGet middleware above.
-export const useRouteCheck = routeLoader$(() => null);
+export const useRouteCheck = routeLoader$(() => null, { blocking: true });
 
 export default component$(() => {
   return <div>B route with redirect</div>;

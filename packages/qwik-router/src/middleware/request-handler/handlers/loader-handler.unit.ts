@@ -265,7 +265,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
       const secretLoader = {
         __id: 'loader-id',
@@ -277,7 +277,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
 
       await expect(

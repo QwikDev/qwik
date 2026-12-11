@@ -3,6 +3,7 @@ import { Link, routeLoader$, type DocumentHead } from '@qwik.dev/router';
 
 export const useChildData = routeLoader$(() => ({ hello: 'static child' }), {
   id: 'navigation-static-child',
+  blocking: true,
 });
 
 export default component$(() => (

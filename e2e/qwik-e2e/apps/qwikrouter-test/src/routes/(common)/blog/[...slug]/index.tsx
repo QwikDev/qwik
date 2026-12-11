@@ -17,12 +17,15 @@ export interface BlogData {
   content: string;
 }
 
-export const useLoader = routeLoader$(({ params, request }) => {
-  return {
-    title: `Blog: ${params.slug}`,
-    content: `${params.slug}, ${request.url}`,
-  };
-});
+export const useLoader = routeLoader$(
+  ({ params, request }) => {
+    return {
+      title: `Blog: ${params.slug}`,
+      content: `${params.slug}, ${request.url}`,
+    };
+  },
+  { blocking: true }
+);
 
 export const head: DocumentHead = ({ resolveValue }) => {
   const data = resolveValue(useLoader);

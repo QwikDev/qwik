@@ -4,7 +4,7 @@ import { Form, Link, routeAction$, routeLoader$ } from '@qwik.dev/router';
 export const useTarget = routeLoader$(({ originalUrl, url }) => ({
   original: originalUrl.pathname,
   served: url.pathname,
-}));
+}), { blocking: true });
 
 export const useSubmit = routeAction$(() => ({ done: true }));
 

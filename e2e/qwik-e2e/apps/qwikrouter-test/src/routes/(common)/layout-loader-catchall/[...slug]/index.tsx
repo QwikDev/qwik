@@ -18,7 +18,7 @@ export const useLayoutLoaderCatchallPageData = routeLoader$(
       title: isMockDetail ? 'Mock Detail Loader Page' : 'Mock Home Loader Page',
     } satisfies PageData;
   },
-  { serializationStrategy: 'never' }
+  { serializationStrategy: 'never', blocking: true }
 );
 
 export const PageDataContext = createContextId<ReturnType<typeof useLayoutLoaderCatchallPageData>>(

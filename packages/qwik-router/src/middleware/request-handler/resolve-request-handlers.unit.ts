@@ -620,11 +620,11 @@ describe('resolve-request-handler', () => {
     });
   });
 
-  describe('blockSSR loaders middleware', () => {
+  describe('blocking and streamed loaders middleware', () => {
     function makeLoader(
       id: string,
       impl: (...args: any[]) => unknown,
-      { blockSSR = true }: { blockSSR?: boolean } = {}
+      { blocking = true }: { blocking?: boolean } = {}
     ) {
       const loader: any = () => {};
       loader.__brand = 'server_loader';
@@ -633,7 +633,7 @@ describe('resolve-request-handler', () => {
       loader.__validators = undefined;
       loader.__serializationStrategy = 'never';
       loader.__search = undefined;
-      loader.__blockSSR = blockSSR;
+      loader.__blocking = blocking;
       return loader;
     }
 
@@ -671,7 +671,7 @@ describe('resolve-request-handler', () => {
       const background = vi.fn(() => 'b');
       const route = pageRouteWithLoaders(
         makeLoader('a', blocking),
-        makeLoader('b', background, { blockSSR: false })
+        makeLoader('b', background, { blocking: false })
       );
       const requestEv = runPage(route, exitRender());
 
@@ -814,10 +814,10 @@ describe('resolve-request-handler', () => {
       }
     }
 
-    it('does not await blockSSR:false loaders before render', async () => {
+    it('does not await a streamed loader before render', async () => {
       let release!: () => void;
       const gate = new Promise<string>((resolve) => (release = () => resolve('late')));
-      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blockSSR: false }));
+      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blocking: false }));
       const renderHandler = exitRender();
       const requestEv = runPage(route, renderHandler);
 
@@ -828,7 +828,7 @@ describe('resolve-request-handler', () => {
       release();
     });
 
-    it('errors the response when a blockSSR loader errors, before render', async () => {
+    it('errors the response when a blocking loader errors, before render', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('l1', () => {
           throw new ServerError(401, 'boom');
@@ -862,7 +862,7 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('login required');
     });
 
-    it('reports the first blockSSR loader (in route order) that errors', async () => {
+    it('reports the first blocking loader (in route order) that errors', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('first', () => {
           throw new ServerError(401, 'first-error');
@@ -879,14 +879,14 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('first-error');
     });
 
-    it('a failing blockSSR:false loader does not affect the response when unread', async () => {
+    it('a failing streamed loader does not affect the response when unread', async () => {
       const route = pageRouteWithLoaders(
         makeLoader(
           'l1',
           () => {
             throw new ServerError(401, 'boom');
           },
-          { blockSSR: false }
+          { blocking: false }
         )
       );
       const renderHandler = exitRender();

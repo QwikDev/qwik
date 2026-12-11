@@ -45,17 +45,23 @@ const randomFailedLoaderQrl = ({ fail }: RequestEventAction) => {
   };
 };
 
-export const usePetLoader = routeLoader$(petLoaderQrl);
-export const usePetWithValidationLoader = routeLoader$(petLoaderQrl, dataValidator);
+export const usePetLoader = routeLoader$(petLoaderQrl, { blocking: true });
+export const usePetWithValidationLoader = routeLoader$(petLoaderQrl, {
+  validation: [dataValidator],
+  blocking: true,
+});
 
-export const useDynamicPetLoader = routeLoader$(dynamicPetLoaderQrl);
-export const useDynamicPetWithValidationLoader = routeLoader$(dynamicPetLoaderQrl, dataValidator);
+export const useDynamicPetLoader = routeLoader$(dynamicPetLoaderQrl, { blocking: true });
+export const useDynamicPetWithValidationLoader = routeLoader$(dynamicPetLoaderQrl, {
+  validation: [dataValidator],
+  blocking: true,
+});
 
-export const useRandomFailedLoader = routeLoader$(randomFailedLoaderQrl);
-export const useRandomFailedWithValidatorLoader = routeLoader$(
-  randomFailedLoaderQrl,
-  dataValidator
-);
+export const useRandomFailedLoader = routeLoader$(randomFailedLoaderQrl, { blocking: true });
+export const useRandomFailedWithValidatorLoader = routeLoader$(randomFailedLoaderQrl, {
+  validation: [dataValidator],
+  blocking: true,
+});
 
 export default component$(() => {
   const pet = usePetLoader();

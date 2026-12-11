@@ -6,9 +6,12 @@ export const serverError = server$(() => {
   throw new ServerError(401, 'server-error-data');
 });
 
-const useCatchServerErrorInLoader = routeLoader$(async () => {
-  await serverError();
-});
+const useCatchServerErrorInLoader = routeLoader$(
+  async () => {
+    await serverError();
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   useCatchServerErrorInLoader();

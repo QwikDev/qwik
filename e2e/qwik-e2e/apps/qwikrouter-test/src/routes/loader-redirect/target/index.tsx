@@ -3,7 +3,7 @@ import { routeLoader$ } from '@qwik.dev/router';
 
 export const useTargetData = routeLoader$(() => {
   return 'target-data';
-});
+}, { blocking: true });
 
 export default component$(() => {
   const data = useTargetData();

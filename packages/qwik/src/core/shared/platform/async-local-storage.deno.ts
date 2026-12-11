@@ -31,8 +31,7 @@ function getDenoCore(): DenoCore | undefined {
     typeof deno.internal === 'symbol'
       ? deno.internal
       : Object.getOwnPropertySymbols(deno).find((s) => String(s) === 'Symbol(Deno.internal)');
-  const internal = symbolInternal ? deno[symbolInternal] : deno.internal;
-  return internal?.core;
+  return symbolInternal && deno[symbolInternal]?.core;
 }
 
 const core = getDenoCore();

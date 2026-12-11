@@ -27,7 +27,8 @@ function fakeDeno() {
       context.enterWith(previous ?? new Map());
     },
   };
-  return { internal: { core } };
+  const internal = Symbol('Deno.internal');
+  return { internal, [internal]: { core } };
 }
 
 async function loadInternalBundle(condition: string, globals: Record<string, unknown> = {}) {
@@ -130,6 +131,11 @@ test("falls back to Deno's internal async context in the deno bundle without Nod
     )
   );
   expect(getLocale('outside')).toBe('outside');
+});
+
+test("returns no AsyncLocalStorage in the deno bundle when Deno's internals are unreachable, as on a fork that hides them", async () => {
+  const { _getAsyncLocalStorage } = await loadInternalBundle('deno', { Deno: {} });
+  expect(_getAsyncLocalStorage()).toBeUndefined();
 });
 
 test('preserves concurrent locales without process.getBuiltinModule', async () => {

@@ -12,6 +12,22 @@ const symbolRegistry = isServer
   ? /*#__PURE__*/ registerSingleton('regSymbols', () => new Map<string, any>())
   : undefined;
 
+export const importedSymbols = /*#__PURE__*/ registerSingleton(
+  'importedSymbols',
+  () => new WeakMap<Element, Map<string, unknown>>()
+);
+
+export const noteImportedModule = (containerEl: Element, mod: Record<string, unknown>): void => {
+  let symbols = importedSymbols.get(containerEl);
+  if (!symbols) {
+    importedSymbols.set(containerEl, (symbols = new Map()));
+  }
+  const names = Object.keys(mod);
+  for (let i = 0; i < names.length; i++) {
+    symbols.set(names[i], mod[names[i]]);
+  }
+};
+
 export const createPlatform = (): CorePlatform => {
   return {
     isServer,
@@ -32,6 +48,7 @@ export const createPlatform = (): CorePlatform => {
         throw qError(QError.qrlMissingContainer, [url, symbolName]);
       }
       return importChunk(containerEl, url).then((mod) => {
+        noteImportedModule(containerEl, mod);
         return mod[symbolName];
       });
     },

@@ -1,5 +1,12 @@
 # @qwik.dev/utils
 
+## 2.0.0-rc.7
+
+### Patch Changes
+
+- Updated dependencies [[`a96aae3`](https://github.com/QwikDev/qwik/commit/a96aae3df0de7f55cee8d2367beb874b364397a0), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`27ed1e3`](https://github.com/QwikDev/qwik/commit/27ed1e3af25500ec5dccedef5eee3bf563133b6e), [`2e71350`](https://github.com/QwikDev/qwik/commit/2e71350be93833471e7326f9e4c3af99c3bdcc70), [`e71d0b9`](https://github.com/QwikDev/qwik/commit/e71d0b9b4928720fc7cdbb096424693f0656aec8), [`a0d1ac3`](https://github.com/QwikDev/qwik/commit/a0d1ac31bb23aad686eeda3a0c0a2d71cbd16ce3), [`024933c`](https://github.com/QwikDev/qwik/commit/024933c3d3eddde7cd73cbe168c4dd1d984f64d3), [`e6aaf0d`](https://github.com/QwikDev/qwik/commit/e6aaf0ddb364023e72fbfa7d34034d39d47469a9)]:
+  - @qwik.dev/core@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Patch Changes

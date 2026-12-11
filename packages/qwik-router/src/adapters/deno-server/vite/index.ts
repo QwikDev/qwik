@@ -13,14 +13,13 @@ export function denoServerAdapter(opts: DenoServerAdapterOptions = {}): any {
     config() {
       return {
         resolve: {
-          conditions: ['deno', 'webworker', 'worker'],
+          conditions: ['webworker', 'worker'],
         },
         ssr: {
           target: 'webworker',
           noExternal: true,
           external: ['node:async_hooks'],
-          // Vite keeps resolve.conditions out of the SSR environment; repeat them here so
-          // the above 'deno' condition actually resolves.
+          // Vite never applies the top-level resolve.conditions to SSR.
           resolve: {
             conditions: [
               'deno',

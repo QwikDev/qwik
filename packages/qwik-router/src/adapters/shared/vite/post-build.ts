@@ -47,8 +47,8 @@ export async function postBuild(
       return;
     }
 
-    if (LOADER_REGEX.test('/' + fsName)) {
-      // List the exact sidecar SSG wrote so isStaticPath only claims loaders with data on disk.
+    if (LOADER_REGEX.test('/' + fsName) || fsName === 'q-route.json') {
+      // List only a static route's sidecars, so a server route's requests still reach the server.
       const staticPathname = getStaticPathname(pathname);
       if (staticPaths.has(staticPathname)) {
         staticPaths.add(ensureSlash(staticPathname) + fsName);

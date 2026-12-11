@@ -69,12 +69,17 @@ vi.mock('../shared/utils/promises', async () => {
 });
 
 function createMockElement(isConnected = true): Element {
-  return {
+  const element = {
     isConnected,
     getAttribute: vi.fn(),
     setAttribute: vi.fn(),
+    contains: vi.fn((node: unknown) => node === element),
   } as unknown as Element;
+  return element;
 }
+
+const fireOn = (event: Event, target: unknown) =>
+  Object.defineProperty(event, 'target', { value: target });
 
 describe('_run', () => {
   let mockEvent: Event;
@@ -376,12 +381,52 @@ describe('runEventHandlerQRL', () => {
     expect(mockContainer.handleError).toHaveBeenCalledWith(error, mockHostElement, 'event');
   });
 
-  it('should not call invokeApply when host element is deleted', () => {
+  it('skips a removed host for an event fired elsewhere: a click on document with a Deleted host does not call the handler', () => {
     mockHostElement.flags = VNodeFlags.Deleted;
+    fireOn(mockEvent, { isConnected: true });
 
     runEventHandlerQRL(mockQrl, mockEvent, mockElement, mockContext);
 
     expect(useCore.invokeApply).not.toHaveBeenCalled();
+  });
+
+  it('runs a removed host for an event fired on it: a click on a connected element with a Deleted host calls the handler', () => {
+    mockHostElement.flags = VNodeFlags.Deleted;
+    fireOn(mockEvent, mockElement);
+
+    runEventHandlerQRL(mockQrl, mockEvent, mockElement, mockContext);
+
+    expect(useCore.invokeApply).toHaveBeenCalledWith(mockContext, mockQrl, [
+      mockEvent,
+      mockElement,
+    ]);
+  });
+
+  it('skips a removed host that left the document: the element disconnects while the handler waits, the handler is not called', () => {
+    mockHostElement.flags = VNodeFlags.Deleted;
+    fireOn(mockEvent, mockElement);
+    vi.mocked(promises.retryOnPromise).mockImplementation((fn) => {
+      (mockElement as { isConnected: boolean }).isConnected = false;
+      return fn();
+    });
+
+    runEventHandlerQRL(mockQrl, mockEvent, mockElement, mockContext);
+
+    expect(useCore.invokeApply).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a window event: a resize on window calls no handler', {}],
+    ['an event that was never dispatched: a qvisible without a target calls no handler', null],
+  ])('skips a removed host for %s', (_name, target) => {
+    mockHostElement.flags = VNodeFlags.Deleted;
+    // `contains(window)` throws in a browser, so it must not be reached.
+    fireOn(mockEvent, target);
+
+    runEventHandlerQRL(mockQrl, mockEvent, mockElement, mockContext);
+
+    expect(useCore.invokeApply).not.toHaveBeenCalled();
+    expect(mockElement.contains).not.toHaveBeenCalled();
   });
 
   it('should forward errors to container.handleError via retryOnPromise error handler', () => {

@@ -113,6 +113,22 @@ export const clearNavFetchCache = () => {
   navFetchCache = new Map();
 };
 
+/**
+ * Asks the server what it does with a URL: `{ p }` routes it there, `{ r }` redirects, `'reload'`
+ * is an answer that is not the router's, `{ e }` is no answer.
+ */
+export const fetchRouteCheck = (
+  url: URL
+): Promise<{ p?: string; r?: string; e?: Error } | 'reload'> =>
+  // With the origin, a pathname that starts with // cannot name another host.
+  fetch(`${url.origin}${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+    redirect: 'manual',
+    headers: { accept: 'application/json' },
+  }).then(
+    (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
+    (e) => ({ e })
+  );
+
 const isRedirectStatus = (status: number) => status >= 300 && status < 400;
 
 /** We don't have aborts when preloading so we just pretend we do */
@@ -874,11 +890,16 @@ export function restoreRouteLoaders(
   if (!client || client.navCount !== navCount) {
     return;
   }
+  const abandoned = client.current.requests;
   client.navigationKey = undefined;
   client.current = client.committed;
   pruneRouteLoaders(state, ctx);
-  for (const signal of client.current.requests.keys()) {
-    signal.invalidate();
+  for (const [signal, request] of client.current.requests) {
+    const asked = abandoned.get(signal);
+    // Only a loader the abandoned navigation asked again holds another page's data.
+    if (asked?.active && asked !== request) {
+      signal.invalidate();
+    }
   }
 }
 

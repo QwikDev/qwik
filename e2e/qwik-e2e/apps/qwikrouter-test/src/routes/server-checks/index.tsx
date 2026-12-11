@@ -1,0 +1,104 @@
+import { component$, useSignal } from '@qwik.dev/core';
+import { Link, useNavigate } from '@qwik.dev/router';
+
+const NavButton = component$(() => {
+  const nav = useNavigate();
+  const result = useSignal('');
+  return (
+    <>
+      <button
+        id="server-checks-nav-button"
+        onClick$={async () => {
+          await nav('/qwikrouter-test/server-checks/sign-in/');
+          result.value = 'settled';
+        }}
+      >
+        Sign in with nav()
+      </button>
+      <output id="server-checks-nav-result">{result.value}</output>
+    </>
+  );
+});
+
+export default component$(() => (
+  <div>
+    <h1 id="server-checks-home">Server checks</h1>
+    <NavButton />
+    <Link
+      id="server-checks-item-link"
+      href="/qwikrouter-test/server-checks/item/1/"
+      prefetch={false}
+    >
+      Item 1
+    </Link>
+    <Link
+      id="server-checks-gone-link"
+      href="/qwikrouter-test/server-checks/item/gone/"
+      prefetch={false}
+    >
+      An item that is gone
+    </Link>
+    <Link
+      id="server-checks-sign-in-link"
+      href="/qwikrouter-test/server-checks/sign-in/"
+      prefetch={false}
+    >
+      Sign in
+    </Link>
+    <Link
+      id="server-checks-settings-link"
+      href="/qwikrouter-test/server-checks/settings/"
+      prefetch={false}
+    >
+      Settings
+    </Link>
+    <Link id="server-checks-chain-link" href="/qwikrouter-test/server-checks/a/" prefetch={false}>
+      A chain of redirects
+    </Link>
+    <Link id="server-checks-loop-link" href="/qwikrouter-test/server-checks/x/" prefetch={false}>
+      A redirect loop
+    </Link>
+    <Link
+      id="server-checks-hops-link"
+      href="/qwikrouter-test/server-checks/hops/20/"
+      prefetch={false}
+    >
+      A chain of 20 redirects
+    </Link>
+    <Link
+      id="server-checks-admin-link"
+      href="/qwikrouter-test/server-checks/admin/"
+      prefetch={false}
+    >
+      Admin
+    </Link>
+    <Link
+      id="server-checks-product-link"
+      href="/qwikrouter-test/server-checks/product/"
+      prefetch={false}
+    >
+      Product
+    </Link>
+    <Link
+      id="server-checks-deleted-order-link"
+      href="/qwikrouter-test/server-checks/order/deleted/"
+      prefetch={false}
+    >
+      A deleted order
+    </Link>
+    <Link
+      id="server-checks-glossary-link"
+      href="/qwikrouter-test/server-checks/glossary/"
+      prefetch={false}
+    >
+      Glossary
+    </Link>
+    <Link
+      id="server-checks-endpoint-link"
+      href="/qwikrouter-test/api/builder.io/oss.json/"
+      prefetch={false}
+    >
+      A JSON endpoint
+    </Link>
+  </div>
+));

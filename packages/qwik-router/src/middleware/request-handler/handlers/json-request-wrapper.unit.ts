@@ -4,7 +4,7 @@ import { FULLPATH_HEADER, ROUTE_PATH_HEADER } from '../../../runtime/src/route-l
 import { createCacheControl } from '../cache-control';
 import { RedirectMessage } from '../redirect-handler';
 import { ServerError } from '../server-error';
-import { IsQLoader } from '../request-path';
+import { IsQLoader, IsQRoute } from '../request-path';
 import type { CacheControl } from '../types';
 import { jsonRequestWrapper } from './json-request-wrapper';
 
@@ -65,6 +65,32 @@ describe('jsonRequestWrapper', () => {
     const result = await _deserialize(body);
     expect(result).toEqual({ r: '/login/' });
   });
+  it("answers a route check's middleware redirect as JSON: redirect(302, '/login/') on q-route.json gives { r: '/login/' } with status 200", async () => {
+    const requestEv = createRouteCheckRequestEvent('/settings/');
+    requestEv.next = vi.fn(async () => {
+      requestEv.headers.set('Location', '/login/');
+      throw new RedirectMessage();
+    });
+
+    await jsonRequestWrapper()(requestEv as any);
+
+    expect(requestEv.json).toHaveBeenCalledWith(200, { r: '/login/' });
+    expect(requestEv.headers.get('Location')).toBeNull();
+    expect(requestEv.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it("leaves a route check's failure to the error page: error(403) on q-route.json is thrown on", async () => {
+    const requestEv = createRouteCheckRequestEvent('/admin/');
+    const failure = new ServerError(403, 'Admins only');
+    requestEv.next = vi.fn(async () => {
+      throw failure;
+    });
+
+    await expect(jsonRequestWrapper()(requestEv as any)).rejects.toBe(failure);
+    expect(requestEv.json).not.toHaveBeenCalled();
+    expect(requestEv.send).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['loader', 'a ServerError', new ServerError(403, 'Members only')],
     ['loader', 'a plain Error', new Error('middleware boom')],
@@ -91,6 +117,15 @@ describe('jsonRequestWrapper', () => {
     }
   );
 });
+
+function createRouteCheckRequestEvent(pathname: string) {
+  return {
+    ...createLoaderRequestEvent(pathname, pathname),
+    sharedMap: new Map([[IsQRoute, true]]),
+    internalRequest: false as const,
+    json: vi.fn(),
+  };
+}
 
 function createLoaderRequestEvent(
   loaderPathname: string,

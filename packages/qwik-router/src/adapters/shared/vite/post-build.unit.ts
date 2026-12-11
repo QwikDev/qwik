@@ -83,3 +83,16 @@ test('does not list a loader sidecar whose route is not static', async () => {
   const paths = await run({ 'other/q-loader-X.abc.json': '{"d":{}}' }, []);
   expect(paths).not.toContain('/other/q-loader-X.abc.json');
 });
+
+test('lists the route check of a static route: /blog/q-route.json is static when /blog/ is', async () => {
+  const paths = await run(
+    { 'blog/index.html': '<html></html>', 'blog/q-route.json': '{"p":"/blog/"}' },
+    ['/blog/']
+  );
+  expect(paths).toContain('/blog/q-route.json');
+});
+
+test('does not list a route check whose route is not static, so the server answers it', async () => {
+  const paths = await run({ 'other/q-route.json': '{"p":"/other/"}' }, []);
+  expect(paths).not.toContain('/other/q-route.json');
+});

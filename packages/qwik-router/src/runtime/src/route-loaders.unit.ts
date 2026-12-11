@@ -6,6 +6,7 @@ import {
   commitRouteLoaders,
   restoreRouteLoaders,
   clearNavFetchCache,
+  fetchRouteCheck,
   fetchRouteLoaderData,
   ensureRouteLoaderSignal,
   getClientRouteLoaders,
@@ -192,6 +193,33 @@ describe('route loader execution', () => {
     const client = getClientRouteLoaders(ctx);
     expect([...client.current.requests.keys()]).toEqual([signal]);
     expect(client.committed).toBe(client.current);
+  });
+
+  it('asks again only what the abandoned navigation asked: restoring /a/ after a click to /a/child/ refetches the shared loader and leaves the page loader', () => {
+    const state: RouteLoaderState = {};
+    const ctx: RouteLoaderCtx = { loaderPaths: { parent: '/a/', shared: '/' } };
+    const parent = createLoader('parent', async () => 'parent');
+    const shared = createLoader('shared', async () => 'shared');
+    const child = createLoader('child', async () => 'child');
+    ensureRouteLoaderSignal(parent, state, ctx);
+    ensureRouteLoaderSignal(shared, state, ctx);
+    const sharedInvalidate = vi.spyOn(state.shared, 'invalidate').mockImplementation(() => {});
+    const parentInvalidate = vi.spyOn(state.parent, 'invalidate').mockImplementation(() => {});
+    prepareRouteLoaders(
+      [{ shared, child } as unknown as RouteModule],
+      state,
+      ctx,
+      { shared: '/', child: '/a/child/' },
+      new URL('http://test/a/child/'),
+      new URL('http://test/a/'),
+      1
+    );
+    sharedInvalidate.mockClear();
+
+    restoreRouteLoaders(state, ctx, 1);
+
+    expect(sharedInvalidate).toHaveBeenCalledOnce();
+    expect(parentInvalidate).not.toHaveBeenCalled();
   });
 
   it('refreshes immutable inputs and forces actions once across task retries', () => {
@@ -438,6 +466,20 @@ describe('fetchRouteLoaderData nav cache', () => {
       clearNavFetchCache();
       vi.unstubAllGlobals();
       globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
+    }
+  });
+});
+
+describe('fetchRouteCheck', () => {
+  it("asks the URL's own origin: a path of //evil.test/ on https://site.test is asked at https://site.test//evil.test/q-route.json", async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('{"p":"/"}'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await fetchRouteCheck(new URL('https://site.test//evil.test/?a=1'));
+
+      expect(fetchMock.mock.calls[0][0]).toBe('https://site.test//evil.test/q-route.json?a=1');
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

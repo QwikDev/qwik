@@ -73,8 +73,11 @@ export function runEventHandlerQRL(
 
   return retryOnPromise(
     () => {
-      // Check if the host element was deleted while waiting for the promise to resolve
-      if (!(hostElement.flags & VNodeFlags.Deleted)) {
+      // A removed host that is still on screen handles the events fired on it.
+      if (
+        !(hostElement.flags & VNodeFlags.Deleted) ||
+        ((event.target as Node)?.isConnected && element.contains(event.target as Node))
+      ) {
         return invokeApply(ctx, realHandler, [event, element]);
       }
     },

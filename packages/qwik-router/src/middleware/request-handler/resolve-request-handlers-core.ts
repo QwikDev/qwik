@@ -39,7 +39,7 @@ import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
 import { jsonRequestWrapper } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
 import { routeResolveHandler } from './handlers/route-resolve-handler';
-import { IsQLoader, QLoaderId } from './request-path';
+import { IsQLoader, IsQRoute, QLoaderId } from './request-path';
 import { isStaticPath } from './static-paths';
 import type { ErrorCodes, RequestEvent, RequestEventBase, RequestHandler } from './types';
 import { QACTION_KEY, QFN_KEY } from '../../runtime/src/constants';
@@ -106,7 +106,7 @@ function createResolveRequestHandlers() {
       routeModules,
       isPageRoute,
       method,
-      isPageRoute
+      isPageRoute ? guardPageHandlerForLoader : guardEndpointHandlerForRouteCheck
     );
     const routeName = route.$routeName$;
     if (
@@ -149,16 +149,16 @@ function createResolveRequestHandlers() {
     routeModules: RouteModule[],
     collectActions: boolean,
     method: string,
-    guardPageHandlersForLoader = false
+    guardLastModule?: (routeModule: RouteModule, handler: RequestHandler) => RequestHandler
   ) {
     for (let i = 0; i < routeModules.length; i++) {
       const routeModule = routeModules[i];
       const moduleHandlers = getModuleRequestHandlers(routeModule, method);
-      // In a page route, the last route module is the exact page/index module.
-      const shouldGuardPageHandlers = guardPageHandlersForLoader && i === routeModules.length - 1;
+      // The last route module is the exact page, index or endpoint module.
+      const shouldGuard = guardLastModule && i === routeModules.length - 1;
       requestHandlers.push(
-        ...(shouldGuardPageHandlers
-          ? moduleHandlers.map((handler) => guardPageHandlerForLoader(routeModule, handler))
+        ...(shouldGuard
+          ? moduleHandlers.map((handler) => guardLastModule(routeModule, handler))
           : moduleHandlers)
       );
 
@@ -238,6 +238,20 @@ function createResolveRequestHandlers() {
         if (!moduleHasLoader(routeModule, loaderId)) {
           return;
         }
+      }
+      return handler(requestEv);
+    };
+  }
+
+  function guardEndpointHandlerForRouteCheck(
+    _: RouteModule,
+    handler: RequestHandler
+  ): RequestHandler {
+    return (requestEv) => {
+      // An endpoint's handlers are its response, so a route check must not run them.
+      if (requestEv.sharedMap.has(IsQRoute)) {
+        requestEv.send(404, '');
+        return;
       }
       return handler(requestEv);
     };

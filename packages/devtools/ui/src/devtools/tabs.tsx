@@ -73,7 +73,7 @@ export const devtoolsTabs: DevtoolsTabConfig[] = [
   },
   {
     id: 'buildAnalysis',
-    title: 'Build Analysis',
+    title: 'QRL Chunks',
     renderIcon: () => <IconChartBarOutline class="h-6 w-6" />,
     viteOnly: true,
   },

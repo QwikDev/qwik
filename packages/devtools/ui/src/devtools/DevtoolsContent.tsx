@@ -1,3 +1,4 @@
+import { QrlChunks } from '../features/BuildAnalysis/QrlChunks';
 import { component$ } from '@qwik.dev/core';
 import type { AssetInfo } from '@qwik.dev/devtools/kit';
 import { IconMonitor, QwikLogo } from '../components/Icons/Icons';
@@ -146,11 +147,17 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
     case 'buildAnalysis':
       return (
         <TabContent>
-          <TabTitle title="Build Analysis" q:slot="title" />
+          <TabTitle title="QRL Chunks" q:slot="title" />
           {isExtensionMode ? (
-            <ViteOnlyPlaceholder feature="Build Analysis" q:slot="content" />
+            <ViteOnlyPlaceholder feature="QRL Chunks" q:slot="content" />
           ) : (
-            <BuildAnalysis q:slot="content" />
+            <div q:slot="content" class="flex min-h-0 flex-col gap-4 overflow-auto">
+              <QrlChunks />
+              <details>
+                <summary>Build Analysis report</summary>
+                <BuildAnalysis />
+              </details>
+            </div>
           )}
         </TabContent>
       );

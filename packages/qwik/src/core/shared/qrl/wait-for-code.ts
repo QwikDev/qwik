@@ -181,23 +181,27 @@ const propValueOf = (value: unknown): unknown => {
 export const renderStartOf = (
   container: Container,
   host: HostElement,
-  render: QRLInternal,
+  render: unknown,
   props: Props | null,
   isAfterRender = true
 ): CodeStart => {
-  const captures = render.$captures$;
+  const captures = isQrl(render) ? render.$captures$ : null;
   const start: CodeStart = {
     $roots$: typeof captures === 'string' ? qrlCaptureRootIds(captures) : [],
     $qrls$: [],
   };
   const held: unknown[] = typeof captures === 'string' || !captures ? [] : captures.slice();
-  const propsObjects = props ? [(props as any)[_VAR_PROPS], (props as any)[_CONST_PROPS]] : [];
+  const varProps = props && (props as any)[_VAR_PROPS];
+  const propsObjects = varProps ? [varProps, (props as any)[_CONST_PROPS]] : [props];
   for (let i = 0; i < propsObjects.length; i++) {
     const values = propsObjects[i];
     if (values && typeof values === 'object') {
       const keys = Object.keys(values);
       for (let j = 0; j < keys.length; j++) {
-        held.push(propValueOf(values[keys[j]]));
+        const field = Object.getOwnPropertyDescriptor(values, keys[j]);
+        if (field && 'value' in field) {
+          held.push(propValueOf(field.value));
+        }
       }
     }
   }

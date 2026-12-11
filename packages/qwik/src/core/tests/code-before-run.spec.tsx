@@ -1,6 +1,8 @@
 import {
   component$,
   createComputed$,
+  Pending,
+  Show,
   createComputedQrl,
   createContextId,
   useContext,
@@ -37,6 +39,9 @@ const doubled = heldQrl('s_doubled', () => 8);
 const fromProps = heldQrl('s_fromProps', () => 7);
 const renderTotal = heldQrl('s_renderTotal', () => 10);
 const sharedTotal = heldQrl('s_sharedTotal', () => 20);
+const inlineDoubled = heldQrl('s_inlineDoubled', () => 6);
+const showTotal = heldQrl('s_showTotal', () => 5);
+const fallbackTotal = heldQrl('s_fallbackTotal', () => 4);
 const late = heldQrl('s_late', () => 8);
 const neverLoads = heldQrl('s_neverLoads', () => 1);
 const importThatFails = vi.fn((): Promise<Record<string, unknown>> => {
@@ -927,5 +932,149 @@ describe('state the browser made or changed', () => {
 
       expect(log()).toEqual([20]);
     });
+  });
+});
+
+const Inline = () => {
+  const data = { doubled: createComputedQrl<number>(inlineDoubled.qrl) };
+  return (
+    <button
+      id="inline"
+      onClick$={() => {
+        log().push('click');
+        log().push(data.doubled.value);
+      }}
+    >
+      inline
+    </button>
+  );
+};
+
+describe('inline components, Show and Pending', () => {
+  it('loads a computed an inline component made: a handler reading data.doubled.value logs once', async () => {
+    const InlineApp = component$(() => {
+      const isShown = useSignal(false);
+      return (
+        <>
+          <button id="show" onClick$={() => (isShown.value = true)}>
+            show
+          </button>
+          {isShown.value && <Inline />}
+        </>
+      );
+    });
+    const { document } = await ssrRenderToDom(<InlineApp />);
+
+    const showing = trigger(document.body, '#show', 'click');
+    await delay(10);
+    inlineDoubled.release();
+    await showing;
+    await trigger(document.body, '#inline', 'click');
+
+    expect(log()).toEqual(['click', 6]);
+  });
+
+  it('loads what a Show condition reads before it runs: when$ reading a restored computed logs once per change', async () => {
+    const ShowApp = component$(() => {
+      const n = useSignal(1);
+      const sum = useComputed$(() => n.value * 7);
+      return (
+        <>
+          <button id="inc" onClick$={() => n.value++}>
+            +
+          </button>
+          <div>
+            <Show
+              when$={() => {
+                (globalThis as any).log.push('when');
+                return sum.value > 0;
+              }}
+              then$={() => <p>positive</p>}
+            />
+          </div>
+        </>
+      );
+    });
+    const { document } = await ssrRenderToDom(<ShowApp />);
+    (globalThis as any).log = [];
+    slowCode('useComputed');
+
+    await trigger(document.body, '#inc', 'click');
+    await delay(40);
+
+    expect(log()).toEqual(['when']);
+  });
+
+  it('loads what a Show condition reads in a Show the browser mounted: when$ reading a computed its parent made logs once', async () => {
+    const ShowPanel = component$(() => {
+      const data = { total: createComputedQrl<number>(showTotal.qrl) };
+      return (
+        <Show
+          when$={() => {
+            (globalThis as any).log.push('when');
+            return data.total.value > 0;
+          }}
+          then$={() => <p id="positive">positive</p>}
+        />
+      );
+    });
+    const MountedShowApp = component$(() => {
+      const isShown = useSignal(false);
+      return (
+        <>
+          <button id="show" onClick$={() => (isShown.value = true)}>
+            show
+          </button>
+          {isShown.value && <ShowPanel />}
+        </>
+      );
+    });
+    const { document } = await ssrRenderToDom(<MountedShowApp />);
+
+    const showing = trigger(document.body, '#show', 'click');
+    await delay(10);
+    showTotal.release();
+    await showing;
+    await delay(10);
+
+    expect(log()).toEqual(['when']);
+    expect(document.querySelector('#positive')).toBeTruthy();
+  });
+
+  it('loads what a Pending fallback reads before it runs: fallback$ reading a computed its parent made logs once', async () => {
+    const PendingPanel = component$(() => {
+      const data = { total: createComputedQrl<number>(fallbackTotal.qrl) };
+      return (
+        <Pending
+          fallback$={() => {
+            (globalThis as any).log.push('fallback');
+            return <span>{data.total.value}</span>;
+          }}
+        >
+          <p id="content">content</p>
+        </Pending>
+      );
+    });
+    const PendingApp = component$(() => {
+      const isShown = useSignal(false);
+      return (
+        <>
+          <button id="show" onClick$={() => (isShown.value = true)}>
+            show
+          </button>
+          {isShown.value && <PendingPanel />}
+        </>
+      );
+    });
+    const { document } = await ssrRenderToDom(<PendingApp />);
+
+    const showing = trigger(document.body, '#show', 'click');
+    await delay(10);
+    fallbackTotal.release();
+    await showing;
+    await delay(10);
+
+    expect(log()).toEqual(['fallback']);
+    expect(document.querySelector('#content')).toBeTruthy();
   });
 });

@@ -144,6 +144,34 @@ export const enum TypeIds {
   EffectSubscriptionNoData,
 }
 
+const PLAIN_DATA_TYPES = /*#__PURE__*/ new Set<TypeIds>([
+  TypeIds.Plain,
+  TypeIds.Constant,
+  TypeIds.Array,
+  TypeIds.Object,
+  TypeIds.URL,
+  TypeIds.Date,
+  TypeIds.Regex,
+  TypeIds.BigInt,
+  TypeIds.URLSearchParams,
+  TypeIds.TemporalDuration,
+  TypeIds.TemporalInstant,
+  TypeIds.TemporalPlainDate,
+  TypeIds.TemporalPlainDateTime,
+  TypeIds.TemporalPlainMonthDay,
+  TypeIds.TemporalPlainTime,
+  TypeIds.TemporalPlainYearMonth,
+  TypeIds.TemporalZonedDateTime,
+  TypeIds.Error,
+  TypeIds.Promise,
+  TypeIds.Set,
+  TypeIds.Map,
+  TypeIds.Uint8Array,
+  TypeIds.FormData,
+]);
+
+export const isPlainDataType = (typeId: TypeIds): boolean => PLAIN_DATA_TYPES.has(typeId);
+
 // Used for dumpState, make sure they are in sync with TypeIds
 export const _typeIdNames = [
   'Plain',

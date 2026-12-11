@@ -6,6 +6,7 @@ import { registerSingleton, qwikSymbol } from '../singletons';
 import { allocate, beginDeserialization, endDeserialization } from './allocate';
 import { inflate } from './inflate';
 import type { BinaryStateReader } from './binary-state';
+import { afterRootRestore, beforeRootRestore, noteRestoredRoot } from './state-scan';
 
 /** Arrays/Objects are special-cased so their identifiers is a single digit. */
 export const needsInflation = (typeId: TypeIds) =>
@@ -105,9 +106,11 @@ class DeserializationHandler implements ProxyHandler<object> {
     }
 
     const container = this.$container$;
+    const outerRestore = beforeRootRestore(container, this.$data$, i);
     const ownsPendingStoreTargets = beginDeserialization(container);
+    let propValue: unknown;
     try {
-      const propValue = allocate(container, typeId, value);
+      propValue = allocate(container, typeId, value);
 
       Reflect.set(target, property, propValue);
       this.$data$[idx] = TypeIds.Plain;
@@ -120,6 +123,7 @@ class DeserializationHandler implements ProxyHandler<object> {
 
       return propValue;
     } finally {
+      afterRootRestore(outerRestore, i, propValue);
       endDeserialization(container, ownsPendingStoreTargets);
     }
   }
@@ -140,6 +144,7 @@ class DeserializationHandler implements ProxyHandler<object> {
     if (Number.isNaN(i) || i < 0 || i >= this.$data$.length / 2) {
       return out;
     }
+    noteRestoredRoot(this.$container$, this.$data$, i, value);
     const idx = i * 2;
     this.$data$[idx] = TypeIds.Plain;
     this.$data$[idx + 1] = value;
@@ -165,6 +170,7 @@ class BinaryDeserializationHandler implements ProxyHandler<object> {
   }
 
   private $markRestored$(rootIndex: number, value: unknown): void {
+    noteRestoredRoot(this.$container$, this.$reader$, rootIndex, value);
     this.$isRestored$[rootIndex] = 1;
     this.$restoredRoots$[rootIndex] = value;
     this.$rootsBeingRestored$?.push(rootIndex);
@@ -228,6 +234,7 @@ class BinaryDeserializationHandler implements ProxyHandler<object> {
     if (isOutermostRead) {
       this.$rootsBeingRestored$ = [];
     }
+    const outerRestore = beforeRootRestore(container, reader, i);
     try {
       const value = reader.$restoreRoot$(container, i);
       this.$markRestored$(i, value);
@@ -248,6 +255,7 @@ class BinaryDeserializationHandler implements ProxyHandler<object> {
       }
       throw error;
     } finally {
+      afterRootRestore(outerRestore, i, undefined);
       if (isOutermostRead) {
         this.$rootsBeingRestored$ = null;
       }

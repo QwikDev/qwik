@@ -3,7 +3,7 @@ import { Brand, hasBrand } from '../utils/brand';
 import { parseRootDeltas, splitQrlText } from '../qrl/capture-deltas';
 import type { DeserializeContainer } from '../types';
 import { Constants, TypeIds } from './constants';
-import { pageStates } from './page-state';
+import { beginRootRestore, endRootRestore, getRootScan, noteRoot, pageStates } from './page-state';
 
 export const enum ItemKind {
   Other,
@@ -291,3 +291,36 @@ export const setPageStateCursor = (container: object, cursor: StateCursor): void
     $scanRoot$: (rootId) => scanRoot(cursor, rootId),
   });
 };
+
+export const beforeRootRestore = (
+  container: object,
+  source: unknown,
+  rootId: number
+): number | null => {
+  const state = pageStates.get(container);
+  if (!state) {
+    return null;
+  }
+  const isJsonState = state.$cursor$ !== source;
+  if (isJsonState) {
+    if ((state.$cursor$ as JsonStateCursor).$data$ !== source) {
+      return null;
+    }
+    getRootScan(state, rootId);
+  }
+  return beginRootRestore(rootId);
+};
+
+export const afterRootRestore = (outer: number | null, rootId: number, value: unknown): void => {
+  if (outer !== null) {
+    noteRoot(value, rootId);
+    endRootRestore(outer);
+  }
+};
+
+export const noteRestoredRoot = (
+  container: object,
+  source: unknown,
+  rootId: number,
+  value: unknown
+): void => afterRootRestore(beforeRootRestore(container, source, rootId), rootId, value);

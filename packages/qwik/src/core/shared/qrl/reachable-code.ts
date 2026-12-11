@@ -15,6 +15,7 @@ export type ReachableCode = {
   $logic$: FoundQrl[];
   $logicChunks$: string[];
   $renderChunks$: string[];
+  $walked$?: Set<number>;
 };
 
 const chunkOf = (found: FoundQrl): string => {
@@ -90,13 +91,20 @@ export const findReachableCode = (
   const logic: FoundQrl[] = startQrls.slice();
   const renders: FoundQrl[] = [];
   const state = getPageState(container);
+  let seenRoots: Set<number> | undefined;
   if (state) {
-    const seenRoots = new Set<number>();
+    seenRoots = new Set<number>();
+    const loaded = state.$loaded$;
+    const hasGraph = getChunkInGraph('') !== undefined;
+    if (hasGraph && state.$searchedWithoutGraph$) {
+      loaded.clear();
+    }
+    state.$searchedWithoutGraph$ = !hasGraph;
     const seenHosts = new Set<unknown>();
     const stack = startRoots.slice();
     while (stack.length) {
       const rootId = stack.pop()!;
-      if (seenRoots.has(rootId)) {
+      if (seenRoots.has(rootId) || (withHosts ? loaded.get(rootId) : loaded.has(rootId))) {
         continue;
       }
       seenRoots.add(rootId);
@@ -116,7 +124,18 @@ export const findReachableCode = (
       stack.push(...scan.$refs$);
     }
   }
-  return chunksOf(logic, renders);
+  const code = chunksOf(logic, renders);
+  code.$walked$ = seenRoots;
+  return code;
+};
+
+export const markLoaded = (container: Container, code: ReachableCode, withHosts: boolean): void => {
+  const loaded = getPageState(container)?.$loaded$;
+  if (loaded && code.$walked$) {
+    for (const rootId of code.$walked$) {
+      loaded.get(rootId) || loaded.set(rootId, withHosts);
+    }
+  }
 };
 
 const chunksOf = (logic: FoundQrl[], renders: FoundQrl[]): ReachableCode => {

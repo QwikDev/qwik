@@ -28,9 +28,10 @@ Use only labels that `gh label list` returns.
   the comment below.
 - Priority, exactly one. `P1` and `P2` put the issue on the project board; when unsure between two,
   pick the less urgent one.
-  - `P1`, very sparingly: a regression in a released version, a crash or data loss, a security
-    problem, or a core feature broken with no workaround.
-  - `P2`: a bug or missing feature that many users hit, with a workaround.
+  - `P1`, very sparingly: the fix needs a careful design decision from the team, such as a change to
+    a core mechanism or a public API.
+  - `P2`: a regression in a released version, a crash or data loss, a security problem, a core
+    feature broken with no workaround, or a bug or missing feature that many users hit.
   - `P3`: a bug or request with limited reach.
   - `P4`: small stuff: typos, cosmetic issues, nice-to-haves.
 

@@ -61,12 +61,13 @@ Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) o
 `--assignee @me` and give each PR exactly one priority label, checked each time they update the
 description:
 
-- `P1`: blocks the v2 GA release, or fixes a regression in a released version, a crash, data loss
-  or a security problem.
-- `P2`: a `minor` or `major` changeset, a heavy patch that reworks a mechanism with a high risk of
-  bugs or of breaking current APIs (scheduling, HTML streaming, Catch and Pending boundaries,
-  signals and computeds, qwikloader, preloader, routeLoaders and server functions), or 2000+ added
-  or removed lines, lockfile and generated files aside.
+- `P1` (critical, not necessarily urgent): other maintainers must review it carefully. A rework of
+  a core mechanism or of the architecture with a high risk of bugs or of breaking current APIs
+  (scheduling, HTML streaming, Catch and Pending boundaries, signals and computeds, qwikloader,
+  preloader, routeLoaders and server functions), a `major` changeset, or a large change in one of
+  those areas.
+- `P2` (important): matters, with a normal review. A `minor` changeset, or 2000+ added or removed
+  lines of lower-risk code such as tooling, lockfile and generated files aside.
 - `P3`: any other fix or feature, including a small fix in one of those areas.
 - `P4`: small stuff: docs, chores, typos.
 

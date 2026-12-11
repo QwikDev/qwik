@@ -1,0 +1,254 @@
+import { requestPreload } from '../../preloader/bridge';
+import { getPlatform, importChunk } from '../platform/platform';
+import { registerSingleton } from '../singletons';
+import type { Props } from '../jsx/jsx-runtime';
+import { computedsMadeBy } from '../serdes/page-state';
+import type { Container, HostElement } from '../types';
+import { _CONST_PROPS, _VAR_PROPS } from '../utils/constants';
+import { ELEMENT_SEQ } from '../utils/markers';
+import { isPromise } from '../utils/promises';
+import type { ValueOrPromise } from '../utils/types';
+import { qTest } from '../utils/qdev';
+import { qrlCaptureRootIds } from './capture-deltas';
+import { markQrlImportError, type QRLInternal } from './qrl-class';
+import {
+  findReachableCode,
+  markLoaded,
+  startFromValues,
+  type FoundQrl,
+  type ReachableCode,
+} from './reachable-code';
+
+const CODE_WAIT_TIMEOUT = 10_000;
+
+type ContainerCode = {
+  $imports$: Map<string, Promise<void> | undefined>;
+  $queues$: Map<string, Promise<void>>;
+  $stalled$: Set<string>;
+};
+
+const imported = /*#__PURE__*/ registerSingleton(
+  'importedCode',
+  () => new WeakMap<object, ContainerCode>()
+);
+
+const importedBy = (container: object) => {
+  let ofContainer = imported.get(container);
+  if (!ofContainer) {
+    imported.set(
+      container,
+      (ofContainer = { $imports$: new Map(), $queues$: new Map(), $stalled$: new Set() })
+    );
+  }
+  return ofContainer;
+};
+
+const lastWaits = /*#__PURE__*/ registerSingleton(
+  'codeWaits',
+  () => new WeakMap<object, Promise<void>>()
+);
+
+const ignore = () => {};
+
+type CodeLoads = { $all$: Promise<void>; $endTurn$: (isReady: boolean) => void };
+
+const loadChunks = (
+  container: Container,
+  code: ReachableCode,
+  isDomUpdate?: boolean
+): CodeLoads | undefined => {
+  const element = (container as { element?: Element }).element;
+  const loads: Promise<unknown>[] = [];
+  const toPreload: string[] = [];
+  const waitedFor: string[] = [];
+  const live: string[] = [];
+  const { $imports$: imports, $queues$: queues, $stalled$: stalled } = importedBy(container);
+  const isGivenUpOn = (key: string) => isDomUpdate && stalled.has(key);
+  const load = (key: string, chunk: string, start: () => ValueOrPromise<unknown>) => {
+    let inFlight = imports.get(key);
+    if (!imports.has(key)) {
+      toPreload.push(chunk);
+      try {
+        const loading = start();
+        if (isPromise(loading)) {
+          const settle = () => {
+            imports.set(key, undefined);
+          };
+          inFlight = loading.then(settle, settle);
+        }
+      } catch {
+        // ignore
+      }
+      imports.set(key, inFlight);
+    }
+    if (isGivenUpOn(key)) {
+      return;
+    }
+    const earlierRuns = isDomUpdate ? undefined : queues.get(key);
+    inFlight && loads.push(inFlight);
+    earlierRuns && loads.push(earlierRuns);
+    if (inFlight || earlierRuns) {
+      waitedFor.push(key);
+    }
+  };
+  for (let i = 0; i < code.$logic$.length; i++) {
+    const found: FoundQrl = code.$logic$[i];
+    const qrl = found.$qrl$;
+    if (!qrl) {
+      load(found.$symbol$, found.$chunk$, () =>
+        getPlatform().importSymbol(element, found.$chunk$, found.$symbol$)
+      );
+    } else if (!qrl.resolved && !isGivenUpOn(found.$symbol$)) {
+      loads.push(qrl.resolve(container).then(ignore, ignore));
+      live.push(found.$symbol$);
+    }
+  }
+  for (let i = 0; element && i < code.$logicChunks$.length; i++) {
+    const chunk = code.$logicChunks$[i];
+    load(chunk, chunk, () => importChunk(element, chunk));
+  }
+  if (toPreload.length) {
+    requestPreload(toPreload, 1);
+  }
+  if (!loads.length) {
+    return;
+  }
+  let endTurn!: () => void;
+  const turn = new Promise<void>((resolve) => (endTurn = resolve));
+  const queued: Promise<void>[] = [];
+  const leave = (i: number) =>
+    queues.get(waitedFor[i]) === queued[i] && queues.delete(waitedFor[i]);
+  for (let i = 0; i < waitedFor.length; i++) {
+    const nextInLine = Promise.all([queues.get(waitedFor[i]), turn]).then(ignore);
+    queued.push(nextInLine);
+    queues.set(waitedFor[i], nextInLine);
+    nextInLine.then(() => leave(i));
+  }
+  return {
+    $all$: Promise.all(loads).then(ignore),
+    $endTurn$: (isReady) => {
+      endTurn();
+      for (let i = 0; isReady && !isDomUpdate && i < waitedFor.length; i++) {
+        leave(i);
+      }
+      const gaveUpOn = isReady ? [] : waitedFor.concat(live);
+      for (let i = 0; i < gaveUpOn.length; i++) {
+        stalled.add(gaveUpOn[i]);
+      }
+    },
+  };
+};
+
+export type CodeStart = {
+  $roots$: number[];
+  $qrls$: FoundQrl[];
+  $loads$?: Promise<unknown>[];
+};
+
+export const codeStartOf = (container: Container, qrl: QRLInternal): CodeStart => {
+  const captures = qrl.$captures$;
+  const imports = importedBy(container).$imports$;
+  imports.has(qrl.$symbol$) || imports.set(qrl.$symbol$, undefined);
+  if (!qrl.resolved && qrl.$chunk$) {
+    requestPreload(qrl.$chunk$, 1);
+  }
+  const start: CodeStart = {
+    $roots$: typeof captures === 'string' ? qrlCaptureRootIds(captures) : [],
+    $qrls$: [{ $chunk$: qrl.$chunk$ || '', $symbol$: qrl.$symbol$ }],
+  };
+  if (captures && typeof captures !== 'string') {
+    startFromValues(captures, start.$roots$, start.$qrls$);
+  }
+  return start;
+};
+
+export const renderStartOf = (
+  container: Container,
+  host: HostElement,
+  render: QRLInternal,
+  props: Props | null
+): CodeStart => {
+  const captures = render.$captures$;
+  const start: CodeStart = {
+    $roots$: typeof captures === 'string' ? qrlCaptureRootIds(captures) : [],
+    $qrls$: [],
+  };
+  const held: unknown[] = typeof captures === 'string' || !captures ? [] : captures.slice();
+  const propsObjects = props ? [(props as any)[_VAR_PROPS], (props as any)[_CONST_PROPS]] : [];
+  for (let i = 0; i < propsObjects.length; i++) {
+    const values = propsObjects[i];
+    if (values && typeof values === 'object') {
+      const keys = Object.keys(values);
+      for (let j = 0; j < keys.length; j++) {
+        held.push(values[keys[j]]);
+      }
+    }
+  }
+  const seq = container.getHostProp<unknown[]>(host, ELEMENT_SEQ);
+  if (seq) {
+    held.push(...seq);
+  }
+  const made = computedsMadeBy.get(host);
+  if (made) {
+    computedsMadeBy.delete(host);
+    held.push(...made);
+  }
+  startFromValues(held, start.$roots$, start.$qrls$);
+  return start;
+};
+
+export const whenCodeReady = <T>(
+  container: Container,
+  start: CodeStart,
+  run: () => ValueOrPromise<T>,
+  onStall: (error: Error) => ValueOrPromise<T> | void,
+  isDomUpdate?: boolean
+): ValueOrPromise<T | void> => {
+  let codeLoads: CodeLoads | undefined;
+  let searched: ReachableCode | undefined;
+  try {
+    const code = findReachableCode(container, start.$roots$, start.$qrls$, !isDomUpdate);
+    codeLoads = loadChunks(container, code, isDomUpdate);
+    if (!isDomUpdate && code.$renderChunks$.length) {
+      requestPreload(code.$renderChunks$, 1);
+    }
+    searched = code;
+  } catch {
+    // ignore
+  }
+  let loading: Promise<unknown> | undefined = codeLoads?.$all$;
+  if (start.$loads$?.length) {
+    loading = Promise.all([loading, ...start.$loads$]);
+  }
+  if (!loading) {
+    searched && markLoaded(container, searched, !isDomUpdate);
+    return run();
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = Promise.race([
+    loading.then(() => true),
+    new Promise<false>((resolve) => (timer = setTimeout(resolve, CODE_WAIT_TIMEOUT, false))),
+  ]).then((isReady) => {
+    clearTimeout(timer);
+    return isReady;
+  });
+  if (qTest && !isDomUpdate) {
+    const all = lastWaits.get(container);
+    const latest = Promise.all([all, waited]).then(ignore);
+    lastWaits.set(container, latest);
+    latest.then(() => lastWaits.get(container) === latest && lastWaits.delete(container));
+  }
+  return waited.then((isReady) => {
+    try {
+      if (isReady) {
+        searched && markLoaded(container, searched, !isDomUpdate);
+        return run();
+      }
+      const error = new TypeError('Qwik: code needed before running did not arrive in time');
+      markQrlImportError(error, '');
+      return onStall(error);
+    } finally {
+      codeLoads?.$endTurn$(isReady);
+    }
+  });
+};

@@ -212,7 +212,7 @@ test.describe('click before core loaded', () => {
     );
     await releaseAll(gate);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expectRoundTrips(roundTrips, { roundTrips: 2, reason: CORE_FIRST });
   });
 });
 
@@ -237,6 +237,12 @@ const preloadsAfterAnEarlyClick = async (page: Page, heldUrls: string[]) => {
   return { links, clickChunks };
 };
 
+const CORE_FIRST =
+  'the click can only search for its code once core has arrived, so its chunks go out a round trip later';
+
+const GRAPH_FIRST =
+  "the click's search only knows every chunk once the preloader has loaded the bundle graph, so the rest goes out a round trip later";
+
 const FOUND_ONE_BY_ONE =
   'over the cap on main: without the preloader and the bundle graph, each chunk is only found once the one before it has loaded';
 
@@ -245,6 +251,7 @@ const STILL_LOADING = [
     stillLoading: 'preloader still loading',
     arrivesWithTheClick: 'preloader arrives',
     neverArrives: 'preloader never arrives',
+    neverArrivesRoundTrips: 11,
     arrivesLast: 'preloader arrives last',
     heldUrls: () => [preloaderUrl()],
   },
@@ -252,6 +259,7 @@ const STILL_LOADING = [
     stillLoading: 'bundle graph still loading',
     arrivesWithTheClick: 'bundle graph arrives',
     neverArrives: 'bundle graph never arrives',
+    neverArrivesRoundTrips: 10,
     arrivesLast: 'bundle graph arrives last',
     heldUrls: () => [bundleGraphUrl()],
   },
@@ -259,6 +267,7 @@ const STILL_LOADING = [
     stillLoading: 'both still loading',
     arrivesWithTheClick: 'both arrive',
     neverArrives: 'neither arrives',
+    neverArrivesRoundTrips: 11,
     arrivesLast: 'both arrive after the click',
     heldUrls: () => [preloaderUrl(), bundleGraphUrl()],
   },
@@ -291,12 +300,12 @@ test.describe('click before the preloader and bundle graph are loaded', () => {
       );
       await releaseAll(gate);
       await attachRoundTrips('round-trips.txt', roundTrips);
-      expectRoundTrips(roundTrips);
+      expectRoundTrips(roundTrips, { roundTrips: 2, reason: GRAPH_FIRST });
     });
   }
 
-  for (const { neverArrives, heldUrls } of STILL_LOADING) {
-    test(`${neverArrives}: the click shows its result in 11 round trips, over the cap of 2`, async ({
+  for (const { neverArrives, neverArrivesRoundTrips, heldUrls } of STILL_LOADING) {
+    test(`${neverArrives}: the click shows its result in ${neverArrivesRoundTrips} round trips, over the cap of 1`, async ({
       page,
     }) => {
       const { gate, startupPiece, roundTrips } = await clickWhileLoading(
@@ -310,7 +319,10 @@ test.describe('click before the preloader and bundle graph are loaded', () => {
       await releaseAll(gate, startupPiece);
       await attachRoundTrips('round-trips.txt', roundTrips);
       expect(stillHeld).toBe(heldUrls().length);
-      expectRoundTrips(roundTrips, { roundTrips: 11, reason: FOUND_ONE_BY_ONE });
+      expectRoundTrips(roundTrips, {
+        roundTrips: neverArrivesRoundTrips,
+        reason: FOUND_ONE_BY_ONE,
+      });
     });
   }
 
@@ -382,7 +394,7 @@ const TASK_CHAIN = fixtureById('single/task-chain');
 const FILLERS_IN_VIEW = 20;
 
 test.describe('click before the page has finished loading', () => {
-  test('a click before load is preloaded like one after it: with a slow image holding load back, the click shows its result in 2 round trips', async ({
+  test('a click before load is preloaded like one after it: with a slow image holding load back, the click shows its result in 1 round trip', async ({
     page,
   }) => {
     const {

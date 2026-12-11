@@ -17,10 +17,10 @@ permissions: {}
 
 jobs:
   reconcile:
-    name: Move IMPORTANT cards on the Qwik Development board
+    name: Move P1 and P2 cards on the Qwik Development board
     if: >-
       (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
-      && (!github.event.label || contains(fromJSON('["IMPORTANT", "v2 GA"]'), github.event.label.name))
+      && (!github.event.label || contains(fromJSON('["P1", "P2", "v2 GA"]'), github.event.label.name))
     runs-on: ubuntu-latest
     concurrency:
       group: project-board
@@ -30,7 +30,6 @@ jobs:
         with:
           github-token: ${{ secrets.QWIK_AUTO_ASSIGN_PR_PAT }}
           script: |
-            const BOARD_LABELS = ['IMPORTANT', 'v2 GA'];
             const { owner, repo } = context.repo;
             const number =
               (context.payload.pull_request ?? context.payload.issue)?.number ??
@@ -41,7 +40,10 @@ jobs:
                 organization(login: $owner) {
                   projectV2(number: 1) {
                     id
-                    field(name: "Status") {
+                    status: field(name: "Status") {
+                      ... on ProjectV2SingleSelectField { id options { id name } }
+                    }
+                    priority: field(name: "Priority") {
                       ... on ProjectV2SingleSelectField { id options { id name } }
                     }
                   }
@@ -57,6 +59,9 @@ jobs:
                 isArchived
                 project { id }
                 status: fieldValueByName(name: "Status") {
+                  ... on ProjectV2ItemFieldSingleSelectValue { name }
+                }
+                priority: fieldValueByName(name: "Priority") {
                   ... on ProjectV2ItemFieldSingleSelectValue { name }
                 }
               }
@@ -91,44 +96,59 @@ jobs:
               { owner, repo, number }
             );
 
-            const isImportant = (item) =>
-              item.labels.nodes.some((label) => BOARD_LABELS.includes(label.name));
+            const priorityOf = (item) => {
+              const names = item.labels.nodes.map((label) => label.name);
+              if (names.includes('P1') || names.includes('v2 GA')) return 'P1';
+              if (names.includes('P2')) return 'P2';
+              return null;
+            };
             const inThisRepo = (item) => item.repository.nameWithOwner === `${owner}/${repo}`;
             const isOwnPr = (pr) => inThisRepo(pr) && !pr.isCrossRepository;
 
-            const issueColumn = (issue, eventPr = null) => {
-              if (issue.state !== 'OPEN' || !isImportant(issue)) return null;
+            const issuePlace = (issue, eventPr = null) => {
+              const priority = priorityOf(issue);
+              if (issue.state !== 'OPEN' || !priority) return null;
               const carriedByEventPr = eventPr && isOwnPr(eventPr) && eventPr.state !== 'CLOSED';
               const carriedByOpenPr = issue.closedByPullRequestsReferences.nodes.some(
                 (pr) => isOwnPr(pr) && pr.state === 'OPEN'
               );
               if (carriedByEventPr || carriedByOpenPr) return null;
-              return issue.assignees.totalCount > 0 ? 'Upcoming' : 'Backlog';
+              return { column: issue.assignees.totalCount > 0 ? 'Upcoming' : 'Backlog', priority };
             };
 
-            const prColumn = (pr) => {
+            const prPlace = (pr) => {
               if (pr.state === 'CLOSED' || pr.isCrossRepository) return null;
-              const fixesImportantIssue = pr.closingIssuesReferences.nodes.some(
-                (issue) =>
-                  inThisRepo(issue) &&
-                  isImportant(issue) &&
-                  (issue.state === 'OPEN' || pr.state === 'MERGED')
+              const fixedIssuePriorities = pr.closingIssuesReferences.nodes
+                .filter((issue) => inThisRepo(issue) && (issue.state === 'OPEN' || pr.state === 'MERGED'))
+                .map(priorityOf);
+              const priority = [priorityOf(pr), ...fixedIssuePriorities].filter(Boolean).sort()[0];
+              if (!priority) return null;
+              if (pr.state === 'MERGED') return { column: 'Done', priority };
+              return { column: pr.isDraft ? 'In progress' : 'Waiting For Review', priority };
+            };
+
+            const setField = (itemId, field, value) => {
+              const option = field.options.find((o) => o.name === value);
+              if (!option) throw new Error(`The board has no "${value}" option`);
+              return github.graphql(
+                `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                  updateProjectV2ItemFieldValue(
+                    input: {
+                      projectId: $project
+                      itemId: $item
+                      fieldId: $field
+                      value: { singleSelectOptionId: $option }
+                    }
+                  ) { projectV2Item { id } }
+                }`,
+                { project: project.id, item: itemId, field: field.id, option: option.id }
               );
-              if (!isImportant(pr) && !fixesImportantIssue) return null;
-              if (pr.state === 'MERGED') return 'Done';
-              return pr.isDraft ? 'In progress' : 'Waiting For Review';
             };
 
-            const optionId = (column) => {
-              const option = project.field.options.find((o) => o.name === column);
-              if (!option) throw new Error(`The Status field has no "${column}" option`);
-              return option.id;
-            };
-
-            const reconcile = async (content, column) => {
+            const reconcile = async (content, place) => {
               if (!inThisRepo(content)) return;
               const existing = content.projectItems.nodes.find((item) => item.project.id === project.id);
-              if (!column) {
+              if (!place) {
                 if (!existing || existing.isArchived) return;
                 await github.graphql(
                   `mutation ($project: ID!, $item: ID!) {
@@ -139,7 +159,10 @@ jobs:
                 core.info(`#${content.number}: archived`);
                 return;
               }
-              if (existing && !existing.isArchived && existing.status?.name === column) return;
+              const placed = existing && !existing.isArchived;
+              const statusRight = placed && existing.status?.name === place.column;
+              const priorityRight = placed && existing.priority?.name === place.priority;
+              if (statusRight && priorityRight) return;
               let itemId = existing?.id;
               if (!existing) {
                 const added = await github.graphql(
@@ -157,31 +180,20 @@ jobs:
                   { project: project.id, item: itemId }
                 );
               }
-              await github.graphql(
-                `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-                  updateProjectV2ItemFieldValue(
-                    input: {
-                      projectId: $project
-                      itemId: $item
-                      fieldId: $field
-                      value: { singleSelectOptionId: $option }
-                    }
-                  ) { projectV2Item { id } }
-                }`,
-                { project: project.id, item: itemId, field: project.field.id, option: optionId(column) }
-              );
-              core.info(`#${content.number}: ${column}`);
+              if (!statusRight) await setField(itemId, project.status, place.column);
+              if (!priorityRight) await setField(itemId, project.priority, place.priority);
+              core.info(`#${content.number}: ${place.column}, ${place.priority}`);
             };
 
             const item = repository.issueOrPullRequest;
             if (item.__typename === 'PullRequest') {
-              await reconcile(item, prColumn(item));
+              await reconcile(item, prPlace(item));
               for (const issue of item.closingIssuesReferences.nodes) {
-                await reconcile(issue, issueColumn(issue, item));
+                await reconcile(issue, issuePlace(issue, item));
               }
             } else {
-              await reconcile(item, issueColumn(item));
+              await reconcile(item, issuePlace(item));
               for (const pr of item.closedByPullRequestsReferences.nodes) {
-                await reconcile(pr, prColumn(pr));
+                await reconcile(pr, prPlace(pr));
               }
             }

@@ -1,6 +1,6 @@
 ---
 name: qwik-issue-triage
-description: Use when triaging QwikDev/qwik issues, labeling new issues, asking for a reproduction, or flagging important ones. Built to run weekly from a local agent on a cheap model.
+description: Use when triaging QwikDev/qwik issues, labeling new issues, asking for a reproduction, or giving them a priority. Built to run weekly from a local agent on a cheap model.
 ---
 
 # Qwik Issue Triage
@@ -26,12 +26,16 @@ Use only labels that `gh label list` returns.
 - `needs reproduction`: a bug nobody could reproduce from the issue alone. A StackBlitz, `qwik.new`
   or repository link counts, and so does a minimal code example with the steps to run it. Also post
   the comment below.
-- `IMPORTANT`, extremely sparingly: a regression in a released version, a crash or data loss, a
-  security problem, or a core feature broken with no workaround. The label puts the issue on the
-  project board. When unsure, leave it off.
+- Priority, exactly one. `P1` and `P2` put the issue on the project board; when unsure between two,
+  pick the less urgent one.
+  - `P1`, very sparingly: a regression in a released version, a crash or data loss, a security
+    problem, or a core feature broken with no workaround.
+  - `P2`: a bug or missing feature that many users hit, with a workaround.
+  - `P3`: a bug or request with limited reach.
+  - `P4`: small stuff: typos, cosmetic issues, nice-to-haves.
 
 ```bash
-gh issue edit <number> --repo QwikDev/qwik --add-label "bug,runtime,V2"
+gh issue edit <number> --repo QwikDev/qwik --add-label "bug,runtime,V2,P3"
 gh issue comment <number> --repo QwikDev/qwik --body "Hello @<author>. Please provide a [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example) using a GitHub repository or [StackBlitz](https://qwik.new).
 [Here](https://antfu.me/posts/why-reproductions-are-required#why-reproduction) is why reproductions help us fix issues faster.
 Thanks 🙏"

@@ -1,6 +1,6 @@
 ---
 name: qwik-pull-request
-description: Use when opening or updating a QwikDev/qwik pull request, writing or rewriting its description, or deciding its assignee and IMPORTANT label.
+description: Use when opening or updating a QwikDev/qwik pull request, writing or rewriting its description, or deciding its assignee and priority label.
 ---
 
 # Qwik Pull Request
@@ -45,7 +45,7 @@ Every PR gets, under Description:
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
   `qwik-plan` skill.
 
-PRs labeled `IMPORTANT` also get the plan's sections, in the plan's order, with the Plan's steps
+PRs labeled `P1` or `P2` also get the plan's sections, in the plan's order, with the Plan's steps
 saying what the PR changed. When a GitHub issue covers the problem, link it (`fixes #1234`) in
 place of the Issue section, and keep a two-line summary of the current state and its repro so
 reviewers don't need to open the issue; still write the Problem space when the issue doesn't lay it
@@ -53,19 +53,26 @@ out clearly.
 
 Link every issue the PR fixes with `fixes #1234`. Link related issues with a plain reference
 (`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes an `IMPORTANT` or `v2 GA` issue takes over that issue's card on the project board.
+that fixes a `P1`, `P2` or `v2 GA` issue takes over that issue's card on the project board.
 
-## Assignee And IMPORTANT
+## Assignee And Priority
 
 Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and check the `IMPORTANT` label each time they update the description; the label
-puts the PR on the project board. Add it for a `minor` or `major` changeset, for a heavy patch that
-reworks a mechanism with a high risk of bugs or of breaking current APIs (scheduling, HTML
-streaming, Catch and Pending boundaries, signals and computeds, qwikloader, preloader, routeLoaders
-and server functions), or for 2000+ added or removed lines, lockfile and generated files aside. A
-small fix in one of those areas doesn't count. Remove the label when none of these fit. A PR that
-fixes an open `IMPORTANT` or `v2 GA` issue joins the board without it, unless it comes from a fork.
-Other contributors skip both steps.
+`--assignee @me` and give each PR exactly one priority label, checked each time they update the
+description:
+
+- `P1`: blocks the v2 GA release, or fixes a regression in a released version, a crash, data loss
+  or a security problem.
+- `P2`: a `minor` or `major` changeset, a heavy patch that reworks a mechanism with a high risk of
+  bugs or of breaking current APIs (scheduling, HTML streaming, Catch and Pending boundaries,
+  signals and computeds, qwikloader, preloader, routeLoaders and server functions), or 2000+ added
+  or removed lines, lockfile and generated files aside.
+- `P3`: any other fix or feature, including a small fix in one of those areas.
+- `P4`: small stuff: docs, chores, typos.
+
+`P1` and `P2` put the PR on the project board. A PR that fixes an open `P1`, `P2` or `v2 GA` issue
+joins the board whatever its own label, unless it comes from a fork. Other contributors skip both
+steps.
 
 ## Issues
 

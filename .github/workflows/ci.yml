@@ -88,20 +88,19 @@ jobs:
         run: |
           # Release builds stamp the plain version, all others a -dev one. A main run releases
           # when asked to, or when it holds a version that npm lacks: changesets then publishes it.
+          # Core alone: the optimizer's version may never reach npm.
           flavor=dev
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             case "$DISPATCHED_TAG" in next | latest) flavor=latest ;; esac
-            for package in packages/qwik packages/optimizer packages/create-qwik; do
-              published=$(jq -r '"https://registry.npmjs.org/\(.name)/\(.version)"' "$package/package.json")
-              case "$(curl -s --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' "$published")" in
-                200) ;;
-                404) flavor=latest ;;
-                *)
-                  echo "::error::Could not ask npm whether $published exists"
-                  exit 1
-                  ;;
-              esac
-            done
+            published=$(jq -r '"https://registry.npmjs.org/\(.name)/\(.version)"' packages/qwik/package.json)
+            case "$(curl -s --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' "$published")" in
+              200) ;;
+              404) flavor=latest ;;
+              *)
+                echo "::error::Could not ask npm whether $published exists"
+                exit 1
+                ;;
+            esac
           fi
           outPaths='builtins.mapAttrs (_: builtins.mapAttrs (_: drv: drv.outPath))'
           nix eval --json ".#ci.$flavor" --apply "$outPaths" > paths.json

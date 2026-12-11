@@ -1,14 +1,16 @@
+import { getAsyncLocalStorage as getNodeAsyncLocalStorage } from './async-local-storage';
+
 /**
- * Minimal AsyncLocalStorage shim using Deno internal API. Returns `undefined` when those are
- * unreachable, matching the generic fallback's contract.
+ * Deno's `node:async_hooks` `AsyncLocalStorage` when Node compatibility is available, otherwise a
+ * minimal shim over the same Deno internal API. Returns `undefined` when both are unreachable,
+ * matching the generic fallback's contract.
  *
- * Implements constructor without arguments, `enterWith`, `getStore`, `run`.
- *
- * Deno's own `node:async_hooks` `AsyncLocalStorage` wraps the same core primitives.
+ * The shim implements constructor without arguments, `enterWith`, `getStore`, `run`.
  *
  * @internal
  */
-export const getAsyncLocalStorage = () => (core ? AsyncLocalStorage : undefined);
+export const getAsyncLocalStorage = () =>
+  getNodeAsyncLocalStorage() ?? (core ? AsyncLocalStorage : undefined);
 
 interface AsyncVariable<T> {
   enter(value: T): unknown;

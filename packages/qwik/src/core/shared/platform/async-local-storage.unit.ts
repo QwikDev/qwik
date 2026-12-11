@@ -97,6 +97,17 @@ test.each(['browser', 'edge-light', 'node'])('selects ALS for the %s bundle', as
   );
 });
 
+test('uses node:async_hooks in the deno bundle when Deno has Node compatibility, as on Deno 2', async () => {
+  const { _getAsyncLocalStorage } = await loadInternalBundle('deno', {
+    Deno: fakeDeno(),
+    process: {
+      getBuiltinModule: (id: string) =>
+        id === 'node:async_hooks' ? { AsyncLocalStorage } : undefined,
+    },
+  });
+  expect(_getAsyncLocalStorage()).toBe(AsyncLocalStorage);
+});
+
 test("falls back to Deno's internal async context in the deno bundle without Node compatibility, as on Deno forks", async () => {
   const { _getAsyncLocalStorage, withLocale, getLocale, require } = await loadInternalBundle(
     'deno',

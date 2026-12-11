@@ -2,6 +2,7 @@ import { type Plugin } from 'vite';
 import VueInspector from 'vite-plugin-inspect';
 import { createBuildAnalysisPlugins } from '../build-analysis';
 import { devtoolsPlugin } from './devtools';
+import { qrlChunksPlugin } from './qrl-chunks';
 import { statisticsPlugin } from './statistics';
 import type { QwikDevtoolsOptions } from '../virtualmodules/virtualModules';
 
@@ -15,6 +16,7 @@ export function qwikDevtools(opts: QwikDevtoolsOptions = {}): Plugin[] {
     devtoolsPlugin(opts),
     { ...VueInspector(), apply: 'serve' },
     statisticsPlugin(),
+    qrlChunksPlugin(),
     ...createBuildAnalysisPlugins(),
     // Add more plugins here as needed
   ];

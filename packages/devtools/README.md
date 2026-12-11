@@ -56,6 +56,27 @@ The dock's page panels require a same-origin embedded application page. Standalo
 windows and cross-origin frames are not supported. The dock uses the Vite server's
 `/__qwik_devtools__/` path for its own assets, independently of the application's base.
 
+## QRL Chunks build report
+
+Enable static Vite DevTools output in your Vite config alongside `qwikDevtools()`:
+
+```ts
+devtools: {
+  build: { withApp: true },
+}
+```
+
+Run `vite build`, serve the output directory with a static file server, and open
+`/__devtools/` on the static server. Serve the report at the origin root. Select **QRL Chunks** to see the source file,
+QRL symbol, output chunk, and chunk size from the client build's manifest. Several symbols
+can share the same chunk. The size is the manifest's code length for the whole chunk.
+
+If Vite DevTools fails while setting up a built-in panel, set `builtinDevTools: false`
+for the build to generate a report with only the Qwik panel.
+
+The report contains source paths and build details. Share it only with people who need
+access to that information.
+
 ## Features
 
 - 🔍 Route Explorer

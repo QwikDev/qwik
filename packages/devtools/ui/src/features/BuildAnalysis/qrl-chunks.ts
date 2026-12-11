@@ -1,3 +1,5 @@
+export const QRL_CHUNKS_RPC = 'qwik-devtools:qrl-chunks';
+
 export interface QrlChunk {
   source: string;
   symbol: string;

@@ -391,17 +391,26 @@ let
         done
       '';
 
+      unitSources = repoFiles [
+        "packages"
+        "vitest.config.ts"
+        "vitest-setup.ts"
+      ];
       unit = mkConsumer {
         name = "qwik-unit-tests";
-        fileset = repoFiles [
-          "packages"
-          "vitest.config.ts"
-          "vitest-setup.ts"
-        ];
+        fileset = unitSources;
         # Some tests run the Rust optimizer.
         deps = [ optimizerBindings ];
         env = playwright "chromium";
         command = "pnpm test.unit && pnpm test.mcp";
+      };
+
+      unitBinaryState = mkConsumer {
+        name = "qwik-unit-tests-binary-state";
+        fileset = unitSources;
+        deps = [ optimizerBindings ];
+        env.QWIK_BINARY_STATE = "1";
+        command = "pnpm vitest run packages/qwik/src packages/qwik-router";
       };
 
       # The builds leave unit tests out of their sources, so their types get checked here.
@@ -588,6 +597,7 @@ let
           dedupe
           insights
           ;
+        unit-binary-state = unitBinaryState;
       }
       // e2e
       // e2eDocs

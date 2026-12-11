@@ -16,13 +16,16 @@ import { getComputedSignalFlags } from './utils';
 import type { ComputedFn } from '../use/use-computed';
 import { tryGetInvokeContext } from '../use/use-core';
 import { ELEMENT_SEQ, RenderEvent } from '../shared/utils/markers';
+import { computedsMadeBy } from '../shared/serdes/page-state';
 
 /** A signal made while a component renders belongs to that component, which disposes it. */
 const ownedByRenderingComponent = <S extends ComputedSignalImpl<any, any>>(signal: S): S => {
   const iCtx = tryGetInvokeContext();
   if (iCtx && iCtx.$event$ === RenderEvent) {
-    signal.$ownerSeq$ =
-      iCtx.$container$!.getHostProp<unknown[]>(iCtx.$hostElement$!, ELEMENT_SEQ) || undefined;
+    const host = iCtx.$hostElement$!;
+    signal.$ownerSeq$ = iCtx.$container$!.getHostProp<unknown[]>(host, ELEMENT_SEQ) || undefined;
+    const made = computedsMadeBy.get(host);
+    made ? made.push(signal) : computedsMadeBy.set(host, [signal]);
   }
   return signal;
 };

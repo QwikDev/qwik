@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatform, setPlatform } from '../platform/platform';
+import { isPromise } from '../utils/promises';
 import type { Container } from '../types';
 import { whenCodeReady } from './wait-for-code';
 
@@ -67,7 +68,7 @@ describe('whenCodeReady', () => {
       setPlatform({ ...platform, importSymbol: () => arrived.then(() => () => {}) });
       const container = { element: {} } as unknown as Container;
       const runs: string[] = [];
-      const start = (name: string, restoring?: Promise<unknown>) =>
+      const start = (name: string, restoring?: Promise<unknown>, isRender?: boolean) =>
         whenCodeReady(
           container,
           {
@@ -76,7 +77,8 @@ describe('whenCodeReady', () => {
             $loads$: restoring ? [restoring] : undefined,
           },
           () => runs.push(name),
-          () => runs.push(`${name} stalled`)
+          () => runs.push(`${name} stalled`),
+          isRender
         );
       return { arrive, runs, start };
     };
@@ -147,6 +149,95 @@ describe('whenCodeReady', () => {
       start('again');
 
       expect(runs).toEqual(['first', 'again']);
+    });
+
+    it('never hold a DOM update back: a render starts once the import has arrived, while an earlier run still restores a computed', async () => {
+      vi.useFakeTimers();
+      const { arrive, runs, start } = waitingOn('s_shown');
+      const restoring = held();
+
+      start('handler', restoring.released);
+      start('render', undefined, true);
+      arrive();
+      await vi.advanceTimersByTimeAsync(0);
+      const runsOnceImported = runs.slice();
+      restoring.release();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(runsOnceImported).toEqual(['render']);
+      expect(runs).toEqual(['render', 'handler']);
+    });
+
+    it('never keep two DOM updates asking in turn: two renders that ask again after their wait both run at once the second time', async () => {
+      const { arrive, start } = waitingOn('s_twice');
+      const asksUntilRunAtOnce = async (name: string) => {
+        for (let asks = 1; asks <= 20; asks++) {
+          const waiting = start(name, undefined, true);
+          if (!isPromise(waiting)) {
+            return asks;
+          }
+          await waiting;
+        }
+        return Infinity;
+      };
+
+      const asked = Promise.all([asksUntilRunAtOnce('a'), asksUntilRunAtOnce('b')]);
+      arrive();
+
+      expect(await asked).toEqual([2, 2]);
+    });
+  });
+
+  describe('code a wait gave up on', () => {
+    const asking = (found: { $chunk$: string; $symbol$: string; $qrl$?: unknown }) => {
+      setPlatform({ ...platform, importSymbol: () => new Promise(() => {}) });
+      const container = { element: {} } as unknown as Container;
+      const runs: string[] = [];
+      const start = (name: string, isDomUpdate?: boolean) =>
+        whenCodeReady(
+          container,
+          { $roots$: [], $qrls$: [found as any] },
+          () => runs.push(name),
+          () => runs.push(`${name} stalled`),
+          isDomUpdate
+        );
+      return { runs, start };
+    };
+
+    it('is not waited for again by a DOM update: a render asking for s_total after a click stalled on it runs at once', async () => {
+      vi.useFakeTimers();
+      const { runs, start } = asking({ $chunk$: 'q-total.js', $symbol$: 's_total' });
+
+      start('click');
+      await vi.advanceTimersByTimeAsync(10_000);
+      start('render', true);
+
+      expect(runs).toEqual(['click stalled', 'render']);
+    });
+
+    it('is not asked for again by a DOM update when a live QRL holds it: a second render holding an unresolved QRL runs at once, after 1 resolve', async () => {
+      vi.useFakeTimers();
+      const made = { resolved: false, resolve: vi.fn(() => new Promise(() => {})) };
+      const { runs, start } = asking({ $chunk$: 'q-made.js', $symbol$: 's_made', $qrl$: made });
+
+      start('first render', true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      start('second render', true);
+
+      expect(runs).toEqual(['first render stalled', 'second render']);
+      expect(made.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('is still waited for by a handler: a click asking for s_total after a render stalled on it does not start', async () => {
+      vi.useFakeTimers();
+      const { runs, start } = asking({ $chunk$: 'q-total.js', $symbol$: 's_total' });
+
+      start('render', true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      start('click');
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(runs).toEqual(['render stalled']);
     });
   });
 });

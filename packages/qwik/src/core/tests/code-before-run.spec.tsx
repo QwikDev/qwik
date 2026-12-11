@@ -1,20 +1,37 @@
 import {
   component$,
   createComputed$,
+  createComputedQrl,
+  createContextId,
+  useContext,
+  useContextProvider,
   useComputed$,
+  useComputedQrl,
   useConstant,
   useSignal,
   useStore,
   useVisibleTask$,
   type ReadonlySignal,
 } from '@qwik.dev/core';
-import { ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
+import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { holdCodeOf } from './held-code';
 import { VNodeFlags } from '../client/types';
+import { qrl } from '../shared/qrl/qrl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay } from '../shared/utils/promises';
+import { computedsMadeBy } from '../shared/serdes/page-state';
 
 const log = () => (globalThis as any).log as unknown[];
+
+const heldQrl = <T,>(symbol: string, fn: () => T) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return { qrl: qrl(() => released.then(() => ({ [symbol]: fn })), symbol) as any, release };
+};
+
+const doubled = heldQrl('s_doubled', () => 8);
+const total = heldQrl('s_total', () => 10);
+const late = heldQrl('s_late', () => 8);
 
 let heldCode: ReturnType<typeof holdCodeOf> | null = null;
 
@@ -357,6 +374,359 @@ describe('server-written state', () => {
       expect(qErrors).toHaveLength(1);
       expect(logBeforeTheCode).toEqual([]);
       expect(log()).toEqual(['click', 2]);
+    });
+
+    it('updates the page when the wait before a DOM update stalls: Counter shows many after 10 s, with 1 qerror, while a computed it holds never loads', async () => {
+      const Counter = component$(() => {
+        const count = useSignal(1);
+        const unread = useComputed$(() => 5);
+        const isMany = count.value > 1;
+        return (
+          <>
+            <button id="add" onClick$={() => count.value++}>
+              add
+            </button>
+            <button id="read" onClick$={() => log().push(unread.value)}>
+              read
+            </button>
+            <p id="count">{isMany ? 'many' : 'one'}</p>
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<Counter />);
+      listenForQErrors(document);
+      heldCode = holdCodeOf((symbol) => symbol.includes('useComputed'));
+      vi.useFakeTimers();
+
+      await clickAsQwikLoader(document.querySelector('#add')!);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(document.querySelector('#count')!.textContent).toBe('many');
+      expect(qErrors).toHaveLength(1);
+    });
+
+    describe('code a DOM update gave up on', () => {
+      const Counter = component$(() => {
+        const count = useSignal(1);
+        const unread = useComputed$(() => 5);
+        const shown = `count ${count.value}`;
+        return (
+          <>
+            <button id="add" onClick$={() => count.value++}>
+              add
+            </button>
+            <button
+              id="read"
+              onClick$={() => {
+                log().push('click');
+                log().push(unread.value);
+              }}
+            >
+              read
+            </button>
+            <p id="count">{shown}</p>
+          </>
+        );
+      });
+
+      it('holds no later DOM update back: Counter shows its second and third update at once, with 1 qerror in all, while a computed it holds never loads', async () => {
+        const { document } = await ssrRenderToDom(<Counter />);
+        listenForQErrors(document);
+        heldCode = holdCodeOf((symbol) => symbol.includes('useComputed'));
+        vi.useFakeTimers();
+        const add = document.querySelector('#add')!;
+        const shown = () => document.querySelector('#count')!.textContent;
+
+        await clickAsQwikLoader(add);
+        await vi.advanceTimersByTimeAsync(10_000);
+        const shownOnceStalled = shown();
+        await clickAsQwikLoader(add);
+        await vi.advanceTimersByTimeAsync(0);
+        const shownAfterASecondClick = shown();
+        await clickAsQwikLoader(add);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([shownOnceStalled, shownAfterASecondClick, shown()]).toEqual([
+          'count 2',
+          'count 3',
+          'count 4',
+        ]);
+        expect(qErrors).toHaveLength(1);
+      });
+
+      it("still holds a handler back: a click on read made after Counter's stalled update logs click 5 once, when the code arrives", async () => {
+        const { document } = await ssrRenderToDom(<Counter />);
+        listenForQErrors(document);
+        heldCode = holdCodeOf((symbol) => symbol.includes('useComputed'));
+        vi.useFakeTimers();
+
+        await clickAsQwikLoader(document.querySelector('#add')!);
+        await vi.advanceTimersByTimeAsync(10_000);
+        const reading = clickAsQwikLoader(document.querySelector('#read')!);
+        await vi.advanceTimersByTimeAsync(1000);
+        const logBeforeTheCode = log().slice();
+        heldCode.release();
+        await vi.advanceTimersByTimeAsync(0);
+        await reading;
+
+        expect(logBeforeTheCode).toEqual([]);
+        expect(log()).toEqual(['click', 5]);
+      });
+    });
+
+    it('finishes a stalled DOM update once its code arrives: Counter shows many and 8 when the code lands after 12 s, and Other updates meanwhile', async () => {
+      const Other = component$(() => {
+        const clicks = useSignal(0);
+        const isOn = clicks.value > 0;
+        return (
+          <>
+            <button id="other" onClick$={() => clicks.value++}>
+              other
+            </button>
+            <i id="other-shown">{isOn ? 'on' : 'off'}</i>
+          </>
+        );
+      });
+      const Counter = component$(() => {
+        const count = useSignal(1);
+        const isMany = count.value > 1;
+        const made = isMany ? createComputedQrl<number>(late.qrl) : null;
+        return (
+          <>
+            <button id="add" onClick$={() => count.value++}>
+              add
+            </button>
+            <p id="count">{isMany ? 'many' : 'one'}</p>
+            <p id="made">{made}</p>
+          </>
+        );
+      });
+      const App = component$(() => (
+        <>
+          <Counter />
+          <Other />
+        </>
+      ));
+      const { document } = await ssrRenderToDom(<App />);
+      listenForQErrors(document);
+      vi.useFakeTimers();
+      const shown = () => ({
+        count: document.querySelector('#count')!.textContent,
+        made: document.querySelector('#made')!.textContent,
+      });
+
+      void clickAsQwikLoader(document.querySelector('#add')!);
+      await vi.advanceTimersByTimeAsync(10_500);
+      const shownOnceStalled = shown();
+      void clickAsQwikLoader(document.querySelector('#other')!);
+      await vi.advanceTimersByTimeAsync(1000);
+      const otherWhileWaiting = document.querySelector('#other-shown')!.textContent;
+      late.release();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(qErrors).toHaveLength(1);
+      expect(shownOnceStalled).toEqual({ count: 'one', made: '' });
+      expect(otherWhileWaiting).toBe('on');
+      expect(shown()).toEqual({ count: 'many', made: '8' });
+    });
+  });
+});
+
+describe('state the browser made or changed', () => {
+  describe('the search after a render', () => {
+    it("loads a restored computed the parent's render now points props at: Row switched from cart to wishlist logs 'wishlist 3' once", async () => {
+      const Row = component$((props: { list: { name: string; count: ReadonlySignal<number> } }) => (
+        <button
+          id="row"
+          onClick$={() => {
+            log().push('click');
+            log().push(`${props.list.name} ${props.list.count.value}`);
+          }}
+        >
+          row
+        </button>
+      ));
+      const App = component$(() => {
+        const n = useSignal(1);
+        const isWishlist = useSignal(false);
+        const cart = useStore({ name: 'cart', count: useComputed$(() => n.value) });
+        const wishlist = useStore({ name: 'wishlist', count: useComputed$(() => n.value + 2) });
+        return (
+          <>
+            <button id="switch" onClick$={() => (isWishlist.value = true)}>
+              switch
+            </button>
+            <Row list={isWishlist.value ? wishlist : cart} />
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+      slowCode('useComputed');
+
+      await trigger(document.body, '#switch', 'click');
+      await trigger(document.body, '#row', 'click');
+
+      expect(log()).toEqual(['click', 'wishlist 3']);
+    });
+
+    it("loads what a first render got from useContext: the handler of Late's child reading the context's total logs once", async () => {
+      const Ctx = createContextId<{ total: ReadonlySignal<number> }>('late-total');
+      const Reader = component$((props: { total: ReadonlySignal<number> }) => (
+        <button
+          id="read"
+          onClick$={() => {
+            log().push('click');
+            log().push(props.total.value);
+          }}
+        >
+          read
+        </button>
+      ));
+      const Late = component$(() => {
+        const ctx = useContext(Ctx);
+        return <Reader total={ctx.total} />;
+      });
+      const App = component$(() => {
+        const n = useSignal(1);
+        const isShown = useSignal(false);
+        useContextProvider(Ctx, { total: useComputed$(() => n.value * 3) });
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Late />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+      slowCode('useComputed');
+
+      await trigger(document.body, '#show', 'click');
+      await trigger(document.body, '#read', 'click');
+
+      expect(log()).toEqual(['click', 3]);
+    });
+
+    it('loads a computed the render made outside a hook: a handler reading data.doubled.value logs once', async () => {
+      const Child = component$(() => {
+        const data = { doubled: createComputedQrl<number>(doubled.qrl) };
+        return (
+          <button
+            id="child"
+            onClick$={() => {
+              log().push('click');
+              log().push(data.doubled.value);
+            }}
+          >
+            child
+          </button>
+        );
+      });
+      const App = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Child />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+
+      let hasShown = false;
+      const showing = trigger(document.body, '#show', 'click').then(() => (hasShown = true));
+      await delay(10);
+      const hasShownWithoutTheCode = hasShown;
+      doubled.release();
+      await showing;
+      await trigger(document.body, '#child', 'click');
+
+      expect(hasShownWithoutTheCode).toBe(false);
+      expect(log()).toEqual(['click', 8]);
+    });
+
+    it("updates a component without waiting for the components subscribed to what it holds: Row shows on while Panel's render function still loads", async () => {
+      vi.stubGlobal('qChunkInGraph', (name: string) =>
+        name === 'mock-chunk' ? { kind: 1, qrlChunks: [] } : null
+      );
+      const Panel = component$((props: { local: { label: string } }) => {
+        const isLong = props.local.label.length > 3;
+        return <i>{isLong ? 'long' : 'short'}</i>;
+      });
+      const Row = component$(() => {
+        const sel = useSignal(0);
+        const local = useStore({ label: 'row' });
+        const isOn = sel.value > 0;
+        return (
+          <>
+            <button onClick$={() => sel.value++}>select</button>
+            <b>{isOn ? 'on' : 'off'}</b>
+            <Panel local={local} />
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<Row />);
+      heldCode = holdCodeOf((symbol) => symbol.includes('Panel_component'));
+
+      await clickAsQwikLoader(document.querySelector('button')!);
+      await delay(10);
+
+      expect(document.querySelector('b')!.textContent).toBe('on');
+    });
+
+    it("keeps no list of the computeds an inline component made: Inline's host has none after it renders", async () => {
+      const Inline = () => {
+        const one = createComputed$(() => 1);
+        return <p>{one.value}</p>;
+      };
+
+      const { vNode } = await domRender(<Inline />);
+
+      expect(computedsMadeBy.has(vNode!)).toBe(false);
+    });
+
+    it('reruns a render that reads a computed with no code, as on main: Total renders twice, its handler logs once', async () => {
+      const Total = component$(() => {
+        const value = useComputedQrl<number>(total.qrl);
+        log().push('render');
+        if (value.value > 100) {
+          return <p>big</p>;
+        }
+        return (
+          <button
+            id="total"
+            onClick$={() => {
+              log().push('click');
+              log().push(value.value);
+            }}
+          >
+            total
+          </button>
+        );
+      });
+      const App = component$(() => {
+        const isShown = useSignal(false);
+        return (
+          <>
+            <button id="show" onClick$={() => (isShown.value = true)}>
+              show
+            </button>
+            {isShown.value && <Total />}
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<App />);
+
+      const showing = trigger(document.body, '#show', 'click');
+      await delay(10);
+      total.release();
+      await showing;
+      await trigger(document.body, '#total', 'click');
+
+      expect(log()).toEqual(['render', 'render', 'click', 10]);
     });
   });
 });

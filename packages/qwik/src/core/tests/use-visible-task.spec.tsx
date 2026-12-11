@@ -28,6 +28,7 @@ import { render, setPlatform } from '@qwik.dev/core';
 import { _getDomContainer } from '@qwik.dev/core/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { ELEMENT_SEQ } from '../../server/qwik-copy';
+import { dispatch } from '../../testing/element-fixture';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { vnode_getProp } from '../client/vnode-utils';
 import { USE_ON_LOCAL } from '../shared/utils/markers';
@@ -44,6 +45,96 @@ export function useDelay(value: string) {
   });
   return ready;
 }
+
+describe("a visible task's chunk", () => {
+  const VisibleCmp = component$(() => {
+    const state = useSignal('SSR');
+    useVisibleTask$(() => {
+      state.value = 'CSR';
+    });
+    return <span>{state.value}</span>;
+  });
+  const modulepreloads = (document: Document) =>
+    Array.from(document.head.children)
+      .filter((element) => element.localName === 'link')
+      .map((link) => [(link as HTMLLinkElement).rel, (link as HTMLLinkElement).fetchPriority]);
+
+  it('is imported at low priority: a task that becomes visible after SSR adds a low modulepreload first', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    expect(modulepreloads(document)).toEqual([]);
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('is imported at low priority after load too: a task scrolled into view once the page has loaded adds a low modulepreload', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    (document as { readyState: string }).readyState = 'complete';
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('gets one modulepreload however many tasks share it: two instances of a component that become visible add one', async () => {
+    const { document } = await ssrRenderToDom(
+      <>
+        <VisibleCmp />
+        <VisibleCmp />
+      </>,
+      { debug }
+    );
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('leaves no modulepreload behind: the link is removed from <head> once it has loaded', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    await trigger(document.body, 'span', 'qvisible');
+    const link = Array.from(document.head.children).find(
+      (element) => element.localName === 'link'
+    ) as HTMLLinkElement;
+
+    link.onload!(new Event('load'));
+
+    expect(modulepreloads(document)).toEqual([]);
+  });
+
+  it('is not preloaded again once loaded: a task rendered on the client adds no modulepreload', async () => {
+    const { document } = await domRender(<VisibleCmp />, { debug });
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([]);
+  });
+});
+
+describe("a visible task's trigger", () => {
+  it('does nothing once its element has left the page: qinit on a removed span raises no Q24 and keeps its SSR text', async () => {
+    const VisibleCmp = component$(() => {
+      const state = useSignal('SSR');
+      useVisibleTask$(
+        () => {
+          state.value = 'CSR';
+        },
+        { strategy: 'document-ready' }
+      );
+      return <span>{state.value}</span>;
+    });
+    const { container, document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    const span = document.querySelector('span');
+    expect(span?.hasAttribute('q-d:qinit')).toBe(true);
+    span?.remove();
+
+    await dispatch(span, new Event('qinit'), 'd:qinit', 'qinit');
+    await waitForDrain(container);
+
+    expect(span?.textContent).toBe('SSR');
+  });
+});
 
 describe.each([
   { render: ssrRenderToDom }, //

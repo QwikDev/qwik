@@ -182,9 +182,8 @@ function extractPatternFields(id: AstNode): PatternFields | null {
 /**
  * For each flattenable store-rooted declaration chain at the top level of a `component$(arrow)`
  * body: the seed `const {…} = use*(…)[.path]` becomes `const <binding> = use*(…)`, and follow-up
- * aliases (`const y = x`, `const b = y.bye`, `const {c} = b.z`) fold into the root member chain
- * with their declarations removed — every reference rides the store object so subscriptions track
- * the full path.
+ * aliases (`const y = x`, `const {c} = y`) fold into the root member chain. Explicit member reads
+ * keep their declaration so the read stays before any subsequent writes.
  */
 function collectAndApplyDeclsForComponentCall(
   callNode: CallExpression,
@@ -245,32 +244,6 @@ function collectAndApplyDeclsForComponentCall(
       return null;
     }
     return { call, suffix };
-  };
-
-  // Resolve an init already rooted at a tracked local to a substituted path.
-  const resolveTrackedInit = (init: AstNode): string | null => {
-    let suffix = '';
-    let current: AstNode = init;
-    while (current.type === 'MemberExpression') {
-      const member = current as unknown as {
-        computed?: boolean;
-        property: AstNode & { name?: string };
-        object: AstNode;
-      };
-      if (member.computed || member.property.type !== 'Identifier') {
-        return null;
-      }
-      suffix = `.${member.property.name}${suffix}`;
-      current = member.object;
-    }
-    if (current.type !== 'Identifier') {
-      return null;
-    }
-    const root = localSubs.get((current as unknown as { name: string }).name);
-    if (root === undefined) {
-      return null;
-    }
-    return root + suffix;
   };
 
   const removeStmt = (stmt: AstNode): void => {
@@ -334,11 +307,11 @@ function collectAndApplyDeclsForComponentCall(
       continue;
     }
 
-    if (localSubs.size === 0) {
+    if (init.type !== 'Identifier') {
       continue;
     }
-    const resolved = resolveTrackedInit(init);
-    if (resolved === null) {
+    const resolved = localSubs.get(init.name);
+    if (resolved === undefined) {
       continue;
     }
 

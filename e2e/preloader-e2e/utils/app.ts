@@ -11,17 +11,28 @@ export const PORT = 4318;
 export const ORIGIN = `https://localhost:${PORT}`;
 
 type Manifest = {
-  core?: string;
   preloader?: string;
   bundleGraphAsset?: string;
   bundles: Record<string, { origins?: string[]; symbols?: string[]; imports?: string[] }>;
-  symbols: Record<string, { ctxName?: string }>;
+  symbols: Record<string, { ctxName?: string; ctxKind?: string; displayName?: string }>;
+  mapping: Record<string, string>;
 };
 
 let manifest: Manifest | undefined;
 
 export const getManifest = (): Manifest =>
   (manifest ||= JSON.parse(readFileSync(join(APP_DIR, 'dist/q-manifest.json'), 'utf8')));
+
+export const getCoreBundle = () => {
+  const { bundles } = getManifest();
+  const coreBundle = Object.keys(bundles).find((file) =>
+    bundles[file].origins?.some((origin) => /\/core(\.prod|\.min)?\.qwik\.mjs$/.test(origin))
+  );
+  if (!coreBundle) {
+    throw new Error('No bundle in q-manifest.json holds core');
+  }
+  return coreBundle;
+};
 
 const SYMBOL_HASH = /_[A-Za-z0-9]{11}\.js$/;
 
@@ -72,6 +83,26 @@ export const chunkHasScopedStyles = (url: string) => chunkHasSymbolOf(url, 'useS
 export const chunkHasComponent = (url: string) => chunkHasSymbolOf(url, 'component$');
 
 export const chunkHasVisibleTask = (url: string) => chunkHasSymbolOf(url, 'useVisibleTask$');
+
+export const chunkHasClickHandler = (url: string) => chunkHasSymbolOf(url, 'onClick$');
+
+export type ChunkKind = 'handler' | 'other-qrl' | 'component';
+
+export const chunkKind = (url: string): ChunkKind | undefined => {
+  const manifest = getManifest();
+  const symbols = (manifest.bundles[bundleFile(url)]?.symbols ?? [])
+    .map((symbol) => manifest.symbols[symbol])
+    .filter((symbol) => !!symbol);
+  if (!symbols.length) {
+    return undefined;
+  }
+  if (symbols.some((symbol) => symbol.ctxKind !== 'function')) {
+    return 'handler';
+  }
+  return symbols.every((symbol) => /^(component|useStyles)/.test(symbol.ctxName ?? ''))
+    ? 'component'
+    : 'other-qrl';
+};
 
 export const chunkHoldsTaskFrom = (url: string, file: string) =>
   (getManifest().bundles[bundleFile(url)]?.origins ?? []).some(

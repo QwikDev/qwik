@@ -620,53 +620,119 @@ describe('qwikloader behavior', () => {
     }
   });
 
-  test.each([
-    ['queues the chunks it imports for a preloader that has not loaded yet', false],
-    ['tells a loaded preloader which chunks it imports', true],
-  ])('%s', async (_title, isPreloaderLoaded) => {
-    const { doc, win } = createLoaderEnvironment(['e:click']);
-    const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
-    const button = createMockElement(container, {
-      'q-e:click': 'core.js#handler##handler.js,other.js',
-    });
-    win.qPreload = isPreloaderLoaded ? vi.fn() : undefined;
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  describe('what it tells the preloader', () => {
+    test.each([
+      ['queues the chunks it imports for a preloader that has not loaded yet', false],
+      ['tells a loaded preloader which chunks it imports', true],
+    ])('%s', async (_title, isPreloaderLoaded) => {
+      const { doc, win } = createLoaderEnvironment(['e:click']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const button = createMockElement(container, {
+        'q-e:click': 'core.js#handler##handler.js,other.js',
+      });
+      win.qPreload = isPreloaderLoaded ? vi.fn() : undefined;
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    try {
-      getSingleListener(doc, 'click').handler(createMockEvent(button));
+      try {
+        getSingleListener(doc, 'click').handler(createMockEvent(button));
 
-      const hint = [['core.js', 'handler.js', 'other.js'], 1];
-      if (isPreloaderLoaded) {
-        expect(win.qPreload).toHaveBeenCalledWith(...hint);
-      } else {
-        expect(win.qPreloadQueue).toEqual([hint]);
+        const hint = [['core.js', 'handler.js', 'other.js'], 1];
+        if (isPreloaderLoaded) {
+          expect(win.qPreload).toHaveBeenCalledWith(...hint);
+        } else {
+          expect(win.qPreloadQueue).toEqual([hint]);
+        }
+        await vi.waitFor(() => {
+          expect(consoleError).toHaveBeenCalled();
+        });
+      } finally {
+        consoleError.mockRestore();
       }
-      await vi.waitFor(() => {
-        expect(consoleError).toHaveBeenCalled();
-      });
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
+    });
 
-  test('leaves the preloader alone when a page lifecycle event imports a chunk', async () => {
-    const { doc, win } = createLoaderEnvironment(['d:qinit']);
-    const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
-    const element = createMockElement(container, { 'q-d:qinit': 'init.js#handler#' });
-    doc.querySelectorAll.mockReturnValue([element]);
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    test('leaves the preloader alone when a page lifecycle event imports a chunk', async () => {
+      const { doc, win } = createLoaderEnvironment(['d:qinit']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const element = createMockElement(container, { 'q-d:qinit': 'init.js#handler#' });
+      doc.querySelectorAll.mockReturnValue([element]);
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    try {
-      doc.readyState = 'complete';
-      getSingleListener(doc, 'readystatechange').handler(createMockEvent(doc, 'readystatechange'));
-      await vi.waitFor(() => {
-        expect(consoleError).toHaveBeenCalled();
-      });
+      try {
+        doc.readyState = 'complete';
+        getSingleListener(doc, 'readystatechange').handler(
+          createMockEvent(doc, 'readystatechange')
+        );
+        await vi.waitFor(() => {
+          expect(consoleError).toHaveBeenCalled();
+        });
 
-      expect(win.qPreloadQueue).toBeUndefined();
-    } finally {
-      consoleError.mockRestore();
-    }
+        expect(win.qPreloadQueue).toBeUndefined();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    test('a user event starts a preloader that has not loaded: a click on a button whose handler is in handler.js calls qPreloadStart', async () => {
+      const { doc, win } = createLoaderEnvironment(['e:click']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const button = createMockElement(container, { 'q-e:click': 'handler.js#handler#' });
+      win.qPreloadStart = vi.fn();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        getSingleListener(doc, 'click').handler(createMockEvent(button));
+
+        expect(win.qPreloadStart).toHaveBeenCalledOnce();
+        await vi.waitFor(() => {
+          expect(consoleError).toHaveBeenCalled();
+        });
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    test("a loaded preloader is not started again: with qPreload defined, a click doesn't call qPreloadStart", async () => {
+      const { doc, win } = createLoaderEnvironment(['e:click']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const button = createMockElement(container, { 'q-e:click': 'handler.js#handler#' });
+      win.qPreload = vi.fn();
+      win.qPreloadStart = vi.fn();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        getSingleListener(doc, 'click').handler(createMockEvent(button));
+
+        expect(win.qPreloadStart).not.toHaveBeenCalled();
+        await vi.waitFor(() => {
+          expect(consoleError).toHaveBeenCalled();
+        });
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    test("a page lifecycle event doesn't start the preloader: qinit on an element with q-d:qinit doesn't call qPreloadStart", async () => {
+      const { doc, win } = createLoaderEnvironment(['d:qinit']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const element = createMockElement(container, { 'q-d:qinit': 'init.js#handler#' });
+      doc.querySelectorAll.mockReturnValue([element]);
+      win.qPreloadStart = vi.fn();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        doc.readyState = 'complete';
+        getSingleListener(doc, 'readystatechange').handler(
+          createMockEvent(doc, 'readystatechange')
+        );
+        await vi.waitFor(() => {
+          expect(consoleError).toHaveBeenCalled();
+        });
+
+        expect(win.qPreloadStart).not.toHaveBeenCalled();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
   });
 
   test('runs an already imported handler at once when only its other chunks differ', async () => {
@@ -733,6 +799,72 @@ describe('qwikloader behavior', () => {
     }
   });
 
+  describe('a qerror listener that fails', () => {
+    const failingChunk = (message: string) =>
+      `data:text/javascript,throw new Error("${message}")#handler#`;
+    const waitForLaterRounds = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    const removeListenersAfter = (qErrorLimit: number, doc: any) => {
+      const dispatchEvent = doc.dispatchEvent.getMockImplementation()!;
+      let qErrorCount = 0;
+      doc.dispatchEvent.mockImplementation((ev: any) => {
+        if (ev.type === 'qerror' && ++qErrorCount > qErrorLimit) {
+          doc.querySelectorAll.mockReturnValue([]);
+        }
+        return dispatchEvent(ev);
+      });
+    };
+
+    const clickWithQErrorListener = async (listenerQrl: string, expectedErrorLogs: number) => {
+      const { doc } = createLoaderEnvironment(['d:qerror', 'e:click']);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const listenerElement = createMockElement(container, { 'q-d:qerror': listenerQrl });
+      doc.querySelectorAll.mockReturnValue([listenerElement]);
+      removeListenersAfter(3, doc);
+      const button = createMockElement(container, { 'q-e:click': failingChunk('click chunk') });
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        getSingleListener(doc, 'click').handler(createMockEvent(button));
+        await vi.waitFor(() => {
+          expect(consoleError.mock.calls.length).toBeGreaterThanOrEqual(expectedErrorLogs);
+        });
+        await waitForLaterRounds();
+
+        return {
+          qErrors: doc.dispatchEvent.mock.calls
+            .map(([ev]: any[]) => ev)
+            .filter((ev: any) => ev.type === 'qerror'),
+          loggedMessages: consoleError.mock.calls.map(([error]: any[]) => error.message),
+        };
+      } finally {
+        doc.querySelectorAll.mockReturnValue([]);
+        consoleError.mockRestore();
+      }
+    };
+
+    test("doesn't fire qerror again when its own chunk fails to load", async () => {
+      const { qErrors, loggedMessages } = await clickWithQErrorListener(
+        failingChunk('listener chunk'),
+        2
+      );
+
+      expect(qErrors).toHaveLength(1);
+      expect(qErrors[0].detail.error.message).toBe('click chunk');
+      expect(loggedMessages).toEqual(['click chunk', 'listener chunk']);
+    });
+
+    test("doesn't fire qerror again when it throws", async () => {
+      const throwingListener =
+        'data:text/javascript,export const handler = () => { throw new Error("listener threw") }#handler#';
+      const { qErrors, loggedMessages } = await clickWithQErrorListener(throwingListener, 2);
+
+      expect(qErrors).toHaveLength(1);
+      expect(qErrors[0].detail.error.message).toBe('click chunk');
+      expect(loggedMessages).toEqual(['click chunk', 'listener threw']);
+    });
+  });
+
   test('falls back to readystatechange while waiting for streamed container data', async () => {
     const { doc } = createLoaderEnvironment(['e:click']);
     const logs: string[] = [];
@@ -762,6 +894,62 @@ describe('qwikloader behavior', () => {
     await flushQueuedTasks();
 
     expect(logs).toEqual(['clicked']);
+  });
+
+  describe('a sync handler held while the page loads', () => {
+    const clickHeldSyncHandler = () => {
+      const env = createLoaderEnvironment(['e:click']);
+      const container = createMockElement(null, {
+        'q:container': 'paused',
+        'q:base': './',
+        'q:instance': 'held',
+      });
+      const link = createMockElement(container, { 'q-e:click': '#0#' });
+      getSingleListener(env.doc, 'click').handler(createMockEvent(link));
+      return env;
+    };
+    const getQErrors = (doc: any) =>
+      doc.dispatchEvent.mock.calls
+        .map(([ev]: any[]) => ev)
+        .filter((ev: any) => ev.type === 'qerror');
+
+    test('is dropped quietly when the load stops before its container is ready: a navigation that cuts off the page fires no qerror', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { doc } = clickHeldSyncHandler();
+
+        // The browser aborts the parser, so qFuncs and the ready command never arrive
+        doc.readyState = 'complete';
+        const listeners = getListeners(doc, 'readystatechange');
+        for (let i = 0; i < listeners.length; i++) {
+          listeners[i]!.handler(createMockEvent(doc, 'readystatechange'));
+        }
+        await flushQueuedTasks();
+
+        expect(getQErrors(doc)).toEqual([]);
+        expect(consoleError).not.toHaveBeenCalled();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    test('is reported when missing once its container is ready: #0 without qFuncs fires qerror sync with sym:0', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { doc, win } = clickHeldSyncHandler();
+
+        win._qwikEv.push(QwikEvContainerReady, 'held');
+        await flushQueuedTasks();
+
+        const qErrors = getQErrors(doc);
+        expect(qErrors).toHaveLength(1);
+        expect(qErrors[0].detail.importError).toBe('sync');
+        expect(qErrors[0].detail.error.message).toBe('sym:0');
+        expect(consoleError).toHaveBeenCalledOnce();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
   });
 
   test('waits only for the streamed container that owns the qready command', async () => {

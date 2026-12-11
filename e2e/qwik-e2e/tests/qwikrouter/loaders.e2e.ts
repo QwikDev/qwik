@@ -10,6 +10,28 @@ test.describe('loaders', () => {
     test.use({ javaScriptEnabled: true });
     tests();
 
+    test('nav() refreshes a retained loader after a hash link', async ({ page }) => {
+      const token = page.locator('#search-cache-token');
+      // Link keeps this attribute until its navigation settles.
+      const navigating = page.locator('[data-navigating]');
+      await page.goto('/qwikrouter-test/loaders/search-cache/alpha/?keep=one&noise=first');
+      await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
+      const firstToken = await token.innerText();
+
+      await page.locator('#link-search-cache-alpha-second').click();
+      await expect(page).toHaveURL(/noise=second$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#link-search-cache-hash').click();
+      await expect(page).toHaveURL(/noise=second#details$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#search-cache-refresh').click();
+      await expect(token).not.toHaveText(firstToken);
+    });
+
     for (const child of [
       { link: 'static', path: 'child', title: 'static child' },
       { link: 'dynamic', path: '42', title: 'child 42' },
@@ -507,15 +529,15 @@ test.describe('loaders', () => {
       await expect(page.locator('#non-blocking-fail')).toHaveText('background-fail');
     });
 
-    test('should not serialize loaders by default and serialize with serializationStrategy: always', async ({
+    test('should serialize small loaders by default and preserve serializationStrategy: always', async ({
       page,
       javaScriptEnabled,
     }) => {
       await page.goto('/qwikrouter-test/loaders-serialization/');
       const stateData = page.locator('script[type="qwik/state"]');
 
-      expect(await stateData.textContent()).not.toContain('some test value');
-      expect(await stateData.textContent()).not.toContain('should not serialize this');
+      expect(await stateData.textContent()).toContain('some test value');
+      expect(await stateData.textContent()).toContain('should not serialize this');
       expect(await stateData.textContent()).toContain('some eager test value');
       expect(await stateData.textContent()).toContain('should serialize this');
 

@@ -1,0 +1,62 @@
+---
+source: packages/optimizer/core/src/test.rs
+assertion_line: 11536
+expression: output
+---
+==INPUT==
+
+
+import { $ } from '@qwik.dev/core';
+
+export const isReady = $((value) => {
+  if (value === null) return!0;
+  if (value === 0) return-1+2;
+  return!1;
+});
+
+============================= test.tsx_isReady_1skNTEdMKZ8.tsx (ENTRY POINT)==
+
+export const isReady_1skNTEdMKZ8 = (value)=>{
+    if (value === null) return !0;
+    if (value === 0) return 1;
+    return !1;
+};
+
+
+Some("{\"version\":3,\"sources\":[\"/user/qwik/src/test.tsx\"],\"names\":[],\"mappings\":\"mCAGyB,CAAC;IACxB,IAAI,UAAU,MAAM,OAAM,CAAC;IAC3B,IAAI,UAAU,GAAG,OAAM;IACvB,OAAM,CAAC;AACT\"}")
+/*
+{
+  "origin": "test.tsx",
+  "name": "isReady_1skNTEdMKZ8",
+  "entry": null,
+  "displayName": "test.tsx_isReady",
+  "hash": "1skNTEdMKZ8",
+  "canonicalFilename": "test.tsx_isReady_1skNTEdMKZ8",
+  "path": "",
+  "extension": "tsx",
+  "parent": null,
+  "ctxKind": "function",
+  "ctxName": "$",
+  "captures": false,
+  "loc": [
+    64,
+    153
+  ],
+  "paramNames": [
+    "value"
+  ]
+}
+*/
+============================= test.tsx ==
+
+import { qrl } from "@qwik.dev/core";
+//
+const q_isReady_1skNTEdMKZ8 = /*#__PURE__*/ qrl(()=>import("./test.tsx_isReady_1skNTEdMKZ8"), "isReady_1skNTEdMKZ8");
+//
+export const isReady = q_isReady_1skNTEdMKZ8;
+
+
+Some("{\"version\":3,\"sources\":[\"/user/qwik/src/test.tsx\"],\"names\":[],\"mappings\":\";;;;AAGA,OAAO,MAAM,gCAIV\"}")
+== DIAGNOSTICS ==
+
+[]

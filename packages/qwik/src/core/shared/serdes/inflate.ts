@@ -20,14 +20,14 @@ import {
   EffectProperty,
   NEEDS_COMPUTATION,
   ComputedSignalFlags,
+  EffectSubscription,
   type AllSignalFlags,
   type AsyncQRL,
   type Consumer,
   type EffectBackRef,
-  type EffectSubscription,
   type StoreFlags,
 } from '../../reactive-primitives/types';
-import type { Task } from '../../use/use-task';
+import { Task } from '../../use/use-task';
 import { SERIALIZABLE_STATE } from '../component.public';
 import { qError, QError } from '../error/error';
 import { JSXNodeImpl } from '../jsx/jsx-node';
@@ -35,12 +35,19 @@ import { Fragment, Props } from '../jsx/jsx-runtime';
 import { PropsProxy } from '../jsx/props-proxy';
 import { isServerPlatform } from '../platform/platform';
 import type { QRLInternal } from '../qrl/qrl-class';
+import { isQrl } from '../qrl/qrl-utils';
 import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
 import { registerSingleton } from '../singletons';
-import { allocate, beginDeserialization, endDeserialization, resolvers } from './allocate';
+import {
+  allocate,
+  beginDeserialization,
+  endDeserialization,
+  resolvers,
+  toRootId,
+} from './allocate';
 import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
@@ -91,6 +98,10 @@ export const inflate = (
   }
 };
 
+let itemSteps = 0;
+/** A yield climbs every enclosing generator, so items yield only once in 64. */
+const isYieldStep = () => (itemSteps = (itemSteps + 1) & 63) === 0;
+
 function* eagerDeserializeArrayIterator(
   container: DeserializeContainer,
   data: unknown[],
@@ -98,7 +109,9 @@ function* eagerDeserializeArrayIterator(
 ): Generator<void, unknown[], void> {
   for (let i = 0; i < data.length; i += 2) {
     output[i / 2] = yield* deserializeDataIterator(container, data[i] as TypeIds, data[i + 1]);
-    yield;
+    if (isYieldStep()) {
+      yield;
+    }
   }
   return output;
 }
@@ -124,7 +137,7 @@ export function* eagerDeserializeStateIterator(
     return output[index];
   };
 
-  container.$getObjectById$ = (id) => allocateRoot(typeof id === 'string' ? parseInt(id, 10) : id);
+  container.$getObjectById$ = (id) => allocateRoot(toRootId(id));
   try {
     for (let i = 0; i < length; i++) {
       allocateRoot(i);
@@ -174,23 +187,76 @@ function* inflateIterator(
     // Already processed
     return;
   }
-  if (typeId === TypeIds.Object && data !== EMPTY_OBJECT_PAYLOAD && !Array.isArray(data)) {
-    throw new Error('Invalid Object payload');
-  }
   const serializedPayload =
     __EXPERIMENTAL__.pendingBoundary && container.$streamingObjectRefs$ ? data : undefined;
+  if (
+    typeId === TypeIds.ComputedSignal ||
+    typeId === TypeIds.AsyncSignal ||
+    typeId === TypeIds.SerializerSignal
+  ) {
+    keepOwnerSeqAsRootId(container, typeId, data as unknown[]);
+  }
   // Restore the complex data, special case for Array
   if (typeId !== TypeIds.Array && Array.isArray(data)) {
     data = yield* eagerDeserializeArrayIterator(container, data);
   }
+  yield* inflateRestoredIterator(container, target, typeId, data);
+  if (
+    __EXPERIMENTAL__.pendingBoundary &&
+    container.$streamingObjectRefs$ &&
+    Array.isArray(serializedPayload)
+  ) {
+    // Late references need original positions after application mutations.
+    const payload = (typeId === TypeIds.Array ? target : data) as unknown[];
+    let references: object[] | undefined;
+    for (let i = 0; i < payload.length; i++) {
+      if (serializedPayload[i * 2] === TypeIds.RootRef) {
+        continue;
+      }
+      const value = payload[i];
+      if (isObject(value) || typeof value === 'function') {
+        (references ||= [])[i] = value;
+      }
+    }
+    if (references) {
+      container.$streamingObjectRefs$.set(target as object, references);
+    }
+  }
+}
+
+/** Fills `target` from its payload, whose items are already restored. */
+export const inflateRestored = (
+  container: DeserializeContainer,
+  target: unknown,
+  typeId: TypeIds,
+  data: unknown
+): void => {
+  const iterator = inflateRestoredIterator(container, target, typeId, data);
+  while (!iterator.next().done) {
+    // Run synchronously.
+  }
+};
+
+function* inflateRestoredIterator(
+  container: DeserializeContainer,
+  target: unknown,
+  typeId: TypeIds,
+  data: unknown
+): Generator<void, void, void> {
   switch (typeId) {
     case TypeIds.Array:
-      // Arrays are special, we need to fill the array in place
-      yield* eagerDeserializeArrayIterator(container, data as unknown[], target as unknown[]);
+      // Only JSON state has arrays left to fill here; binary-only builds drop this.
+      if (!(__EXPERIMENTAL__.binaryState && !qTest)) {
+        // Arrays are special, we need to fill the array in place
+        yield* eagerDeserializeArrayIterator(container, data as unknown[], target as unknown[]);
+      }
       break;
     case TypeIds.Object:
       if (data === EMPTY_OBJECT_PAYLOAD) {
         break;
+      }
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Object']);
       }
       for (let i = 0; i < (data as any[]).length; i += 2) {
         const key = (data as unknown[])[i];
@@ -202,20 +268,30 @@ function* inflateIterator(
       }
       break;
     case TypeIds.Set: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Set']);
+      }
       const set = target as Set<unknown>;
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
         set.add(d[i]);
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
     case TypeIds.Map: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Map']);
+      }
       const map = target as Map<unknown, unknown>;
       const d = data as any[];
       for (let i = 0; i < d.length; i++) {
         map.set(d[i++], d[i]);
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -235,6 +311,9 @@ function* inflateIterator(
       break;
     }
     case TypeIds.Error: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['Error']);
+      }
       const d = data as string[];
       (target as Error).message = d[0] as string;
       for (let i = 1; i < d.length; i += 2) {
@@ -243,7 +322,9 @@ function* inflateIterator(
         if (isSafeObjectKV(key, value)) {
           (target as any)[key] = value;
         }
-        yield;
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -293,6 +374,7 @@ function* inflateIterator(
         unknown?,
         number?,
         number?,
+        number?,
       ];
       asyncSignal.$computeQrl$ = d[0] as AsyncQRL<unknown>;
       if (d[1]) {
@@ -315,7 +397,7 @@ function* inflateIterator(
         asyncSignal.$untrackedPending$ = true;
       }
 
-      const hasValue = d.length > 6;
+      const hasValue = d.length > 6 && d[6] !== _UNINITIALIZED;
       if (hasValue) {
         asyncSignal.$untrackedValue$ = d[6];
       }
@@ -329,6 +411,7 @@ function* inflateIterator(
         asyncSignal.$jobs$ = [];
       }
       asyncSignal.$timeoutMs$ = (d[8] ?? 0) as number;
+      asyncSignal.$ownerSeq$ = d[9];
       restoreEffectBackRefForEffects(asyncSignal.$effects$, asyncSignal);
       restoreEffectBackRefForEffects(asyncSignal.$loadingEffects$, asyncSignal);
       restoreEffectBackRefForEffects(asyncSignal.$errorEffects$, asyncSignal);
@@ -338,7 +421,16 @@ function* inflateIterator(
     case TypeIds.SerializerSignal:
     case TypeIds.ComputedSignal: {
       const computed = target as ComputedSignalImpl<unknown>;
-      const d = data as [QRLInternal<() => {}>, EffectSubscription[] | undefined, unknown?];
+      const d = data as [
+        QRLInternal<() => {}>,
+        EffectSubscription[] | undefined,
+        unknown?,
+        number?,
+      ];
+      // A forged object here would have its own `resolve` called below
+      if (!isQrl(d[0])) {
+        throw qError(QError.invalidSerializedPayload, ['ComputedSignal']);
+      }
       computed.$computeQrl$ = d[0];
       /**
        * If we try to compute value and the qrl is not resolved, then system throws an error with
@@ -352,7 +444,7 @@ function* inflateIterator(
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }
-      const hasValue = d.length > 2;
+      const hasValue = d.length > 2 && d[2] !== _UNINITIALIZED;
       if (hasValue) {
         computed.$untrackedValue$ = d[2];
       }
@@ -361,15 +453,27 @@ function* inflateIterator(
         // The serialized signal is always left invalid so it can recreate the custom object
         computed.$flags$ &= ~ComputedSignalFlags.INVALID;
       }
+      computed.$ownerSeq$ = d[3];
       restoreEffectBackRefForEffects(computed.$effects$, computed);
       break;
     }
     case TypeIds.FormData: {
+      if (!Array.isArray(data)) {
+        throw qError(QError.invalidSerializedPayload, ['FormData']);
+      }
       const formData = target as FormData;
       const d = data as any[];
-      for (let i = 0; i < d.length; i++) {
-        formData.append(d[i++], d[i]);
-        yield;
+      for (let i = 0; i < d.length; i += 2) {
+        const name = d[i];
+        const value = d[i + 1];
+        // Anything else is turned into a string by append, at a cost the input does not show.
+        if (typeof name !== 'string' || typeof value !== 'string') {
+          throw new Error('Invalid FormData payload');
+        }
+        formData.append(name, value);
+        if (isYieldStep()) {
+          yield;
+        }
       }
       break;
     }
@@ -400,6 +504,10 @@ function* inflateIterator(
         // Do not let JSXNodeImpl constructor normalize {} to EMPTY_OBJ/null.
         owner.varProps = d[1];
         owner.constProps = d[2];
+      }
+      // Any other owner, such as the shared Fragment, would keep the proxy for good
+      if (!(owner instanceof JSXNodeImpl)) {
+        throw qError(QError.invalidSerializedPayload, ['PropsProxy']);
       }
       owner._proxy ||= propsProxy;
       propsProxy[_OWNER] = owner;
@@ -458,7 +566,7 @@ function* inflateIterator(
       const buf = atob(data as string);
       for (let j = 0; j < buf.length; j++) {
         bytes[j] = buf.charCodeAt(j);
-        if ((j & 31) === 31) {
+        if ((j & 31) === 31 && isYieldStep()) {
           yield;
         }
       }
@@ -466,7 +574,9 @@ function* inflateIterator(
     }
     case TypeIds.Store: {
       const store = unwrapStore(target) as object;
-      const storeTarget = container.$pendingStoreTargets$!.get(store);
+      // Only JSON state leaves a store's target pending; binary-only builds drop this.
+      const storeTarget =
+        !(__EXPERIMENTAL__.binaryState && !qTest) && container.$pendingStoreTargets$!.get(store);
       if (storeTarget) {
         container.$pendingStoreTargets$!.delete(store);
         yield* inflateIterator(container, store, storeTarget.t, storeTarget.v);
@@ -480,27 +590,6 @@ function* inflateIterator(
     }
     default:
       throw qError(QError.serializeErrorNotImplemented, [typeId]);
-  }
-  if (
-    __EXPERIMENTAL__.pendingBoundary &&
-    container.$streamingObjectRefs$ &&
-    Array.isArray(serializedPayload)
-  ) {
-    // Late references need original positions after application mutations.
-    const payload = (typeId === TypeIds.Array ? target : data) as unknown[];
-    let references: object[] | undefined;
-    for (let i = 0; i < payload.length; i++) {
-      if (serializedPayload[i * 2] === TypeIds.RootRef) {
-        continue;
-      }
-      const value = payload[i];
-      if (isObject(value) || typeof value === 'function') {
-        (references ||= [])[i] = value;
-      }
-    }
-    if (references) {
-      container.$streamingObjectRefs$.set(target as object, references);
-    }
   }
 }
 
@@ -539,12 +628,39 @@ export function inflateWrappedSignalValue(signal: WrappedSignalImpl<unknown>) {
   }
 }
 
+/**
+ * Swaps a signal's owner ref for its root id, so restoring the signal leaves that seq alone. An
+ * owner seq that was not serialized becomes -1, which no root has.
+ */
+function keepOwnerSeqAsRootId(
+  container: DeserializeContainer,
+  typeId: TypeIds,
+  data: unknown[]
+): void {
+  const ownerAt = (typeId === TypeIds.AsyncSignal ? 9 : 3) * 2;
+  if (data.length <= ownerAt) {
+    return;
+  }
+  const ref = data[ownerAt + 1] as number;
+  data[ownerAt + 1] = Number(
+    data[ownerAt] === TypeIds.ForwardRef ? container.$getForwardRef$(ref) : ref
+  );
+  data[ownerAt] = TypeIds.Plain;
+}
+
 function restoreEffectBackRefForConsumer(effect: EffectSubscription): void {
   const isServerSide = qTest ? isServerPlatform() : isServer;
   const consumerBackRef = effect.consumer as BackRef;
   if (isServerSide && !consumerBackRef) {
     // on browser, we don't serialize for example VNodes, so then on server side we don't have consumer
     return;
+  }
+  if (
+    !(consumerBackRef instanceof Task) &&
+    !(consumerBackRef instanceof SignalImpl) &&
+    !vnode_isVNode(consumerBackRef)
+  ) {
+    throw qError(QError.invalidSerializedPayload, ['effect consumer']);
   }
   consumerBackRef[_EFFECT_BACK_REF] ||= new Map();
   consumerBackRef[_EFFECT_BACK_REF].set(effect.property, effect);
@@ -556,6 +672,9 @@ function restoreEffectBackRefForEffects(
 ): void {
   if (effects) {
     for (const effect of effects) {
+      if (!(effect instanceof EffectSubscription)) {
+        throw qError(QError.invalidSerializedPayload, ['effect subscription']);
+      }
       effect.backRef ||= new Set();
       effect.backRef.add(consumer);
     }

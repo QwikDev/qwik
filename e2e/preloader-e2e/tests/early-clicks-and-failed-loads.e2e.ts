@@ -4,7 +4,9 @@ import {
   chunkComesFrom,
   chunkHoldsModule,
   chunkHoldsSegmentsFrom,
+  getCoreBundle,
   getManifest,
+  labelRequest,
   ORIGIN,
 } from '../utils/app';
 import {
@@ -12,12 +14,14 @@ import {
   NAVIGATION_SOURCES,
   SHARED_HELPER,
   STREAMING,
+  VISIBLE_ABOVE,
   type Fixture,
 } from '../utils/fixtures';
 import {
   chunksHintedAtHighestPriority,
   countRoundTrips,
   createGate,
+  maxSpeculativeInFlight,
   preloaderLinks,
   recordPreloadHints,
   recordSpeculativePreloads,
@@ -59,7 +63,7 @@ const DOCS_LAYOUT_SOURCES = [
   'src/components/fixtures/navigation/docs-sidebar.tsx',
 ];
 
-const coreUrl = () => `${ORIGIN}/build/${getManifest().core}`;
+const coreUrl = () => `${ORIGIN}/build/${getCoreBundle()}`;
 const preloaderUrl = () => `${ORIGIN}/build/${getManifest().preloader}`;
 const bundleGraphUrl = () => `${ORIGIN}/${getManifest().bundleGraphAsset}`;
 
@@ -352,27 +356,187 @@ const loadASlowImage = (page: Page) =>
 
 const pageHasLoaded = (page: Page) => page.evaluate(() => document.readyState === 'complete');
 
+const clickBeforeLoad = async (
+  page: Page,
+  trigger: () => Promise<unknown>,
+  result: Fixture,
+  options: { from?: Fixture; withSpeculativePreloads?: boolean } = {}
+) => {
+  await loadASlowImage(page);
+  return clickWhileLoading(page, [SLOW_IMAGE], trigger, result, {
+    onceTheRestHasLoaded: true,
+    ...options,
+  });
+};
+
+const MAX_IDLE_PRELOADS = 3;
+const WITH_SPECULATIVE_PRELOADS = {
+  from: {
+    ...CONDITIONAL_ALL,
+    path: `${CONDITIONAL_ALL.path}?maxIdlePreloads=${MAX_IDLE_PRELOADS}`,
+  },
+  withSpeculativePreloads: true,
+};
+
+const TASK_CHAIN = fixtureById('single/task-chain');
+const FILLERS_IN_VIEW = 20;
+
 test.describe('click before the page has finished loading', () => {
-  test('a slow image holds back the load event: the click shows its result in 11 round trips, over the cap of 2', async ({
+  test('a click before load is preloaded like one after it: with a slow image holding load back, the click shows its result in 2 round trips', async ({
     page,
   }) => {
-    await loadASlowImage(page);
     const {
       gate,
       startupPiece: slowImage,
       roundTrips,
-    } = await clickWhileLoading(page, [SLOW_IMAGE], clickConditional(page), CONDITIONAL_ALL, {
-      onceTheRestHasLoaded: true,
-    });
+    } = await clickBeforeLoad(page, clickConditional(page), CONDITIONAL_ALL);
     const hadLoaded = await pageHasLoaded(page);
     await releaseAll(gate, slowImage);
     await attachRoundTrips('round-trips.txt', roundTrips);
     expect(hadLoaded).toBe(false);
-    expectRoundTrips(roundTrips, {
-      roundTrips: 11,
-      reason:
-        'over the cap on main: the preloader only starts after the load event, so until then each chunk is only found once the one before it has loaded',
+    expectRoundTrips(roundTrips);
+  });
+
+  test('a Link click before load is preloaded like one after it: with a slow image holding load back, the new page shows in 1 round trip', async ({
+    page,
+  }) => {
+    const {
+      gate,
+      startupPiece: slowImage,
+      roundTrips,
+    } = await clickBeforeLoad(
+      page,
+      () => fixtureRoot(page, FROM_OFF).locator('[data-testid=link-tree]').click(),
+      TO_TREE
+    );
+    const hadLoaded = await pageHasLoaded(page);
+    await releaseAll(gate, slowImage);
+    await attachRoundTrips('round-trips.txt', roundTrips);
+    expect(hadLoaded).toBe(false);
+    expect.soft(roundTrips).toHaveLength(1);
+  });
+
+  test('no speculative preload goes out before load: after an early click, every modulepreload added before load is highest priority', async ({
+    page,
+  }) => {
+    const { gate, startupPiece: slowImage } = await clickBeforeLoad(
+      page,
+      clickConditional(page),
+      CONDITIONAL_ALL,
+      WITH_SPECULATIVE_PRELOADS
+    );
+    await waitForNetworkIdle(page, () => releaseAll(gate));
+    const hadLoaded = await pageHasLoaded(page);
+    const linksBeforeLoad = await preloaderLinks(page);
+    await releaseAll(gate, slowImage);
+    expect(hadLoaded).toBe(false);
+    expect(linksBeforeLoad.length).toBeGreaterThan(0);
+    expect(linksBeforeLoad.filter((link) => link.speculative)).toEqual([]);
+  });
+
+  test(`speculative preloads start after load: once the slow image arrives, they go out with at most ${MAX_IDLE_PRELOADS} in flight (maxIdlePreloads=${MAX_IDLE_PRELOADS})`, async ({
+    page,
+  }) => {
+    const { gate, startupPiece: slowImage } = await clickBeforeLoad(
+      page,
+      clickConditional(page),
+      CONDITIONAL_ALL,
+      WITH_SPECULATIVE_PRELOADS
+    );
+    await waitForNetworkIdle(
+      page,
+      async () => {
+        await releaseAll(gate, slowImage);
+        await page.waitForFunction(() => document.readyState === 'complete');
+      },
+      1500
+    );
+    const speculative = (await preloaderLinks(page)).filter((link) => link.speculative);
+    expect(speculative.length).toBeGreaterThan(0);
+    expect(await maxSpeculativeInFlight(page)).toBe(MAX_IDLE_PRELOADS);
+  });
+
+  test("a visible task doesn't start the preloader: with one in view, no click and load held back, window.qPreload stays undefined", async ({
+    page,
+  }) => {
+    await loadASlowImage(page);
+    const gate = await createGate(page);
+    gate.holdWhilePassing = (url) => url === SLOW_IMAGE;
+    await page.goto(VISIBLE_ABOVE.path, { waitUntil: 'commit' });
+    await expectResult(page, VISIBLE_ABOVE);
+    const hadLoaded = await pageHasLoaded(page);
+    const preloader = await page.evaluate(() => typeof (window as any).qPreload);
+    await releaseAll(gate);
+    expect(hadLoaded).toBe(false);
+    expect(preloader).toBe('undefined');
+  });
+
+  test('an early start loads nothing twice: an early click, then load, makes one request for the preloader and one for the bundle graph', async ({
+    page,
+  }) => {
+    const requested: string[] = [];
+    page.on('request', (request) => requested.push(request.url()));
+    const { gate, startupPiece: slowImage } = await clickBeforeLoad(
+      page,
+      clickConditional(page),
+      CONDITIONAL_ALL
+    );
+    await waitForNetworkIdle(page, async () => {
+      await releaseAll(gate, slowImage);
+      await page.waitForFunction(() => document.readyState === 'complete');
     });
+    expect(requested.filter((url) => url === preloaderUrl())).toHaveLength(1);
+    expect(requested.filter((url) => url === bundleGraphUrl())).toHaveLength(1);
+  });
+
+  test("handlers in view are still preloaded first after an early start: an early click, then load: the in-view button's handler goes out before the off-screen one", async ({
+    page,
+  }) => {
+    const { gate, startupPiece: slowImage } = await clickBeforeLoad(
+      page,
+      clickTrigger(page, TASK_CHAIN),
+      TASK_CHAIN,
+      { withSpeculativePreloads: true }
+    );
+    await waitForNetworkIdle(
+      page,
+      async () => {
+        await releaseAll(gate, slowImage);
+        await page.waitForFunction(() => document.readyState === 'complete');
+      },
+      1500
+    );
+    const fillerHandlers = (await preloaderLinks(page))
+      .filter((link) => link.speculative)
+      .map((link) => labelRequest(link.href).match(/collapsible-(\d+)\.tsx_.*_q_e_click/))
+      .filter((match) => match !== null)
+      .map((match) => Number(match[1]));
+    const lastInView = Math.max(
+      -1,
+      ...fillerHandlers.map((n, index) => (n <= FILLERS_IN_VIEW ? index : -1))
+    );
+    const firstOffScreen = fillerHandlers.findIndex((n) => n > FILLERS_IN_VIEW);
+    expect(lastInView).toBeGreaterThanOrEqual(0);
+    expect(firstOffScreen).toBeGreaterThanOrEqual(0);
+    expect(lastInView).toBeLessThan(firstOffScreen);
+  });
+
+  test('a page with no start still answers the click: with qPreloadStart removed, the click shows its result', async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(window, 'qPreloadStart', { get: () => undefined, set: () => {} })
+    );
+    await loadASlowImage(page);
+    const gate = await createGate(page);
+    gate.holdWhilePassing = (url) => url === SLOW_IMAGE;
+    await page.goto(withoutSpeculativePreloads(CONDITIONAL_ALL.path), { waitUntil: 'commit' });
+    await waitForQwikloader(page);
+    await clickConditional(page)();
+    await expectResult(page, CONDITIONAL_ALL);
+    const hadLoaded = await pageHasLoaded(page);
+    await releaseAll(gate);
+    expect(hadLoaded).toBe(false);
   });
 });
 
@@ -400,7 +564,7 @@ test.describe('early click that needs the bundle graph', () => {
     });
   }
 
-  test('navigation: once the preloader, core and the bundle graph are loaded, the new page shows in 2 round trips', async ({
+  test('navigation: once the preloader, core and the bundle graph are loaded, the new page shows in 1 round trip', async ({
     page,
   }) => {
     const startupUrls = everyStartupPiece();
@@ -413,7 +577,7 @@ test.describe('early click that needs the bundle graph', () => {
     );
     await releaseAll(gate, startupPiece);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTripsAfterStartup(roundTrips, startupUrls));
+    expect.soft(roundTripsAfterStartup(roundTrips, startupUrls)).toHaveLength(1);
   });
 });
 
@@ -466,24 +630,45 @@ test.describe('early click on a handler with static imports', () => {
   });
 });
 
-test.describe('click while the page is still streaming', () => {
-  test("the handler's chunk is requested before the stream ends, and the handler runs once it has", async ({
-    page,
-  }) => {
-    const requests: string[] = [];
-    page.on('request', (request) => requests.push(request.url()));
-    await page.goto(STREAMING.path, { waitUntil: 'commit' });
-    try {
-      await fixtureRoot(page, STREAMING).locator('[data-testid=trigger]').click();
-      await expect
-        .poll(() => requests.filter((url) => chunkComesFrom(url, STREAMING.sources)).length)
-        .toBeGreaterThan(0);
-      await expect(page.locator('[data-testid=stream-end]')).toHaveCount(0);
-      await expect(fixtureResult(page, STREAMING)).not.toHaveAttribute('data-done');
-    } finally {
-      await page.request.get(`${ORIGIN}/streaming/release/`);
-    }
-    await expectResult(page, STREAMING);
+test.describe('streaming pages', () => {
+  // Each test releases every held stream, so they must not overlap.
+  test.describe.configure({ mode: 'default' });
+
+  test.describe('page still streaming', () => {
+    test('core is requested once the page has a handler, before the stream ends', async ({
+      page,
+    }) => {
+      const requests: string[] = [];
+      page.on('request', (request) => requests.push(request.url()));
+      await page.goto(STREAMING.path, { waitUntil: 'commit' });
+      try {
+        await expect.poll(() => requests).toContain(coreUrl());
+        await expect(page.locator('[data-testid=stream-end]')).toHaveCount(0);
+      } finally {
+        await page.request.get(`${ORIGIN}/streaming/release/`);
+      }
+    });
+  });
+
+  test.describe('click while the page is still streaming', () => {
+    test("the handler's chunk is requested before the stream ends, and the handler runs once it has", async ({
+      page,
+    }) => {
+      const requests: string[] = [];
+      page.on('request', (request) => requests.push(request.url()));
+      await page.goto(STREAMING.path, { waitUntil: 'commit' });
+      try {
+        await fixtureRoot(page, STREAMING).locator('[data-testid=trigger]').click();
+        await expect
+          .poll(() => requests.filter((url) => chunkComesFrom(url, STREAMING.sources)).length)
+          .toBeGreaterThan(0);
+        await expect(page.locator('[data-testid=stream-end]')).toHaveCount(0);
+        await expect(fixtureResult(page, STREAMING)).not.toHaveAttribute('data-done');
+      } finally {
+        await page.request.get(`${ORIGIN}/streaming/release/`);
+      }
+      await expectResult(page, STREAMING);
+    });
   });
 });
 

@@ -86,6 +86,8 @@ The optimal solution is somewhere in the middle. We want to have a small number 
 
 The good news is that with Qwik you are in full control of which symbol goes into which chunk. Normally breaking up your application for lazy loading requires the developer to write dynamic imports and re-factor the code. In Qwik, all `$()` are potential lazy load locations, all that is needed is to inform the bundler how to distribute the symbols.
 
+If you don't know yet which dependency is making a chunk big, the [Debugging](/docs/(qwikrouter)/guides/debugging/index.mdx) guide shows how to visualize the bundle and find it.
+
 ## `qwikVite()` Plugin
 
 `qwikVite()` plugin inside your `vite.config.ts` controls the symbol distribution. Normally the `entryStrategy` is set to `smart` which allows the Qwik to make heuristic guesses as to how the symbols should be lazy loaded. But it is possible to override the heuristic by providing `manual` configuration like this in `vite.config.ts` file:

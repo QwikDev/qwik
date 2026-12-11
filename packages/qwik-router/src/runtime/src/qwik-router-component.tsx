@@ -134,6 +134,8 @@ import {
   type ViewTransition,
 } from './view-transition';
 
+const LEFT_PAGE_PRIORITY = 0.6;
+
 declare const window: ClientSPAWindow;
 
 /**
@@ -673,6 +675,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       if (isBrowser) {
         // Prefetch bundles; loader signals fetch navigation data below.
         prefetchRoute(dest, false, 1, manifestHash, true, routeLocation.url);
+        if (!isSamePath(dest, routeLocation.url)) {
+          prefetchRoute(routeLocation.url, false, LEFT_PAGE_PRIORITY, manifestHash, true, dest);
+        }
       }
 
       navResolver.p = new Promise<void>((resolve) => {
@@ -872,7 +877,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         prevUrl,
         navCountBefore,
         action ? (actionLoaderHashes ?? null) : undefined,
-        action ?? navigation
+        action ?? navigation,
+        navigation.forceReload
       );
       // Trigger loader signals to fetch data for the new route. No await —
       // we want to render ASAP. Loaders update the page when they resolve.

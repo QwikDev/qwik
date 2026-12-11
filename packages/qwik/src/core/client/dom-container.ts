@@ -5,6 +5,7 @@ import type { QRLInternal } from '../../server/qwik-types';
 import { assertTrue } from '../shared/error/assert';
 import { QError, qError } from '../shared/error/error';
 import {
+  dispatchQrlImportError,
   ERROR_CONTEXT,
   CatchPhase,
   fireOnError,
@@ -14,11 +15,16 @@ import {
   toBoundaryError,
 } from '../shared/error/error-handling';
 import type { CatchInfo } from '../shared/error/error-handling';
+import { isQrlImportError } from '../shared/qrl/qrl-class';
 import type { QRL } from '../shared/qrl/qrl.public';
-import { wrapDeserializerProxy } from '../shared/serdes/deser-proxy';
-import { eagerDeserializeStateIterator } from '../shared/serdes/inflate';
+import {
+  peekRestoredRoot,
+  wrapBinaryStateProxy,
+  wrapDeserializerProxy,
+} from '../shared/serdes/deser-proxy';
 import { getObjectById, parseQRL } from '../shared/serdes/index';
 import { preprocessStateIterator } from '../shared/serdes/preprocess-state';
+import { BinaryStateReader, isBinaryState } from '../shared/serdes/binary-state';
 import { _SharedContainer } from '../shared/shared-container';
 import {
   QContainerValue,
@@ -37,11 +43,12 @@ import {
   QContainerAttr,
   QContainerSelector,
   QCtxAttr,
+  QHmrAttr,
+  QHmrEvent,
   QInstanceAttr,
   QLocaleAttr,
   QManifestHashAttr,
   QScopedStyle,
-  QStatePrewarmAttr,
   QStatePatchAttrSelector,
   QStateStreamAttr,
   QStyle,
@@ -78,6 +85,7 @@ import {
 } from './types';
 import { mapArray_get, mapArray_has, mapArray_set } from './util-mapArray';
 import {
+  vnode_getDomParent,
   vnode_getProp,
   vnode_isElementVNode,
   vnode_isProjection,
@@ -165,6 +173,8 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   // Preserve unrooted references across shell mutations until streaming finishes.
   declare $streamingObjectRefs$: WeakMap<object, object[]> | undefined;
 
+  /** The reader of binary state, kept while state patches can still arrive. */
+  private $binaryStateReader$: BinaryStateReader | null = null;
   private $rawStateData$: unknown[];
   private $stateData$: unknown[];
   private $rootForwardRefs$: Array<number | string> | null = null;
@@ -221,14 +231,20 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
         this.$streamingObjectRefs$ = new WeakMap();
         this.document.qProcessOOOS ||= getOutOfOrderStreamingScript;
       }
-      this.$rawStateData$ = JSON.parse(rootState.textContent!);
-      yield* preprocessStateIterator(this.$rawStateData$, this);
-      this.$rootForwardRefs$ = this.$forwardRefs$;
-      const rootCount = this.$rawStateData$.length / 2;
-      const statePrewarm = element.getAttribute(QStatePrewarmAttr);
-      if (statePrewarm !== null && rootCount > 0 && rootCount >= Number(statePrewarm)) {
-        this.$stateData$ = yield* eagerDeserializeStateIterator(this, this.$rawStateData$);
+      const stateText = rootState.textContent!;
+      // With the feature on, state is binary; only tests also hand the reader JSON state.
+      if (__EXPERIMENTAL__.binaryState && (!qTest || isBinaryState(stateText))) {
+        const reader = new BinaryStateReader(stateText);
+        if (__EXPERIMENTAL__.pendingBoundary && this.$streamingObjectRefs$) {
+          this.$binaryStateReader$ = reader;
+          reader.$restoredByOffset$ = new Map();
+        }
+        this.$rootForwardRefs$ = this.$forwardRefs$ = reader.$forwardRefs$;
+        this.$stateData$ = wrapBinaryStateProxy(this, reader);
       } else {
+        this.$rawStateData$ = JSON.parse(stateText);
+        yield* preprocessStateIterator(this.$rawStateData$, this);
+        this.$rootForwardRefs$ = this.$forwardRefs$;
         this.$stateData$ = wrapDeserializerProxy(this, this.$rawStateData$) as unknown[];
       }
     }
@@ -248,13 +264,34 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
       this.$streamingObjectRefs$ = undefined;
     }
     this.vNodeLocate = () => null as any;
+    if (__EXPERIMENTAL__.binaryState && this.$binaryStateReader$) {
+      this.$binaryStateReader$.$restoredByOffset$ = null;
+      this.$binaryStateReader$ = null;
+    }
     this.$rawStateData$.length = 0;
-    this.$stateData$.length = 0;
+    // The binary state proxy holds the reader and its script text.
+    this.$stateData$ = [];
     this.$getObjectById$ = () => undefined;
     const el = this.element;
     el.qContainer = undefined;
+    if (isDev && el.hasAttribute(QHmrAttr)) {
+      el.removeAttribute(QHmrAttr);
+      delete (el as QElement)._qDispatch?.[QHmrEvent];
+    }
     el.qVnodeData = undefined;
     el.qVNodeRefs = undefined;
+    if (__EXPERIMENTAL__.binaryState) {
+      const qDocument = el.ownerDocument as QDocument;
+      const tables = qDocument.qVNodeTables;
+      const slots = el.qVNodeTableSlots;
+      for (let i = 0; tables && slots && i < slots.length; i++) {
+        tables[slots[i]] = [];
+        (qDocument.qVNodeFreeSlots ||= []).push(slots[i]);
+      }
+      el.qVNodeTableSlots = undefined;
+      el.qDecodedVNodeScripts = undefined;
+      el.qVNodeSourceSlots = undefined;
+    }
     if (__EXPERIMENTAL__.pendingBoundary) {
       el.qSegmentVnodeData = undefined;
     }
@@ -265,6 +302,10 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
     const hasContainers = document.querySelector(QContainerSelector) !== null;
     if (!hasContainers) {
       document.qVNodeData = undefined!;
+      if (__EXPERIMENTAL__.binaryState) {
+        document.qVNodeTables = undefined;
+        document.qVNodeFreeSlots = undefined;
+      }
       document.qVNodeDataStarted = undefined;
       document.qVNodeDataReady = undefined;
       document.qVNodeDataState = undefined;
@@ -314,7 +355,11 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
       // Its reader stays subscribed and reruns once the value arrives.
       return;
     }
-    if (qDev && host) {
+    if (isQrlImportError(err)) {
+      dispatchQrlImportError((host && vnode_getDomParent(host, true)) || this.element, err);
+      return;
+    }
+    if (qDev) {
       handleDevError(this, err, host);
     }
     if (!__EXPERIMENTAL__.catchBoundary) {
@@ -458,6 +503,10 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   $getObjectById$ = (id: number | string): unknown => {
     return getObjectById(id, this.$stateData$);
   };
+
+  $peekObjectById$(id: number): unknown {
+    return peekRestoredRoot(this.$rawStateData$, id);
+  }
 
   $getForwardRef$(id: number): number | string | undefined {
     return this.$rootForwardRefs$?.[id];

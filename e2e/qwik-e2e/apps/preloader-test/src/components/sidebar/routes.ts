@@ -282,6 +282,16 @@ export const routes = [
   },
   {
     group: 'other',
+    href: '/conditional-chain/',
+    label: 'conditional chain',
+  },
+  {
+    group: 'other',
+    href: '/read-only-store/',
+    label: 'read-only store',
+  },
+  {
+    group: 'other',
     href: '/streaming/',
     label: 'click while streaming',
   },
@@ -309,6 +319,11 @@ export const routes = [
     group: 'speculative',
     href: '/speculative/heavy/',
     label: 'heavy chunk',
+  },
+  {
+    group: 'speculative',
+    href: '/speculative/in-view/',
+    label: 'in view, off screen first',
   },
   {
     group: 'navigation',

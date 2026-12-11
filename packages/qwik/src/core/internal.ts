@@ -60,11 +60,7 @@ export { SignalImpl as _SignalImpl } from './reactive-primitives/impl/signal-imp
 export { ComputedSignalImpl as _ComputedSignalImpl } from './reactive-primitives/impl/computed-signal-impl';
 export { WrappedSignalImpl as _WrappedSignalImpl } from './reactive-primitives/impl/wrapped-signal-impl';
 export { SerializerSignalImpl as _SerializerSignalImpl } from './reactive-primitives/impl/serializer-signal-impl';
-export {
-  _markSignalAsExternallyOwned,
-  isSerializerObj as _isSerializerObj,
-  isSignal,
-} from './reactive-primitives/utils';
+export { isSerializerObj as _isSerializerObj, isSignal } from './reactive-primitives/utils';
 export {
   isQwikComponent as _isQwikComponent,
   SERIALIZABLE_STATE as _SERIALIZABLE_STATE,
@@ -76,7 +72,7 @@ export {
   isStringifiable as _isStringifiable,
   type Stringifiable as _Stringifiable,
 } from './shared-types';
-export { _chk, _res, _val } from './shared/jsx/bind-handlers';
+export { _chk, _res, _resumeRootsQrl, _val } from './shared/jsx/bind-handlers';
 export { _jsxC, _jsxQ, _jsxS, _jsxSorted, _jsxSplit } from './shared/jsx/jsx-internal';
 export { isJSXNode as _isJSXNode } from './shared/jsx/jsx-node';
 export {
@@ -91,6 +87,8 @@ export {
   canSerialize as _canSerialize,
   preprocessState as _preprocessState,
 } from './shared/serdes/index';
+export { isBinaryState as _isBinaryState } from './shared/serdes/binary-state';
+export { binaryStateRootsToJson as _binaryStateToJson } from './shared/serdes/binary-state-dump';
 export { _setDomRefCheck } from './shared/serdes/can-serialize';
 export {
   BIGINT_PAYLOAD_REGEXP as _BIGINT_PAYLOAD_REGEXP,

@@ -14,6 +14,8 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { _deserialize, _EFFECT_BACK_REF, _fnSignal, _wrapProp } from '../../internal';
 import { _serialize, createSerializationContext } from '../../../serializer';
+import { isBinaryState } from './binary-state';
+import { getPlatform, setPlatform } from '../platform/platform';
 import type { SerializerSignalImpl } from '../../reactive-primitives/impl/serializer-signal-impl';
 import { type SignalImpl } from '../../reactive-primitives/impl/signal-impl';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
@@ -30,7 +32,7 @@ import {
 import { Task, TaskFlags } from '../../use/use-task';
 import { QError } from '../error/error';
 import { SERIALIZABLE_STATE } from '../component.public';
-import { _qrlWithChunk, inlinedQrl } from '../qrl/qrl';
+import { _qrlWithChunk, _regSymbol, inlinedQrl } from '../qrl/qrl';
 import { createQRL, type QRLInternal } from '../qrl/qrl-class';
 import { isQrl, SYNC_QRL } from '../qrl/qrl-utils';
 import { EMPTY_ARRAY, EMPTY_OBJ } from '../utils/flyweight';
@@ -44,6 +46,7 @@ import { _constants, _typeIdNames, Constants, EMPTY_OBJECT_PAYLOAD, TypeIds } fr
 import { _dumpState } from './dump-state';
 import { qrlToString } from './qrl-to-string';
 import { preprocessState } from './preprocess-state';
+import { peekRestoredRoot } from './deser-proxy';
 import { _createDeserializeContainer, getObjectById } from './serdes.public';
 import { SsrNode } from '../../../server/ssr-node';
 import { VNodeDataFlag } from '../../../server/types';
@@ -59,12 +62,40 @@ const DEBUG = false;
 const title = (typeId: TypeIds) => `${typeId} ${_typeIdNames[typeId]}`;
 
 // Keep the tests in typeId order so it's easy to see if we missed one
+
+/** For tests of the JSON state format, whichever format `_serialize` writes in this build. */
+const serializeJson = async (data: unknown): Promise<string> => {
+  const context = createSerializationContext(
+    null,
+    null,
+    () => '',
+    () => {},
+    new WeakMap<any, any>()
+  );
+  context.$addRoot$(data);
+  await context.$serialize$();
+  return context.$writer$.toString();
+};
+
 describe('shared-serialization', () => {
   const shared1 = { shared: 1 };
   const shared2 = { shared: 2 };
 
+  it('keeps a named property apart from the root its name starts with', async () => {
+    const state = _createDeserializeContainer(JSON.parse(await serializeJson('first')))
+      .$state$ as any;
+    state['0note'] = 'label';
+    state['00'] = 'other';
+    expect(state['00']).toBe('other');
+    expect(state[0]).toBe('first');
+  });
+
+  it('serializes in the format the build selects', async () => {
+    expect(isBinaryState(await _serialize(1))).toBe(!!__EXPERIMENTAL__.binaryState);
+  });
+
   it('reports missing streaming references with a Qwik error', async () => {
-    const raw = JSON.parse(await _serialize({ nested: { count: 0 } }));
+    const raw = JSON.parse(await serializeJson({ nested: { count: 0 } }));
     const container = _createDeserializeContainer(raw);
     container.$getObjectById$(0);
     const start = raw.length;
@@ -115,7 +146,7 @@ describe('shared-serialization', () => {
   it.each([false, true])('caches only references at original indexes (eager=%s)', async (eager) => {
     const callback = createQRL('/callback.js', 's_callback', () => 0);
     const raw = JSON.parse(
-      await _serialize({
+      await serializeJson({
         text: 'original text',
         amount: 12345678901234567890n,
         numbers: [1, 2, 3],
@@ -149,7 +180,7 @@ describe('shared-serialization', () => {
   it.each([false, true])(
     'resolves late nested refs after shell changes (eager=%s)',
     async (eager) => {
-      const raw = JSON.parse(await _serialize({ nested: [{ count: 0 }] }));
+      const raw = JSON.parse(await serializeJson({ nested: [{ count: 0 }] }));
       const container = _createDeserializeContainer(raw);
       container.$streamingObjectRefs$ = new WeakMap();
       if (eager) {
@@ -177,7 +208,7 @@ describe('shared-serialization', () => {
 
   it('does not retain streaming object references outside streaming', async () => {
     const container = _createDeserializeContainer(
-      JSON.parse(await _serialize({ nested: [{ count: 0 }] }))
+      JSON.parse(await serializeJson({ nested: [{ count: 0 }] }))
     );
     expect(container.$getObjectById$(0)).toEqual({ nested: [{ count: 0 }] });
     expect(container.$streamingObjectRefs$).toBeUndefined();
@@ -880,6 +911,39 @@ describe('shared-serialization', () => {
         (118 chars)"
       `);
     });
+    it('ComputedSignal references its owner seq only when the seq is serialized anyway', async () => {
+      const owned = createComputed$(() => 1) as ComputedSignalImpl<number>;
+      const ownerSeq = [owned, 'other hook state'];
+      owned.$ownerSeq$ = ownerSeq;
+      expect(_dumpState(await serialize(owned))).toMatchInlineSnapshot(`
+        "
+        0 ComputedSignal [
+          QRL "1#1"
+          Constant undefined
+          Constant NEEDS_COMPUTATION
+          ForwardRef 0
+        ]
+        1 {string} "mock-chunk"
+        2 {string} "describe_describe_it_owned_createComputed_JNOJ2ivlyNA"
+        (99 chars)"
+      `);
+      expect(_dumpState(await serialize(owned, ownerSeq))).toMatchInlineSnapshot(`
+        "
+        0 ComputedSignal [
+          QRL "2#1"
+          Constant undefined
+          Constant NEEDS_COMPUTATION
+          RootRef 1
+        ]
+        1 Array [
+          RootRef 0
+          {string} "other hook state"
+        ]
+        2 {string} "mock-chunk"
+        3 {string} "describe_describe_it_owned_createComputed_JNOJ2ivlyNA"
+        (128 chars)"
+      `);
+    });
     it(title(TypeIds.ComputedSignal), async () => {
       const foo = createSignal(0);
       const dirty = createComputed$(() => foo.value + 1, { serializationStrategy: 'always' });
@@ -1164,15 +1228,15 @@ describe('shared-serialization', () => {
           {number} 1
           EffectSubscriptionNoData [
             RootRef 1
-            Constant ':'
+            Constant '.'
           ]
           EffectSubscriptionNoData [
             RootRef 2
-            Constant ':'
+            Constant '.'
           ]
           EffectSubscriptionNoData [
             RootRef 3
-            Constant ':'
+            Constant '.'
           ]
         ]
         8 {string} "mock-chunk"
@@ -1275,6 +1339,16 @@ describe('shared-serialization', () => {
         null
       );
 
+    it.each([
+      ['array', TypeIds.Array],
+      ['set', TypeIds.Set],
+    ])('yields rarely inside a long nested %s', (_name, typeId) => {
+      const items = Array.from({ length: 10000 }, (_, i) => (i % 2 ? i : TypeIds.Plain));
+      const { state, yields } = eagerDeserialize([TypeIds.Array, [typeId, items]]);
+      expect((state[0] as unknown[]).length).toBe(1);
+      expect(yields).toBeGreaterThan(0);
+      expect(yields).toBeLessThan(500);
+    });
     it('restores arrays, objects, maps, sets, and root refs', async () => {
       const shared = { value: 1 };
       const root = [
@@ -1716,6 +1790,28 @@ describe('shared-serialization', () => {
     });
     it.todo(title(TypeIds.WrappedSignal));
     it.todo(title(TypeIds.ComputedSignal));
+    it('restoring a ComputedSignal leaves its owner seq unrestored', async () => {
+      const owned = createComputed$(() => 1) as ComputedSignalImpl<number>;
+      const ownerSeq = [owned, 'other hook state'];
+      owned.$ownerSeq$ = ownerSeq;
+      const data = await serialize(owned, ownerSeq);
+      const state = deserialize(data);
+      const restored = state[0] as ComputedSignalImpl<number>;
+      // the seq is root 1; a restored root would have become Plain
+      expect(restored.$ownerSeq$).toBe(1);
+      expect(peekRestoredRoot(data, 1)).toBeUndefined();
+      expect(data[2]).toBe(TypeIds.Array);
+      const restoredSeq = state[1];
+      expect(peekRestoredRoot(data, 1)).toBe(restoredSeq);
+    });
+    it('restores the owner seq root id of an AsyncSignal', async () => {
+      const owned = createAsyncSignal(inlinedQrl(() => Promise.resolve(1), 'owned', []));
+      const ownerSeq = [owned, 'other hook state'];
+      owned.$ownerSeq$ = ownerSeq;
+      const data = await serialize(owned, ownerSeq);
+      const restored = deserialize(data)[0] as AsyncSignalImpl<number>;
+      expect(restored.$ownerSeq$).toBe(1);
+    });
     it.todo(title(TypeIds.SerializerSignal));
     it(`${title(TypeIds.AsyncSignal)} valid`, async () => {
       const asyncSignal = createAsyncSignal($(async () => 123));
@@ -2625,13 +2721,143 @@ describe('serializer - internal', () => {
 
   it('_serialize', async () => {
     const a = { a: 1 };
-    const ser = await _serialize({ a, b: [a] });
+    const ser = await serializeJson({ a, b: [a] });
     expect(ser).toMatchInlineSnapshot(`"[5,[0,"a",5,[0,"a",0,1],0,"b",4,[1,1]],1,"0 1"]"`);
   });
   it('_deserialize', async () => {
     const ser = await _serialize({ a: 1 });
     const des = await _deserialize(ser);
     expect(des).toEqual({ a: 1 });
+  });
+  const arrayPayloadTypes = [
+    ['Array', TypeIds.Array],
+    ['Error', TypeIds.Error],
+    ['Set', TypeIds.Set],
+    ['Map', TypeIds.Map],
+    ['FormData', TypeIds.FormData],
+  ] as const;
+  it.each(arrayPayloadTypes)('rejects non-array %s payloads', async (_name, typeId) => {
+    await expect(_deserialize(JSON.stringify([typeId, { length: 20 }]))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each(arrayPayloadTypes)(
+    'rejects non-array %s payloads when resumed lazily',
+    (_name, typeId) => {
+      const container = _createDeserializeContainer([typeId, { length: 20 }]);
+      expect(() => container.$state$![0]).toThrow(`Code(Q${QError.invalidSerializedPayload})`);
+    }
+  );
+  it('deserializes FormData entries from an array payload', async () => {
+    const data = [TypeIds.FormData, [TypeIds.Plain, 'name', TypeIds.Plain, 'value']];
+    const formData = await _deserialize<FormData>(JSON.stringify(data));
+    expect([...formData]).toEqual([['name', 'value']]);
+  });
+  it.each(['__proto__', 'constructor', 'length', -1, _constants.length])(
+    'rejects invalid Constant index %s',
+    async (index) => {
+      await expect(_deserialize(JSON.stringify([TypeIds.Constant, index]))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+    }
+  );
+  const invalidRootIds = [['__proto__'], ['constructor'], '__proto__', 1.5];
+  it.each(invalidRootIds)('rejects invalid RootRef id %j', async (id) => {
+    const data = [TypeIds.Array, [TypeIds.RootRef, id]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each(invalidRootIds)('rejects invalid RootRef id %j when resumed lazily', (id) => {
+    const container = _createDeserializeContainer([TypeIds.Array, [TypeIds.RootRef, id]]);
+    expect(() => (container.$state$![0] as unknown[])[0]).toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects a ForwardRef that points to an invalid root', async () => {
+    const data = [TypeIds.Array, [TypeIds.ForwardRef, 0], TypeIds.ForwardRefs, [['__proto__']]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each(['1#1#x', '1#1#3'])('handles the failed import of computed qrl %s', async (qrl) => {
+    const platform = getPlatform();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    setPlatform({ ...platform, importSymbol: () => Promise.reject(new Error('no import')) });
+    const pending = [TypeIds.ComputedSignal, [TypeIds.QRL, '1#1']];
+    const data = [TypeIds.ComputedSignal, [TypeIds.QRL, qrl], 0, 'chunk', 0, 's_X', ...pending];
+    try {
+      await _deserialize(JSON.stringify(data)).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      setPlatform(platform);
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+  it('rejects a computed signal whose compute qrl is not a qrl', async () => {
+    const registered = _regSymbol(vi.fn(), 'forged');
+    const forged = [TypeIds.Object, [TypeIds.Plain, 'resolve', TypeIds.QRL, '1#1']];
+    const data = [TypeIds.ComputedSignal, forged, 0, 'chunk', 0, 's_forged'];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(registered).not.toHaveBeenCalled();
+  });
+  it('rejects a props proxy whose owner is not a JSX node', async () => {
+    const data = [TypeIds.PropsProxy, [TypeIds.Constant, Constants.Fragment]];
+    try {
+      await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+      expect(Object.hasOwn(Fragment, '_proxy')).toBe(false);
+    } finally {
+      delete (Fragment as any)._proxy;
+    }
+  });
+  it('does not remember the symbols of a request on the server', async () => {
+    const platform = getPlatform();
+    const add = vi.spyOn(Set.prototype, 'add');
+    setPlatform({
+      ...platform,
+      isServer: true,
+      importSymbol: () => Promise.reject(new Error('no import')),
+    });
+    const data = [TypeIds.ComputedSignal, [TypeIds.QRL, '1#1'], 0, 'chunk', 0, 's_fromRequest'];
+    try {
+      await _deserialize(JSON.stringify(data));
+      expect(add).not.toHaveBeenCalledWith('s_fromRequest');
+    } finally {
+      setPlatform(platform);
+      add.mockRestore();
+    }
+  });
+  it('rejects a signal effect that is not an EffectSubscription', async () => {
+    const data = [TypeIds.Signal, [TypeIds.Plain, 'value', TypeIds.Plain, {}]];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects a shared function as an effect consumer', async () => {
+    const previousBackRef = Object.getOwnPropertyDescriptor(Fragment, _EFFECT_BACK_REF);
+    const data = [
+      TypeIds.EffectSubscriptionNoData,
+      [TypeIds.Constant, Constants.Fragment, TypeIds.Plain, 'key'],
+    ];
+    try {
+      await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+        `Code(Q${QError.invalidSerializedPayload})`
+      );
+      expect(Object.hasOwn(Fragment, _EFFECT_BACK_REF)).toBe(false);
+    } finally {
+      if (previousBackRef) {
+        Object.defineProperty(Fragment, _EFFECT_BACK_REF, previousBackRef);
+      } else {
+        delete (Fragment as any)[_EFFECT_BACK_REF];
+      }
+    }
   });
   it('_deserialize filters callable Error properties before Promise resolution', async () => {
     const error = await _deserialize<Error & { then?: unknown }>(
@@ -2678,8 +2904,21 @@ describe('serializer - internal', () => {
   it('rejects non-array Object payloads', async () => {
     const value = { 0: TypeIds.Plain, 1: 'key', 2: TypeIds.Plain, 3: 'value', length: 4 };
     await expect(_deserialize(JSON.stringify([TypeIds.Object, value]))).rejects.toThrow(
-      'Invalid Object payload'
+      `Code(Q${QError.invalidSerializedPayload})`
     );
+  });
+  it('rejects FormData entries that are not strings', async () => {
+    const entries = [TypeIds.Plain, 'name', TypeIds.Array, [TypeIds.Plain, 1]];
+    await expect(_deserialize(JSON.stringify([TypeIds.FormData, entries]))).rejects.toThrow(
+      'Invalid FormData payload'
+    );
+  });
+  it('restores FormData', async () => {
+    const formData = new FormData();
+    formData.append('name', 'value');
+    formData.append('name', 'second');
+    const restored = (await _deserialize(await _serialize(formData))) as FormData;
+    expect(restored.getAll('name')).toEqual(['value', 'second']);
   });
   it('preserves trailing undefined Object properties', async () => {
     const value = await _deserialize(JSON.stringify([TypeIds.Object, [TypeIds.Plain, 'key']]));
@@ -2715,7 +2954,7 @@ describe('serializer - internal', () => {
     await expect(_serialize(10n ** 1000n)).rejects.toThrow(`Code(Q${QError.invalidBigIntPayload})`);
   });
   it('_serialize should emit short integer-like plain object keys as numbers', async () => {
-    const ser = await _serialize({
+    const ser = await serializeJson({
       123: 'a',
       '-45': 'b',
       '012': 'c',

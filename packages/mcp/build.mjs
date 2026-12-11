@@ -1,7 +1,9 @@
 import { build } from 'esbuild';
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLlmsManifest, createLlmsMirrors } from '../docs/scripts/generate-llms.ts';
+import { exportedNames, parseApiReport, typeLists } from './src/api-report.ts';
 const kit = fileURLToPath(new URL('./src/devtools.ts', import.meta.url));
 const shared = {
   bundle: true,
@@ -32,6 +34,43 @@ await writeFile(
     })),
   })
 );
+// CI fails when these API Extractor reports drift from the source types.
+const apiReports = (
+  await Promise.all(
+    ['qwik', 'qwik-router', 'qwik-vite'].map(async (name) => {
+      const source = fileURLToPath(new URL(`../${name}/src`, import.meta.url));
+      return (await readdir(source, { recursive: true }))
+        .filter((file) => file.endsWith('.api.md'))
+        .map((file) => join(source, file));
+    })
+  )
+)
+  .flat()
+  .sort();
+const listedNames = Object.fromEntries(
+  await Promise.all(
+    Object.entries(typeLists).map(async ([entry, { file }]) => {
+      const source = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+      const names = new Set(exportedNames(source).keys());
+      if (!names.size) {
+        throw new Error(`No exports found in ${file}; every ${entry} import path would be wrong.`);
+      }
+      return [entry, names];
+    })
+  )
+);
+const declarations = (
+  await Promise.all(
+    apiReports.map(async (file) => {
+      const entry = basename(file, '.api.md');
+      return parseApiReport(entry, await readFile(file, 'utf8'), listedNames[entry]);
+    })
+  )
+).flat();
+if (!declarations.length) {
+  throw new Error('No API report declarations found; dist/api.json would ship empty.');
+}
+await writeFile('dist/api.json', JSON.stringify({ version, declarations }));
 await build({
   ...shared,
   entryPoints: ['src/browser.ts'],

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, it, expect } from 'vitest';
 import { transformModule } from '../../../src/optimizer/transform/index.js';
 import type { TransformModule } from '../../../src/optimizer/types/types.js';
@@ -12,6 +13,29 @@ function findParent(result: { modules: readonly TransformModule[] }): TransformM
 }
 
 describe('_fnSignal lambda body folds primitive-operand subtrees', () => {
+  it('keeps a negated overflowing literal independent of a local Infinity binding', () => {
+    const input = `
+import { component$ } from '@qwik.dev/core';
+export const Infinity = 0;
+export const C = component$(({some = !1e999}) => {
+  return <div params={{ some }}/>;
+});
+`;
+    const result = transformModule({
+      input: [{ path: mkFilePath('test.tsx'), code: mkSourceText(input) }],
+      srcDir: mkFilePath('.'),
+      entryStrategy: { type: 'inline' },
+    });
+
+    const code = findParent(result).code;
+    const binding = code.match(/^export (const Infinity = 0;)$/m)?.[1];
+    const hoisted = code.match(/^const _hf0 = .+;$/m)?.[0];
+    expect(binding).toBeDefined();
+    expect(hoisted).toBeDefined();
+    const some = runInNewContext(`(() => { ${binding} ${hoisted} return _hf0({}).some; })()`);
+    expect(some).toBe(false);
+  });
+
   it('folds BinaryExpression with literal operands in lambda body', () => {
     const input = `
 import { component$ } from '@qwik.dev/core';

@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/');
+  await waitForQwikloader(page);
 });
 
 for (const failure of ['network', 'html', 'invalid-json'] as const) {
@@ -40,6 +42,7 @@ test('marks the action running before dispatching it', async ({ page }) => {
 
 test('keeps a form submission when the same action runs during validation', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?delay');
+  await waitForQwikloader(page);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -121,6 +124,7 @@ test('preserves synchronous event handling while ignoring a repeated submission'
 
 test('locks the form before awaiting its submit handlers', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?delay');
+  await waitForQwikloader(page);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -147,6 +151,7 @@ test('locks the form before awaiting its submit handlers', async ({ page }) => {
 
 test('releases the form after its submit handler throws', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?throw');
+  await waitForQwikloader(page);
   await page.locator('#single-submit').click();
   await page.locator('#check-queue').click();
   await expect(page.locator('#checked')).toHaveText('1');
@@ -195,6 +200,7 @@ for (const scenario of ['bare', 'single', 'single-reset', 'array', 'manual']) {
     const submissionsPerEvent = form === 'manual' ? 2 : 1;
     if (scenario === 'single-reset') {
       await page.goto('/qwikrouter-test/actions/issue9238/?reset');
+      await waitForQwikloader(page);
       await page.locator('#submission-value').fill('original');
     }
     if (form === 'single') {
@@ -252,6 +258,7 @@ for (const reset of [false, true]) {
     }) => {
       if (reset) {
         await page.goto('/qwikrouter-test/actions/issue9238/?reset');
+        await waitForQwikloader(page);
       }
       let posts = 0;
       let release!: () => void;
@@ -333,15 +340,17 @@ for (const payload of ['event', 'form-data', 'object']) {
 }
 
 test('releases the form lock after its submit handler chunk fails to load', async ({ page }) => {
-  const submitChunk = /Form_form_q_e_submit/;
-  let blocked = 0;
-  await page.route(submitChunk, (route) => {
-    blocked++;
-    return route.abort('failed');
-  });
+  const submitChunk = /\/qwik-router\.js/;
+  await page.route(submitChunk, (route) => route.abort('failed'));
   await page.goto('/qwikrouter-test/actions/issue9238/');
+  await waitForQwikloader(page, 30000);
+  await page.locator('#bare-submit').evaluate((button: HTMLButtonElement) =>
+    document.addEventListener('qerror', (event) => {
+      (window as any).submitHandlerFailed ||= (event as CustomEvent).detail.element === button.form;
+    })
+  );
   await page.locator('#bare-submit').click();
-  await expect.poll(() => blocked).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as any).submitHandlerFailed)).toBe(true);
 
   // Chromium caches failed imports, so a retry cannot prove the lock is released.
   await expect
@@ -353,24 +362,25 @@ test('releases the form lock after its submit handler chunk fails to load', asyn
     .toBe(false);
 });
 
-test('settles a submission superseded while the router config loads', async ({ page }) => {
-  const routerConfig = /qwik-router-config/;
+test("settles a submission superseded while the route's module loads", async ({ page }) => {
+  const routeModule = /\/issue9238\.js/;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let configRequests = 0;
-  await page.route(routerConfig, async (route) => {
-    configRequests++;
+  let routeModuleRequests = 0;
+  await page.route(routeModule, async (route) => {
+    routeModuleRequests++;
     await pending;
     await route.continue();
   });
   await page.goto('/qwikrouter-test/actions/issue9238/');
+  await waitForQwikloader(page);
 
   try {
     await page.locator('#programmatic-submit').click();
     await expect(page.locator('#outcome')).toHaveText('pending');
-    await expect.poll(() => configRequests).toBeGreaterThan(0);
+    await expect.poll(() => routeModuleRequests).toBeGreaterThan(0);
     await page.locator('#reload').click();
     release();
     await expect(page.locator('#outcome')).toHaveText('rejected');

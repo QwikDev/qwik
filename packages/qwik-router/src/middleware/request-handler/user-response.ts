@@ -122,7 +122,7 @@ async function runNext(
         requestEv.sharedMap.set(RequestEvSentServerError, e);
         return;
       }
-      if (!isDev || requestEv.headersSent) {
+      if ((!isDev || requestEv.headersSent) && !requestEv.signal.aborted) {
         try {
           if (!requestEv.headersSent) {
             requestEv.headers.set('content-type', 'text/html; charset=utf-8');

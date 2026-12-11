@@ -24,6 +24,17 @@ const simplifyPath = (base: string, path: string | null | undefined) => {
 // The Vite dev server has no built manifest, so it never preloads bundles from here.
 const getBase = (container: SSRContainer) => container.$buildBase$!;
 
+/** A JS literal for an inline script: `</script>` in a value would end the script element. */
+const toScriptLiteral = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003C');
+
+const lowPriorityModulePreload = (href: string, nonce?: string) => {
+  const attrs: Record<string, string> = { rel: 'modulepreload', href, fetchpriority: 'low' };
+  if (nonce) {
+    attrs['nonce'] = nonce;
+  }
+  return attrs;
+};
+
 const afterPagePaint = (task: string) =>
   `window.addEventListener('load',f=>{` +
   `f=_=>${task};` +
@@ -55,62 +66,129 @@ export const preloaderPre = (
     const bundleGraph = container.resolvedManifest?.manifest.bundleGraph;
     initPreloader(bundleGraph);
 
-    // Add the preloader script to the head
-    const opts: string[] = [];
-    if (options) {
-      if (options.maxIdlePreloads != null) {
-        opts.push(`P:${options.maxIdlePreloads}`);
-      }
-    }
-    const optsStr = opts.length ? `,{${opts.join(',')}}` : '';
+    const { maxIdlePreloads } = normalizePreLoaderOptions(
+      typeof options === 'boolean' ? undefined : options
+    );
 
     // Fetch early so the deferred start does not pay a request chain
-    const preloaderLinkAttrs: Record<string, string> = {
-      rel: 'modulepreload',
-      href: preloaderBundle,
-    };
-    if (nonce) {
-      preloaderLinkAttrs['nonce'] = nonce;
-    }
-    container.openElement('link', null, preloaderLinkAttrs, null, null, null);
-    container.closeElement();
     container.openElement(
       'link',
       null,
-      { rel: 'preload', href: bundleGraphPath, as: 'fetch', crossorigin: 'anonymous' },
+      lowPriorityModulePreload(preloaderBundle, nonce),
       null,
       null,
       null
     );
     container.closeElement();
-
-    const script = afterPagePaint(
-      `{let b=fetch("${bundleGraphPath}");` +
-        `import("${preloaderBundle}").then(({l})=>` +
-        `l(${JSON.stringify(base)},b${optsStr})` +
-        `)}`
+    container.openElement(
+      'link',
+      null,
+      {
+        rel: 'preload',
+        href: bundleGraphPath,
+        as: 'fetch',
+        crossorigin: 'anonymous',
+        fetchpriority: 'low',
+      },
+      null,
+      null,
+      null
     );
-    const scriptAttrs: Record<string, string | boolean> = {
-      type: 'module',
-      async: true,
-      crossorigin: 'anonymous',
-    };
-    if (nonce) {
-      scriptAttrs['nonce'] = nonce;
-    }
-    container.writeScript(scriptAttrs, script);
-  }
-
-  const corePath = simplifyPath(base, resolvedManifest?.manifest.core);
-  if (corePath) {
-    const linkAttrs: Record<string, string> = { rel: 'modulepreload', href: corePath };
-    if (nonce) {
-      linkAttrs['nonce'] = nonce;
-    }
-    container.openElement('link', null, linkAttrs, null, null, null);
     container.closeElement();
+    const manifest = resolvedManifest!.manifest;
+    let linked = bundleGraph ? eagerLinksByBundleGraph.get(bundleGraph) : [];
+    if (!linked) {
+      linked = [];
+      const eagerBundles = [manifest.core, ...(manifest.eagerBundles ?? [])];
+      for (let i = 0; i < eagerBundles.length; i++) {
+        const eagerBundle = eagerBundles[i];
+        // Skip names the bundle graph doesn't know: they may not be files
+        if (!eagerBundle || !bundleGraph!.includes(eagerBundle)) {
+          continue;
+        }
+        const closure = getStaticClosure(bundleGraph, eagerBundle);
+        for (let j = 0; j < closure.length; j++) {
+          const bundle = closure[j];
+          if (bundle !== manifest.preloader && !linked.includes(bundle)) {
+            linked.push(bundle);
+          }
+        }
+      }
+      eagerLinksByBundleGraph.set(bundleGraph!, linked);
+    }
+    for (let i = 0; i < linked.length; i++) {
+      container.openElement(
+        'link',
+        null,
+        lowPriorityModulePreload(base + linked[i], nonce),
+        null,
+        null,
+        null
+      );
+      container.closeElement();
+    }
+    eagerBundlesLinked.set(container, linked);
+
+    const script =
+      `{let b,o={P:0},s=window.qPreloadStart=_=>(` +
+      `b||(b=fetch(${toScriptLiteral(bundleGraphPath)})).then(r=>r.ok||(b=0),_=>b=0),` +
+      `import(${toScriptLiteral(preloaderBundle)})` +
+      `).then(({l})=>l(${toScriptLiteral(base)},b,o));` +
+      afterPagePaint(`{o={P:${maxIdlePreloads}};s()}`) +
+      `}`;
+    container.writeScript(nonce ? { nonce } : {}, script);
   }
 };
+
+const QRL_IMPORTS_MARKER = -1;
+
+/** We only use modulepreload links because they behave best. */
+const createLinksScript = (base: string, links: string[]) =>
+  `${toScriptLiteral(links)}.map((l,e)=>{` +
+  `e=document.createElement('link');` +
+  `e.rel='modulepreload';` +
+  `e.href=${toScriptLiteral(base)}+l;` +
+  `e.fetchPriority='low';` +
+  `document.head.appendChild(e)` +
+  `});`;
+
+/**
+ * A bundle and everything it imports statically, imports first. After a bundle's name and its kind
+ * marker, the graph lists its direct static imports up to the QRL imports marker, without those
+ * reachable through another.
+ */
+const getStaticClosure = (bundleGraph: (string | number)[] | undefined, bundle: string) => {
+  const closure: string[] = [];
+  // Marked before visiting imports, since the graph keeps static import cycles
+  const seen = new Set<string>();
+  const visit = (name: string) => {
+    if (seen.has(name)) {
+      return;
+    }
+    seen.add(name);
+    const nameIdx = bundleGraph?.indexOf(name) ?? -1;
+    const hasKindMarker =
+      nameIdx >= 0 && (bundleGraph![nameIdx + 1] as number) < QRL_IMPORTS_MARKER;
+    for (
+      let i = nameIdx + (hasKindMarker ? 2 : 1);
+      nameIdx >= 0 && typeof bundleGraph![i] === 'number';
+      i++
+    ) {
+      const depIdx = bundleGraph![i] as number;
+      if (depIdx < 0) {
+        break;
+      }
+      visit(bundleGraph![depIdx] as string);
+    }
+    closure.push(name);
+  };
+  visit(bundle);
+  return closure;
+};
+
+const eagerBundlesLinked = new WeakMap<SSRContainer, string[]>();
+
+const eagerLinksByBundleGraph = new WeakMap<(string | number)[], string[]>();
 
 export const includePreloader = (
   container: SSRContainer,
@@ -118,7 +196,9 @@ export const includePreloader = (
   referencedBundles: string[],
   nonce?: string
 ) => {
-  if (referencedBundles.length === 0 || options === false) {
+  const linkedEarly = eagerBundlesLinked.get(container) ?? [];
+  const hintedBundles = referencedBundles.filter((bundle) => !linkedEarly.includes(bundle));
+  if (hintedBundles.length === 0 || options === false) {
     return null;
   }
   const { ssrPreloads } = normalizePreLoaderOptions(
@@ -132,36 +212,24 @@ export const includePreloader = (
   const { resolvedManifest } = container;
   if (ssrPreloads) {
     const preloaderBundle = resolvedManifest?.manifest.preloader;
-    const coreBundle = resolvedManifest?.manifest.core;
     // With the bundle graph, link what the client preloader would fetch first for this hint.
-    const ranked = getPreloadOrder(referencedBundles);
-    const candidates = ranked.length ? ranked : referencedBundles;
+    const ranked = getPreloadOrder(hintedBundles);
+    const candidates = ranked.length ? ranked : hintedBundles;
     for (let i = 0; i < candidates.length && links.length < ssrPreloads; i++) {
-      // we already preload the preloader and core bundles
-      if (candidates[i] !== preloaderBundle && candidates[i] !== coreBundle) {
+      // we already preload the preloader bundle and the eager bundles
+      if (candidates[i] !== preloaderBundle && !linkedEarly.includes(candidates[i])) {
         links.push(candidates[i]);
       }
     }
   }
   const preloaderBundle = simplifyPath(base, resolvedManifest?.manifest.preloader);
-  const insertLinks = links.length
-    ? /**
-       * We only use modulepreload links because they behave best. Older browsers can rely on the
-       * preloader which does feature detection and which will be available soon after inserting these
-       * links.
-       */
-      `${JSON.stringify(links)}.map((l,e)=>{` +
-      `e=document.createElement('link');` +
-      `e.rel='modulepreload';` +
-      `e.href=${JSON.stringify(base)}+l;` +
-      `document.head.appendChild(e)` +
-      `});`
-    : '';
+  // Older browsers can rely on the preloader, which does feature detection.
+  const insertLinks = links.length ? createLinksScript(base, links) : '';
   // We are super careful not to interfere with the page loading.
   let script = insertLinks;
   if (preloaderBundle) {
     script += afterPagePaint(
-      `import("${preloaderBundle}").then(({p})=>p(${JSON.stringify(referencedBundles)}))`
+      `import(${toScriptLiteral(preloaderBundle)}).then(({p})=>p(${toScriptLiteral(hintedBundles)}))`
     );
   }
   if (script) {
@@ -194,7 +262,10 @@ export const preloaderPost = (ssrContainer: SSRContainer, opts: RenderOptions, n
 function normalizePreLoaderOptions(
   input: PreloaderOptions | undefined
 ): Required<PreloaderOptions> {
-  return { ...preLoaderOptionsDefault, ...input };
+  return {
+    ssrPreloads: input?.ssrPreloads ?? preLoaderOptionsDefault.ssrPreloads,
+    maxIdlePreloads: input?.maxIdlePreloads ?? preLoaderOptionsDefault.maxIdlePreloads,
+  };
 }
 
 export const getBundles = (qrls: QRLInternal[]) => {

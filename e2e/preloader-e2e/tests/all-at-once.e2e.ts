@@ -4,7 +4,6 @@ import { expectRoundTrips } from '../utils/click-tests';
 import {
   CLICKABLE_ON_ALL_AT_ONCE,
   NEVER_SHOWS_RESULT,
-  NOT_READY_WHEN_WARM,
   ROUND_TRIPS_ON_MAIN,
   type Fixture,
 } from '../utils/fixtures';
@@ -24,6 +23,7 @@ import { expectResult, fixtureResult, startFixture } from '../utils/scenarios';
 
 const ALL_AT_ONCE = '/all-at-once/';
 const CLICKABLE = CLICKABLE_ON_ALL_AT_ONCE.filter((fixture) => !NEVER_SHOWS_RESULT[fixture.id]);
+const COLD_CLICK_LIMIT_MS = 20_000;
 
 const expectExpectedText = async (page: Page, fixture: Fixture) => {
   if (!fixture.expected) {
@@ -59,7 +59,7 @@ const clickEachFixtureCold = async (
 };
 
 test.describe('all at once', () => {
-  test.setTimeout(300_000);
+  test.setTimeout(CLICKABLE.length * COLD_CLICK_LIMIT_MS);
 
   test('sequential cold clicks: each click shows its result in as many round trips as on its own page', async ({
     page,
@@ -105,10 +105,7 @@ test.describe('all at once', () => {
         clickFixture(page, fixture),
         resultIsDone(fixtureResult(page, fixture))
       );
-      const notReady = NOT_READY_WHEN_WARM[fixture.id];
-      expect
-        .soft(roundTrips, notReady ? `${fixture.id}: ${notReady.reason}` : fixture.id)
-        .toHaveLength(notReady?.roundTrips ?? fixture.warmRoundTrips ?? 0);
+      expect.soft(roundTrips, fixture.id).toHaveLength(fixture.warmRoundTrips ?? 0);
       await expectExpectedText(page, fixture);
     }
     await releaseAll(gate);

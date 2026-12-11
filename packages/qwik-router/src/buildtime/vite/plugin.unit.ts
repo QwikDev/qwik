@@ -14,29 +14,33 @@ import {
   replaceLoaderPlaceholders,
 } from './plugin';
 import { normalizePath } from '../../utils/fs';
+import { getRouterChunkName } from './router-chunk';
 
 describe('qwikRouter plugin', () => {
   describe('defaultLoadersSerializationStrategy', () => {
-    it('should set the defaultLoadersSerializationStrategy to "never" when not provided', async () => {
+    it('defaults loader serialization to auto', async () => {
       const plugins = qwikRouter();
       await expect((plugins[0] as any)?.config?.({}, { command: 'build' })).resolves.toMatchObject({
         define: {
-          'globalThis.__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__': '"never"',
+          'globalThis.__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__': '"auto"',
         },
       });
     });
 
-    it('should set the defaultLoadersSerializationStrategy to "always" when provided', async () => {
-      const plugins = qwikRouter({
-        defaultLoadersSerializationStrategy: 'always',
-      });
+    it.each(['always', 'never', 'auto'] as const)(
+      'preserves an explicit %s default',
+      async (strategy) => {
+        const plugins = qwikRouter({ defaultLoadersSerializationStrategy: strategy });
 
-      await expect((plugins[0] as any)?.config?.({}, { command: 'build' })).resolves.toMatchObject({
-        define: {
-          'globalThis.__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__': '"always"',
-        },
-      });
-    });
+        await expect(
+          (plugins[0] as any)?.config?.({}, { command: 'build' })
+        ).resolves.toMatchObject({
+          define: {
+            'globalThis.__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__': JSON.stringify(strategy),
+          },
+        });
+      }
+    );
   });
 
   describe('route loader source discovery', () => {
@@ -142,6 +146,32 @@ describe('qwikRouter plugin', () => {
         { command: 'serve', mode: 'development' }
       );
       expect(result).toEqual({});
+    });
+  });
+
+  describe('outputOptions', () => {
+    const outputOptions = (consumer: 'client' | 'server', output: object) =>
+      (qwikRouter()[0] as any).outputOptions.call(
+        { environment: { config: { consumer } } },
+        output
+      );
+
+    it("adds the router's chunk group to each output of a client build: { dir: 'out-a' } keeps its dir and gains the group", () => {
+      expect(outputOptions('client', { dir: 'out-a' })).toEqual({
+        dir: 'out-a',
+        codeSplitting: {
+          groups: [
+            expect.objectContaining({
+              name: getRouterChunkName,
+              priority: Number.MAX_SAFE_INTEGER,
+            }),
+          ],
+        },
+      });
+    });
+
+    it("leaves a server build's outputs as they are: the hook returns nothing for { dir: 'server' }", () => {
+      expect(outputOptions('server', { dir: 'server' })).toBeNull();
     });
   });
 

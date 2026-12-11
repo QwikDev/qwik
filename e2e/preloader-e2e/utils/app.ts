@@ -104,10 +104,22 @@ export const chunkKind = (url: string): ChunkKind | undefined => {
     : 'other-qrl';
 };
 
-export const chunkHoldsTaskFrom = (url: string, file: string) =>
+const chunkHoldsSegmentFrom = (url: string, file: string, hook: string) =>
   (getManifest().bundles[bundleFile(url)]?.origins ?? []).some(
-    (origin) => origin.startsWith(`${file}_`) && origin.includes('_useTask_')
+    (origin) => origin.startsWith(`${file}_`) && origin.includes(`_${hook}_`)
   );
+
+export const chunkHoldsTaskFrom = (url: string, file: string) =>
+  chunkHoldsSegmentFrom(url, file, 'useTask');
+
+export const chunkHoldsComputedFrom = (url: string, file: string) =>
+  chunkHoldsSegmentFrom(url, file, 'useComputed');
+
+export const chunkHoldsCreatedComputedFrom = (url: string, file: string) =>
+  chunkHoldsSegmentFrom(url, file, 'createComputed');
+
+export const chunkHoldsComponentFrom = (url: string, file: string) =>
+  chunkHoldsSegmentFrom(url, file, 'component');
 
 /** The chunks holding `path`'s modules, with everything they import statically. */
 export const chunkUrlsNeededToRun = (path: string) => {

@@ -363,6 +363,8 @@ let
         name = "qwik-docs";
         network = true;
         fileset = repoFiles [ "packages/docs" ];
+        # The playground bundles the Rust optimizer's wasm when it is built.
+        deps = [ optimizerBindings ];
         command = "pnpm build --tsc-docs && pnpm build.packages.docs";
         outputs = [
           "packages/docs/dist"

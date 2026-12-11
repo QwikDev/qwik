@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { ROUND_TRIPS_ON_MAIN, type Fixture, type RoundTripsOnMain } from './fixtures';
+import { ROUND_TRIP_PINS, type Fixture, type RoundTripPin } from './fixtures';
 import { formatRoundTrips, type RoundTrip } from './gate';
 import { coldClick } from './scenarios';
 
-export const ROUND_TRIPS_PER_CLICK = 2;
+export const ROUND_TRIPS_PER_CLICK = 1;
 
-export const expectRoundTrips = (roundTrips: RoundTrip[], onMain?: RoundTripsOnMain, label = '') =>
+export const expectRoundTrips = (roundTrips: RoundTrip[], pin?: RoundTripPin, label = '') =>
   expect
-    .soft(roundTrips, `${label}${onMain?.reason ?? ''}`)
-    .toHaveLength(onMain?.roundTrips ?? ROUND_TRIPS_PER_CLICK);
+    .soft(roundTrips, `${label}${pin?.reason ?? ''}`)
+    .toHaveLength(pin?.roundTrips ?? ROUND_TRIPS_PER_CLICK);
 
 export const attachRoundTrips = (name: string, roundTrips: RoundTrip[], segmentsFrom?: string[]) =>
   test.info().attach(name, {
@@ -24,11 +24,11 @@ const describeRoundTrips = (count: number) => {
 };
 
 export const defineColdClickTest = (fixture: Fixture) => {
-  const onMain = ROUND_TRIPS_ON_MAIN[fixture.id];
-  const pinned = describeRoundTrips(onMain?.roundTrips ?? ROUND_TRIPS_PER_CLICK);
+  const pin = ROUND_TRIP_PINS[fixture.id];
+  const pinned = describeRoundTrips(pin?.roundTrips ?? ROUND_TRIPS_PER_CLICK);
   test(`${fixture.id}: a cold click shows the result in ${pinned}`, async ({ page }) => {
     const roundTrips = await coldClick(page, fixture);
     await attachRoundTrips('round-trips.txt', roundTrips, fixture.sources);
-    expectRoundTrips(roundTrips, onMain);
+    expectRoundTrips(roundTrips, pin);
   });
 };

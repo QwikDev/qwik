@@ -37,14 +37,7 @@ function getDenoCore(): DenoCore | undefined {
 const core = getDenoCore();
 
 class AsyncLocalStorage<T> {
-  #v: AsyncVariable<T>;
-
-  constructor() {
-    if (!core) {
-      throw new Error('Deno internal core is unreachable, this shim is unavailable');
-    }
-    this.#v = new core.AsyncVariable();
-  }
+  #v: AsyncVariable<T> = new core!.AsyncVariable();
 
   enterWith(store: T): void {
     this.#v.enter(store);

@@ -177,6 +177,29 @@ describe('server-written state', () => {
       expect(symbolsOf(code).some((s) => s.includes('Panel_component'))).toBe(true);
     });
 
+    it("leaves subscribed components out when asked to: under the 'single' strategy, a search from count lists no Badge", async () => {
+      (globalThis as PreloaderGlobal).qChunkInGraph = (name) =>
+        name === 'mock-chunk' ? { kind: 1, qrlChunks: [] } : null;
+      const Badge = component$((props: { count: { value: number } }) =>
+        props.count.value > 9 ? <b>many</b> : <b>few</b>
+      );
+      const Cart = component$(() => {
+        const count = useSignal(1);
+        return (
+          <>
+            <button onClick$={() => count.value++}>add</button>
+            <Badge count={count} />
+          </>
+        );
+      });
+      const { container, roots } = await searchClick(<Cart />);
+
+      const code = findReachableCode(container as DomContainer, roots, [], false);
+
+      expect(code.$renderChunks$).toEqual([]);
+      expect(symbolsOf(code).some((s) => s.includes('Badge_component'))).toBe(false);
+    });
+
     it("lists only a QRL's own chunk before the bundle graph loads: a handler capturing total lists total's chunk alone", async () => {
       const { code } = await searchClick(<App />);
 

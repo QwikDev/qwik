@@ -67,3 +67,8 @@ export const noteRoot = (value: unknown, rootId: number): void => {
     rootOf.set(value, rootId);
   }
 };
+
+export const computedsMadeBy = /*#__PURE__*/ registerSingleton(
+  'computedsMadeBy',
+  () => new WeakMap<object, unknown[]>()
+);

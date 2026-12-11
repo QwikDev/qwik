@@ -84,7 +84,8 @@ export const startFromValues = (
 export const findReachableCode = (
   container: Container,
   startRoots: readonly number[],
-  startQrls: readonly FoundQrl[] = []
+  startQrls: readonly FoundQrl[] = [],
+  withHosts = true
 ): ReachableCode => {
   const logic: FoundQrl[] = startQrls.slice();
   const renders: FoundQrl[] = [];
@@ -103,7 +104,7 @@ export const findReachableCode = (
       for (let i = 0; i < scan.$qrls$.length; i += 2) {
         logic.push(qrlAt(state, scan.$qrls$, i));
       }
-      for (let i = 0; i < scan.$hosts$.length; i++) {
+      for (let i = 0; withHosts && i < scan.$hosts$.length; i++) {
         const host = scan.$hosts$[i];
         const key = Array.isArray(host) ? host.join(' ') : host;
         if (!seenHosts.has(key)) {

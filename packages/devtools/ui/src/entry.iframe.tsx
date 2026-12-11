@@ -21,9 +21,11 @@ if (new URLSearchParams(window.location.search).get('view') === 'qrl-chunks') {
       )) as QrlChunk[];
       await render(
         app,
-        <main class="qwik-devtools p-4">
-          <h1 class="mb-4 text-xl font-semibold">QRL Chunks</h1>
-          <QrlChunks report={rows} />
+        <main class="qwik-devtools">
+          <div class="text-foreground mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-8">
+            <h1 class="mb-4 text-2xl font-semibold">QRL Chunks</h1>
+            <QrlChunks report={rows} />
+          </div>
         </main>
       );
     })

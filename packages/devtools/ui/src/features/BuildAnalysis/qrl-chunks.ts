@@ -3,6 +3,7 @@ export const QRL_CHUNKS_RPC = 'qwik-devtools:qrl-chunks';
 export interface QrlChunk {
   source: string;
   symbol: string;
+  context?: string;
   chunk: string;
   size: number;
 }
@@ -34,8 +35,35 @@ export function readQrlChunks(json: string): QrlChunk[] {
       Number.isSafeInteger(bundle.size) &&
       bundle.size >= 0
     ) {
-      rows.push({ source: info.origin, symbol, chunk, size: bundle.size });
+      rows.push({
+        source: info.origin,
+        symbol,
+        ...(typeof info.ctxName === 'string' && { context: info.ctxName }),
+        chunk,
+        size: bundle.size,
+      });
     }
   }
   return rows;
+}
+
+export function groupQrlChunks(rows: QrlChunk[]) {
+  const sources = new Map<
+    string,
+    Map<string, { chunk: string; size: number; symbols: Pick<QrlChunk, 'symbol' | 'context'>[] }>
+  >();
+  for (const { source, chunk, size, symbol, context } of rows) {
+    let chunks = sources.get(source);
+    if (!chunks) {
+      chunks = new Map();
+      sources.set(source, chunks);
+    }
+    let entry = chunks.get(chunk);
+    if (!entry) {
+      entry = { chunk, size, symbols: [] };
+      chunks.set(chunk, entry);
+    }
+    entry.symbols.push({ symbol, ...(context && { context }) });
+  }
+  return Array.from(sources, ([source, chunks]) => ({ source, chunks: [...chunks.values()] }));
 }

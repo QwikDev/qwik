@@ -24,6 +24,7 @@ export function denoServerAdapter(opts: DenoServerAdapterOptions = {}): any {
           ssr: true,
           target: 'esnext',
           rolldownOptions: {
+            external: [/^jsr:/],
             output: {
               format: 'es',
             },

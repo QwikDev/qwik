@@ -40,7 +40,6 @@ import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
-import { registerSingleton } from '../singletons';
 import {
   allocate,
   beginDeserialization,
@@ -51,17 +50,10 @@ import {
 import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
+import { collectComputedLoads, loadingHolder } from './loading-holder';
 import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
 
-interface LoadingHolder {
-  p: Promise<void>;
-}
-export const loadingHolder = /*#__PURE__*/ registerSingleton<LoadingHolder>(
-  'loadingHolder',
-  () => ({
-    p: Promise.resolve(),
-  })
-);
+export { collectComputedLoads };
 
 const dangerousObjectKeys = new Set([
   'constructor',
@@ -446,7 +438,7 @@ function* inflateRestoredIterator(
       const p = computed.$computeQrl$.resolve(container as any).catch(() => {
         // ignore preload errors
       });
-      loadingHolder.p = loadingHolder.p.finally(() => p);
+      loadingHolder.c?.push(p);
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }

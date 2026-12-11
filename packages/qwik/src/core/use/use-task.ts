@@ -1,4 +1,5 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
+import { VNodeFlags } from '../client/types';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -20,12 +21,15 @@ import { qTest } from '../shared/utils/qdev';
 import { isPromise, maybeThen, safeCall } from '../shared/utils/promises';
 import { type ValueOrPromise } from '../shared/utils/types';
 import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
+import type { VNode } from '../shared/vnode/vnode';
 import { markVNodeDirty } from '../shared/vnode/vnode-dirty';
 import { newInvokeContext } from './use-core';
 import { useSequentialScope } from './use-sequential-scope';
 import { cleanupAsyncDestroyable } from './utils/destroyable';
 import { cleanupFn, trackFn } from './utils/tracker';
 import { Brand, brandClass, hasBrand } from '../shared/utils/brand';
+import { isBrowser } from '@qwik.dev/core/build';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /** @internal */
 export const enum TaskFlags {
@@ -187,7 +191,39 @@ export const runTask = (
   if (pendingTask) {
     return pendingTask;
   }
+  if (qTest ? isServerPlatform() : !isBrowser) {
+    return runTaskNow(task, container, host);
+  }
+  let waiting: ValueOrPromise<void> = undefined;
+  const endWait = () => {
+    if (task.$taskPromise$ === waiting) {
+      task.$taskPromise$ = null;
+    }
+  };
+  const isHostRemoved = () => (host as VNode).flags & VNodeFlags.Deleted;
+  waiting = whenCodeReady(
+    container,
+    codeStartOf(container, task.$qrl$ as QRLInternal),
+    () => {
+      endWait();
+      if (!isHostRemoved()) {
+        return runTaskNow(task, container, host);
+      }
+    },
+    (error) => {
+      endWait();
+      if (!isHostRemoved()) {
+        container.handleError(error, host, CatchPhase.Hook);
+      }
+    }
+  );
+  if (isPromise(waiting)) {
+    task.$taskPromise$ = waiting;
+  }
+  return waiting;
+};
 
+const runTaskNow = (task: Task, container: Container, host: HostElement): ValueOrPromise<void> => {
   const handleError = (reason: unknown) => {
     tagErrorPhase(reason, CatchPhase.Hook);
     container.handleError(reason, host, CatchPhase.Hook);
@@ -228,7 +264,7 @@ export const runTask = (
             if (isCurrent() && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
-              return runTask(task, container, host);
+              return runTaskNow(task, container, host);
             }
           }, handleRunError);
         } else {

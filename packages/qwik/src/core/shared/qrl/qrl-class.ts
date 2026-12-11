@@ -18,7 +18,7 @@ import { getSymbolHash, SYNC_QRL } from './qrl-utils';
 import { parseRootDeltas, qrlCaptureRootIds } from './capture-deltas';
 import type { QRL, QrlArgs, QrlReturn } from './qrl.public';
 import { DomContainer } from '../../client/dom-container';
-import { loadingHolder } from '../serdes/inflate';
+import { collectComputedLoads } from '../serdes/inflate';
 import type { Container } from '../types';
 import { ElementVNode } from '../vnode/element-vnode';
 
@@ -39,6 +39,10 @@ const tagImportError = (err: unknown, symbol: string): never => {
     failedImportSymbols.set(err, symbol);
   }
   throw err;
+};
+
+export const markQrlImportError = (err: object, symbol: string): void => {
+  failedImportSymbols.set(err, symbol);
 };
 
 /** @internal Whether `err` came from a failed QRL import rather than from running user code. */
@@ -536,15 +540,13 @@ const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
     if (!container) {
       throw qError(QError.qrlMissingContainer);
     }
-    const prevLoading = loadingHolder.p;
-    const captures = (qrl.$captures$ = restoreRoots(
-      container,
-      qrlCaptureRootIds(serializedCaptures)
-    ));
-    setCaptures(captures);
-    if (loadingHolder.p !== prevLoading) {
-      // return the loading promise so callers can await it
-      return loadingHolder.p;
+    let captures: unknown[] = [];
+    const loads = collectComputedLoads(
+      () => (captures = restoreRoots(container, qrlCaptureRootIds(serializedCaptures)))
+    );
+    setCaptures((qrl.$captures$ = captures));
+    if (loads.length) {
+      return Promise.all(loads);
     }
   } else {
     setCaptures(serializedCaptures || null);

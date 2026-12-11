@@ -98,6 +98,8 @@ export type LoaderFetchResult = {
   raw?: string;
   r?: string;
   eTag?: string;
+  /** HTTP 404: the server routes this URL to a page without this loader (a middleware rewrite). */
+  n?: true;
 };
 
 /**
@@ -337,6 +339,9 @@ export const fetchRouteLoaderData = async (
         return { r: location };
       }
     }
+    if (response.status === 404) {
+      return { n: true };
+    }
     if (!response.ok) {
       return undefined;
     }
@@ -457,6 +462,11 @@ const createRouteLoaderSignal = (
       assertCurrentLoaderRequest(routeLoaderCtx, state[id], request, abortSignal);
       if (!result) {
         throw new Error(`Loader ${id} returned empty response`);
+      }
+      if (result.n) {
+        // The server renders another page for this URL than the client matched: show that one.
+        location.href = request.pageUrl;
+        return new Promise<never>(() => {});
       }
       let response: LoaderResponse;
       if (result.raw === undefined) {

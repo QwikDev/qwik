@@ -211,6 +211,9 @@ function serializeBuildTrie(
     const target = toRuntimeTriePath(ctx.opts.basePathname + node._G);
     lines.push(`${nextIndent}_G: ${JSON.stringify(target)},`);
   }
+  if (node._X) {
+    lines.push(`${nextIndent}_X: ${JSON.stringify(node._X)},`);
+  }
 
   // Process _files at this node
   let layoutExpr: string | undefined;

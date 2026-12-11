@@ -53,9 +53,13 @@ export const createLinkPrefetchObserver = (manifestHash?: string): (() => void) 
 
     const mode = anchor.getAttribute('data-q-prefetch') || '';
     const routeName = anchor.getAttribute('data-q-route');
-    if (mode.includes('b') && routeName) {
-      const newLayoutKeys = anchor.getAttribute('data-q-layouts')?.split(' ');
-      preloadRouteBundles(routeName, VISIBLE_LINK_PRIORITY, newLayoutKeys);
+    if (mode.includes('b')) {
+      if (routeName) {
+        const newLayoutKeys = anchor.getAttribute('data-q-layouts')?.split(' ');
+        preloadRouteBundles(routeName, VISIBLE_LINK_PRIORITY, newLayoutKeys);
+      } else {
+        prefetchRoute(url, false, VISIBLE_LINK_PRIORITY);
+      }
     }
     if (mode.includes('d')) {
       prefetchRoute(url, true, 0.8, manifestHash, false);

@@ -1,6 +1,6 @@
 ---
 name: qwik-plan
-description: Plan a change for my review, and write PR descriptions in the plan's format. Use when I ask for a plan, in a sentence or with /qwik-plan, and when writing a PR description.
+description: Plan a change for my review. Use when I ask for a plan, in a sentence or with /qwik-plan.
 ---
 
 # Qwik Plan
@@ -97,16 +97,3 @@ describe('runAll')
     + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
     + keeps running: runAll([ok, throws, ok]) runs the third task
 ```
-
-## Pull Requests
-
-Keep the repo's PR template, and write its Description in the plan's format: the same sections in
-the same order, with the Plan's steps saying what the PR changed. When a GitHub issue already
-covers the problem, link it (`fixes #1234`) in place of the Issue section, and keep a two-line
-summary of the current state and its repro so reviewers don't need to open the issue; still write
-the Problem space when the issue doesn't lay it out clearly. Link related issues that are already
-filed the same way.
-
-Don't file an issue for the problem the PR fixes. Offer to file one, using the repo's issue
-template, for a related issue or follow-up the PR leaves out when users are likely to hit it, or
-when the design needs discussion before code.

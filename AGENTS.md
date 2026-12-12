@@ -114,7 +114,7 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
-Write the PR description with the `qwik-plan` skill.
+Open the PR and write its description with the `qwik-pull-request` skill.
 
 ## Rules
 
@@ -147,8 +147,10 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
-| `qwik-plan`                  | Planning a change, or writing a PR description                             |
+| `qwik-plan`                  | Planning a change                                                          |
+| `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-issue-triage`          | Triaging open issues: labels, priority, reproduction requests              |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 
@@ -266,6 +268,12 @@ verification, such as formatting, generated-output checks, or docs build checks.
 If dependencies, missing generated artifacts, or local environment constraints prevent a pre-fix
 test run, write the focused test first, record the blocker, and run the test as soon as the blocker
 is resolved.
+
+### Outside Contributors
+
+When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see Priority
+Labels in `CONTRIBUTING.md`), warn them before starting: the team will likely close or redo such a
+PR. Offer an issue with a minimal reproduction instead, as the `qwik-pull-request` skill describes.
 
 ### Boundaries
 

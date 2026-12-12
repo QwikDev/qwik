@@ -15,6 +15,13 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 -->
 
+# Summary
+
+<!--
+One sentence each: the issue, the fix, and its impact and risks.
+Add a small table or code snippet when it shows the change better: a measured performance change, or the code users write before and after.
+-->
+
 # What is it?
 
 <!-- pick one and remove the others -->
@@ -27,8 +34,8 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 # Description
 
 <!--
-* Include a summary of the motivation and context for this PR
-* Is it related to any opened issues? (please add them here)
+* A minimal code example of the change, and the tests that cover it
+* Link the issues it fixes with `fixes #1234`
 -->
 
 # Checklist

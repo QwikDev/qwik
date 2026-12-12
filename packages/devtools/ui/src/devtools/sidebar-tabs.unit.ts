@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
-  getAvailableTabIds,
+  getAvailableTabs,
   getDefaultVisibleTabIds,
   getVisibleTabs,
   loadVisibleTabIds,
@@ -29,15 +29,30 @@ describe('sidebar tabs model', () => {
     );
     expect(ids).toContain('preloads');
     expect(ids).not.toContain('performance');
-    expect(getAvailableTabIds([])).not.toContain('performance');
+    expect(getAvailableTabs([]).map((tab) => tab.id)).not.toContain('performance');
     const state = createDevtoolsState({ runtimeMode: 'browser-extension' });
     const extension = getVisibleTabs(state.visibleTabIds, true).map((tab) => tab.id);
     expect(extension).toContain('performance');
     expect(extension).toContain('preloads');
-    expect(getAvailableTabIds(state.visibleTabIds, true)).toEqual([]);
+    expect(getAvailableTabs(state.visibleTabIds, true)).toEqual([]);
     expect(extension).not.toContain('buildAnalysis');
     expect(extension).not.toContain('qrlChunks');
   });
+
+  test.each([
+    [false, 'performance', 'qrlChunks'],
+    [true, 'qrlChunks', 'performance'],
+  ] as const)(
+    'maps legacy history IDs consistently across the sidebar and More (extension=%s)',
+    (isExtension, alias, id) => {
+      expect(getVisibleTabs([alias], isExtension).map((tab) => tab.id)).toEqual([id]);
+      expect(getVisibleTabs([alias, 'overview', id], isExtension).map((tab) => tab.id)).toEqual([
+        'overview',
+        id,
+      ]);
+      expect(getAvailableTabs([alias], isExtension).map((tab) => tab.id)).not.toContain(id);
+    }
+  );
 
   test('getDefaultVisibleTabIds returns a fresh array each call', () => {
     const first = getDefaultVisibleTabIds();
@@ -58,10 +73,10 @@ describe('sidebar tabs model', () => {
   });
 
   test('available tabs are the registry minus the visible ones, in registry order', () => {
-    expect(getAvailableTabIds(['qrlChunks', 'overview'])).toEqual(
+    expect(getAvailableTabs(['qrlChunks', 'overview']).map((tab) => tab.id)).toEqual(
       registryIds.filter((id) => id !== 'qrlChunks' && id !== 'overview')
     );
-    expect(getAvailableTabIds(getDefaultVisibleTabIds())).toEqual([]);
+    expect(getAvailableTabs(getDefaultVisibleTabIds())).toEqual([]);
   });
 
   test('setTabVisible removes, appends, and is a no-op for an already-visible tab', () => {

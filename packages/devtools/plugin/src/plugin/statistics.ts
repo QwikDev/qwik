@@ -1,6 +1,7 @@
 import type { Plugin } from 'vite';
 import type { createQrlSegments } from './qrl-segments';
 import { normalizeVirtualModuleId } from '../virtualmodules/ids';
+import { exportsFunction } from './statistics/exportsFunction';
 import { attachSsrPerfInjectorMiddleware } from './statistics/ssrPerfMiddleware';
 import {
   isPerfVirtualModuleId,
@@ -33,11 +34,28 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
           file,
           segment.symbol,
           segment.context,
-          segment.version ?? 0
+          segment.version ?? 0,
+          async (source, imported) => {
+            try {
+              const target = await this.resolve(source, id);
+              if (!target || target.external || !segments.projectFile(target.id)) {
+                return false;
+              }
+              this.addWatchFile(target.id);
+              return await exportsFunction(target.id, imported);
+            } catch {
+              return false;
+            }
+          }
         );
-        // A direct re-export must remain a live binding, even in a module cycle.
-        segments.setTimingUnavailable(path, result === code);
-        return result === code ? null : { code: result, map: null };
+        const finish = (output: string) => {
+          // HMR can replace the segment while its re-export target is being resolved.
+          if (segments.lookup(path) === segment) {
+            segments.setTimingUnavailable(path, output === code);
+          }
+          return output === code ? null : { code: output, map: null };
+        };
+        return typeof result === 'string' ? finish(result) : result.then(finish);
       }
       const wrapped = wrapHoistedComponentSegments(code, file, segments.sourceVersion(path));
       return wrapped.changed ? { code: wrapped.code, map: null } : null;

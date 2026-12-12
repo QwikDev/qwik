@@ -28,7 +28,7 @@ export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
     const all = [...(data?.ssr || []), ...(data?.csr || [])].filter(isRenderEntry);
     if (all.length) {
       renderEvents.value = all
-        .map((e: any) => ({
+        .map((e) => ({
           component: e.component || 'unknown',
           phase: e.phase || 'csr',
           duration: e.duration || 0,

@@ -210,3 +210,103 @@ test('ignores stale, ambiguous or invalid server snapshots and never assigns one
   expect(read([component], { ...server, duration: NaN })).toBeUndefined();
   expect(read([component], { ...server, duration: -1 })).toBeUndefined();
 });
+
+test('replays only changed modules after an HMR snapshot, including calls received before it', () => {
+  const stable = { ...row, symbol: 'pay', chunk: 'pay.js' };
+  const changed = { ...row, version: 42 };
+  const history = createHistoryIndex([stable, row]);
+  const readDuration = vi.fn(() => 3);
+  const calls = [
+    {
+      ...call(1, 0, 3),
+      viteId: stable.chunk,
+      component: stable.symbol,
+      get duration() {
+        return readDuration();
+      },
+    },
+    call(2, 4, 2),
+    { ...call(3, 7, 5), version: 42 },
+  ];
+  const resources = [
+    { chunk: stable.chunk, version: 0, start: 0, duration: 1 },
+    { chunk: row.chunk, version: 0, start: 0, duration: 2 },
+    { chunk: row.chunk, version: 42, start: 3, duration: 3 },
+  ];
+  const initial = history.update(calls, resources);
+  const summary = initial.rows.get(historyKey(stable));
+  const downloads = initial.modules.get(stable.chunk);
+  const revision = history.revision;
+  readDuration.mockClear();
+  history.reconcile([{ ...row }, { ...stable }]);
+  expect(history.revision).toBe(revision);
+  history.reconcile([changed, { ...stable }]);
+  const view = history.update(calls, resources);
+  expect(view.rows.get(historyKey(stable))).toBe(summary);
+  expect(view.modules.get(stable.chunk)).toBe(downloads);
+  expect(readDuration).not.toHaveBeenCalled();
+  expect(view.rows.get(historyKey(changed))).toMatchObject({
+    execution: 5,
+    average: 5,
+    maximum: 5,
+    download: 3,
+    events: [{ id: 'resource-2' }, { id: 'call-3' }],
+  });
+  history.reconcile([stable]);
+  expect(view.rows.has(historyKey(row))).toBe(false);
+  expect(view.modules.has(row.chunk)).toBe(false);
+  calls.push({ ...call(4, 15, 1), version: 42 });
+  history.update(calls, resources);
+  history.reconcile([stable, changed]);
+  expect(view.rows.get(historyKey(changed))).toMatchObject({
+    execution: 6,
+    average: 3,
+    maximum: 5,
+  });
+});
+
+test('reassigns shared downloads without double counting evicted history or later calls', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  log.offset = 2;
+  log.previous.set(row.chunk, { chunk: row.chunk, version: 0, duration: 12 });
+  log.add(resource(0));
+  const calls = [call(2, 9, 2)];
+  const history = createHistoryIndex([], undefined, undefined, log);
+  const view = history.update(calls, log.entries, [
+    { ...calls[0], callCount: 2, totalDuration: 5, maximumDuration: 3 },
+  ]);
+  calls.push(call(3, 12, 4));
+  history.update(calls, log.entries);
+  history.reconcile([row, { ...row, symbol: 'remove' }]);
+  expect(view.modules.get(row.chunk)).toHaveLength(1);
+  expect(view.rows.get(historyKey(row))?.download).toBeUndefined();
+  history.reconcile([{ ...row, timingUnavailable: true }]);
+  expect(view.rows.get(historyKey(row))).toMatchObject({
+    execution: 9,
+    maximum: 4,
+    average: 3,
+    download: 20,
+    timingUnavailable: true,
+    events: [{ id: 'resource-2' }, { id: 'call-2' }, { id: 'call-3' }],
+  });
+});
+
+test('reconciles ambiguous server ownership and confirmed bare module versions', () => {
+  const component = { ...row, context: 'component$', version: 42 };
+  const bareModules = new Map<string, number>();
+  const history = createHistoryIndex([component], bareModules, [
+    { ...call(1, 0, 9), phase: 'ssr', version: 42, viteId: 'cart.tsx_add' },
+  ]);
+  const view = history.update([], [{ chunk: row.chunk, version: 0, start: 0, duration: 5 }]);
+  const key = historyKey(component);
+  expect(view.rows.get(key)?.serverRender).toBe(9);
+  expect(view.rows.get(key)?.download).toBeUndefined();
+  history.reconcile([component, { ...component, chunk: 'other.js' }]);
+  expect(view.rows.get(key)?.serverRender).toBeUndefined();
+  bareModules.set(row.chunk, 42);
+  history.reconcile([component]);
+  expect(view.rows.get(key)).toMatchObject({ serverRender: 9, download: 5 });
+  history.reconcile([{ ...component, version: 43 }]);
+  expect(view.rows.get(key)?.serverRender).toBeUndefined();
+  expect(view.rows.get(key)?.download).toBeUndefined();
+});

@@ -77,8 +77,11 @@ Compilation alone cannot tell you whether a handler ran.
 
 Select a QRL to inspect calls and downloads from the current page. Only successful
 calls contribute to execution totals. The latest server render is shown separately.
-Direct re-exports keep their original JavaScript bindings, so DevTools can report
-downloads but cannot time their execution.
+DevTools can time a direct re-export such as `$(pay)` when the imported module
+declares a local function or a `const` initialized with a function. It reads the
+binding at call time so circular imports can finish loading. For other exports,
+including values and chains of re-exports, the drawer marks execution timing as
+unavailable and still shows downloads.
 
 The page keeps up to 2,048 recent calls and 2,048 recent downloads. When a log fills,
 DevTools drops its oldest half in one batch and keeps the totals. **Clear history**

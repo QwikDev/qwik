@@ -1,6 +1,7 @@
 import { ViteDevServer } from 'vite';
 import type { ParsedStructure } from './types';
 import type { QwikDevtoolsHook } from './hook-types';
+import type { QwikDevtoolsPerfPhase } from './protocol/perf';
 
 interface EventEmitter {
   on: (name: string, handler: (data: any) => void) => void;
@@ -18,7 +19,7 @@ export const SERVER_RPC = '__qwik_server_rpc__';
 export const CLIENT_RPC = '__qwik_client_rpc__';
 
 // Devtools global state types
-export type QwikPerfPhaseRemembered = 'ssr' | 'csr';
+export type QwikPerfPhaseRemembered = QwikDevtoolsPerfPhase;
 
 export interface QwikPerfErrorRemembered {
   name: string;
@@ -41,6 +42,7 @@ export interface QwikPerfEntryRemembered {
   maximumDuration?: number;
   callCount?: number;
   renderCount?: number;
+  ssrCount?: number;
 }
 
 export interface QwikPerfStoreRemembered {

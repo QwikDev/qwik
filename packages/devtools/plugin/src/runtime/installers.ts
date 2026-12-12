@@ -2,6 +2,9 @@ import type {
   DevtoolsVNodeTreeNode,
   QwikDevtoolsComponentSnapshot,
   QwikDevtoolsHookExtended,
+  QwikPerfEntryRemembered,
+  QwikPerfPhaseRemembered,
+  QwikPerfStoreRemembered,
 } from '@qwik.dev/devtools/kit';
 
 export interface HookRuntimeOptions {
@@ -345,8 +348,11 @@ export function __qwik_install_hook_runtime__(options: HookRuntimeOptions) {
   } satisfies QwikDevtoolsHookExtended;
 }
 
+type PerfTiming = QwikPerfEntryRemembered & { version: number };
+
 export interface PerfRuntimeOptions {
-  defaultPerfStore: { ssr: unknown[]; csr: unknown[] };
+  componentContext: string;
+  defaultPerfStore: Pick<QwikPerfStoreRemembered, 'ssr' | 'csr'>;
   devtoolsGlobalKey: string;
   globalVersion: number;
   hookKey: string;
@@ -359,8 +365,8 @@ export interface PerfRuntimeOptions {
   ssrPerfIdKey: string;
   ssrPerfIndexKey: string;
   ssrPerfStoreKey: string;
-  csrPhase: string;
-  ssrPhase: string;
+  csrPhase: QwikPerfPhaseRemembered;
+  ssrPhase: QwikPerfPhaseRemembered;
 }
 
 export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
@@ -413,7 +419,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     return perf;
   };
 
-  const commitSsr = (entry: RuntimeRecord) => {
+  const commitSsr = (entry: Omit<PerfTiming, 'id'>) => {
     const store = getSsrStore();
     const entries = (store[options.ssrPerfStoreKey] ??= []);
     const indices = (store[options.ssrPerfIndexKey] ??= Object.create(null));
@@ -430,11 +436,11 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     entries[index] = { ...entry, id, renderCount, ssrCount: renderCount };
   };
 
-  const emitRender = (entry: RuntimeRecord) => {
+  const emitRender = (entry: PerfTiming) => {
     const renderEvent = {
-      component: (entry && entry.component) || 'unknown',
+      component: entry.component || 'unknown',
       phase: options.csrPhase,
-      duration: (entry && entry.duration) || 0,
+      duration: entry.duration || 0,
       timestamp: Date.now(),
     };
     const hook = getOrCreateRoot()?.[options.hookKey];
@@ -447,7 +453,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     );
   };
 
-  const commitCsr = (perf: RuntimeRecord, entry: RuntimeRecord) => {
+  const commitCsr = (perf: RuntimeRecord, entry: PerfTiming) => {
     if (perf.executions.length >= options.maxTimingEntries) {
       const batch = Math.ceil(options.maxTimingEntries / 2);
       perf.executions.splice(0, batch);
@@ -469,14 +475,14 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
         perf.csr[index] = {
           ...entry,
           callCount: count,
-          ...(entry.context === 'component$' && { renderCount: count }),
+          ...(entry.context === options.componentContext && { renderCount: count }),
           totalDuration: (previous?.totalDuration ?? 0) + entry.duration,
           maximumDuration: Math.max(previous?.maximumDuration ?? 0, entry.duration),
         };
       }
     }
     notify();
-    if (entry.outcome === 'returned' && entry.context === 'component$') {
+    if (entry.outcome === 'returned' && entry.context === options.componentContext) {
       emitRender(entry);
     }
   };
@@ -487,7 +493,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     const id = perf ? (perf._id = (perf._id || 0) + 1) : undefined;
     let done = false;
     const start = performance.now();
-    return (outcome: 'returned' | 'threw' | 'rejected') => {
+    return (outcome: NonNullable<PerfTiming['outcome']>) => {
       try {
         if (done || generation !== perf?.generation) {
           return;
@@ -521,7 +527,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     fn: T,
     component: string,
     viteId: string,
-    context = 'component$',
+    context = options.componentContext,
     version = 0,
     moduleUrl?: string
   ): T {
@@ -584,6 +590,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
 }
 
 export interface VNodeRuntimeOptions {
+  componentSuffix: string;
   chunkKey: string;
   componentTreeUpdateType: string;
   devtoolsGlobalKey: string;
@@ -670,7 +677,7 @@ export function __qwik_install_vnode_runtime__(
   }
 
   function normalizeName(str: string) {
-    return str.split('_component')[0];
+    return str.split(options.componentSuffix)[0];
   }
 
   function buildTree(
@@ -717,8 +724,7 @@ export function __qwik_install_vnode_runtime__(
         let qrlPath = '';
         try {
           const chunk = renderFn[CHUNK_KEY] || '';
-          const splitPoint = '_component';
-          const chunkIdx = chunk.indexOf(splitPoint);
+          const chunkIdx = chunk.indexOf(options.componentSuffix);
           qrlChunk = component?.path || (chunkIdx > 0 ? chunk.substring(0, chunkIdx) : chunk);
           qrlPath =
             component?.file || (renderFn.dev && renderFn.dev.file ? renderFn.dev.file : qrlChunk);

@@ -10,13 +10,11 @@ import { HookTree } from '../features/HookTree/HookTree';
 import { Inspect } from '../features/Inspect/Inspect';
 import { Overview } from '../features/Overview/Overview';
 import { Packages } from '../features/Packages/Packages';
-import { Performance } from '../features/Performance/Performance';
 import { Preloads } from '../features/Preloads/Preloads';
-import { QrlChunks } from '../features/QrlChunks/QrlChunks';
 import { RenderTree } from '../features/RenderTree/RenderTree';
 import { Routes } from '../features/Routes/Routes';
 import type { DevtoolsState } from './state';
-import { resolveTabId } from './tabs';
+import { getTabRegistry } from './tabs';
 
 interface DevtoolsContentProps {
   state: DevtoolsState;
@@ -51,9 +49,18 @@ const ViteOnlyPlaceholder = component$<{ feature: string }>(({ feature }) => {
 
 export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
   const isExtensionMode = state.runtimeMode === 'browser-extension';
-  const assetSummary = formatAssetSummary(state.assets);
+  const tab = getTabRegistry(isExtensionMode).resolve(state.activeTab);
+  if (tab?.Panel) {
+    const Panel = tab.Panel;
+    return (
+      <TabContent>
+        <TabTitle title={tab.title} q:slot="title" />
+        <Panel state={state} q:slot="content" />
+      </TabContent>
+    );
+  }
 
-  switch (resolveTabId(state.activeTab, isExtensionMode)) {
+  switch (state.activeTab) {
     case 'overview':
       return (
         <TabContent>
@@ -64,7 +71,8 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
           <Overview state={state} q:slot="content" />
         </TabContent>
       );
-    case 'assets':
+    case 'assets': {
+      const assetSummary = formatAssetSummary(state.assets);
       return (
         <TabContent>
           <TabTitle title="Public Assets" q:slot="title" />
@@ -81,6 +89,7 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
           )}
         </TabContent>
       );
+    }
     case 'packages':
       return (
         <TabContent>
@@ -147,20 +156,6 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
           ) : (
             <BuildAnalysis q:slot="content" />
           )}
-        </TabContent>
-      );
-    case 'performance':
-      return (
-        <TabContent>
-          <TabTitle title="Performance" q:slot="title" />
-          <Performance state={state} q:slot="content" />
-        </TabContent>
-      );
-    case 'qrlChunks':
-      return (
-        <TabContent>
-          <TabTitle title="QRL Chunks" q:slot="title" />
-          <QrlChunks state={state} q:slot="content" />
         </TabContent>
       );
     default:

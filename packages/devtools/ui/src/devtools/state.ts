@@ -7,19 +7,8 @@ import type {
 } from '@qwik.dev/devtools/kit';
 import type { NoSerialize } from '@qwik.dev/core';
 import { getDefaultVisibleTabIds } from './sidebar-tabs';
-
-export type DevtoolsTabId =
-  | 'overview'
-  | 'packages'
-  | 'renderTree'
-  | 'routes'
-  | 'assets'
-  | 'inspect'
-  | 'codeBreak'
-  | 'performance'
-  | 'preloads'
-  | 'buildAnalysis'
-  | 'qrlChunks';
+import type { DevtoolsTabId } from './tabs';
+export type { DevtoolsTabId } from './tabs';
 
 export type DevtoolsRuntimeMode = 'overlay' | 'vite-iframe' | 'browser-extension';
 

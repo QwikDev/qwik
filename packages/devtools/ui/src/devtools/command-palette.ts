@@ -1,5 +1,5 @@
 import type { DevtoolsState, DevtoolsTabId } from './state';
-import { devtoolsTabs, isTabAvailable, resolveTabId } from './tabs';
+import { getTabRegistry } from './tabs';
 
 const RECENTS_STORAGE_KEY = 'qwik-devtools:palette-recents';
 const MAX_RECENTS = 5;
@@ -35,20 +35,18 @@ export interface PaletteGroup {
 const CATEGORY_ORDER: PaletteCategory[] = ['Tabs', 'Components', 'Routes', 'Packages', 'Actions'];
 
 export function requestPerformanceClear(state: DevtoolsState) {
-  state.activeTab = resolveTabId('performance', state.runtimeMode === 'browser-extension');
+  state.activeTab = getTabRegistry(state.runtimeMode === 'browser-extension').history.id;
   state.clearPerformanceRequested = true;
 }
 
 function getTabResults(state: DevtoolsState): PaletteResult[] {
-  return devtoolsTabs
-    .filter((tab) => isTabAvailable(tab, state.runtimeMode === 'browser-extension'))
-    .map((tab) => ({
-      id: `tab:${tab.id}`,
-      category: 'Tabs',
-      label: tab.title,
-      hint: tab.hint,
-      target: { kind: 'tab', tabId: tab.id },
-    }));
+  return getTabRegistry(state.runtimeMode === 'browser-extension').tabs.map((tab) => ({
+    id: `tab:${tab.id}`,
+    category: 'Tabs',
+    label: tab.title,
+    hint: tab.hint,
+    target: { kind: 'tab', tabId: tab.id },
+  }));
 }
 
 function getComponentResults(state: DevtoolsState): PaletteResult[] {
@@ -198,11 +196,16 @@ export function resolveRecents(recentIds: string[], state: DevtoolsState): Palet
     byId.set(result.id, result);
   }
   const resolved: PaletteResult[] = [];
+  const registry = getTabRegistry(state.runtimeMode === 'browser-extension');
   for (const storedId of recentIds) {
-    const id = storedId.startsWith('tab:')
-      ? 'tab:' +
-        resolveTabId(storedId.slice('tab:'.length), state.runtimeMode === 'browser-extension')
-      : storedId;
+    let id = storedId;
+    if (id.startsWith('tab:')) {
+      const tab = registry.resolve(id.slice('tab:'.length));
+      if (!tab) {
+        continue;
+      }
+      id = 'tab:' + tab.id;
+    }
     const result = byId.get(id);
     if (result) {
       byId.delete(id);

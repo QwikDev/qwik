@@ -1,6 +1,6 @@
 import type { TreeNode } from '../../components/Tree/type';
 import type { ParsedStructure } from '@qwik.dev/devtools/kit';
-import { QWIK_VNODE_PROTOCOL } from '@qwik.dev/devtools/kit';
+import { QRL_COMPONENT_SUFFIX, QWIK_VNODE_PROTOCOL } from '@qwik.dev/devtools/kit';
 import debug from 'debug';
 import { TreeBuilder } from './TreeBuilder';
 import {
@@ -255,9 +255,7 @@ export class QrlUtils {
 
   /** Get the chunk name from a QRL for component identification */
   static getChunkName(qrl: QRLInternal): string {
-    const splitPoint = '_component';
-    const chunk = qrl.$chunk$;
-    return chunk?.split(splitPoint)?.[0] ?? '';
+    return qrl.$chunk$?.split(QRL_COMPONENT_SUFFIX, 1)[0] ?? '';
   }
 
   /** Normalize raw qseq data with parsed structure metadata */

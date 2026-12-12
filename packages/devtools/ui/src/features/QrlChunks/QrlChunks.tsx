@@ -25,11 +25,11 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   const segments = useSignal<DevQrlSnapshot>();
   const history = useSignal<NoSerialize<HistoryView>>();
   const status = useSignal(loading);
-  const reset = useSignal(0);
+  const refreshHistory = useSignal<NoSerialize<() => void>>();
   const clear = $(async () => {
     await clearPageHistory(getPageDataSource());
     history.value = undefined;
-    reset.value++;
+    refreshHistory.value?.();
   });
 
   useTask$(({ track }) => {
@@ -40,27 +40,17 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   });
 
   useVisibleTask$(
-    ({ track, cleanup }) => {
-      const snapshot = track(() => segments.value);
-      track(() => reset.value);
-      if (snapshot) {
-        cleanup(
-          watchHistory(getPageDataSource(), snapshot, (view) => {
-            history.value = noSerialize(view);
-          })
-        );
-      }
-    },
-    { strategy: 'document-ready' }
-  );
-
-  useVisibleTask$(
     async ({ cleanup }) => {
       let disposed = false;
       let stop: (() => void) | undefined;
+      const page = watchHistory(getPageDataSource(), (view) => {
+        history.value = noSerialize(view);
+      });
+      refreshHistory.value = noSerialize(page.refresh);
       cleanup(() => {
         disposed = true;
         stop?.();
+        page.stop();
       });
       try {
         const rpc = await getDevtoolsRpc();
@@ -74,6 +64,7 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
             if (!snapshot || snapshot.sessionId !== segments.value?.sessionId) {
               history.value = undefined;
             }
+            page.setSnapshot(snapshot);
             segments.value = snapshot ?? undefined;
             if (snapshot === undefined) {
               status.value = disconnected;

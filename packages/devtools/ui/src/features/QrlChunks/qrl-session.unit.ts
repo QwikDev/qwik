@@ -1,12 +1,18 @@
-import { DEVTOOLS_MESSAGES, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
+import {
+  DEVTOOLS_MESSAGES,
+  type DevQrlSnapshot,
+  type PageDataSource,
+} from '@qwik.dev/devtools/kit';
 import { describe, expect, test, vi } from 'vitest';
-import { watchQrlSegments } from './qrl-session';
+import { createModuleTimings } from '../../runtime/module-timings';
+import { historyKey, type HistoryView } from './qrl-history';
+import { clearPageHistory, watchHistory, watchQrlSegments } from './qrl-session';
 
 describe('QRL Chunks development session', () => {
   test('coalesces bursts, reconnects and drops listeners on exit', async () => {
     const handlers = new Map<string, (revision?: number) => void>();
     const hot = {
-      on: (name: string, handler: () => void) => handlers.set(name, handler),
+      on: (name: string, handler: (revision?: number) => void) => handlers.set(name, handler),
       off: (name: string) => handlers.delete(name),
       send: vi.fn(),
     };
@@ -38,4 +44,83 @@ describe('QRL Chunks development session', () => {
     stop();
     expect(handlers.size).toBe(0);
   });
+});
+
+test('keeps one page subscription across revisions and resets on clear or a new server', async () => {
+  const row = { source: 'cart.tsx', symbol: 'add', context: 'onClick$', chunk: 'cart.js' };
+  const snapshot = { sessionId: 'a', revision: 1, rows: [row] };
+  const call = {
+    id: 1,
+    component: 'add',
+    viteId: row.chunk,
+    phase: 'csr' as const,
+    duration: 5,
+    start: 0,
+    end: 5,
+  };
+  const perf = {
+    generation: 0,
+    executions: [call],
+    ssr: [],
+    csr: [],
+    clear: vi.fn(() => {
+      perf.generation++;
+      perf.executions.length = 0;
+    }),
+  };
+  const moduleTimings = createModuleTimings('https://app.test', '/', () => 0);
+  const unsubscribe = vi.fn();
+  const subscribe = vi.fn(() => unsubscribe);
+  const source = {
+    readPerfData: async () => perf,
+    readPreloadStore: async () => ({ moduleTimings }),
+    subscribeTimingUpdates: subscribe,
+  } as unknown as PageDataSource;
+  const publish = vi.fn<(view: HistoryView) => void>();
+  const watcher = watchHistory(source, publish);
+  let runFrame: () => Promise<void>;
+  vi.stubGlobal('requestAnimationFrame', (callback: typeof runFrame) => {
+    runFrame = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const frame = async () => {
+    await runFrame();
+    return publish.mock.lastCall![0].rows.get(historyKey(row));
+  };
+  try {
+    watcher.setSnapshot(snapshot);
+    const first = await frame();
+    expect(first?.execution).toBe(5);
+    watcher.setSnapshot({
+      ...snapshot,
+      revision: 2,
+      rows: [{ ...row }, { ...row, chunk: 'other.js' }],
+    });
+    expect(await frame()).toBe(first);
+    expect(subscribe).toHaveBeenCalledOnce();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    await clearPageHistory(source);
+    watcher.refresh();
+    expect((await frame())?.events).toHaveLength(0);
+    perf.executions.push(call);
+    watcher.setSnapshot(undefined);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    watcher.setSnapshot(snapshot);
+    expect((await frame())?.execution).toBe(5);
+    expect(perf.clear).toHaveBeenCalledOnce();
+    watcher.setSnapshot({ ...snapshot, sessionId: 'b' });
+    expect((await frame())?.events).toHaveLength(0);
+    expect(perf.clear).toHaveBeenCalledTimes(2);
+    watcher.refresh();
+    const count = publish.mock.calls.length;
+    const pending = runFrame!();
+    watcher.stop();
+    await pending;
+    expect(publish).toHaveBeenCalledTimes(count);
+    expect(unsubscribe).toHaveBeenCalledTimes(subscribe.mock.calls.length);
+  } finally {
+    watcher.stop();
+    vi.unstubAllGlobals();
+  }
 });

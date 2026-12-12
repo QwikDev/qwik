@@ -4,6 +4,7 @@ import {
   MAX_TIMING_ENTRIES,
   PERF_PHASE_CSR,
   PERF_PHASE_SSR,
+  QRL_COMPONENT_CONTEXT,
   QWIK_DEVTOOLS_GLOBAL,
 } from '@qwik.dev/devtools/kit';
 import {
@@ -28,6 +29,7 @@ export function createPerfRuntime(): string {
 
 function runtimeOptionsSource(): string {
   return serializeRuntimeValue({
+    componentContext: QRL_COMPONENT_CONTEXT,
     defaultPerfStore: runtimeExpression(DEFAULT_PERF_STORE_EXPRESSION),
     devtoolsGlobalKey: QWIK_DEVTOOLS_GLOBAL.key,
     globalVersion: QWIK_DEVTOOLS_GLOBAL.version,

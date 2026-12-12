@@ -4,5 +4,6 @@ export * from './iframe';
 export * from './hooks';
 export * from './vnode';
 export * from './perf';
+export * from './qrl';
 export * from './capabilities';
 export * from './dom';

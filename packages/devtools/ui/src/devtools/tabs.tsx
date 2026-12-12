@@ -1,4 +1,4 @@
-import type { JSXOutput } from '@qwik.dev/core';
+import type { Component, JSXOutput } from '@qwik.dev/core';
 import {
   IconArrowDownTray,
   IconBoltOutline,
@@ -12,33 +12,28 @@ import {
   IconPhotoOutline,
   IconSplit,
 } from '../components/Icons/Icons';
-import type { DevtoolsTabId } from './state';
+import { Performance } from '../features/Performance/Performance';
+import { QrlChunks } from '../features/QrlChunks/QrlChunks';
+import type { DevtoolsState } from './state';
 
-export interface DevtoolsTabConfig {
-  id: DevtoolsTabId;
-  title: string;
-  hint?: string;
-  renderIcon: () => JSXOutput;
-  /** Tab requires the Vite plugin overlay and is not available in the extension. */
-  viteOnly?: boolean;
-}
+// Keep Qwik component references in the registry. Only IDs go into reactive state and storage.
+const extensionHistory = {
+  id: 'performance',
+  title: 'Performance',
+  renderIcon: () => <IconClockOutline class="h-6 w-6" />,
+  Panel: Performance,
+} as const;
 
-/** Resolve stored IDs and commands to the history view supported by this host. */
-export function resolveTabId<T extends string>(
-  id: T,
-  isExtension: boolean
-): T | 'performance' | 'qrlChunks' {
-  if (id === 'performance' || id === 'qrlChunks') {
-    return isExtension ? 'performance' : 'qrlChunks';
-  }
-  return id;
-}
+const viteHistory = {
+  id: 'qrlChunks',
+  title: 'QRL Chunks',
+  hint: extensionHistory.title,
+  renderIcon: () => <IconSplit class="h-6 w-6" />,
+  Panel: QrlChunks,
+  viteOnly: true,
+} as const;
 
-export function isTabAvailable(tab: DevtoolsTabConfig, isExtension: boolean): boolean {
-  return !(isExtension && tab.viteOnly) && resolveTabId(tab.id, isExtension) === tab.id;
-}
-
-export const devtoolsTabs: DevtoolsTabConfig[] = [
+const tabs = [
   {
     id: 'overview',
     title: 'Overview',
@@ -78,11 +73,7 @@ export const devtoolsTabs: DevtoolsTabConfig[] = [
     title: 'Code Break',
     renderIcon: () => <IconCodeBracketSolid class="h-6 w-6" />,
   },
-  {
-    id: 'performance',
-    title: 'Performance',
-    renderIcon: () => <IconClockOutline class="h-6 w-6" />,
-  },
+  extensionHistory,
   {
     id: 'preloads',
     title: 'Preloads',
@@ -94,11 +85,38 @@ export const devtoolsTabs: DevtoolsTabConfig[] = [
     renderIcon: () => <IconChartBarOutline class="h-6 w-6" />,
     viteOnly: true,
   },
-  {
-    id: 'qrlChunks',
-    title: 'QRL Chunks',
-    hint: 'Performance',
-    renderIcon: () => <IconSplit class="h-6 w-6" />,
-    viteOnly: true,
-  },
-];
+  viteHistory,
+] as const;
+
+export type DevtoolsTabId = (typeof tabs)[number]['id'];
+
+export interface DevtoolsTabConfig {
+  id: DevtoolsTabId;
+  title: string;
+  hint?: string;
+  renderIcon: () => JSXOutput;
+  Panel?: Component<{ state: DevtoolsState }>;
+  viteOnly?: boolean;
+}
+
+export const devtoolsTabs: readonly DevtoolsTabConfig[] = tabs;
+
+function createTabRegistry(isExtension: boolean) {
+  const [history, alias] = isExtension
+    ? [extensionHistory, viteHistory]
+    : [viteHistory, extensionHistory];
+  const visible = devtoolsTabs.filter(
+    (tab) => tab.id !== alias.id && !(isExtension && tab.viteOnly)
+  );
+  const byId = new Map<string, DevtoolsTabConfig>(visible.map((tab) => [tab.id, tab]));
+  // Saved sidebar layouts and palette recents can refer to either host's history tab.
+  byId.set(alias.id, history);
+  return { tabs: visible, history, resolve: (id: string) => byId.get(id) };
+}
+
+const extensionRegistry = createTabRegistry(true);
+const viteRegistry = createTabRegistry(false);
+
+export function getTabRegistry(isExtension = false) {
+  return isExtension ? extensionRegistry : viteRegistry;
+}

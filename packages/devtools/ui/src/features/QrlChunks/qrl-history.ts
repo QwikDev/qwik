@@ -1,3 +1,4 @@
+import { QRL_COMPONENT_CONTEXT } from '@qwik.dev/devtools/kit';
 import type {
   DevQrlSegment,
   QwikModuleTiming,
@@ -69,7 +70,7 @@ export function syncSession(
 }
 
 function kindOf(context?: string): ExecutionKind {
-  if (context === 'component$') {
+  if (context === QRL_COMPONENT_CONTEXT) {
     return 'Render';
   }
   if (context?.startsWith('use')) {
@@ -87,35 +88,34 @@ function insert(events: TimingEvent[], event: TimingEvent) {
   events.splice(i, 0, event);
 }
 
-// The server stores the latest successful render per source and symbol, on a
-// different clock from the page. Never insert it into the client event stream.
-function attachServerRenders(
-  segments: DevQrlSegment[],
-  rows: Map<string, TimingSummary>,
-  snapshot: QwikPerfEntryRemembered[]
-) {
-  const components = new Map<string, DevQrlSegment | null>();
-  for (const row of segments) {
-    if (row.context === 'component$') {
-      // Match the full ID emitted by __qwik_wrap_render__. Skip ambiguous owners.
-      const id = row.source + '_' + row.symbol;
-      components.set(id, components.has(id) ? null : row);
-    }
-  }
-  for (const entry of snapshot) {
-    const row = entry.viteId && components.get(entry.viteId);
-    if (
-      row &&
-      entry.phase === 'ssr' &&
-      entry.component === row.symbol &&
-      (entry.version ?? 0) === (row.version ?? 0) &&
-      Number.isFinite(entry.duration) &&
-      entry.duration >= 0
-    ) {
-      rows.get(historyKey(row))!.serverRender = entry.duration;
-    }
-  }
+interface Owners {
+  segments: DevQrlSegment[];
+  bareVersion?: number;
 }
+
+function sameOwners(current: Owners, next: Owners) {
+  return (
+    current.bareVersion === next.bareVersion &&
+    current.segments.length === next.segments.length &&
+    current.segments.every((row, i) => {
+      const other = next.segments[i];
+      return (
+        row.symbol === other.symbol &&
+        row.source === other.source &&
+        row.context === other.context &&
+        row.timingUnavailable === other.timingUnavailable &&
+        (row.version ?? 0) === (other.version ?? 0)
+      );
+    })
+  );
+}
+
+// Page observations can arrive before their compiler snapshot. Keep references, including
+// unmatched entries, in ingestion order until a store reset or detail eviction.
+type Observation =
+  | { call: QwikPerfEntryRemembered }
+  | { resource: QwikModuleTiming; index: number }
+  | { total: QwikPerfEntryRemembered };
 
 export function createHistoryIndex(
   segments: DevQrlSegment[],
@@ -125,18 +125,45 @@ export function createHistoryIndex(
 ) {
   const rows = new Map<string, TimingSummary>();
   const modules = new Map<string, TimingEvent[]>();
-  const byModule = new Map<string, DevQrlSegment[]>();
+  const byModule = new Map<string, Owners>();
+  const observations = new Map<string, Observation[]>();
   const counts = new Map<string, number>();
+  const renders = new Map<string, { entry: QwikPerfEntryRemembered; owners: Set<DevQrlSegment> }>();
   let revision = 0;
-  for (const row of segments) {
-    const group = byModule.get(row.chunk) ?? [];
-    group.push(row);
-    byModule.set(row.chunk, group);
-    rows.set(historyKey(row), { events: [], timingUnavailable: row.timingUnavailable });
+  for (const entry of snapshot ?? []) {
+    if (
+      entry.viteId &&
+      entry.phase === 'ssr' &&
+      Number.isFinite(entry.duration) &&
+      entry.duration >= 0
+    ) {
+      renders.set(entry.viteId, { entry, owners: new Set() });
+    }
   }
 
-  if (snapshot?.length) {
-    attachServerRenders(segments, rows, snapshot);
+  // Only one module may own a render. A second owner hides the result until it goes away.
+  function updateServerRender(row: DevQrlSegment, added: boolean) {
+    if (row.context !== QRL_COMPONENT_CONTEXT) {
+      return;
+    }
+    const render = renders.get(row.source + '_' + row.symbol);
+    if (!render) {
+      return;
+    }
+    const { entry, owners } = render;
+    if (added) {
+      owners.add(row);
+    } else {
+      owners.delete(row);
+    }
+    for (const owner of owners) {
+      rows.get(historyKey(owner))!.serverRender =
+        owners.size === 1 &&
+        entry.component === owner.symbol &&
+        (entry.version ?? 0) === (owner.version ?? 0)
+          ? entry.duration
+          : undefined;
+    }
   }
 
   function findExecution(entry: QwikPerfEntryRemembered) {
@@ -144,7 +171,7 @@ export function createHistoryIndex(
       entry.viteId &&
       byModule
         .get(entry.viteId)
-        ?.find(
+        ?.segments.find(
           (candidate) =>
             candidate.symbol === entry.component &&
             (candidate.version ?? 0) === (entry.version ?? 0)
@@ -183,24 +210,14 @@ export function createHistoryIndex(
   }
 
   function resourceOwners(entry: Pick<QwikModuleTiming, 'chunk' | 'version'>) {
-    const owners = byModule.get(entry.chunk);
-    const version = entry.version || bareModules?.get(entry.chunk) || 0;
-    if (!owners || !owners.some((row) => (row.version ?? 0) === version)) {
-      return;
+    const group = byModule.get(entry.chunk);
+    const version = entry.version || group?.bareVersion || 0;
+    if (group?.segments.some((row) => (row.version ?? 0) === version)) {
+      return group.segments;
     }
-    return owners;
   }
 
   const offset = timings?.offset ?? 0;
-  if (timings?.offset) {
-    for (const entry of timings.previous.values()) {
-      const owners = resourceOwners(entry);
-      if (owners?.length === 1) {
-        rows.get(historyKey(owners[0]))!.download = entry.duration;
-      }
-    }
-  }
-
   function onResource(entry: QwikModuleTiming, index: number) {
     const owners = resourceOwners(entry);
     if (!owners) {
@@ -227,10 +244,86 @@ export function createHistoryIndex(
     }
   }
 
+  function apply(observation: Observation) {
+    if ('call' in observation) {
+      onExecution(observation.call);
+    } else if ('resource' in observation) {
+      onResource(observation.resource, observation.index);
+    } else {
+      // Lifetime totals replace the retained prefix. Calls after this checkpoint add to it.
+      const entry = observation.total;
+      const row = findExecution(entry);
+      if (!row || !entry.callCount || entry.totalDuration === undefined) {
+        return;
+      }
+      const key = historyKey(row);
+      const summary = rows.get(key)!;
+      counts.set(key, entry.callCount);
+      summary.execution = entry.totalDuration;
+      summary.maximum = entry.maximumDuration;
+      summary.average = entry.totalDuration / entry.callCount;
+    }
+  }
+
+  function record(chunk: string | undefined, observation: Observation) {
+    if (chunk) {
+      const log = observations.get(chunk) ?? [];
+      log.push(observation);
+      observations.set(chunk, log);
+      apply(observation);
+    }
+  }
+
+  function reconcile(segments: DevQrlSegment[]) {
+    const next = new Map<string, Owners>();
+    for (const row of segments) {
+      let group = next.get(row.chunk);
+      if (!group) {
+        group = { segments: [], bareVersion: bareModules?.get(row.chunk) };
+        next.set(row.chunk, group);
+      }
+      group.segments.push(row);
+    }
+    for (const [chunk, current] of byModule) {
+      const replacement = next.get(chunk);
+      if (replacement && sameOwners(current, replacement)) {
+        next.delete(chunk);
+        continue;
+      }
+      revision++;
+      byModule.delete(chunk);
+      modules.delete(chunk);
+      for (const row of current.segments) {
+        const key = historyKey(row);
+        updateServerRender(row, false);
+        rows.delete(key);
+        counts.delete(key);
+      }
+    }
+    // Only added and changed modules need to replay their page observations.
+    for (const [chunk, group] of next) {
+      revision++;
+      byModule.set(chunk, group);
+      for (const row of group.segments) {
+        rows.set(historyKey(row), { events: [], timingUnavailable: row.timingUnavailable });
+        updateServerRender(row, true);
+      }
+      const previous = timings?.previous.get(chunk);
+      if (previous && resourceOwners(previous)?.length === 1) {
+        rows.get(historyKey(group.segments[0]))!.download = previous.duration;
+      }
+      for (const observation of observations.get(chunk) ?? []) {
+        apply(observation);
+      }
+    }
+  }
+
+  reconcile(segments);
   let truncated = offset > 0;
   let called = 0;
   let received = 0;
   return {
+    reconcile,
     get revision() {
       return revision;
     },
@@ -240,26 +333,17 @@ export function createHistoryIndex(
       totals?: QwikPerfEntryRemembered[]
     ): HistoryView {
       while (called < calls.length) {
-        onExecution(calls[called++]);
+        const call = calls[called++];
+        record(call.viteId, { call });
       }
       while (received < resources.length) {
-        onResource(resources[received], received++);
+        const resource = resources[received];
+        record(resource.chunk, { resource, index: received++ });
       }
-      // On first read after eviction, restore lifetime metrics, including symbols with
-      // no retained details. Subsequent frames only process newly completed calls.
       if (totals) {
         truncated = true;
-        for (const entry of totals) {
-          const row = findExecution(entry);
-          if (!row || !entry.callCount || entry.totalDuration === undefined) {
-            continue;
-          }
-          const key = historyKey(row);
-          const summary = rows.get(key)!;
-          counts.set(key, entry.callCount);
-          summary.execution = entry.totalDuration;
-          summary.maximum = entry.maximumDuration;
-          summary.average = entry.totalDuration / entry.callCount;
+        for (const total of totals) {
+          record(total.viteId, { total });
         }
       }
       return { rows, modules, truncated };

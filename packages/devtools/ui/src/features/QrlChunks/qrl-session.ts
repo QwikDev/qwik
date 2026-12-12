@@ -83,11 +83,7 @@ export async function clearPageHistory(source: PageDataSource) {
   preloads?.moduleTimings?.clear();
 }
 
-export function watchHistory(
-  source: PageDataSource,
-  snapshot: DevQrlSnapshot,
-  publish: (history: HistoryView) => void
-) {
+export function watchHistory(source: PageDataSource, publish: (history: HistoryView) => void) {
   let index: ReturnType<typeof createHistoryIndex> | undefined;
   let previousTimings: QwikModuleTimings | undefined;
   let timingGeneration: number | undefined;
@@ -96,7 +92,9 @@ export function watchHistory(
   let loadedVersions: number | undefined;
   let previous: QwikPerfStoreRemembered | null = null;
   let generation: number | undefined;
-  let disposed = false;
+  let snapshot: DevQrlSnapshot | undefined;
+  let indexed: DevQrlSnapshot | undefined;
+  let unsubscribe: (() => void) | null | undefined;
   let frame = 0;
   let request = 0;
   const refresh = async () => {
@@ -106,52 +104,78 @@ export function watchHistory(
       source.readPerfData().catch(() => null),
       source.readPreloadStore().catch(() => null),
     ]);
-    if (disposed || current !== request) {
+    if (!snapshot || current !== request) {
       return;
     }
     const timings = preloads?.moduleTimings;
     syncSession(snapshot.sessionId, perf, timings);
-    let reset = false;
+    const before = index?.revision;
+    const previousIndex = index;
     if (
       !index ||
       perf !== previous ||
       generation !== perf?.generation ||
       executionOffset !== perf?.executionOffset ||
       resourceOffset !== timings?.offset ||
-      loadedVersions !== perf?.bareModules?.size ||
       previousTimings !== timings ||
       timingGeneration !== timings?.generation
     ) {
-      reset = true;
+      index = createHistoryIndex(snapshot.rows, perf?.bareModules, perf?.ssr, timings);
       previousTimings = timings;
       timingGeneration = timings?.generation;
-      loadedVersions = perf?.bareModules?.size;
       executionOffset = perf?.executionOffset;
       resourceOffset = timings?.offset;
-      index = createHistoryIndex(snapshot.rows, perf?.bareModules, perf?.ssr, timings);
       previous = perf;
       generation = perf?.generation;
+    } else if (indexed !== snapshot || loadedVersions !== perf?.bareModules?.size) {
+      index.reconcile(snapshot.rows);
     }
-    const before = index.revision;
+    indexed = snapshot;
+    loadedVersions = perf?.bareModules?.size;
     const view = index.update(
       perf?.executions ?? [],
       timings?.entries ?? [],
-      reset && executionOffset ? perf?.csr : undefined
+      previousIndex !== index && executionOffset ? perf?.csr : undefined
     );
-    if (reset || index.revision !== before) {
+    if (previousIndex !== index || index.revision !== before) {
       publish(view);
     }
   };
   const schedule = () => {
-    if (!frame) {
+    if (snapshot && !frame) {
       frame = requestAnimationFrame(refresh);
     }
   };
-  const stop = source.subscribeTimingUpdates?.(schedule);
-  schedule();
-  return () => {
-    disposed = true;
-    cancelAnimationFrame(frame);
-    stop?.();
+
+  function stop() {
+    request++;
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    unsubscribe?.();
+    unsubscribe = undefined;
+    snapshot = undefined;
+    indexed = undefined;
+    index = undefined;
+    previous = null;
+    previousTimings = undefined;
+  }
+
+  return {
+    refresh: schedule,
+    stop,
+    setSnapshot(next: DevQrlSnapshot | null | undefined) {
+      if (!next || (snapshot && next.sessionId !== snapshot.sessionId)) {
+        stop();
+      }
+      if (next) {
+        if (!snapshot) {
+          unsubscribe = source.subscribeTimingUpdates?.(schedule);
+        }
+        snapshot = next;
+        schedule();
+      }
+    },
   };
 }

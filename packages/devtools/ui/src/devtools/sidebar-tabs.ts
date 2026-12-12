@@ -1,23 +1,11 @@
 import type { DevtoolsTabId } from './state';
-import { devtoolsTabs, isTabAvailable, resolveTabId, type DevtoolsTabConfig } from './tabs';
+import { getTabRegistry, type DevtoolsTabConfig } from './tabs';
 
 const STORAGE_KEY = 'qwik-devtools:visible-tabs';
 
-/** Tab configs keyed by id, for resolving an ordered id list. */
-const tabsById = new Map<string, DevtoolsTabConfig>(devtoolsTabs.map((tab) => [tab.id, tab]));
-
 /** Default sidebar order for the current host. */
 export function getDefaultVisibleTabIds(isExtension = false): DevtoolsTabId[] {
-  return devtoolsTabs.filter((tab) => isTabAvailable(tab, isExtension)).map((tab) => tab.id);
-}
-
-/** Tabs not currently visible (reachable via the More panel), in registry order. */
-export function getAvailableTabIds(
-  visibleTabIds: DevtoolsTabId[],
-  isExtension = false
-): DevtoolsTabId[] {
-  const visible = new Set(visibleTabIds);
-  return getDefaultVisibleTabIds(isExtension).filter((id) => !visible.has(id));
+  return getTabRegistry(isExtension).tabs.map((tab) => tab.id);
 }
 
 /** Hidden tabs resolved to their configs (the More panel contents), in registry order. */
@@ -25,7 +13,9 @@ export function getAvailableTabs(
   visibleTabIds: DevtoolsTabId[],
   isExtension = false
 ): DevtoolsTabConfig[] {
-  return resolveTabs(getAvailableTabIds(visibleTabIds, isExtension));
+  const registry = getTabRegistry(isExtension);
+  const visible = new Set(visibleTabIds.map((id) => registry.resolve(id)?.id));
+  return registry.tabs.filter((tab) => !visible.has(tab.id));
 }
 
 /** Moves `draggedId` to sit just before `targetId` in the list, returning a new list. */
@@ -58,18 +48,19 @@ export function setTabVisible(
   return visibleTabIds.filter((tabId) => tabId !== id);
 }
 
-/** Drops ids no longer in the registry and de-dupes, preserving the stored order. */
-function normalizeVisibleTabIds(ids: readonly string[]): DevtoolsTabId[] {
+/** Resolve saved and live IDs against the same host, preserving their configured order. */
+export function getVisibleTabs(ids: readonly string[], isExtension = false): DevtoolsTabConfig[] {
+  const registry = getTabRegistry(isExtension);
   const seen = new Set<DevtoolsTabId>();
-  const result: DevtoolsTabId[] = [];
+  const result: DevtoolsTabConfig[] = [];
   for (const storedId of ids) {
-    const tab = tabsById.get(resolveTabId(storedId, false));
+    const tab = registry.resolve(storedId);
     // Prefer the current tab's saved position when a legacy ID is also present.
     if (!tab || seen.has(tab.id) || (storedId !== tab.id && ids.includes(tab.id))) {
       continue;
     }
     seen.add(tab.id);
-    result.push(tab.id);
+    result.push(tab);
   }
   return result;
 }
@@ -89,8 +80,8 @@ export function loadVisibleTabIds(): DevtoolsTabId[] | null {
     if (!Array.isArray(parsed)) {
       return null;
     }
-    return normalizeVisibleTabIds(
-      parsed.filter((value): value is string => typeof value === 'string')
+    return getVisibleTabs(parsed.filter((value): value is string => typeof value === 'string')).map(
+      (tab) => tab.id
     );
   } catch {
     return null;
@@ -104,24 +95,4 @@ export function saveVisibleTabIds(visibleTabIds: DevtoolsTabId[]): void {
   } catch {
     // ignore storage failures
   }
-}
-
-/** Resolves an ordered id list to its tab configs, dropping unknown ids. */
-export function resolveTabs(ids: DevtoolsTabId[]): DevtoolsTabConfig[] {
-  const tabs: DevtoolsTabConfig[] = [];
-  for (const id of ids) {
-    const tab = tabsById.get(id);
-    if (tab) {
-      tabs.push(tab);
-    }
-  }
-  return tabs;
-}
-
-/** Resolve ordered tabs supported by the current host. */
-export function getVisibleTabs(
-  visibleTabIds: DevtoolsTabId[],
-  isExtension: boolean
-): DevtoolsTabConfig[] {
-  return resolveTabs(visibleTabIds).filter((tab) => isTabAvailable(tab, isExtension));
 }

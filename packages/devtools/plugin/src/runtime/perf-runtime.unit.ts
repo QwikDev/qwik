@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { MAX_TIMING_ENTRIES, type QwikPerfStoreRemembered } from '@qwik.dev/devtools/kit';
+import {
+  MAX_TIMING_ENTRIES,
+  QRL_COMPONENT_CONTEXT,
+  type QwikPerfStoreRemembered,
+} from '@qwik.dev/devtools/kit';
 import { __qwik_install_perf_runtime__ } from './installers';
 
 const keys = {
@@ -21,6 +25,7 @@ afterEach(() => {
 const installRuntime = (maxTimingEntries = MAX_TIMING_ENTRIES) =>
   __qwik_install_perf_runtime__({
     ...keys,
+    componentContext: QRL_COMPONENT_CONTEXT,
     maxTimingEntries,
     defaultPerfStore: { ssr: [], csr: [] },
     devtoolsGlobalKey: '__TEST_DEVTOOLS__',

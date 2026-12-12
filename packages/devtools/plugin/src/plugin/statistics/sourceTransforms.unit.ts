@@ -40,22 +40,57 @@ function transformClient(
 describe('sourceTransforms', () => {
   test('preserves existing helper bindings and avoids server-only modules', () => {
     const plain = 'export const click = () => true;';
-    expect(
-      transformClient('const __qwik_wrap__ = 1;' + plain, '/repo/src/click.js', 'click', 'onClick$')
-    ).toBeNull();
+    const collision = transformClient(
+      'const __qwik_wrap__ = 1;' + plain,
+      '/repo/src/click.js',
+      'click',
+      'onClick$'
+    );
+    expect(collision?.code).toContain('import { __qwik_wrap__ as __qwik_wrap___ }');
+    expect(collision?.code).toContain('const __qwik_wrap__ = 1;');
     expect(transformClient(plain, '/repo/src/server/private.js', 'click', 'onClick$')).toBeNull();
     const text = 'export const click = () => "__qwik_wrap__"; // __qwik_wrap__';
     const { code } = transformClient(text, '/repo/src/click.js', 'click', 'onClick$')!;
     expect(code).toContain('__qwik_wrap__(() => "__qwik_wrap__"');
     expect(transformClient(code, '/repo/src/click.js', 'click', 'onClick$')).toBeNull();
   });
-  test('an optimized cart uses one shared helper for render, hook and click', async () => {
+  test('times property names, local parameters and nested bindings that resemble helpers', () => {
+    for (const expression of [
+      '(event) => event.__qwik_wrap__',
+      '() => ({ __qwik_wrap__: 1 })',
+      '(__qwik_wrap__) => __qwik_wrap__',
+      '() => { const __qwik_wrap__ = 2; return __qwik_wrap__; }',
+    ]) {
+      const result = transformClient(
+        'export const click = ' + expression + ';',
+        '/repo/src/click.js',
+        'click',
+        'onClick$'
+      );
+      expect(result?.code).toContain(expression);
+      expect(result?.code).toContain('virtual:qwik-component-proxy');
+    }
+    const ssr = 'const x = obj.__qwik_wrap_render__; q_Cart_component_abc.s(Cart_component_abc);';
+    expect(wrapHoistedComponentSegments(ssr, 'src/cart.tsx').changed).toBe(true);
+  });
+
+  test('an optimized cart times renders, hooks, clicks and imported functions but leaves values alone', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-timing-')));
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture' }));
     await writeFile(join(root, 'core.ts'), 'export {};');
     await writeFile(
+      join(root, 'checkout.ts'),
+      `export const pay = () => 7;
+      export default async function refund() { return 42; }
+      export const data = { price: 10 };`
+    );
+    await writeFile(
       join(root, 'cart.tsx'),
-      `import { component$, useComputed$ } from '@qwik.dev/core';
+      `import { $, component$, useComputed$ } from '@qwik.dev/core';
+      import refund, { pay as charge, data } from './checkout';
+      export const click = $(charge);
+      export const cancel = $(refund);
+      export const value = $(data);
       export const Cart = component$(() => {
         const total=useComputed$(() => 24);
         return <button onClick$={() => total.value}>Cart</button>;
@@ -83,24 +118,34 @@ describe('sourceTransforms', () => {
       expect(parent?.code).not.toContain('virtual:qwik-component-proxy');
       const { rows } = index.snapshot()!;
       expect(rows.map((row) => row.context).sort()).toEqual([
+        '$',
+        '$',
+        '$',
         'component$',
         'onClick$',
         'useComputed$',
       ]);
       for (const row of rows) {
         const code = (await client.transformRequest('/' + row.chunk))!.code;
+        if (row.symbol.includes('_data_')) {
+          expect(code).toContain('export { data as ');
+          expect(row.timingUnavailable).toBe(true);
+          continue;
+        }
+        expect(row.timingUnavailable).toBeUndefined();
         expect(code).toContain('virtual:qwik-component-proxy');
+        expect(code).toContain(JSON.stringify(row.symbol));
         expect(code).not.toContain('__qwik_install_perf_runtime__');
         expect(code).toContain(JSON.stringify(row.chunk));
         expect(code).toContain(JSON.stringify(row.context));
-        expect(code.match(/__qwik_wrap__\(/g)).toHaveLength(1);
+        expect(code.match(/__qwik_wrap(?:_import)?__\(/g)).toHaveLength(1);
       }
     } finally {
       await server.close();
       await rm(root, { recursive: true, force: true });
     }
   });
-  test('preserves imported live bindings and reports when execution timing is unavailable', () => {
+  test('keeps unresolved imports as live bindings and marks their timing unavailable', async () => {
     const { modules } = transformModule({
       input: [
         {
@@ -133,9 +178,9 @@ describe('sourceTransforms', () => {
         Reflect.apply(transform, { environment: { name: 'client' } }, [code, id]);
       expect(child.code).toContain('export { pay as ');
       const before = index.snapshot()!.revision;
-      expect(run(child.code)).toBeNull();
+      expect(await run(child.code)).toBeNull();
       expect(index.snapshot()!.rows[0].timingUnavailable).toBe(true);
-      expect(run(child.code)).toBeNull();
+      expect(await run(child.code)).toBeNull();
       expect(index.snapshot()!.revision).toBe(before + 1);
       expect(run(`export const ${child.segment.name} = () => 42;`).code).toContain(
         '__qwik_wrap__('
@@ -304,7 +349,9 @@ export const Cmp = component$(() => {
 
     expect(transform(source, '/src/server/private.tsx')).toBeNull();
     expect(transform(source, '/src/private.server.tsx')).toBeNull();
-    expect(transform('const __qwik_wrap_render__ = {};' + source, '/src/test.tsx')).toBeNull();
+    expect(transform('const __qwik_wrap_render__ = {};' + source, '/src/test.tsx')?.code).toContain(
+      '__qwik_wrap_render__ as __qwik_wrap_render___'
+    );
     expect(
       transform('const msg = "__qwik_wrap_render__";' + source, '/src/Server/public.tsx')?.code
     ).toContain('__qwik_wrap_render__(Foo_component_abc123');

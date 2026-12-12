@@ -1,9 +1,14 @@
 import type { OutgoingHttpHeader, OutgoingHttpHeaders } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import type { PluginWithDevTools } from '@vitejs/devtools-kit';
-import { ResolvedConfig, type Plugin } from 'vite';
+import type { ResolvedConfig, Plugin } from 'vite';
 import { getServerFunctions } from '../rpc';
-import { createServerRpc, DEVTOOLS_IFRAME, setViteServerContext } from '@qwik.dev/devtools/kit';
+import {
+  createServerRpc,
+  DEVTOOLS_IFRAME,
+  QRL_COMPONENT_CONTEXT,
+  setViteServerContext,
+} from '@qwik.dev/devtools/kit';
 import { startPreloading } from '../npm/index';
 import updateConf from '../utils/updateConf';
 import createDebug from 'debug';
@@ -62,7 +67,7 @@ export function devtoolsPlugin(
           segments.begin(id);
         }
         let transformed = code;
-        if (id.endsWith('.tsx') && transformed.includes('component$')) {
+        if (id.endsWith('.tsx') && transformed.includes(QRL_COMPONENT_CONTEXT)) {
           transformed = transformComponentFile(transformed, id);
         }
         if (id.endsWith('root.tsx')) {
@@ -105,7 +110,7 @@ export function devtoolsPlugin(
         return next();
       });
 
-      setViteServerContext(server as any);
+      setViteServerContext(server);
       const rpcFunctions = getServerFunctions({
         server,
         config: resolvedConfig,

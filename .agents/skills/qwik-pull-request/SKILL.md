@@ -53,7 +53,7 @@ out clearly.
 
 Link every issue the PR fixes with `fixes #1234`. Link related issues with a plain reference
 (`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes a `P1`, `P2` or `v2 GA` issue takes over that issue's card on the project board.
+that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
 
 ## Assignee And Priority
 

@@ -20,7 +20,7 @@ jobs:
     name: Move P1 and P2 cards on the Qwik Development board
     if: >-
       (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
-      && (!github.event.label || contains(fromJSON('["P1", "P2", "v2 GA"]'), github.event.label.name))
+      && (!github.event.label || contains(fromJSON('["P1", "P2"]'), github.event.label.name))
     runs-on: ubuntu-latest
     concurrency:
       group: project-board
@@ -98,7 +98,7 @@ jobs:
 
             const priorityOf = (item) => {
               const names = item.labels.nodes.map((label) => label.name);
-              if (names.includes('P1') || names.includes('v2 GA')) return 'P1';
+              if (names.includes('P1')) return 'P1';
               if (names.includes('P2')) return 'P2';
               return null;
             };

@@ -30,7 +30,7 @@
  * update without navigation, the head is resolved in a separate Task that tracks the relevant
  * signals.
  */
-import { ensureSlash } from '../../utils/pathname';
+import { ensureSlash, toFetchPath } from '../../utils/pathname';
 import {
   $,
   component$,
@@ -216,7 +216,7 @@ const ensureRouteInternal = (
  */
 const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
   try {
-    const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+    const response = await fetch(`${toFetchPath(url.pathname)}q-route.json${url.search}`, {
       redirect: 'manual',
       headers: { accept: 'application/json' },
     });

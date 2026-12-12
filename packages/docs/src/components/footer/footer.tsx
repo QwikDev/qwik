@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { Link, useLocation } from '@qwik.dev/router';
+import { useLocation } from '@qwik.dev/router';
 import { lucide, simpleicons } from '@qds.dev/ui';
 import { Link as ActionLink } from '../action/action';
 
@@ -139,13 +139,13 @@ export const Footer = component$(() => {
 
                 <div class="flex flex-col items-start gap-4">
                   {column.links.map((link) => (
-                    <Link
+                    <a
                       key={link.title}
                       href={link.href}
                       class={footerLinkClass(pathname, hash, link, true)}
                     >
                       {link.title}
-                    </Link>
+                    </a>
                   ))}
                 </div>
               </div>
@@ -168,13 +168,13 @@ export const Footer = component$(() => {
 
                   <div class="flex flex-col items-start gap-3">
                     {column.links.map((link) => (
-                      <Link
+                      <a
                         key={link.title}
                         href={link.href}
                         class={footerLinkClass(pathname, hash, link)}
                       >
                         {link.title}
-                      </Link>
+                      </a>
                     ))}
                   </div>
                 </div>

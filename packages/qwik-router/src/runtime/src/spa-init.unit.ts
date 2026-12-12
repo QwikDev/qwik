@@ -2,6 +2,7 @@ import { assert, test } from 'vitest';
 import {
   createCurrentPathTracker,
   dispatchRouterPopstate,
+  getInterceptableHref,
   isPlainPrimaryClick,
   Q_ROUTER_POPSTATE_EVENT,
 } from './spa-init';
@@ -47,4 +48,29 @@ test('isPlainPrimaryClick rejects modifier keys and non-primary buttons', () => 
   }
   assert.isFalse(isPlainPrimaryClick(click({ button: 1 })), 'middle button');
   assert.isFalse(isPlainPrimaryClick(click({ button: 2 })), 'secondary button');
+});
+
+test('getInterceptableHref only returns same-origin links to other pages', () => {
+  const current = new URL('http://localhost/docs/');
+  const link = (href: string) =>
+    ({
+      getAttribute: (name: string) => (name === 'href' ? href : null),
+      hasAttribute: (name: string) => name === 'href',
+    }) as unknown as Element;
+  const check = (href: string) => getInterceptableHref(link(href), current);
+
+  assert.equal(check('/blog/'), 'http://localhost/blog/');
+  assert.equal(check('guide/?q=1'), 'http://localhost/docs/guide/?q=1');
+  assert.isUndefined(check('https://example.com/'), 'other origin');
+  assert.isUndefined(check('#intro'), 'same page');
+  assert.isUndefined(check('/docs/?#top'), 'same page, empty search');
+  assert.isUndefined(check('/report.pdf'), 'file');
+  assert.isUndefined(check('http://[::1'), 'invalid href');
+  assert.isUndefined(check('blob:http://localhost/0d1c'), 'blob URL');
+  assert.isUndefined(check('/.//evil.com/'), 'path that reads as another host');
+  assert.isUndefined(getInterceptableHref(null, current), 'no link');
+  assert.isUndefined(
+    getInterceptableHref({ ...link('/blog/'), isContentEditable: true } as Element, current),
+    'link in an editor'
+  );
 });

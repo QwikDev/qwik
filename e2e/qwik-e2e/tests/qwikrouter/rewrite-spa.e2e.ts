@@ -131,3 +131,13 @@ test.describe('rewrite to a different route', () => {
     held.release();
   });
 });
+
+test.describe('endpoint routes', () => {
+  test('q-route.json tells the client to load an endpoint, without running it', async ({
+    request,
+  }) => {
+    const endpoint = '/qwikrouter-test/server-func/eager-registration/check/';
+    const response = await request.get(`${endpoint}q-route.json`);
+    expect(await response.json()).toEqual({ p: endpoint, e: 1 });
+  });
+});

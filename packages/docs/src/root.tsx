@@ -53,7 +53,7 @@ export default component$(() => {
         <Insights />
       </head>
       <body>
-        <RouterOutlet />
+        <RouterOutlet interceptLinks />
       </body>
     </>
   );

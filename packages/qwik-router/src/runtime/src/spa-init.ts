@@ -7,6 +7,7 @@ import { event$, isDev } from '@qwik.dev/core';
 declare const window: ClientSPAWindow;
 
 export const Q_ROUTER_POPSTATE_EVENT = 'qrouterpopstate';
+export const Q_ROUTER_NAVIGATE_EVENT = 'qrouternavigate';
 export interface RouterPopstateEventDetail {
   href: string;
 }
@@ -36,6 +37,49 @@ export const dispatchRouterPopstate = (document: Document, href: string) => {
 export const isPlainPrimaryClick = (event: MouseEvent) =>
   event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
+/** Where a link points, resolved against the current page. */
+export const resolveLink = (link: Element, current: URL): URL | undefined => {
+  try {
+    return new URL(link.getAttribute('href')!, current);
+  } catch {
+    return;
+  }
+};
+
+/** The destination of a plain link the router can navigate to, if any. */
+export const getInterceptableHref = (
+  link: Element | null | undefined,
+  current: URL
+): string | undefined => {
+  const target = link?.getAttribute('target');
+  if (
+    !link?.hasAttribute('href') ||
+    (target && target !== '_self') ||
+    link.hasAttribute('download') ||
+    (link as HTMLAnchorElement).relList?.contains('external') ||
+    // Editors don't follow links.
+    (link as HTMLElement).isContentEditable
+  ) {
+    return;
+  }
+  const dest = resolveLink(link, current);
+  if (
+    !dest ||
+    dest.origin !== current.origin ||
+    // `blob:` URLs share the page's origin.
+    dest.protocol !== current.protocol ||
+    // Read as a path, `//host/` leaves the origin.
+    dest.pathname.startsWith('//') ||
+    // Same-page links are handled by the hash link listeners.
+    dest.pathname + dest.search === current.pathname + current.search ||
+    // A file is never a page.
+    /\.[^/]*$/.test(dest.pathname)
+  ) {
+    return;
+  }
+  return dest.href;
+};
+
 // TODO Dedupe handler code from here and QwikRouterProvider?
 // TODO Navigation API; check for support & simplify.
 
@@ -46,6 +90,32 @@ export const isPlainPrimaryClick = (event: MouseEvent) =>
 
 // ! DO NOT IMPORT OR USE ANY EXTERNAL REFERENCES IN THIS SCRIPT.
 export default event$((_: Event, el: Element) => {
+  // Stays installed after the router takes over, for the life of the page.
+  if (el.hasAttribute('data-q-intercept-links') && !window._qRouterLinks) {
+    window._qRouterLinks = true;
+    document.addEventListener('click', (event) => {
+      if (
+        event.defaultPrevented ||
+        !isPlainPrimaryClick(event) ||
+        // Nothing would handle the navigation once the router outlet is gone.
+        !document.querySelector('[data-q-intercept-links]')
+      ) {
+        return;
+      }
+      const link = (event.target as Element | null)?.closest?.('a[href]');
+      const href = getInterceptableHref(link, new URL(location.href));
+      if (href) {
+        event.preventDefault();
+        // Sent from the link, so the router can mark it while navigating.
+        link!.dispatchEvent(
+          new CustomEvent<RouterPopstateEventDetail>(Q_ROUTER_NAVIGATE_EVENT, {
+            bubbles: true,
+            detail: { href },
+          })
+        );
+      }
+    });
+  }
   // This complements qwik-router-component.ts
   // only run once, when router didn't init yet
   if (!window._qRouterSPA && !window._qRouterInitPopstate) {

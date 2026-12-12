@@ -2754,8 +2754,54 @@ export type RouteNavigate = QRL<
 <h2 id="routeroutlet">RouterOutlet</h2>
 
 ```typescript
-RouterOutlet: import("@qwik.dev/core").Component<unknown>;
+RouterOutlet: import("@qwik.dev/core").Component<RouterOutletProps>;
 ```
+
+[Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik-router/src/runtime/src/router-outlet-component.tsx)
+
+<h2 id="routeroutletprops">RouterOutletProps</h2>
+
+```typescript
+export interface RouterOutletProps
+```
+
+<table><thead><tr><th>
+
+Property
+
+</th><th>
+
+Modifiers
+
+</th><th>
+
+Type
+
+</th><th>
+
+Description
+
+</th></tr></thead>
+<tbody><tr><td>
+
+interceptLinks?
+
+</td><td>
+
+</td><td>
+
+boolean
+
+</td><td>
+
+_(Optional)_ Navigate plain same-origin `<a>` links on the client, like `<Link>`, instead of reloading the page. Links with a `target`, `download` or `rel="external"`, and links to files, still load natively.
+
+Plain links are prefetched on hover and focus, and get `data-navigating` while their navigation runs. The router keeps `aria-current="page"` on the links to the current page.
+
+Default: `false`
+
+</td></tr>
+</tbody></table>
 
 [Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik-router/src/runtime/src/router-outlet-component.tsx)
 

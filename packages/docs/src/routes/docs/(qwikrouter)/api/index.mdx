@@ -528,6 +528,42 @@ The `RouterOutlet` component is responsible for rendering the matched route at a
 
 This component is usually located as a child of `<body>`, in most of the starters you will find it in the `src/root.tsx` file (refer to the example in `QwikRouterProvider`).
 
+### Navigating plain links
+
+By default, only [`<Link>`](/docs/(qwikrouter)/api/index.mdx#link) navigates on the client. A plain `<a>`, such as a link in Markdown content, loads a new page. Set `interceptLinks` to navigate plain links on the client too:
+
+```tsx title="src/root.tsx"
+<body>
+  <RouterOutlet interceptLinks />
+</body>
+```
+
+Qwik Router then handles clicks on same-origin `<a href>` links like `<Link>` clicks: it loads the new route without reloading the page, and [`usePreventNavigate$()`](/docs/advanced/prevent-navigation/) receives the destination URL.
+
+The browser still handles a click when:
+
+- a modifier key or a button other than the primary button is used
+- the link has a `target` other than `_self`, a `download` attribute, or `rel="external"`
+- the link is inside an editor (`contenteditable`)
+- the last part of the link's path has a dot, as in a file such as `/report.pdf`
+- a click handler already called `preventDefault()`
+
+When the app has no page for a link, such as a static page in `public/`, another app on the same domain or an endpoint, Qwik Router lets the browser load it. An app with a catch-all route, such as `src/routes/[...slug]/`, renders every unknown URL itself; mark links to pages it doesn't serve with `rel="external"`.
+
+Plain links also get some `<Link>` behavior:
+
+- their route's JavaScript and data are prefetched when the user hovers over or focuses them, unless they have `rel="nofollow"` or `rel="ugc"`
+- the clicked link gets a `data-navigating` attribute until the navigation ends
+- links to the current page get `aria-current="page"`, so a menu can highlight the current page without re-rendering. Links to a section (`#intro`) or another query of the page aren't marked. After a navigation, the router removes the mark from links to the previous page and leaves other `aria-current` values alone:
+
+```css
+nav a[aria-current='page'] {
+  font-weight: bold;
+}
+```
+
+Use `<Link>` when a link needs other settings, such as `prefetchBundles="visible"`, `replaceState` or `reload`.
+
 ## `<Form>`
 
 The `Form` component is a wrapper around the native `<form>` element, and it's designed to work side by side with [Server Actions](/docs/(qwikrouter)/action/index.mdx#using-actions-with-form).

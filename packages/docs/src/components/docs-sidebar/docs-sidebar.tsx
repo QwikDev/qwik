@@ -1,5 +1,5 @@
-import { component$ } from '@qwik.dev/core';
-import { Link, useContent, useLocation, type ContentMenu } from '@qwik.dev/router';
+import { component$, untrack } from '@qwik.dev/core';
+import { useContent, useLocation, type ContentMenu } from '@qwik.dev/router';
 import { lucide } from '@qds.dev/ui';
 import { hideSidebarOnDismissClick } from '../sidebar-overlay/sidebar-overlay';
 
@@ -7,7 +7,8 @@ export const docsSidebarId = 'docs-sidebar';
 
 export const DocsSidebar = component$(() => {
   const { menu } = useContent();
-  const { url } = useLocation();
+  // The router keeps `aria-current` in sync, so the sidebar never re-renders per page.
+  const pathname = untrack(() => useLocation().url.pathname);
   const introSection = menu?.items?.[0];
   const guideSections = menu?.items?.slice(1) ?? [];
 
@@ -24,9 +25,9 @@ export const DocsSidebar = component$(() => {
         class="absolute inset-y-4 left-4 flex w-[287px] max-w-[calc(100%-2rem)] flex-col gap-4 overflow-y-auto rounded-2xl border-[1.6px] border-base bg-background-base px-4 py-6 shadow-base [scrollbar-gutter:stable] -translate-x-[calc(100%+2rem)] transition-transform duration-300 ease group-open/sidebar:translate-x-0 starting:group-open/sidebar:-translate-x-[calc(100%+2rem)] xl:static xl:h-full xl:max-w-none xl:rounded-none xl:border-0 xl:border-r-[1.6px] xl:shadow-none xl:translate-x-0"
       >
         <div class="flex items-center justify-between">
-          <Link href="/" aria-label="Qwik Home" prefetchBundles="intent" prefetchData="intent">
+          <a href="/" aria-label="Qwik Home">
             <QwikLogomark />
-          </Link>
+          </a>
           <button
             type="button"
             popovertarget={docsSidebarId}
@@ -49,7 +50,7 @@ export const DocsSidebar = component$(() => {
                   <MenuLink
                     key={item.href}
                     item={item}
-                    pathname={url.pathname}
+                    pathname={pathname}
                     paddingClass="px-2"
                     introIcon
                   />
@@ -68,7 +69,7 @@ export const DocsSidebar = component$(() => {
                   <MenuSection
                     key={section.text}
                     section={section}
-                    pathname={url.pathname}
+                    pathname={pathname}
                     initiallyOpen={index === 0}
                   />
                 ))}
@@ -81,44 +82,42 @@ export const DocsSidebar = component$(() => {
   );
 });
 
-const MenuSection = component$(
-  (props: { section: ContentMenu; pathname: string; initiallyOpen: boolean }) => {
-    if (!props.section.items?.length) {
-      return null;
-    }
-
-    return (
-      <details
-        open={props.initiallyOpen || containsActiveLink(props.section, props.pathname)}
-        class="group"
-      >
-        <summary class="flex cursor-pointer list-none items-center justify-between rounded-lg p-2 text-[16px] font-semibold leading-[22px] text-foreground-muted hover:text-standalone-accent [&::-webkit-details-marker]:hidden">
-          <span class="flex items-center gap-2">
-            <GuideSectionIcon name={props.section.text} />
-            <span>{props.section.text.replace(' 🧪', '')}</span>
-          </span>
-          <lucide.chevronright class="size-4 shrink-0 transition-transform duration-200 group-open:rotate-90" />
-        </summary>
-        <div class="flex flex-col gap-0.5">
-          {props.section.items.map((item) =>
-            item.items?.length ? (
-              <MenuSubsection key={item.text} section={item} pathname={props.pathname} />
-            ) : (
-              <MenuLink
-                key={item.href}
-                item={item}
-                pathname={props.pathname}
-                paddingClass="pl-13 pr-2"
-              />
-            )
-          )}
-        </div>
-      </details>
-    );
+const MenuSection = (props: { section: ContentMenu; pathname: string; initiallyOpen: boolean }) => {
+  if (!props.section.items?.length) {
+    return null;
   }
-);
 
-const MenuSubsection = component$((props: { section: ContentMenu; pathname: string }) => {
+  return (
+    <details
+      open={props.initiallyOpen || containsActiveLink(props.section, props.pathname)}
+      class="group"
+    >
+      <summary class="flex cursor-pointer list-none items-center justify-between rounded-lg p-2 text-[16px] font-semibold leading-[22px] text-foreground-muted hover:text-standalone-accent [&::-webkit-details-marker]:hidden">
+        <span class="flex items-center gap-2">
+          <GuideSectionIcon name={props.section.text} />
+          <span>{props.section.text.replace(' 🧪', '')}</span>
+        </span>
+        <lucide.chevronright class="size-4 shrink-0 transition-transform duration-200 group-open:rotate-90" />
+      </summary>
+      <div class="flex flex-col gap-0.5">
+        {props.section.items.map((item) =>
+          item.items?.length ? (
+            <MenuSubsection key={item.text} section={item} pathname={props.pathname} />
+          ) : (
+            <MenuLink
+              key={item.href}
+              item={item}
+              pathname={props.pathname}
+              paddingClass="pl-13 pr-2"
+            />
+          )
+        )}
+      </div>
+    </details>
+  );
+};
+
+const MenuSubsection = (props: { section: ContentMenu; pathname: string }) => {
   if (!props.section.items?.length) {
     return null;
   }
@@ -144,36 +143,32 @@ const MenuSubsection = component$((props: { section: ContentMenu; pathname: stri
       </div>
     </details>
   );
-});
+};
 
-const MenuLink = component$(
-  (props: { item: ContentMenu; pathname: string; paddingClass: string; introIcon?: boolean }) => {
-    if (!props.item.href) {
-      return null;
-    }
-
-    const isActive = isSamePath(props.pathname, props.item.href);
-
-    return (
-      <Link
-        href={props.item.href}
-        prefetchBundles="intent"
-        prefetchData="intent"
-        aria-current={isActive ? 'page' : undefined}
-        class={[
-          'flex items-center gap-2 rounded-lg border-[1.6px] border-transparent py-2 text-[16px] font-semibold leading-[22px]',
-          props.paddingClass,
-          isActive
-            ? 'bg-background-emphasis text-standalone-emphasis'
-            : 'text-foreground-muted hover:bg-background-accent hover:text-standalone-accent',
-        ]}
-      >
-        {props.introIcon && <IntroIcon text={props.item.text} />}
-        <span class="truncate">{props.item.text}</span>
-      </Link>
-    );
+const MenuLink = (props: {
+  item: ContentMenu;
+  pathname: string;
+  paddingClass: string;
+  introIcon?: boolean;
+}) => {
+  if (!props.item.href) {
+    return null;
   }
-);
+
+  return (
+    <a
+      href={props.item.href}
+      aria-current={isSamePath(props.pathname, props.item.href) ? 'page' : undefined}
+      class={[
+        'flex items-center gap-2 rounded-lg border-[1.6px] border-transparent py-2 text-[16px] font-semibold leading-[22px] text-foreground-muted not-aria-[current=page]:hover:bg-background-accent not-aria-[current=page]:hover:text-standalone-accent aria-[current=page]:bg-background-emphasis aria-[current=page]:text-standalone-emphasis',
+        props.paddingClass,
+      ]}
+    >
+      {props.introIcon && <IntroIcon text={props.item.text} />}
+      <span class="truncate">{props.item.text}</span>
+    </a>
+  );
+};
 
 const containsActiveLink = (item: ContentMenu, pathname: string): boolean =>
   (!!item.href && isSamePath(pathname, item.href)) ||

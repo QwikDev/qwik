@@ -66,9 +66,9 @@ both steps.
 
 When the user has no write access and the change would be `P1` or `P2` by the PR lines of Priority
 Labels in `CONTRIBUTING.md`, warn them before opening the PR: the team will likely close or redo it.
-Offer to draft an issue instead, with the problem space, the current state, and a minimal
-reproduction holding only the code needed to reproduce the problem, in full. Open the PR only if
-the user still wants it.
+Offer to draft an issue instead with the bug template: the problem space, the current state, a
+minimal reproduction holding only the code needed to reproduce the problem, in full, and your
+priority guess in its "Priority you'd give it" field. Open the PR only if the user still wants it.
 
 ## Issues
 

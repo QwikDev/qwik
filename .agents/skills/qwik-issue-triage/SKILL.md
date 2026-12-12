@@ -27,7 +27,8 @@ Use only labels that `gh label list` returns.
   or repository link counts, and so does a minimal code example with the steps to run it. Also post
   the comment below.
 - Priority, exactly one, from the issue lines of Priority Labels in `CONTRIBUTING.md`. Give `P1`
-  very sparingly.
+  very sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority
+  you'd give it" answer is the reporter's guess, so don't let it sway you either way.
 
 ```bash
 gh issue edit <number> --repo QwikDev/qwik --add-label "bug,runtime,V2,P3"

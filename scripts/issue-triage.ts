@@ -37,6 +37,7 @@ const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 const REPRO_LINK =
   /https?:\/\/(github\.com\/[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
 const REPRO_REQUEST_DAYS = 14;
+const MAX_ISSUE_CHARS = 20_000;
 
 interface Issue {
   number: number;
@@ -72,6 +73,11 @@ const section = (file: string, heading: string) => {
   return text.slice(start, end === -1 ? undefined : end);
 };
 
+if (!process.env.GH_TOKEN) {
+  throw new Error(
+    'Set GH_TOKEN to a token limited to Issues read and write on QwikDev/qwik (qwik-issue-triage).'
+  );
+}
 const agent = process.env.TRIAGE_AGENT;
 if (!agent) {
   throw new Error('Set TRIAGE_AGENT to your agent command in read-only mode (qwik-issue-triage).');
@@ -126,7 +132,7 @@ const classify = (issue: Issue): Verdict => {
     fence,
     `Title: ${issue.title}`,
     `Labels: ${issue.labels.map((label) => label.name).join(', ') || 'none'}`,
-    issue.body,
+    issue.body.slice(0, MAX_ISSUE_CHARS),
     fence,
   ].join('\n');
   const output = execFileSync('sh', ['-c', agent], {

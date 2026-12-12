@@ -21,7 +21,9 @@ GH_TOKEN=<token> node scripts/issue-triage.ts --dry-run
 ```
 
 - Use a fine-grained token limited to Issues read and write on QwikDev/qwik, not your own `gh`
-  login, so an issue that fools the agent can at worst pick wrong labels.
+  login, so an issue that fools the agent can at worst pick wrong labels. The script refuses to run
+  without `GH_TOKEN`.
+- It sends the agent at most 20,000 characters of each issue.
 - `--dry-run` prints what it would do; drop it to apply. `--limit <n>` triages only the first `n`
   issues.
 - It picks every open issue without a priority label, adds only the labels an issue is missing, and

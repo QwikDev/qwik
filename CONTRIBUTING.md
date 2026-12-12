@@ -79,7 +79,7 @@ That's why if the CI checks aren't passing your PR branch is probably not up to 
 
 1. Merge `main` into your PR branch
 2. Run `pnpm api.update`
-3. Run `pnpm build.full` (add `pnpm build.rust` if you made a change to the Rust code)
+3. Run `pnpm build.full`
 4. Commit and push any changes as a result of the above steps
 
 ## Local development

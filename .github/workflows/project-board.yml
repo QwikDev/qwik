@@ -26,9 +26,17 @@ jobs:
       group: project-board
       queue: max
     steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: board-token
+        with:
+          client-id: ${{ vars.QWIK_BOARD_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QWIK_BOARD_APP_PRIVATE_KEY }}
+          permission-organization-projects: write
+          permission-issues: read
+          permission-pull-requests: read
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          github-token: ${{ secrets.QWIK_AUTO_ASSIGN_PR_PAT }}
+          github-token: ${{ steps.board-token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
             const number =

@@ -46,7 +46,7 @@ Before releasing, we merge `main` into a release branch, for testing purposes.
 
 ### Good first issue
 
-The issues marked with [_Good first issue_](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22COMMUNITY%3A++good+first+issue%22) are a good starting point to familiarize yourself with the project.
+The issues marked with [_Good first issue_](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good starting point to familiarize yourself with the project.
 
 If you're not on the core team, start with [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4) issues: they're smaller, and easier for us to review and merge. `P1` and `P2` issues usually need a design discussion with the team first.
 

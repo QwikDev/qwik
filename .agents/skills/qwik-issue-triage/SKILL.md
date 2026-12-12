@@ -1,6 +1,6 @@
 ---
 name: qwik-issue-triage
-description: Use when triaging QwikDev/qwik issues, labeling new issues, asking for a reproduction, or giving them a priority. Built to run weekly from a local agent on a cheap model.
+description: Use when triaging QwikDev/qwik issues, labeling new issues, asking for a reproduction, or giving them a priority. Built to run periodically from a local agent on a cheap model.
 ---
 
 # Qwik Issue Triage
@@ -51,7 +51,7 @@ Thanks 🙏"
 End with one line per issue: its number, the labels added, and whether a reproduction was asked
 for.
 
-## Run It Weekly
+## Run It Periodically
 
 From the repo root, on a cheap model, allowing only the `gh` commands above:
 

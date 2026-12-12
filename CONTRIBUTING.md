@@ -16,7 +16,7 @@ Without enough information to reproduce the issue, we will close it because we c
 
 ## Triaging Issues
 
-Maintainers triage new issues periodically with [`scripts/issue-triage.ts`](./scripts/issue-triage.ts): a model with no tools suggests labels and a priority, and the script applies them and asks for a reproduction when one is missing. See the [`qwik-issue-triage`](./.agents/skills/qwik-issue-triage/SKILL.md) skill.
+Maintainers triage new issues periodically with [`scripts/issue-triage.ts`](./scripts/issue-triage.ts): an agent in read-only mode suggests labels and a priority, and the script applies them and asks for a reproduction when one is missing. See the [`qwik-issue-triage`](./.agents/skills/qwik-issue-triage/SKILL.md) skill.
 
 ## Priority Labels
 

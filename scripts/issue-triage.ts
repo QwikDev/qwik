@@ -1,11 +1,11 @@
 /**
  * Triage open QwikDev/qwik issues that have no priority label.
  *
- * Issue text is written by anyone, so the model gets no tools, no MCP servers and no skills: it
- * only returns labels as JSON, and this script checks them against allowlists before applying them.
- * Run it with a GH_TOKEN limited to Issues read and write on QwikDev/qwik.
+ * Issue text is written by anyone, so TRIAGE_AGENT must run an agent in read-only mode: it only
+ * returns labels as JSON, and this script checks them against allowlists before applying them. Run
+ * it with a GH_TOKEN limited to Issues read and write on QwikDev/qwik.
  *
- * Usage: node scripts/issue-triage.ts [--dry-run] [--limit <n>]
+ * Usage: TRIAGE_AGENT='<agent command>' node scripts/issue-triage.ts [--dry-run] [--limit <n>]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -72,24 +72,25 @@ const section = (file: string, heading: string) => {
   return text.slice(start, end === -1 ? undefined : end);
 };
 
+const agent = process.env.TRIAGE_AGENT;
+if (!agent) {
+  throw new Error('Set TRIAGE_AGENT to your agent command in read-only mode (qwik-issue-triage).');
+}
+
+const answerShape = JSON.stringify({
+  type: TYPES.join(' | '),
+  areas: [AREAS.join(' | ')],
+  version: [...VERSIONS, 'unknown'].join(' | '),
+  priority: PRIORITIES.join(' | '),
+  needsReproduction: 'true | false',
+});
+
 const instructions = [
-  'You label GitHub issues of the Qwik web framework. Answer only through the JSON schema.',
+  'You label GitHub issues of the Qwik web framework.',
+  `Reply with only one JSON object of this shape, nothing else: ${answerShape}`,
   section('.agents/skills/qwik-issue-triage/SKILL.md', '## Rules'),
   section('CONTRIBUTING.md', '## Priority Labels'),
 ].join('\n\n');
-
-const schema = JSON.stringify({
-  type: 'object',
-  additionalProperties: false,
-  required: ['type', 'areas', 'version', 'priority', 'needsReproduction'],
-  properties: {
-    type: { enum: TYPES },
-    areas: { type: 'array', items: { enum: AREAS } },
-    version: { enum: [...VERSIONS, 'unknown'] },
-    priority: { enum: PRIORITIES },
-    needsReproduction: { type: 'boolean' },
-  },
-});
 
 const repoLabels = new Set<string>(
   JSON.parse(gh('label', 'list', '--repo', REPO, '--limit', '300', '--json', 'name')).map(
@@ -128,28 +129,16 @@ const classify = (issue: Issue): Verdict => {
     issue.body,
     fence,
   ].join('\n');
-  const output = execFileSync(
-    'claude',
-    [
-      '-p',
-      '--tools',
-      '',
-      '--strict-mcp-config',
-      '--disable-slash-commands',
-      '--model',
-      'haiku',
-      '--output-format',
-      'json',
-      '--json-schema',
-      schema,
-    ],
-    { cwd: emptyDir, input: prompt, encoding: 'utf8' }
-  );
-  const result = JSON.parse(output);
-  if (result.is_error) {
-    throw new Error(result.result);
+  const output = execFileSync('sh', ['-c', agent], {
+    cwd: emptyDir,
+    input: prompt,
+    encoding: 'utf8',
+  });
+  const answer = output.match(/\{[\s\S]*\}/);
+  if (!answer) {
+    throw new Error('the agent returned no JSON');
   }
-  return result.structured_output;
+  return JSON.parse(answer[0]);
 };
 
 const plan = (issue: Issue, verdict: Verdict) => {
@@ -159,7 +148,8 @@ const plan = (issue: Issue, verdict: Verdict) => {
   if (!hasType && TYPES.includes(verdict.type)) {
     wanted.push(verdict.type);
   }
-  wanted.push(...verdict.areas.filter((area) => AREAS.includes(area)));
+  const areas = Array.isArray(verdict.areas) ? verdict.areas : [];
+  wanted.push(...areas.filter((area) => AREAS.includes(area)));
   if (VERSIONS.includes(verdict.version)) {
     wanted.push(verdict.version);
   }
@@ -167,7 +157,7 @@ const plan = (issue: Issue, verdict: Verdict) => {
     wanted.push(verdict.priority);
   }
   const isBug = current.has('bug') || (!hasType && verdict.type === 'bug');
-  const missingRepro = isBug && verdict.needsReproduction && !REPRO_LINK.test(issue.body);
+  const missingRepro = isBug && verdict.needsReproduction === true && !REPRO_LINK.test(issue.body);
   if (missingRepro) {
     wanted.push('needs reproduction');
   }

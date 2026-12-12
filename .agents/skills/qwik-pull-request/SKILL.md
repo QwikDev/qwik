@@ -75,14 +75,16 @@ write the body with the form's headings, in this order:
 ### Problem
 ### Current and expected behavior
 ### Minimal reproduction
+### Steps to reproduce
 ### Priority you'd give it
 ### Will you open a PR?
 ### Environment
 ```
 
-Under them go the problem space, the current state, a minimal reproduction holding only the code
-needed to reproduce the problem, in full, and your priority guess. Open the PR only if the user
-still wants it.
+Under them go the problem space, the current state, a link to a runnable minimal reproduction (a
+repository the user publishes, or a `qwik.new` playground) holding only the code needed to reproduce
+the problem, in full, the steps to see it there, and your priority guess. Inline code isn't enough.
+Open the PR only if the user still wants it.
 
 ## Issues
 

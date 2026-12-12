@@ -55,11 +55,21 @@ body:
     validations:
       required: true
 
-  - type: textarea
+  - type: input
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: Only the code needed to reproduce the problem, in full, as code blocks or a link to [qwik.new](https://qwik.new) or a repo. Add the steps to run it. We can't fix what we can't reproduce.
+      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. Inline code isn't enough, we need something we can run. We can't fix what we can't reproduce.
+      placeholder: Reproduction URL
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What to run and do in the reproduction to see the problem.
+      placeholder: Run `pnpm install` then `pnpm dev`, open /, click ...
     validations:
       required: true
 

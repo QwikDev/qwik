@@ -24,9 +24,9 @@ Use only labels that `gh label list` returns, and add only the ones an issue is 
   `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`. The
   bug form's "Area" answer is a hint.
 - Version, when the issue says it: `V1` or `V2`.
-- `needs reproduction`: a bug nobody could reproduce from the issue alone. A StackBlitz, `qwik.new`
-  or repository link counts, and so does a minimal code example with the steps to run it. Post the
-  comment below only on issues opened in the last 14 days; older ones only get the label.
+- `needs reproduction`: a bug without a link to a runnable minimal reproduction: a repository,
+  StackBlitz or `qwik.new` link. Inline code isn't enough. Post the comment below only on issues
+  opened in the last 14 days; older ones only get the label.
 - Priority, exactly one, from the issue lines of Priority Labels in `CONTRIBUTING.md`. Give `P1`
   very sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority
   you'd give it" answer is the reporter's guess, so don't let it sway you either way.

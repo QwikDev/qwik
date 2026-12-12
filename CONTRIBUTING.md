@@ -39,7 +39,7 @@ A PR from a branch of this repo that fixes an open `P1` or `P2` issue joins the 
 
 ### `P1` and `P2` work
 
-For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, give a minimal reproduction (only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
+For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, link a minimal reproduction (a repository or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
 
 ## Submitting a Pull Request (PR)
 

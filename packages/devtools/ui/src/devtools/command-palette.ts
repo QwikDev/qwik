@@ -1,5 +1,5 @@
 import type { DevtoolsState, DevtoolsTabId } from './state';
-import { devtoolsTabs } from './tabs';
+import { devtoolsTabs, isTabAvailable } from './tabs';
 
 const RECENTS_STORAGE_KEY = 'qwik-devtools:palette-recents';
 const MAX_RECENTS = 5;
@@ -34,14 +34,19 @@ export interface PaletteGroup {
 /** Categories always render in this order. */
 const CATEGORY_ORDER: PaletteCategory[] = ['Tabs', 'Components', 'Routes', 'Packages', 'Actions'];
 
-/** Tabs reachable in the current context (Vite-only tabs are hidden in the extension). */
+export function requestPerformanceClear(state: DevtoolsState) {
+  state.activeTab = state.runtimeMode === 'browser-extension' ? 'performance' : 'qrlChunks';
+  state.clearPerformanceRequested = true;
+}
+
 function getTabResults(state: DevtoolsState): PaletteResult[] {
   return devtoolsTabs
-    .filter((tab) => !(state.runtimeMode === 'browser-extension' && tab.viteOnly))
+    .filter((tab) => isTabAvailable(tab, state.runtimeMode === 'browser-extension'))
     .map((tab) => ({
       id: `tab:${tab.id}`,
       category: 'Tabs',
       label: tab.title,
+      hint: tab.id === 'qrlChunks' ? 'Performance' : undefined,
       target: { kind: 'tab', tabId: tab.id },
     }));
 }
@@ -193,9 +198,14 @@ export function resolveRecents(recentIds: string[], state: DevtoolsState): Palet
     byId.set(result.id, result);
   }
   const resolved: PaletteResult[] = [];
-  for (const id of recentIds) {
+  for (const storedId of recentIds) {
+    const id =
+      storedId === 'tab:performance' && state.runtimeMode !== 'browser-extension'
+        ? 'tab:qrlChunks'
+        : storedId;
     const result = byId.get(id);
     if (result) {
+      byId.delete(id);
       resolved.push(result);
     }
   }

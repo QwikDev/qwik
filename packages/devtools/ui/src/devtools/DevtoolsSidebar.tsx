@@ -33,19 +33,18 @@ interface DevtoolsSidebarProps {
 export const DevtoolsSidebar = component$<DevtoolsSidebarProps>(({ state }) => {
   const isMoreOpen = useSignal(false);
   // Hidden tabs stay reachable here (registry order); empty when everything is visible.
-  const moreTabs = getAvailableTabs(state.visibleTabIds);
+  const isExtension = state.runtimeMode === 'browser-extension';
+  const moreTabs = getAvailableTabs(state.visibleTabIds, isExtension);
   const isMoreActive = moreTabs.some((tab) => tab.id === state.activeTab);
 
   return (
     <div class="glass-bg border-glass-border shadow-r flex h-full w-16 flex-col items-center justify-start gap-3 border-r p-3 md:w-20">
       <div class="custom-scrollbar -mx-3 flex min-h-0 flex-col items-center gap-3 self-stretch overflow-y-auto *:shrink-0">
-        {getVisibleTabs(state.visibleTabIds, state.runtimeMode === 'browser-extension').map(
-          (tab) => (
-            <Tab key={tab.id} state={state} id={tab.id} title={tab.title}>
-              {tab.renderIcon()}
-            </Tab>
-          )
-        )}
+        {getVisibleTabs(state.visibleTabIds, isExtension).map((tab) => (
+          <Tab key={tab.id} state={state} id={tab.id} title={tab.title}>
+            {tab.renderIcon()}
+          </Tab>
+        ))}
       </div>
 
       <div class="mt-auto flex flex-col items-center gap-2">
@@ -85,7 +84,7 @@ export const DevtoolsSidebar = component$<DevtoolsSidebarProps>(({ state }) => {
           </div>
         )}
 
-        {state.runtimeMode !== 'browser-extension' && (
+        {!isExtension && (
           <SidebarIconButton
             title="Customize Tabs"
             onClick$={$(() => (state.isCustomizeOpen = true))}

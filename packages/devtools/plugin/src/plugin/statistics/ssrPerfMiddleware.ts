@@ -269,34 +269,34 @@ function createHookInjectionScript(base: string): string {
 }
 
 function createSsrPerfInjectionScript(entries: unknown[]): string {
-  const serializedEntries = JSON.stringify(entries);
+  const serializedEntries = JSON.stringify(entries).replaceAll('<', '\\u003c');
   const globalKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.key);
   const componentStateKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.componentState);
   const perfKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.perf);
   return `
-<script>
+<script>{
   const root = window[${globalKey}] || (window[${globalKey}] = { version: ${QWIK_DEVTOOLS_GLOBAL.version}, [${componentStateKey}]: {} });
   root.version = root.version || ${QWIK_DEVTOOLS_GLOBAL.version};
   root[${componentStateKey}] = root[${componentStateKey}] || {};
   root[${perfKey}] = root[${perfKey}] || { ssr: [], csr: [] };
   root[${perfKey}].ssr = ${serializedEntries};
   window.dispatchEvent(new CustomEvent('${DEVTOOLS_MESSAGES.events.ssrPerf}', { detail: ${serializedEntries} }));
-</script>`;
+}</script>`;
 }
 
 function createSsrPreloadInjectionScript(entries: SsrPreloadSnapshotEntry[]): string {
-  const serializedEntries = JSON.stringify(entries);
+  const serializedEntries = JSON.stringify(entries).replaceAll('<', '\\u003c');
   const globalKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.key);
   const componentStateKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.componentState);
   const ssrPreloadsKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads);
   return `
-<script>
+<script>{
   const root = window[${globalKey}] || (window[${globalKey}] = { version: ${QWIK_DEVTOOLS_GLOBAL.version}, [${componentStateKey}]: {} });
   root.version = root.version || ${QWIK_DEVTOOLS_GLOBAL.version};
   root[${componentStateKey}] = root[${componentStateKey}] || {};
   root[${ssrPreloadsKey}] = ${serializedEntries};
   window.dispatchEvent(new CustomEvent('${DEVTOOLS_MESSAGES.events.ssrPreloads}', { detail: { entries: ${serializedEntries} } }));
-</script>`;
+}</script>`;
 }
 
 function parseAttributes(raw: string): Record<string, string> {

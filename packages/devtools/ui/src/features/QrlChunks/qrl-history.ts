@@ -1,0 +1,221 @@
+import type {
+  DevQrlSegment,
+  QwikModuleTiming,
+  QwikModuleTimings,
+  QwikPerfEntryRemembered,
+  QwikPerfStoreRemembered,
+} from '@qwik.dev/devtools/kit';
+import type { QrlRow } from './qrl-chunks';
+
+export const historyKey = (row: QrlRow) => JSON.stringify([row.source, row.symbol, row.chunk]);
+
+export const executionKinds = ['Render', 'Hook', 'Event', 'QRL'] as const;
+type ExecutionKind = (typeof executionKinds)[number];
+
+export function historyPage<T extends { id: string }>(
+  events: T[],
+  page: number,
+  size: number,
+  anchor?: string
+) {
+  const pages = Math.max(1, Math.ceil(events.length / size));
+  const index = anchor ? events.findIndex((event) => event.id === anchor) : -1;
+  const current =
+    index < 0 ? Math.min(page, pages - 1) : Math.floor((events.length - 1 - index) / size);
+  const end = events.length - current * size;
+  return { pages, current, visible: events.slice(Math.max(0, end - size), end).reverse() };
+}
+
+export interface TimingEvent {
+  id: string;
+  kind: ExecutionKind | 'Download';
+  start: number;
+  end: number;
+  row?: QrlRow;
+  download?: number;
+  wait?: number;
+  receive?: number;
+  transferSize?: number;
+  execution?: number;
+  preparation?: number;
+  total?: number;
+  outcome?: QwikPerfEntryRemembered['outcome'];
+}
+
+export interface TimingSummary {
+  events: TimingEvent[];
+  execution?: number;
+  average?: number;
+  maximum?: number;
+  download?: number;
+  total?: number;
+}
+
+export interface HistoryView {
+  rows: Map<string, TimingSummary>;
+  modules: Map<string, TimingEvent[]>;
+  live: TimingEvent[];
+  ssr: QwikPerfEntryRemembered[];
+}
+
+export function syncSession(
+  sessionId: string | undefined,
+  perf: QwikPerfStoreRemembered | null,
+  timings?: QwikModuleTimings
+) {
+  if (timings && sessionId) {
+    if (timings.sessionId && timings.sessionId !== sessionId) {
+      perf?.clear?.();
+      timings.clear();
+    }
+    timings.sessionId = sessionId;
+  }
+}
+
+function kindOf(context?: string): ExecutionKind {
+  if (context === 'component$') {
+    return 'Render';
+  }
+  if (context?.startsWith('use')) {
+    return 'Hook';
+  }
+  return context?.startsWith('on') ? 'Event' : 'QRL';
+}
+
+interface InvocationStart {
+  demand: number;
+  responseEnd?: number;
+}
+
+// Only an invocation-specific start can bridge the gap to the execution clock.
+// A qsymbol notification or a nearby resource entry is not such a start.
+export function executionTiming({ start, end }: QwikPerfEntryRemembered, origin?: InvocationStart) {
+  if (!origin || !(origin.demand >= 0 && origin.demand <= start)) {
+    return {};
+  }
+  const { demand, responseEnd } = origin;
+  return {
+    total: end - demand,
+    preparation:
+      responseEnd !== undefined && responseEnd >= demand && responseEnd <= start
+        ? start - responseEnd
+        : undefined,
+  };
+}
+
+// Both streams arrive in batches. Insert delayed observations by completion time.
+function insert(events: TimingEvent[], event: TimingEvent) {
+  let i = events.length;
+  while (i && events[i - 1].end > event.end) {
+    i--;
+  }
+  events.splice(i, 0, event);
+}
+
+export function createHistoryIndex(
+  segments: DevQrlSegment[],
+  bareModules?: ReadonlyMap<string, number>
+) {
+  const rows = new Map<string, TimingSummary>();
+  const modules = new Map<string, TimingEvent[]>();
+  const live: TimingEvent[] = [];
+  const byModule = new Map<string, DevQrlSegment[]>();
+  const counts = new Map<string, number>();
+  let revision = 0;
+  for (const row of segments) {
+    const group = byModule.get(row.chunk) ?? [];
+    group.push(row);
+    byModule.set(row.chunk, group);
+    rows.set(historyKey(row), { events: [] });
+  }
+
+  function onExecution(entry: QwikPerfEntryRemembered & { origin?: InvocationStart }) {
+    const row =
+      entry.viteId &&
+      byModule
+        .get(entry.viteId)
+        ?.find(
+          (candidate) =>
+            candidate.symbol === entry.component &&
+            (candidate.version ?? 0) === (entry.version ?? 0)
+        );
+    if (!row || entry.phase !== 'csr' || !Number.isFinite(entry.duration) || entry.duration < 0) {
+      return;
+    }
+    const event: TimingEvent = {
+      id: 'call-' + entry.id,
+      row,
+      kind: kindOf(row.context),
+      start: entry.start,
+      end: entry.end,
+      outcome: entry.outcome,
+      execution: entry.duration,
+      ...executionTiming(entry, entry.origin),
+    };
+    revision++;
+    insert(live, event);
+    const key = historyKey(row);
+    const summary = rows.get(key)!;
+    insert(summary.events, event);
+    if (entry.outcome === 'threw' || entry.outcome === 'rejected') {
+      return;
+    }
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    summary.execution = (summary.execution ?? 0) + entry.duration;
+    summary.average = summary.execution / count;
+    summary.maximum = Math.max(summary.maximum ?? 0, entry.duration);
+    summary.total =
+      event.total !== undefined && (count === 1 || summary.total !== undefined)
+        ? (summary.total ?? 0) + event.total
+        : undefined;
+  }
+
+  function onResource(entry: QwikModuleTiming, index: number) {
+    const owners = byModule.get(entry.chunk);
+    const version = entry.version || bareModules?.get(entry.chunk) || 0;
+    if (!owners || !owners.some((row) => (row.version ?? 0) === version)) {
+      return;
+    }
+    const event: TimingEvent = {
+      id: 'resource-' + index,
+      kind: 'Download',
+      start: entry.start,
+      end: entry.start + entry.duration,
+      download: entry.duration,
+      wait: entry.wait,
+      receive: entry.receive,
+      transferSize: entry.transferSize,
+    };
+    revision++;
+    const requests = modules.get(entry.chunk) ?? [];
+    insert(requests, event);
+    modules.set(entry.chunk, requests);
+    if (owners.length === 1) {
+      const summary = rows.get(historyKey(owners[0]))!;
+      insert(summary.events, event);
+      summary.download = (summary.download ?? 0) + entry.duration;
+    }
+  }
+
+  let called = 0;
+  let received = 0;
+  return {
+    get revision() {
+      return revision;
+    },
+    update(
+      calls: QwikPerfEntryRemembered[],
+      resources: QwikModuleTiming[],
+      ssr: QwikPerfEntryRemembered[] = []
+    ): HistoryView {
+      while (called < calls.length) {
+        onExecution(calls[called++]);
+      }
+      while (received < resources.length) {
+        onResource(resources[received], received++);
+      }
+      return { rows, modules, live, ssr };
+    },
+  };
+}

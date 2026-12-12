@@ -1,5 +1,5 @@
 import type { DevtoolsTabId } from './state';
-import { devtoolsTabs, type DevtoolsTabConfig } from './tabs';
+import { devtoolsTabs, isTabAvailable, type DevtoolsTabConfig } from './tabs';
 
 const STORAGE_KEY = 'qwik-devtools:visible-tabs';
 
@@ -14,20 +14,26 @@ function isDevtoolsTabId(id: string): id is DevtoolsTabId {
   return KNOWN_TAB_IDS.has(id);
 }
 
-/** Default sidebar configuration: every tab visible, in registry order. */
-export function getDefaultVisibleTabIds(): DevtoolsTabId[] {
-  return devtoolsTabs.map((tab) => tab.id);
+/** Default sidebar order for the current host. */
+export function getDefaultVisibleTabIds(isExtension = false): DevtoolsTabId[] {
+  return devtoolsTabs.filter((tab) => isTabAvailable(tab, isExtension)).map((tab) => tab.id);
 }
 
 /** Tabs not currently visible (reachable via the More panel), in registry order. */
-export function getAvailableTabIds(visibleTabIds: DevtoolsTabId[]): DevtoolsTabId[] {
+export function getAvailableTabIds(
+  visibleTabIds: DevtoolsTabId[],
+  isExtension = false
+): DevtoolsTabId[] {
   const visible = new Set(visibleTabIds);
-  return devtoolsTabs.map((tab) => tab.id).filter((id) => !visible.has(id));
+  return getDefaultVisibleTabIds(isExtension).filter((id) => !visible.has(id));
 }
 
 /** Hidden tabs resolved to their configs (the More panel contents), in registry order. */
-export function getAvailableTabs(visibleTabIds: DevtoolsTabId[]): DevtoolsTabConfig[] {
-  return resolveTabs(getAvailableTabIds(visibleTabIds));
+export function getAvailableTabs(
+  visibleTabIds: DevtoolsTabId[],
+  isExtension = false
+): DevtoolsTabConfig[] {
+  return resolveTabs(getAvailableTabIds(visibleTabIds, isExtension));
 }
 
 /** Moves `draggedId` to sit just before `targetId` in the list, returning a new list. */
@@ -64,7 +70,12 @@ export function setTabVisible(
 function normalizeVisibleTabIds(ids: readonly string[]): DevtoolsTabId[] {
   const seen = new Set<DevtoolsTabId>();
   const result: DevtoolsTabId[] = [];
-  for (const id of ids) {
+  const hasGraph = ids.includes('qrlChunks');
+  for (const storedId of ids) {
+    if (storedId === 'performance' && hasGraph) {
+      continue;
+    }
+    const id = storedId === 'performance' ? 'qrlChunks' : storedId;
     if (isDevtoolsTabId(id) && !seen.has(id)) {
       seen.add(id);
       result.push(id);
@@ -117,13 +128,10 @@ export function resolveTabs(ids: DevtoolsTabId[]): DevtoolsTabConfig[] {
   return tabs;
 }
 
-/**
- * Resolves the ordered visible ids to their tab configs, dropping, in the extension, tabs that
- * require the Vite plugin.
- */
+/** Resolve ordered tabs supported by the current host. */
 export function getVisibleTabs(
   visibleTabIds: DevtoolsTabId[],
   isExtension: boolean
 ): DevtoolsTabConfig[] {
-  return resolveTabs(visibleTabIds).filter((tab) => !(isExtension && tab.viteOnly));
+  return resolveTabs(visibleTabIds).filter((tab) => isTabAvailable(tab, isExtension));
 }

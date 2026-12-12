@@ -33,15 +33,23 @@ export interface QwikPerfEntryRemembered {
   start: number;
   end: number;
   error?: QwikPerfErrorRemembered;
-  /** Present for wrapped `_component_` render-function modules; helps de-dupe. */
   viteId?: string;
-  /** Present for wrapped `_component_` render-function modules. */
+  context?: string;
+  version?: number;
+  outcome?: 'returned' | 'threw' | 'rejected';
+  totalDuration?: number;
   renderCount?: number;
 }
 
 export interface QwikPerfStoreRemembered {
   ssr: QwikPerfEntryRemembered[];
   csr: QwikPerfEntryRemembered[];
+  /** Non-enumerable page history, omitted from extension snapshots. */
+  executions?: QwikPerfEntryRemembered[];
+  /** Versions actually evaluated from unversioned URLs after a hot update. */
+  bareModules?: Map<string, number>;
+  generation?: number;
+  clear?(): void;
 }
 
 export type QwikPreloadStatus = 'pending' | 'loaded' | 'error' | 'unknown';
@@ -104,7 +112,27 @@ export interface QwikPreloadEntryRemembered {
 export type QwikSsrPreloadSnapshotRemembered = Partial<QwikPreloadEntryRemembered> &
   Pick<QwikPreloadEntryRemembered, 'href'>;
 
+export interface QwikModuleTiming {
+  chunk: string;
+  version: number;
+  start: number;
+  duration: number;
+  wait?: number;
+  receive?: number;
+  transferSize?: number;
+}
+
+export interface QwikModuleTimings {
+  generation: number;
+  entries: QwikModuleTiming[];
+  sessionId?: string;
+  add: (entry: PerformanceResourceTiming) => void;
+  clear: () => void;
+}
+
 export interface QwikPreloadStoreRemembered {
+  /** Page-local occurrences, independent of the merged Preloads view. */
+  moduleTimings?: QwikModuleTimings;
   entries: QwikPreloadEntryRemembered[];
   qrlRequests: QwikPreloadQrlRequestRemembered[];
   startedAt: number;

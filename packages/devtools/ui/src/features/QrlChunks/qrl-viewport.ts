@@ -1,7 +1,9 @@
 import type { Signal } from '@qwik.dev/core';
 
+export const ZOOM = { min: 40, max: 220, initial: 100, step: 20 };
+
 export function zoomAt(view: HTMLElement, zoom: Signal<number>, delta: number, event?: WheelEvent) {
-  const next = Math.max(40, Math.min(220, zoom.value + delta));
+  const next = Math.max(ZOOM.min, Math.min(ZOOM.max, zoom.value + delta));
   if (next === zoom.value) {
     return;
   }
@@ -27,11 +29,11 @@ export function enableNavigation(view: HTMLElement, zoom: Signal<number>) {
   view.addEventListener(
     'wheel',
     (event) => {
-      if (!event.deltaY || event.shiftKey) {
+      if (!event.deltaY || !(event.ctrlKey || event.metaKey)) {
         return;
       }
       event.preventDefault();
-      zoomAt(view, zoom, -Math.sign(event.deltaY) * 10, event);
+      zoomAt(view, zoom, (-Math.sign(event.deltaY) * ZOOM.step) / 2, event);
     },
     { passive: false, signal }
   );

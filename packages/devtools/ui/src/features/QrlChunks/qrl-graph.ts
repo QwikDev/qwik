@@ -1,3 +1,4 @@
+import { historyKey } from './qrl-history';
 import { groupQrlChunks, type QrlRow } from './qrl-chunks';
 
 export interface GraphFocus {
@@ -6,6 +7,8 @@ export interface GraphFocus {
 }
 
 interface GraphOptions {
+  development?: boolean;
+  score?: (row: QrlRow & { key: string }) => number | undefined;
   query?: string;
   sharedOnly?: boolean;
   bySize?: boolean;
@@ -79,7 +82,7 @@ export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
     return { source, chunks, order };
   });
   clusters.sort((a, b) => a.order - b.order);
-  const links: (QrlRow & { count: number })[] = [];
+  const edges: (QrlRow & { count: number })[] = [];
   let total = 0;
   for (const { source, chunks } of clusters) {
     for (const { chunk, size, symbols } of chunks) {
@@ -88,7 +91,7 @@ export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
           continue;
         }
         for (const symbol of symbols) {
-          links.push({ source, chunk, size, ...symbol, count: 1 });
+          edges.push({ source, chunk, size, ...symbol, count: 1 });
         }
         total += symbols.length;
         continue;
@@ -104,13 +107,24 @@ export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
                 symbol.toLowerCase().includes(query) || context?.toLowerCase().includes(query)
             );
       if (matches.length) {
-        links.push({ source, chunk, size, ...matches[0], count: matches.length });
+        if (options.development) {
+          for (const match of matches) {
+            edges.push({ source, chunk, size, ...match, count: 1 });
+          }
+        } else {
+          edges.push({ source, chunk, size, ...matches[0], count: matches.length });
+        }
         total += matches.length;
       }
     }
   }
 
-  if (bySize && !focus) {
+  const links = edges.map((edge) => ({ ...edge, key: historyKey(edge) }));
+  const score = options.score;
+  if (score) {
+    const scores = new Map(links.map((link) => [link.key, score(link) ?? -1]));
+    links.sort((a, b) => scores.get(b.key)! - scores.get(a.key)!);
+  } else if (bySize && !focus) {
     links.sort((a, b) => (b.size ?? 0) - (a.size ?? 0) || a.chunk.localeCompare(b.chunk));
   }
   const sources = layout(links, 'source', shared);

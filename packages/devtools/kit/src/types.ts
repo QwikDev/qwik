@@ -85,6 +85,7 @@ export interface BuildAnalysisRunResult {
 }
 
 export interface DevQrlSegment {
+  version?: number;
   source: string;
   symbol: string;
   context: string;
@@ -92,6 +93,7 @@ export interface DevQrlSegment {
 }
 
 export interface DevQrlSnapshot {
+  sessionId?: string;
   revision: number;
   rows: DevQrlSegment[];
 }

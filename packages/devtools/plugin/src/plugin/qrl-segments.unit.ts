@@ -212,3 +212,25 @@ describe('QRLs in the Vite client environment', () => {
     expect(index.snapshot()).toBeNull();
   });
 });
+
+test('separates server restarts and only versions modules affected by HMR', () => {
+  const { index, compile } = fixture();
+  compile(cart, 'add');
+  compile(checkout, 'pay');
+  const first = index.snapshot()!.sessionId;
+  expect(first).toBeTruthy();
+  expect(index.lookup(cart + '_add.js')?.version ?? 0).toBe(0);
+  expect(index.lookup(cart + '_add.js')?.symbol).toBe('add');
+  index.invalidate(cart, 42);
+  expect(index.lookup(cart + '_add.js')).toBeUndefined();
+  compile(cart, 'add');
+  expect(index.snapshot()!.sessionId).toBe(first);
+  expect(index.lookup(cart + '_add.js')?.version ?? 0).toBe(42);
+  expect(index.snapshot()!.rows.find((row) => row.symbol === 'add')?.version).toBe(42);
+  expect(index.lookup(checkout + '_pay.js')?.version ?? 0).toBe(0);
+  index.close();
+  index.connect('/app', vi.fn());
+  expect(index.snapshot()!.sessionId).not.toBe(first);
+  expect(index.lookup(cart + '_add.js')?.version ?? 0).toBe(0);
+  index.close();
+});

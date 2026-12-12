@@ -54,12 +54,17 @@ function getCallsFromCsr(item: PerfGroupedCsrItem): number {
   return typeof item.renderCount === 'number' ? item.renderCount : 1;
 }
 
+function totalDuration(item: PerfGroupedCsrItem): number {
+  // Older hosts only recorded the latest duration.
+  return item.totalDuration ?? (getCallsFromCsr(item) > 1 ? NaN : item.duration);
+}
+
 export function computeEventRows(csrItems: PerfGroupedCsrItem[]): PerfEventVm[] {
   const byEvent = new Map<string, { time: number; calls: number }>();
   for (const item of csrItems) {
     const eventName = item.eventName || 'render';
     const prev = byEvent.get(eventName) || { time: 0, calls: 0 };
-    prev.time += item.duration || 0;
+    prev.time += totalDuration(item);
     prev.calls += getCallsFromCsr(item);
     byEvent.set(eventName, prev);
   }
@@ -76,7 +81,7 @@ function computeComponentVmFromCsr(
   let totalTime = 0;
   let calls = 0;
   for (const item of csrItems) {
-    totalTime += item.duration || 0;
+    totalTime += totalDuration(item);
     calls += getCallsFromCsr(item);
   }
   const avgTime = calls > 0 ? totalTime / calls : 0;
@@ -97,7 +102,11 @@ function groupComponentsBySsr(safe: PerfPayload): PerfComponentVm[] {
     const csrItems = grouped.get(raw as PerfSsrItem) || [];
     result.push(computeComponentVmFromCsr(componentName, csrItems, ssrItem));
   }
-  return result;
+  const names = new Set(result.map((component) => component.componentName));
+  const clientOnly = safe.csr.filter(
+    (entry) => !names.has(parseComponentAndEventName(entry.component).componentName)
+  );
+  return result.concat(groupComponentsByName(clientOnly));
 }
 
 /** Build component view-models from CSR-only data, grouped by component name. */
@@ -131,7 +140,7 @@ function computeOverview(components: PerfComponentVm[]): PerfOverviewVm {
   const avgTime = totalCalls > 0 ? totalRenderTime / totalCalls : 0;
 
   const slowest = components
-    .filter((c) => c.calls > 0)
+    .filter((c) => c.calls > 0 && Number.isFinite(c.avgTime))
     .reduce<PerfComponentVm | undefined>((acc, cur) => {
       if (!acc) {
         return cur;

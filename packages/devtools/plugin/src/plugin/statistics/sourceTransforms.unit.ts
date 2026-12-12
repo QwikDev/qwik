@@ -1,16 +1,145 @@
+import { mkdtemp, realpath, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { qwikVite } from '@qwik.dev/core/optimizer';
+import { createServer } from 'vite';
+import { devtoolsPlugin } from '../devtools';
+import { createQrlSegments } from '../qrl-segments';
 import { describe, expect, test } from 'vitest';
 import { transformModule } from '../../../../../ts-optimizer/src';
 import { mkFilePath, mkSourceText } from '../../../../../ts-optimizer/src/optimizer/types/brands';
 import { statisticsPlugin } from '../statistics';
-import {
-  findQwikLazyComponentExports,
-  rewriteComponentQrlImport,
-  shouldTransformStatisticsSource,
-  wrapHoistedComponentSegments,
-  wrapQwikLazyComponentExports,
-} from './sourceTransforms';
+import { shouldTransformStatisticsSource, wrapHoistedComponentSegments } from './sourceTransforms';
+
+function transformClient(
+  code: string,
+  path: string,
+  name: string,
+  ctxName: string,
+  root = '/repo'
+) {
+  const plugin = statisticsPlugin(() => ({ symbol: name, context: ctxName, version: 23 }));
+  if (typeof plugin.transform !== 'function' || typeof plugin.configResolved !== 'function') {
+    throw new Error('missing hooks');
+  }
+  Reflect.apply(plugin.configResolved, {}, [{ root }]);
+  const context = { environment: { name: 'client' } };
+  return Reflect.apply(plugin.transform, context, [code, path]) as { code: string } | null;
+}
 
 describe('sourceTransforms', () => {
+  test('preserves existing helper bindings and avoids server-only modules', () => {
+    const plain = 'export const click = () => true;';
+    expect(
+      transformClient('const __qwik_wrap__ = 1;' + plain, '/repo/src/click.js', 'click', 'onClick$')
+    ).toBeNull();
+    expect(transformClient(plain, '/repo/src/server/private.js', 'click', 'onClick$')).toBeNull();
+  });
+  test('an optimized cart uses one shared helper for render, hook and click', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-timing-')));
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture' }));
+    await writeFile(join(root, 'core.ts'), 'export {};');
+    await writeFile(
+      join(root, 'cart.tsx'),
+      `import { component$, useComputed$ } from '@qwik.dev/core';
+      export const Cart = component$(() => {
+        const total=useComputed$(() => 24);
+        return <button onClick$={() => total.value}>Cart</button>;
+      });`
+    );
+    const index = createQrlSegments();
+    const server = await createServer({
+      root,
+      configFile: false,
+      devtools: false,
+      logLevel: 'silent',
+      resolve: { alias: { '@qwik.dev/core': join(root, 'core.ts') } },
+      plugins: [
+        qwikVite({ tsOptimizer: true, csr: true, srcDir: root }),
+        devtoolsPlugin({}, index),
+        index.plugin,
+        statisticsPlugin(index.lookup),
+      ],
+      server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
+      optimizeDeps: { noDiscovery: true },
+    });
+    try {
+      const { client } = server.environments;
+      const parent = await client.transformRequest('/cart.tsx');
+      expect(parent?.code).not.toContain('virtual:qwik-component-proxy');
+      const { rows } = index.snapshot()!;
+      expect(rows.map((row) => row.context).sort()).toEqual([
+        'component$',
+        'onClick$',
+        'useComputed$',
+      ]);
+      for (const row of rows) {
+        const code = (await client.transformRequest('/' + row.chunk))!.code;
+        expect(code).toContain('virtual:qwik-component-proxy');
+        expect(code).not.toContain('__qwik_install_perf_runtime__');
+        expect(code).toContain(JSON.stringify(row.chunk));
+        expect(code).toContain(JSON.stringify(row.context));
+        expect(code.match(/__qwik_wrap__\(/g)).toHaveLength(1);
+      }
+    } finally {
+      await server.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  test('two application exports import one helper and contain no installer text', () => {
+    for (const name of ['Cart_component_abc', 'Pay_component_xyz']) {
+      const code = 'export const ' + name + ' = () => null;';
+      const result = transformClient(
+        code,
+        '/repo/src/cart.tsx_' + name + '.js',
+        name,
+        'component$'
+      )!;
+      expect(result.code).toContain('virtual:qwik-component-proxy');
+      expect(result.code).not.toContain('__qwik_install_perf_runtime__');
+      expect(result.code).not.toContain('/repo/');
+      expect(result.code.split('\n')).toHaveLength(1);
+    }
+  });
+
+  test('an optimizer-confirmed click is timed once and a plain exported value is untouched', () => {
+    const code = 'export const click_hash = () => 1; export const Other_component_foo = 2;';
+    const result = transformClient(
+      code,
+      '/repo/src/item.tsx_click_hash.js?user=private',
+      'click_hash',
+      'onClick$'
+    )!;
+    expect(result.code.match(/__qwik_wrap__\(/g)).toHaveLength(1);
+    expect(result.code).toContain('"onClick$"');
+    expect(result.code).toContain('23');
+    expect(result.code).not.toContain('private');
+    expect(result.code).toContain('export const Other_component_foo = 2;');
+    expect(transformClient(code, '/another/click_hash.js', 'click_hash', 'onClick$')).toBeNull();
+    expect(transformClient(code, '/repo/src/other.js', 'not_here', 'onClick$')).toBeNull();
+  });
+
+  test('leaves original componentQrl imports unchanged', () => {
+    for (const item of ['componentQrl', 'componentQrl as cqrl', 'type componentQrl']) {
+      expect(
+        transformClient(
+          'import { ' + item + " } from '@qwik.dev/core';",
+          '/repo/src/foo.tsx',
+          'ignored',
+          'component$'
+        )
+      ).toBeNull();
+    }
+    expect(
+      transformClient(
+        "import type { componentQrl } from '@qwik.dev/core';",
+        '/repo/src/foo.tsx',
+        'ignored',
+        'component$'
+      )
+    ).toBeNull();
+  });
+
   test('skips devtools UI sources to avoid instrumenting the performance panel itself', () => {
     expect(
       shouldTransformStatisticsSource('/repo/packages/devtools/ui/src/features/Performance.tsx')
@@ -47,24 +176,16 @@ describe('sourceTransforms', () => {
     expect(shouldTransformStatisticsSource('/repo/packages/qwik-demo/dist/app.mjs')).toBe(true);
   });
 
-  test('escapes Windows module ids in wrapped lazy component exports', () => {
-    const id = 'C:\\Users\\alice\\src\\app\\entry_component_abc123.tsx';
-    const source = `
-export const Foo_component_abc123 = () => null;
-`;
-
-    const result = wrapQwikLazyComponentExports({
-      code: source,
-      id,
-      exports: ['Foo_component_abc123'],
-    });
-
-    expect(result.changed).toBe(true);
-    expect(result.code).toContain(JSON.stringify(id));
-    expect(result.code).toContain(
-      '__qwik_wrap__(__original_Foo_component_abc123__, "Foo_component_abc123"'
+  test('emits project-relative IDs on Windows', () => {
+    const result = transformClient(
+      'export const Foo_component_abc = () => null;',
+      'C:\\Users\\alice\\src\\entry_component_abc.tsx',
+      'Foo_component_abc',
+      'component$',
+      'C:\\Users\\alice'
     );
-    expect(result.code).not.toContain(`'${id}'`);
+    expect(result?.code).toContain('"src/entry_component_abc.tsx"');
+    expect(result?.code).not.toContain('alice');
   });
 
   test('wraps render functions hoisted into their parent module, as SSR builds them', () => {
@@ -74,10 +195,10 @@ const onClick = () => null;
 q_onClick_abc123.s(onClick);
 `;
 
-    const result = wrapHoistedComponentSegments(source, '/src/routes/index.tsx');
+    const result = wrapHoistedComponentSegments(source, 'src/routes/index.tsx');
 
     expect(result.code).toContain(
-      'q_Foo_component_abc123.s(__qwik_wrap_render__(Foo_component_abc123, "Foo_component_abc123", q_Foo_component_abc123));'
+      'q_Foo_component_abc123.s(__qwik_wrap_render__(Foo_component_abc123, "Foo_component_abc123", q_Foo_component_abc123, "src/routes/index.tsx"));'
     );
     expect(result.code).toContain('q_onClick_abc123.s(onClick);');
     // User source keeps its line numbers for stack traces and breakpoints.
@@ -119,6 +240,9 @@ export const Cmp = component$(() => {
     ) => { code: string } | null;
     const source = 'q_Foo_component_abc123.s(Foo_component_abc123);';
 
+    expect(transform(source, '/src/server/private.tsx')).toBeNull();
+    expect(transform(source, '/src/private.server.tsx')).toBeNull();
+    expect(transform('const __qwik_wrap_render__ = {};' + source, '/src/test.tsx')).toBeNull();
     expect(transform(source, '/src/date_component_v2.tsx')?.code).toContain(
       '__qwik_wrap_render__(Foo_component_abc123'
     );
@@ -140,65 +264,24 @@ const fixture = "export const Fake_component_abc123 = () => null;";
 export const Real_component_abc123 = () => null;
 `;
 
-    expect(findQwikLazyComponentExports(source)).toEqual(['Real_component_abc123']);
+    const transform = (name: string) =>
+      transformClient(source, '/repo/src/cart.tsx_' + name + '.js', name, 'component$');
+    expect(transform('Real_component_abc123')?.code).toContain('__qwik_wrap__(');
+    expect(transform('Fake_component_abc123')).toBeNull();
+    expect(transform('Comment_component_abc123')).toBeNull();
+    expect(
+      transformClient('export const value = 2;', '/repo/src/value.js', 'value', 'component$')
+    ).toBeNull();
   });
 
-  test('rewrites multiline componentQrl import and preserves other core imports', () => {
-    const source = `import {
-  componentQrl,
-  useSignal,
-  useStore,
-} from '@qwik.dev/core';
-
-export const cmp = componentQrl(() => import('./entry'), 'Cmp');
-`;
-
-    const result = rewriteComponentQrlImport(source, '/repo/src/entry.tsx');
-
-    expect(result.changed).toBe(true);
-    expect(result.code).toContain(
-      `import { useSignal, useStore } from '@qwik.dev/core';\nimport { componentQrl } from 'virtual:qwik-component-proxy'`
-    );
-    expect(result.code).toContain(
-      `export const cmp = componentQrl(() => import('./entry'), 'Cmp');`
-    );
-  });
-
-  test('does not rewrite aliased componentQrl imports', () => {
-    const source = `import { componentQrl as cqrl, useSignal } from '@qwik.dev/core';
-
-export const cmp = cqrl(() => import('./entry'), 'Cmp');
-`;
-
-    const result = rewriteComponentQrlImport(source, '/repo/src/entry.tsx');
-
-    expect(result.changed).toBe(false);
-    expect(result.code).toBe(source);
-  });
-
-  test('does not rewrite type-only componentQrl imports', () => {
-    const source = `import type { componentQrl, Signal } from '@qwik.dev/core';
-
-type ComponentQrl = typeof componentQrl;
-type CounterSignal = Signal<number>;
-`;
-
-    const result = rewriteComponentQrlImport(source, '/repo/src/types.ts');
-
-    expect(result.changed).toBe(false);
-    expect(result.code).toBe(source);
-  });
-
-  test('does not rewrite specifier-level type-only componentQrl imports', () => {
-    const source = `import { component$, type componentQrl } from '@qwik.dev/core';
-
-export const Counter = component$(() => null);
-type ComponentQrl = typeof componentQrl;
-`;
-
-    const result = rewriteComponentQrlImport(source, '/repo/src/counter.tsx');
-
-    expect(result.changed).toBe(false);
-    expect(result.code).toBe(source);
+  test('does not re-instrument its own virtual helper', () => {
+    expect(
+      transformClient(
+        'export const helper = () => 1;',
+        '/@id/virtual:qwik-component-proxy',
+        'helper',
+        'component$'
+      )
+    ).toBeNull();
   });
 });

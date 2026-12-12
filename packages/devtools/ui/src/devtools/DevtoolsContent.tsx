@@ -130,13 +130,6 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
           <CodeBreak q:slot="content" />
         </TabContent>
       );
-    case 'performance':
-      return (
-        <TabContent>
-          <TabTitle title="Performance" q:slot="title" />
-          <Performance state={state} q:slot="content" />
-        </TabContent>
-      );
     case 'preloads':
       return (
         <TabContent>
@@ -155,14 +148,15 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
           )}
         </TabContent>
       );
+    case 'performance':
     case 'qrlChunks':
       return (
         <TabContent>
-          <TabTitle title="QRL Chunks" q:slot="title" />
+          <TabTitle title={isExtensionMode ? 'Performance' : 'QRL Chunks'} q:slot="title" />
           {isExtensionMode ? (
-            <ViteOnlyPlaceholder feature="QRL Chunks" q:slot="content" />
+            <Performance state={state} q:slot="content" />
           ) : (
-            <QrlChunks q:slot="content" />
+            <QrlChunks state={state} q:slot="content" />
           )}
         </TabContent>
       );

@@ -9,6 +9,7 @@ import {
   getActionResults,
   groupResults,
   loadRecentIds,
+  requestPerformanceClear,
   resolveRecents,
   saveRecentIds,
 } from './command-palette';
@@ -47,6 +48,29 @@ function makeState(overrides?: { isExtension?: boolean }): DevtoolsState {
 }
 
 describe('command palette sources', () => {
+  test.each(['overlay', 'vite-iframe'] as const)(
+    '%s routes performance searches and clear to QRL Chunks',
+    (runtimeMode) => {
+      const state = createDevtoolsState({ runtimeMode });
+      const results = buildPaletteSources(state);
+      expect(filterResults(results, 'performance').map((r) => r.id)).toEqual(['tab:qrlChunks']);
+      expect(results.map((r) => r.id)).not.toContain('tab:performance');
+      requestPerformanceClear(state);
+      expect(state.activeTab).toBe('qrlChunks');
+      expect(state.clearPerformanceRequested).toBe(true);
+    }
+  );
+
+  test('the extension keeps its Performance view and clear command', () => {
+    const state = makeState({ isExtension: true });
+    const ids = buildPaletteSources(state).map((r) => r.id);
+    expect(ids).toContain('tab:performance');
+    expect(ids).not.toContain('tab:qrlChunks');
+    requestPerformanceClear(state);
+    expect(state.activeTab).toBe('performance');
+    expect(state.clearPerformanceRequested).toBe(true);
+  });
+
   test('iframe mode retains Vite-only tools and actions', () => {
     const state = createDevtoolsState({ runtimeMode: 'vite-iframe' });
     expect(state.runtimeMode).toBe('vite-iframe');
@@ -146,6 +170,20 @@ describe('command palette recents', () => {
     }
     expect(ids).toEqual(['f', 'e', 'd', 'c', 'b']);
     expect(addRecentId(ids, 'e')).toEqual(['e', 'f', 'd', 'c', 'b']);
+  });
+
+  test('old Performance recents resolve once in the active mode', () => {
+    const ids = ['tab:performance', 'tab:preloads', 'tab:qrlChunks', 'action:clearPerformance'];
+    expect(resolveRecents(ids, makeState()).map((r) => r.id)).toEqual([
+      'tab:qrlChunks',
+      'tab:preloads',
+      'action:clearPerformance',
+    ]);
+    expect(resolveRecents(ids, makeState({ isExtension: true })).map((r) => r.id)).toEqual([
+      'tab:performance',
+      'tab:preloads',
+      'action:clearPerformance',
+    ]);
   });
 
   test('resolveRecents keeps existing results in order and drops stale ids', () => {

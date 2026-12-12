@@ -88,3 +88,26 @@ describe('QRL Chunks', () => {
     expect(screen.querySelectorAll('.qrl-path')).toHaveLength(3);
   });
 });
+
+test('opens per-QRL history without resetting zoom or requesting a new execution', async () => {
+  const { render, screen, userEvent } = await createDOM();
+  await render(<QrlGraph development rows={report} />);
+  expect(screen.querySelectorAll('.qrl-path')).toHaveLength(4);
+  await userEvent('button[aria-label="Zoom in"]', 'click');
+  await userEvent('button[title="add"]', 'click');
+  expect(screen.querySelector('aside')?.textContent).toContain('No timing records');
+  expect(screen.querySelector('aside')?.textContent).toContain('End to end');
+  await userEvent('button[title="Close history"]', 'click');
+  expect(screen.querySelector('aside')).toBeFalsy();
+  expect(screen.querySelector('.qrl-zoom span')?.textContent).toBe('120%');
+  await userEvent('button[aria-label="Live Renders"]', 'click');
+  expect(screen.querySelector('aside')?.textContent).toContain('Live Renders');
+  expect(screen.querySelector('aside')?.textContent).not.toMatch(/Execute|Replay/);
+});
+
+test('static reports do not show live timing controls', async () => {
+  const { render, screen } = await createDOM();
+  await render(<QrlChunks report={report} />);
+  expect(screen.querySelector('button[aria-label="Live Renders"]')).toBeFalsy();
+  expect(screen.querySelector('button[aria-label="Clear history"]')).toBeFalsy();
+});

@@ -1,7 +1,8 @@
 import { runInThisContext } from 'node:vm';
 import { afterEach, expect, test } from 'vitest';
 import { QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
-import perfLazyWrapperPreamble from './perfLazyWrapperPreamble';
+import perfRuntime from './perfRuntime';
+import qwikComponentProxy from './qwikComponentProxy';
 
 type Wrap = <T extends (...args: any[]) => any>(fn: T, name: string, viteId: string) => T;
 type PerfEntry = { duration: number; renderCount: number };
@@ -13,9 +14,7 @@ afterEach(() => {
   }
 });
 
-const wrap = runInThisContext(
-  `(() => {\n${perfLazyWrapperPreamble}\nreturn __qwik_wrap__;\n})()`
-) as Wrap;
+const wrap = runInThisContext(`(() => {\n${perfRuntime}\nreturn __qwik_wrap__;\n})()`) as Wrap;
 const wrapRender = <T extends (...args: any[]) => any>(fn: T) =>
   wrap(fn, 'App_component_abc', '/src/app.tsx_App_component');
 
@@ -27,6 +26,25 @@ const busyWait = (ms: number) => {
     // simulate render work
   }
 };
+
+test('the shared helper times SSR renders without importing Qwik or timing hooks', () => {
+  const source = qwikComponentProxy.split('export {')[0];
+  const wrapHoisted = runInThisContext(`(() => {\n${source}\nreturn __qwik_wrap_render__;\n})()`);
+  const render = () => 42;
+  const hoist = (displayName: string) =>
+    wrapHoisted(render, displayName + '_abc', { dev: { displayName } }, 'src/cart.tsx');
+  expect(hoist('Cart_component_useTask')).toBe(render);
+  expect(hoist('Cart_component_button_onClick')).toBe(render);
+  expect(recorded()).toBeUndefined();
+  expect(hoist('Cart_component')()).toBe(42);
+  expect(recorded()).toEqual([
+    expect.objectContaining({
+      component: 'Cart_component_abc',
+      viteId: 'src/cart.tsx_Cart_component_abc',
+      renderCount: 1,
+    }),
+  ]);
+});
 
 test('async renders are timed until their promise settles', async () => {
   const render = wrapRender(async () => {
@@ -77,4 +95,23 @@ test('only completed renders are timed: failures rethrow, suspensions retry', as
   expect(recorded()).toBeUndefined();
   expect(render()).toBe('done');
   expect(recorded()).toEqual([expect.objectContaining({ renderCount: 1 })]);
+});
+
+test('preserves this, captures, function metadata and the returned promise', async () => {
+  const metadata = Symbol('Qwik');
+  const closure = 2;
+  const promise = Promise.resolve('ok');
+  const fn = Object.assign(
+    function (this: { value: number }, increment: number) {
+      this.value += closure + increment;
+      return promise;
+    },
+    { [metadata]: 'preserved' }
+  );
+  const wrapped = wrapRender(fn);
+  const target = { value: 0, wrapped };
+  expect(target.wrapped(3)).toBe(promise);
+  expect(target.value).toBe(5);
+  expect(wrapped[metadata]).toBe('preserved');
+  await promise;
 });

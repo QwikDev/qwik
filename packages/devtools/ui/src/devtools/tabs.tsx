@@ -22,6 +22,10 @@ export interface DevtoolsTabConfig {
   viteOnly?: boolean;
 }
 
+export function isTabAvailable(tab: DevtoolsTabConfig, isExtension: boolean): boolean {
+  return isExtension ? !tab.viteOnly : tab.id !== 'performance';
+}
+
 export const devtoolsTabs: DevtoolsTabConfig[] = [
   {
     id: 'overview',

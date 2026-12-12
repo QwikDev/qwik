@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { buildQrlGraph } from './qrl-graph';
 
 const rows = [
@@ -87,4 +87,24 @@ describe('QRL project graph', () => {
     expect(graph.links.map((link) => link.symbol)).toEqual(['add', 'remove', 'open']);
     expect(graph.chunks[0].span).toBe(3);
   });
+});
+
+test('keeps each development QRL separate, ranking measured rows above unmeasured ones', () => {
+  const graph = buildQrlGraph(rows, {
+    development: true,
+    score: (row) => (row.symbol === 'remove' ? 7 : row.symbol === 'open' ? 0 : undefined),
+  });
+  expect(graph.links.map((row) => row.symbol)).toEqual(['remove', 'open', 'render', 'add']);
+  expect(graph.links.every((row) => row.count === 1)).toBe(true);
+  expect(buildQrlGraph(rows, { development: true, query: 'cart.tsx' }).links).toHaveLength(3);
+});
+
+test('scores each QRL once per sort and keeps duplicate symbol identities separate', () => {
+  const score = vi.fn(() => 1);
+  const graph = buildQrlGraph([...rows, { ...rows[0], source: 'other.tsx' }], {
+    development: true,
+    score,
+  });
+  expect(score).toHaveBeenCalledTimes(5);
+  expect(new Set(graph.links.map((link) => link.key)).size).toBe(5);
 });

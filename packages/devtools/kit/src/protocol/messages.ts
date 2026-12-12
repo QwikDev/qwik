@@ -7,6 +7,7 @@ export const DEVTOOLS_MESSAGES = {
   },
   events: {
     qrlSegments: 'qwik:devtools-qrl-segments',
+    executionsUpdate: 'qwik:executions-update',
     preloadsUpdate: 'qwik:preloads-update',
     ssrPerf: 'qwik:ssr-perf',
     ssrPreloads: 'qwik:ssr-preloads',

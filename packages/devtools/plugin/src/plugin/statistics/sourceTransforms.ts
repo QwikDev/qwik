@@ -1,11 +1,8 @@
-import perfLazyWrapperPreamble from '../../virtualmodules/perfLazyWrapperPreamble';
 import { applySourceEdits } from '../../parse/sourceEdits';
 import type { SourceEdit } from '../../parse/types';
 import { parseProgram, traverseProgram } from '../../parse/traverse';
 import { isVirtualModuleRequest, normalizeVirtualModuleId } from '../../virtualmodules/ids';
 import { PERF_VIRTUAL_ID, log } from './constants';
-
-export { rewriteComponentQrlImport } from '../../transforms/rewrite-component-qrl-import';
 
 const EXCLUDED_STATISTICS_SOURCE_PATHS = [
   '/node_modules/',
@@ -26,95 +23,46 @@ export function isPerfVirtualModuleId(id: string): boolean {
   return isVirtualModuleRequest(id, PERF_VIRTUAL_ID);
 }
 
-export function findQwikLazyComponentExports(code: string): string[] {
-  const exports: string[] = [];
-
-  try {
-    const program = parseProgram(code);
-    traverseProgram(program, {
-      ExportNamedDeclaration(path) {
-        const node = path.node as ExportNamedDeclarationNode;
-        const declaration = node.declaration;
-        if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') {
-          return;
-        }
-
-        for (const declarator of declaration.declarations ?? []) {
-          const name = getIdentifierName(declarator.id);
-          if (name && isQwikLazyComponentExportName(name)) {
-            exports.push(name);
-          }
-        }
-      },
-    });
-  } catch (_) {
-    return [];
-  }
-
-  return exports;
-}
-
-export function wrapQwikLazyComponentExports(params: {
-  code: string;
-  id: string;
-  exports: string[];
-}): { code: string; changed: boolean } {
-  const { code, exports, id } = params;
-  if (exports.length === 0) {
-    return { code, changed: false };
-  }
-
-  log('wrap _component_ exports %O', { id, count: exports.length });
-
-  const exportSet = new Set(exports);
+export function wrapQrlSegment(
+  code: string,
+  file: string,
+  symbol: string,
+  context: string,
+  version: number
+): string {
   const edits: SourceEdit[] = [];
-  const wrappedExports: string[] = [];
-
   try {
-    const program = parseProgram(code);
-    traverseProgram(program, {
+    traverseProgram(parseProgram(code), {
       ExportNamedDeclaration(path) {
-        const node = path.node as ExportNamedDeclarationNode;
-        const declaration = node.declaration;
+        const declaration = (path.node as ExportNamedDeclarationNode).declaration;
         if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') {
           return;
         }
-        if ((declaration.declarations?.length ?? 0) !== 1) {
+        for (const { id, init } of declaration.declarations ?? []) {
+          if (!init || getIdentifierName(id) !== symbol || init.type === 'Literal') {
+            continue;
+          }
+          const args = [symbol, file, context, version].map((value) => JSON.stringify(value));
+          if (version) {
+            args.push('import.meta.url');
+          }
+          edits.push(
+            { kind: 'insert', pos: init.start, text: '__qwik_wrap__(' },
+            { kind: 'insert', pos: init.end, text: ', ' + args.join(', ') + ')' }
+          );
+          path.stop();
           return;
         }
-
-        const declarator = declaration.declarations![0];
-        const exportName = getIdentifierName(declarator.id);
-        if (
-          !exportName ||
-          !exportSet.has(exportName) ||
-          typeof declarator.init?.start !== 'number'
-        ) {
-          return;
-        }
-
-        edits.push({
-          kind: 'replace',
-          start: node.start,
-          end: declarator.init.start,
-          text: `const __original_${exportName}__ = `,
-        });
-        wrappedExports.push(exportName);
       },
     });
-  } catch (_) {
-    return { code, changed: false };
+  } catch {
+    return code;
   }
-
-  if (edits.length === 0) {
-    return { code, changed: false };
+  if (!edits.length) {
+    return code;
   }
-
-  let modifiedCode = perfLazyWrapperPreamble + applySourceEdits(code, edits);
-  for (const exportName of wrappedExports) {
-    modifiedCode = appendWrappedExport(modifiedCode, exportName, id);
-  }
-  return { code: modifiedCode, changed: true };
+  const helper = `import { __qwik_wrap__ } from ${JSON.stringify(PERF_VIRTUAL_ID)};`;
+  return helper + applySourceEdits(code, edits);
 }
 
 /** Wraps render functions that SSR builds hoist into the module, as `q_X.s(X_component_hash)`. */
@@ -122,7 +70,11 @@ export function wrapHoistedComponentSegments(
   code: string,
   id: string
 ): { code: string; changed: boolean } {
-  if (!code.includes('_component_') || !code.includes('.s(')) {
+  if (
+    code.includes('__qwik_wrap_render__') ||
+    !code.includes('_component_') ||
+    !code.includes('.s(')
+  ) {
     return { code, changed: false };
   }
 
@@ -149,7 +101,7 @@ export function wrapHoistedComponentSegments(
           kind: 'replace',
           start: segment.start,
           end: segment.end,
-          text: `__qwik_wrap_render__(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName})`,
+          text: `__qwik_wrap_render__(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName}, ${JSON.stringify(id)})`,
         });
       },
     });
@@ -165,14 +117,6 @@ export function wrapHoistedComponentSegments(
   // Kept on line 1 so user line numbers stay put.
   const importWrapper = `import { __qwik_wrap_render__ } from ${JSON.stringify(PERF_VIRTUAL_ID)};`;
   return { code: importWrapper + applySourceEdits(code, edits), changed: true };
-}
-
-function appendWrappedExport(code: string, exportName: string, id: string): string {
-  const serializedExportName = JSON.stringify(exportName);
-  const serializedId = JSON.stringify(id);
-  return `${code}
-export const ${exportName} = __qwik_wrap__(__original_${exportName}__, ${serializedExportName}, ${serializedId});
-`;
 }
 
 function isQwikLazyComponentExportName(name: string): boolean {
@@ -208,6 +152,8 @@ interface VariableDeclarationNode {
 interface VariableDeclaratorNode {
   id?: unknown;
   init?: {
-    start?: number;
+    type?: string;
+    start: number;
+    end: number;
   };
 }

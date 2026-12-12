@@ -112,3 +112,17 @@ describe('iframe page source', () => {
     expect(unhighlightNode).toHaveBeenCalledOnce();
   });
 });
+
+test('refreshes the dock from the inspected page on executions and downloads, then detaches', () => {
+  const app = applicationWindow('App');
+  Object.assign(app.target, { parent: app.target });
+  const source = createIframePageDataSource({ parent: app.target } as Window);
+  const updates = vi.fn();
+  const stop = source.subscribeTimingUpdates?.(updates);
+  updates.mockClear();
+  app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.executionsUpdate));
+  app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.preloadsUpdate));
+  stop?.();
+  app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.executionsUpdate));
+  expect(updates).toHaveBeenCalledTimes(2);
+});

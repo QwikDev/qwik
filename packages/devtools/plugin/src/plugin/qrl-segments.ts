@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, posix, relative } from 'node:path';
 import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
 import { DEVTOOLS_MESSAGES, type DevQrlSegment, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
@@ -8,6 +9,10 @@ type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 
 export function createQrlSegments() {
   const pending = new Map<string, Map<string, DevQrlSegment>>();
   const files = new Map<string, DevQrlSegment[]>();
+  const modules = new Map<string, DevQrlSegment>();
+  const lookup = (id: string) => modules.get(id);
+  const versions = new Map<string, number>();
+  let sessionId = '';
   let root = '';
   let revision = 0;
   let notify: (() => void) | undefined;
@@ -15,6 +20,7 @@ export function createQrlSegments() {
 
   function connect(projectRoot: string, onChange: () => void) {
     root = projectRoot;
+    sessionId = randomUUID();
     notify = onChange;
   }
 
@@ -26,7 +32,14 @@ export function createQrlSegments() {
     }, 30);
   }
 
-  function invalidate(id: string) {
+  function invalidate(id: string, timestamp?: number) {
+    for (const row of files.get(id) ?? []) {
+      const moduleId = posix.join(root, row.chunk);
+      modules.delete(moduleId);
+      if (timestamp) {
+        versions.set(moduleId, timestamp);
+      }
+    }
     pending.delete(id);
     if (files.delete(id)) {
       changed();
@@ -60,9 +73,11 @@ export function createQrlSegments() {
       return;
     }
     const moduleId = posix.join(posix.dirname(id), filename);
+    const version = versions.get(moduleId);
     batch.set(moduleId, {
       source: relative(root, id).replaceAll('\\', '/'),
       symbol: segment.name,
+      ...(version && { version }),
       context: segment.ctxName,
       chunk: relative(root, moduleId).replaceAll('\\', '/'),
     });
@@ -85,6 +100,12 @@ export function createQrlSegments() {
       }
     }
     if (rows.length) {
+      for (const old of files.get(id) ?? []) {
+        modules.delete(posix.join(root, old.chunk));
+      }
+      for (const row of rows) {
+        modules.set(posix.join(root, row.chunk), row);
+      }
       files.set(id, rows);
       changed();
     } else {
@@ -99,6 +120,8 @@ export function createQrlSegments() {
     revision = 0;
     pending.clear();
     files.clear();
+    versions.clear();
+    modules.clear();
   }
 
   const plugin: Plugin = {
@@ -122,7 +145,7 @@ export function createQrlSegments() {
     },
     hotUpdate(ctx) {
       if (this.environment.name === 'client') {
-        invalidate(ctx.file);
+        invalidate(ctx.file, ctx.timestamp);
       }
     },
     closeBundle: close,
@@ -136,8 +159,8 @@ export function createQrlSegments() {
     const rows = Array.from(files.keys())
       .sort()
       .flatMap((id) => files.get(id)!);
-    return { revision, rows };
+    return { sessionId, revision, rows };
   }
 
-  return { plugin, begin, snapshot, connect, collect, finish, invalidate, close };
+  return { plugin, lookup, begin, snapshot, connect, collect, finish, invalidate, close };
 }

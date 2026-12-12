@@ -27,6 +27,9 @@ loader.onload = async () => {
       const rows = (await (rpc.call as (name: string) => Promise<unknown>)(
         QRL_CHUNKS_RPC
       )) as QrlChunk[];
+      if (!Array.isArray(rows)) {
+        throw new Error('Invalid QRL build report.');
+      }
       await render(
         app,
         <div class="qwik-devtools">

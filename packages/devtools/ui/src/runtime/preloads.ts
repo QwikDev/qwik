@@ -14,6 +14,9 @@ import {
   type QwikPreloadStoreRemembered,
 } from '@qwik.dev/devtools/kit';
 
+import { getAppBase } from '../devtools/app-base';
+import { createModuleTimings } from './module-timings';
+
 type MutablePreloadStore = QwikPreloadStoreRemembered & {
   _id?: number;
   _initialized?: boolean;
@@ -207,6 +210,9 @@ const createStore = (): MutablePreloadStore => {
     _byId: {},
   };
 
+  Object.defineProperty(store, 'moduleTimings', {
+    value: createModuleTimings(window.location.origin, getAppBase(), now),
+  });
   devtoolsGlobal[QWIK_DEVTOOLS_GLOBAL.props.preloads] = store;
   return store;
 };
@@ -671,6 +677,7 @@ const applyResourceTiming = (store: MutablePreloadStore, resourceEntry: Performa
     return;
   }
   const timing = resourceEntry as PerformanceResourceTiming;
+  store.moduleTimings?.add(timing);
   const normalizedHref = normalizeHref(timing.name || '');
 
   let entry = findMostRecentEntry(store, normalizedHref, 'csr');
@@ -935,10 +942,7 @@ export function ensurePreloadRuntime() {
     attributeFilter: ['rel', 'href', 'as'],
   });
 
-  if (typeof performance !== 'undefined' && performance.getEntriesByType) {
-    performance.getEntriesByType('resource').forEach((entry) => applyResourceTiming(store, entry));
-  }
-
+  let buffered = false;
   if (typeof PerformanceObserver !== 'undefined') {
     const perfObserver = new PerformanceObserver((list) => {
       list.getEntries().forEach((entry) => applyResourceTiming(store, entry));
@@ -946,6 +950,7 @@ export function ensurePreloadRuntime() {
 
     try {
       perfObserver.observe({ type: 'resource', buffered: true });
+      buffered = true;
     } catch {
       try {
         perfObserver.observe({ entryTypes: ['resource'] });
@@ -953,6 +958,11 @@ export function ensurePreloadRuntime() {
         // ignore unsupported observer config
       }
     }
+  }
+
+  // The buffered observer already replays resources fetched before the collector mounted.
+  if (!buffered && typeof performance !== 'undefined' && performance.getEntriesByType) {
+    performance.getEntriesByType('resource').forEach((entry) => applyResourceTiming(store, entry));
   }
 
   document.addEventListener('qsymbol', (event) => {

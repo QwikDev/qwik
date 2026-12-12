@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parseSync } from 'oxc-parser';
 import { transformComponentFile } from './component-transform';
-import { rewriteComponentQrlImport } from './perf-transform';
 import { transformRootFile } from './root-transform';
 
 const COMPONENT_SOURCE = `
@@ -82,6 +81,12 @@ describe('transform facades', () => {
     expectSameSourceLines(ROOT_SOURCE, transformed);
   });
 
+  test('passes a non-root application base to the dock collector', () => {
+    const transformed = transformRootFile(ROOT_SOURCE, {}, false, '/docs/');
+    expect(transformed).toContain('<QwikDevtoolsCollector appBase={"/docs/"} />');
+    expectSameSourceLines(ROOT_SOURCE, transformed);
+  });
+
   test('passes the application base to the overlay', () => {
     const transformed = transformRootFile(ROOT_SOURCE, {}, true, '/docs/');
     expect(transformed).toContain('<QwikDevtools appBase={"/docs/"} />');
@@ -142,16 +147,5 @@ export default component$(() => <Counter />);
 
     expect(transformed).toContain('<QwikDevtools />');
     expectSameSourceLines(ROOT_SOURCE, transformed);
-  });
-
-  test('perf transform rewrites componentQrl import', () => {
-    const result = rewriteComponentQrlImport(
-      `import { component$, componentQrl, useSignal } from '@qwik.dev/core';`,
-      '/repo/src/entry.tsx'
-    );
-
-    expect(result.changed).toBe(true);
-    expect(result.code).toContain("import { component$, useSignal } from '@qwik.dev/core';");
-    expect(result.code).toContain("import { componentQrl } from 'virtual:qwik-component-proxy'");
   });
 });

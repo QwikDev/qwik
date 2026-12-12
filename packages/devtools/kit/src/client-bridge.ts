@@ -21,6 +21,7 @@ export interface InPageBridge {
   readPreloadStore(): Promise<QwikPreloadStoreRemembered | null>;
   clearPreloadStore(): Promise<void>;
   subscribePreloadUpdates(cb: () => void): (() => void) | null;
+  subscribeTimingUpdates(cb: () => void): (() => void) | null;
   readComponentTree(): Promise<QwikDevtoolsComponentSnapshot[] | null>;
   readSignals(): Promise<QwikDevtoolsSignalsSnapshot | null>;
   readVNodeTree(): Promise<DevtoolsVNodeTreeNode[] | null>;
@@ -50,6 +51,7 @@ export interface PageDataSource {
   clearPreloadStore(): Promise<void>;
   /** Returns an unsubscribe fn, or null when live subscriptions are unsupported (extension polls). */
   subscribePreloadUpdates(cb: () => void): (() => void) | null;
+  subscribeTimingUpdates?(cb: () => void): (() => void) | null;
   readComponentTree(): Promise<QwikDevtoolsComponentSnapshot[] | null>;
   readSignals(): Promise<QwikDevtoolsSignalsSnapshot | null>;
   readVNodeTree(): Promise<DevtoolsVNodeTreeNode[] | null>;
@@ -108,6 +110,15 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
     return options.getWindow ? options.getWindow() : getPageWindow(true);
   };
 
+  const subscribe = (cb: () => void, ...events: string[]) => {
+    const pageWindow = getWindow();
+    if (!pageWindow) {
+      return null;
+    }
+    events.forEach((event) => pageWindow.addEventListener(event, cb));
+    return () => events.forEach((event) => pageWindow.removeEventListener(event, cb));
+  };
+
   return {
     async readPerfData() {
       return getQwikDevtoolsGlobal(getWindow())?.[QWIK_DEVTOOLS_GLOBAL.props.perf] ?? null;
@@ -122,12 +133,12 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
     },
 
     subscribePreloadUpdates(cb) {
-      const pageWindow = getWindow();
-      if (!pageWindow) {
-        return null;
-      }
-      pageWindow.addEventListener(DEVTOOLS_MESSAGES.events.preloadsUpdate, cb);
-      return () => pageWindow.removeEventListener(DEVTOOLS_MESSAGES.events.preloadsUpdate, cb);
+      return subscribe(cb, DEVTOOLS_MESSAGES.events.preloadsUpdate);
+    },
+
+    subscribeTimingUpdates(cb) {
+      const { preloadsUpdate, executionsUpdate } = DEVTOOLS_MESSAGES.events;
+      return subscribe(cb, preloadsUpdate, executionsUpdate);
     },
 
     async readComponentTree() {

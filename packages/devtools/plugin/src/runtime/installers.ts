@@ -2,6 +2,9 @@ import type {
   DevtoolsVNodeTreeNode,
   QwikDevtoolsComponentSnapshot,
   QwikDevtoolsHookExtended,
+  QwikPerfEntryRemembered,
+  QwikPerfPhaseRemembered,
+  QwikPerfStoreRemembered,
 } from '@qwik.dev/devtools/kit';
 
 export interface HookRuntimeOptions {
@@ -345,21 +348,25 @@ export function __qwik_install_hook_runtime__(options: HookRuntimeOptions) {
   } satisfies QwikDevtoolsHookExtended;
 }
 
+type PerfTiming = QwikPerfEntryRemembered & { version: number };
+
 export interface PerfRuntimeOptions {
-  defaultPerfStore: { ssr: unknown[]; csr: unknown[] };
+  componentContext: string;
+  defaultPerfStore: Pick<QwikPerfStoreRemembered, 'ssr' | 'csr'>;
   devtoolsGlobalKey: string;
   globalVersion: number;
   hookKey: string;
   pageMessageSource: string;
-  perfStoreExpression: string;
   perfStoreKey: string;
   renderEventType: string;
+  executionsUpdate: string;
+  maxTimingEntries: number;
   ssrPerfCountKey: string;
   ssrPerfIdKey: string;
   ssrPerfIndexKey: string;
   ssrPerfStoreKey: string;
-  csrPhase: string;
-  ssrPhase: string;
+  csrPhase: QwikPerfPhaseRemembered;
+  ssrPhase: QwikPerfPhaseRemembered;
 }
 
 export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
@@ -380,68 +387,60 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     return root;
   };
 
-  const initCsr = () => {
-    if (typeof window === 'undefined') {
-      return;
-    }
+  const notify = () => window.dispatchEvent(new CustomEvent(options.executionsUpdate));
+
+  const getClientStore = () => {
     const root = getOrCreateRoot()!;
-    root[options.perfStoreKey] = root[options.perfStoreKey] || {
+    const perf = (root[options.perfStoreKey] ??= {
       ssr: options.defaultPerfStore.ssr.slice(),
       csr: options.defaultPerfStore.csr.slice(),
-    };
-    root[options.perfStoreKey]._csrByViteId = root[options.perfStoreKey]._csrByViteId || {};
-    root[options.perfStoreKey]._ssrByComponent = root[options.perfStoreKey]._ssrByComponent || {};
+    });
+    if (!perf.executions) {
+      const index = new Map<string, number>();
+      perf.generation = 0;
+      // Extension snapshots serialize only the compact summaries.
+      Object.defineProperties(perf, {
+        executions: { value: [] },
+        executionOffset: { value: 0, writable: true },
+        bareModules: { value: new Map<string, number>() },
+        index: { value: index },
+        clear: {
+          value() {
+            perf.generation++;
+            perf.executions.length = 0;
+            perf.executionOffset = 0;
+            perf.csr.length = 0;
+            index.clear();
+            notify();
+          },
+        },
+      });
+    }
+    return perf;
   };
 
-  const nextId = (perf: RuntimeRecord) => {
-    perf._id = (perf._id || 0) + 1;
-    return perf._id;
-  };
-
-  // Setup calls have no render timing; never overwrite a render.
-  const isSetupAfterRender = (prev: RuntimeRecord | undefined, entry: RuntimeRecord) =>
-    typeof prev?.renderCount === 'number' && typeof entry?.renderCount !== 'number';
-
-  const nextSsrId = (store: RuntimeRecord) => {
-    store[options.ssrPerfIdKey] = (store[options.ssrPerfIdKey] || 0) + 1;
-    return store[options.ssrPerfIdKey];
-  };
-
-  const ssrPush = (store: RuntimeRecord, entry: RuntimeRecord) => {
-    const id = nextSsrId(store);
-    store[options.ssrPerfStoreKey].push({ id, ...entry });
-    return store[options.ssrPerfStoreKey].length - 1;
-  };
-
-  const commitSsr = (store: RuntimeRecord, entry: RuntimeRecord) => {
-    store[options.ssrPerfStoreKey] = store[options.ssrPerfStoreKey] || [];
-    store[options.ssrPerfIndexKey] = store[options.ssrPerfIndexKey] || {};
-    store[options.ssrPerfCountKey] = store[options.ssrPerfCountKey] || {};
-
-    const key = (entry && (entry.viteId || entry.component)) || 'unknown';
-    const existingIdx = store[options.ssrPerfIndexKey][key];
-    if (isSetupAfterRender(store[options.ssrPerfStoreKey][existingIdx], entry)) {
+  const commitSsr = (entry: Omit<PerfTiming, 'id'>) => {
+    const store = getSsrStore();
+    const entries = (store[options.ssrPerfStoreKey] ??= []);
+    const indices = (store[options.ssrPerfIndexKey] ??= Object.create(null));
+    const counts = (store[options.ssrPerfCountKey] ??= Object.create(null));
+    const key = entry.viteId || entry.component;
+    const index = (indices[key] ??= entries.length);
+    const latest = entries[index];
+    // Ignore in-flight renders from before an update. A Vite restart can reset versions to zero.
+    if (latest && latest.version !== entry.version && latest.start > entry.start) {
       return;
     }
-    const nextCount = (store[options.ssrPerfCountKey][key] || 0) + 1;
-    store[options.ssrPerfCountKey][key] = nextCount;
-
-    // Setup calls are not renders; the wrapper counts real renders.
-    const next = { ...entry, ssrCount: entry?.renderCount ?? nextCount };
-
-    if (typeof existingIdx === 'number') {
-      const prev = store[options.ssrPerfStoreKey][existingIdx];
-      store[options.ssrPerfStoreKey][existingIdx] = { id: prev?.id, ...next };
-    } else {
-      store[options.ssrPerfIndexKey][key] = ssrPush(store, next);
-    }
+    const id = latest?.id ?? (store[options.ssrPerfIdKey] = (store[options.ssrPerfIdKey] || 0) + 1);
+    const renderCount = (counts[key] = (counts[key] || 0) + 1);
+    entries[index] = { ...entry, id, renderCount, ssrCount: renderCount };
   };
 
-  const emitRender = (entry: RuntimeRecord) => {
+  const emitRender = (entry: PerfTiming) => {
     const renderEvent = {
-      component: (entry && entry.component) || 'unknown',
+      component: entry.component || 'unknown',
       phase: options.csrPhase,
-      duration: (entry && entry.duration) || 0,
+      duration: entry.duration || 0,
       timestamp: Date.now(),
     };
     const hook = getOrCreateRoot()?.[options.hookKey];
@@ -454,85 +453,144 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     );
   };
 
-  const commitCsr = (entry: RuntimeRecord) => {
-    initCsr();
-    const perf = getOrCreateRoot()![options.perfStoreKey];
-    const next = { id: nextId(perf), ...entry };
-
-    if (entry && entry.viteId) {
-      const idx = perf._csrByViteId[entry.viteId];
-      if (typeof idx === 'number') {
-        perf.csr[idx] = next;
-      } else {
-        perf._csrByViteId[entry.viteId] = perf.csr.length;
-        perf.csr.push(next);
+  const commitCsr = (perf: RuntimeRecord, entry: PerfTiming) => {
+    if (perf.executions.length >= options.maxTimingEntries) {
+      const batch = Math.ceil(options.maxTimingEntries / 2);
+      perf.executions.splice(0, batch);
+      perf.executionOffset += batch;
+    }
+    perf.executions.push(entry);
+    if (entry.outcome === 'returned') {
+      const key = JSON.stringify([entry.viteId, entry.component]);
+      let index = perf.index.get(key);
+      if (index === undefined) {
+        index = perf.csr.length;
+        perf.index.set(key, index);
       }
-    } else {
-      perf.csr.push(next);
-    }
-
-    emitRender(entry);
-  };
-
-  const commitComponentQrl = (entry: RuntimeRecord) => {
-    const next: RuntimeRecord = { ...entry, phase: options.ssrPhase };
-    if (isServer()) {
-      commitSsr(getSsrStore(), next);
-      return;
-    }
-
-    initCsr();
-    const perf = getOrCreateRoot()![options.perfStoreKey];
-    perf.ssr = perf.ssr || [];
-    if (!perf._ssrIndexBuilt) {
-      for (let i = 0; i < perf.ssr.length; i++) {
-        const e = perf.ssr[i];
-        if (e && e.component && typeof perf._ssrByComponent[e.component] !== 'number') {
-          perf._ssrByComponent[e.component] = i;
-        }
+      const latest = perf.csr[index];
+      // An old async invocation can finish after the replacement module has already run.
+      if ((latest?.version ?? 0) <= entry.version) {
+        const previous = latest?.version === entry.version ? latest : undefined;
+        const count = (previous?.callCount ?? 0) + 1;
+        perf.csr[index] = {
+          ...entry,
+          callCount: count,
+          ...(entry.context === options.componentContext && { renderCount: count }),
+          totalDuration: (previous?.totalDuration ?? 0) + entry.duration,
+          maximumDuration: Math.max(previous?.maximumDuration ?? 0, entry.duration),
+        };
       }
-      perf._ssrIndexBuilt = true;
     }
-
-    const key = next && next.component;
-    const idx = key ? perf._ssrByComponent[key] : undefined;
-    if (typeof idx === 'number' && isSetupAfterRender(perf.ssr[idx], next)) {
+    notify();
+    if (entry.outcome === 'returned' && entry.context === options.componentContext) {
       emitRender(entry);
-      return;
     }
-    if (typeof idx === 'number') {
-      const prev = perf.ssr[idx];
-      const prevCount = prev && typeof prev.ssrCount === 'number' ? prev.ssrCount : 0;
-      const ssrCount = prevCount + 1;
-      perf.ssr[idx] = { id: prev && prev.id, ...next, ssrCount };
-    } else {
-      const id = nextId(perf);
-      if (key) {
-        perf._ssrByComponent[key] = perf.ssr.length;
+  };
+
+  const begin = (component: string, viteId: string, context: string, version: number) => {
+    const perf = isServer() ? undefined : getClientStore();
+    const generation = perf?.generation;
+    const id = perf ? (perf._id = (perf._id || 0) + 1) : undefined;
+    let done = false;
+    const start = performance.now();
+    return (outcome: NonNullable<PerfTiming['outcome']>) => {
+      try {
+        if (done || generation !== perf?.generation) {
+          return;
+        }
+        done = true;
+        const end = performance.now();
+        const entry = {
+          component,
+          viteId,
+          context,
+          version,
+          start,
+          end,
+          duration: end - start,
+          outcome,
+        };
+        if (perf) {
+          commitCsr(perf, { ...entry, id, phase: options.csrPhase });
+        } else if (outcome === 'returned') {
+          commitSsr({ ...entry, phase: options.ssrPhase });
+        }
+      } catch {
+        // Observation must never affect the application.
       }
-      perf.ssr.push({ id, ...next, ssrCount: 1 });
-    }
-
-    emitRender(entry);
+    };
   };
 
-  const commit = (entry: RuntimeRecord) => {
-    if (isServer()) {
-      commitSsr(getSsrStore(), entry);
-    } else {
-      commitCsr(entry);
-    }
-  };
+  const thenable = (value: any) => value != null && typeof value === 'object' && 'then' in value;
 
-  return {
-    commit,
-    commitComponentQrl,
-    isServer,
-    perfStoreExpression: options.perfStoreExpression,
+  return function wrap<T extends RuntimeCallback>(
+    fn: T,
+    component: string,
+    viteId: string,
+    context = options.componentContext,
+    version = 0,
+    moduleUrl?: string
+  ): T {
+    if (typeof fn !== 'function') {
+      return fn;
+    }
+    // After a full reload Vite can serve the edited code without an HMR timestamp.
+    // Keep the compiled identity, never the URL, and do not count module evaluation as a call.
+    if (version && moduleUrl && !isServer()) {
+      try {
+        if (!new URL(moduleUrl).searchParams.has('t')) {
+          getClientStore().bareModules.set(viteId, version);
+          notify();
+        }
+      } catch {
+        // URL metadata is optional and must not affect the export.
+      }
+    }
+    // Forward metadata and receiver without copying function properties.
+    return new Proxy(fn, {
+      apply(target, receiver, args) {
+        let finish;
+        try {
+          finish = begin(component, viteId, context, version);
+        } catch {
+          return Reflect.apply(target, receiver, args);
+        }
+        let result;
+        try {
+          result = Reflect.apply(target, receiver, args);
+        } catch (error) {
+          try {
+            if (!thenable(error)) {
+              finish('threw');
+            }
+          } catch {
+            // Preserve the original exception even for throwing accessors.
+          }
+          throw error;
+        }
+        try {
+          if (thenable(result)) {
+            // Calling an arbitrary thenable can run lazy application work twice.
+            // The native Promise brand check skips those, without reading .then.
+            Promise.prototype.then.call(
+              result,
+              () => finish('returned'),
+              () => finish('rejected')
+            );
+          } else {
+            finish('returned');
+          }
+        } catch {
+          // Unsupported thenables are left to the application.
+        }
+        return result;
+      },
+    });
   };
 }
 
 export interface VNodeRuntimeOptions {
+  componentSuffix: string;
   chunkKey: string;
   componentTreeUpdateType: string;
   devtoolsGlobalKey: string;
@@ -619,7 +677,7 @@ export function __qwik_install_vnode_runtime__(
   }
 
   function normalizeName(str: string) {
-    return str.split('_component')[0];
+    return str.split(options.componentSuffix)[0];
   }
 
   function buildTree(
@@ -666,8 +724,7 @@ export function __qwik_install_vnode_runtime__(
         let qrlPath = '';
         try {
           const chunk = renderFn[CHUNK_KEY] || '';
-          const splitPoint = '_component';
-          const chunkIdx = chunk.indexOf(splitPoint);
+          const chunkIdx = chunk.indexOf(options.componentSuffix);
           qrlChunk = component?.path || (chunkIdx > 0 ? chunk.substring(0, chunkIdx) : chunk);
           qrlPath =
             component?.file || (renderFn.dev && renderFn.dev.file ? renderFn.dev.file : qrlChunk);

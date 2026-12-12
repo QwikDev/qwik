@@ -84,6 +84,31 @@ export interface BuildAnalysisRunResult {
   error?: string;
 }
 
+export interface QrlRow {
+  source: string;
+  symbol: string;
+  context?: string;
+  chunk: string;
+  size?: number;
+}
+
+export interface QrlChunk extends QrlRow {
+  size: number;
+}
+
+export interface DevQrlSegment extends QrlRow {
+  /** True when this export cannot be safely instrumented. */
+  timingUnavailable?: boolean;
+  version?: number;
+  context: string;
+}
+
+export interface DevQrlSnapshot {
+  sessionId?: string;
+  revision: number;
+  rows: DevQrlSegment[];
+}
+
 export interface ModuleLookupResult {
   pathId: string;
   modules: any;
@@ -108,6 +133,7 @@ export interface ServerFunctions {
   ) => Promise<DependencyOperationResult>;
   updatePackage: (packageName: string) => Promise<DependencyOperationResult>;
   getBuildAnalysisStatus: () => Promise<BuildAnalysisStatus>;
+  getQrlSegments: () => Promise<DevQrlSnapshot | null>;
   buildBuildAnalysisReport: () => Promise<BuildAnalysisRunResult>;
   getModulesByPathIds: (pathIds: string | string[]) => Promise<ModuleLookupResult[]>;
   parseQwikCode: (code: string) => Promise<ParsedQwikCodeResult>;

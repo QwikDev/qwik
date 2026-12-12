@@ -56,6 +56,62 @@ The dock's page panels require a same-origin embedded application page. Standalo
 windows and cross-origin frames are not supported. The dock uses the Vite server's
 `/__qwik_devtools__/` path for its own assets, independently of the application's base.
 
+## QRL Chunks
+
+Run the development server, visit a page and open **QRL Chunks** in Qwik DevTools.
+If you customized the sidebar, look under **More tools**.
+**Build Analysis** still opens the bundle visualizer.
+
+The graph connects source files, QRLs and development modules. It includes application
+files Vite has compiled for the client during this server session, including prefetched
+modules and requests from other tabs. Opening the graph reads the existing results
+without scanning the project or starting a build. Navigate or edit a file to see the
+graph update as Vite compiles more modules. Restarting the server clears the graph.
+Compilation alone cannot tell you whether a handler ran.
+
+- Search by file path, symbol or context such as `onClick$`.
+- Drag to pan. Zoom with the buttons or hold Ctrl or Command and scroll.
+- Select a source file to see its modules, or a module to trace its source.
+  Select a QRL to highlight its path. **Back to project** restores your filters,
+  zoom and position.
+
+Select a QRL to inspect calls and downloads from the current page. Only successful
+calls contribute to execution totals. The latest server render is shown separately.
+DevTools can time a direct re-export such as `$(pay)` when the imported module
+declares a local function or a `const` initialized with a function. It reads the
+binding at call time so circular imports can finish loading. For other exports,
+including values and chains of re-exports, the drawer marks execution timing as
+unavailable and still shows downloads.
+
+The page keeps up to 2,048 recent calls and 2,048 recent downloads. When a log fills,
+DevTools drops its oldest half in one batch and keeps the totals. **Clear history**
+resets both logs and their page totals. If the Vite connection or the optimizer's
+segment API is unavailable, the panel shows the page's Performance view.
+
+### Static build report
+
+Enable static Vite DevTools output in your Vite config alongside `qwikDevtools()`:
+
+```ts
+devtools: {
+  build: { withApp: true },
+}
+```
+
+Run `vite build`, serve the output directory with a static file server, and open
+`/__devtools/` at the origin root. Select **QRL Chunks** to trace QRLs to their
+final output chunks using the client build's `q-manifest.json`.
+
+The number on a line counts QRLs connecting one source to one output. Use
+**Shared only** to find chunks containing QRLs from multiple sources.
+**Size** sorts by the manifest's code length for the entire output chunk.
+
+If Vite DevTools fails while setting up a built-in panel, set `builtinDevTools: false`
+for the build to generate a report with only the Qwik panel.
+
+The report contains source paths and build details. Share it only with people who need
+access to that information.
+
 ## Features
 
 - 🔍 Route Explorer

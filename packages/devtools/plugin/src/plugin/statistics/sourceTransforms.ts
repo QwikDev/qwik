@@ -1,11 +1,11 @@
-import perfLazyWrapperPreamble from '../../virtualmodules/perfLazyWrapperPreamble';
+import { QRL_COMPONENT_MARKER } from '@qwik.dev/devtools/kit';
+import type { Program, CallExpression } from 'oxc-parser';
+import { getVariableIdentifierName as getIdentifierName } from '../../parse/helpers';
 import { applySourceEdits } from '../../parse/sourceEdits';
 import type { SourceEdit } from '../../parse/types';
 import { parseProgram, traverseProgram } from '../../parse/traverse';
 import { isVirtualModuleRequest, normalizeVirtualModuleId } from '../../virtualmodules/ids';
 import { PERF_VIRTUAL_ID, log } from './constants';
-
-export { rewriteComponentQrlImport } from '../../transforms/rewrite-component-qrl-import';
 
 const EXCLUDED_STATISTICS_SOURCE_PATHS = [
   '/node_modules/',
@@ -26,111 +26,134 @@ export function isPerfVirtualModuleId(id: string): boolean {
   return isVirtualModuleRequest(id, PERF_VIRTUAL_ID);
 }
 
-export function findQwikLazyComponentExports(code: string): string[] {
-  const exports: string[] = [];
-
-  try {
-    const program = parseProgram(code);
+// A generated alias can coexist with application bindings, including those in nested scopes.
+// Only an import of the virtual runtime itself identifies an already instrumented module.
+function parseSegment(code: string) {
+  const program = parseProgram(code) as Program;
+  if (
+    program.body.some(
+      (node) => node.type === 'ImportDeclaration' && node.source.value === PERF_VIRTUAL_ID
+    )
+  ) {
+    return;
+  }
+  const names = new Set<string>();
+  if (code.includes('__qwik_') || code.includes('\\u')) {
     traverseProgram(program, {
-      ExportNamedDeclaration(path) {
-        const node = path.node as ExportNamedDeclarationNode;
-        const declaration = node.declaration;
-        if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') {
-          return;
-        }
-
-        for (const declarator of declaration.declarations ?? []) {
-          const name = getIdentifierName(declarator.id);
-          if (name && isQwikLazyComponentExportName(name)) {
-            exports.push(name);
-          }
-        }
+      Identifier({ node }) {
+        names.add(node.name);
       },
     });
-  } catch (_) {
-    return [];
   }
-
-  return exports;
+  const unique = (base: string) => {
+    let name = base;
+    while (names.has(name)) {
+      name += '_';
+    }
+    return name;
+  };
+  const helper = (name: string) => {
+    const local = unique(name);
+    const specifier = name === local ? name : name + ' as ' + local;
+    return { local, prefix: `import { ${specifier} } from ${JSON.stringify(PERF_VIRTUAL_ID)};` };
+  };
+  return { program, unique, helper };
 }
 
-export function wrapQwikLazyComponentExports(params: {
-  code: string;
-  id: string;
-  exports: string[];
-}): { code: string; changed: boolean } {
-  const { code, exports, id } = params;
-  if (exports.length === 0) {
-    return { code, changed: false };
-  }
-
-  log('wrap _component_ exports %O', { id, count: exports.length });
-
-  const exportSet = new Set(exports);
-  const edits: SourceEdit[] = [];
-  const wrappedExports: string[] = [];
-
+export function wrapQrlSegment(
+  code: string,
+  file: string,
+  symbol: string,
+  context: string,
+  version: number,
+  isCallable?: (source: string, imported: string) => Promise<boolean>
+): string | Promise<string> {
   try {
-    const program = parseProgram(code);
-    traverseProgram(program, {
-      ExportNamedDeclaration(path) {
-        const node = path.node as ExportNamedDeclarationNode;
-        const declaration = node.declaration;
-        if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') {
-          return;
+    const parsed = parseSegment(code);
+    if (!parsed) {
+      return code;
+    }
+    const args = [symbol, file, context, version].map((value) => JSON.stringify(value));
+    if (version) {
+      args.push('import.meta.url');
+    }
+    const metadata = args.join(', ');
+    for (const node of parsed.program.body) {
+      if (node.type !== 'ExportNamedDeclaration') {
+        continue;
+      }
+      const declaration = node.declaration;
+      if (declaration?.type === 'VariableDeclaration' && declaration.kind === 'const') {
+        for (const { id, init } of declaration.declarations) {
+          if (!init || getIdentifierName(id) !== symbol || init.type === 'Literal') {
+            continue;
+          }
+          const { prefix, local } = parsed.helper('__qwik_wrap__');
+          return (
+            prefix +
+            applySourceEdits(code, [
+              { kind: 'insert', pos: init.start, text: local + '(' },
+              { kind: 'insert', pos: init.end, text: ', ' + metadata + ')' },
+            ])
+          );
         }
-        if ((declaration.declarations?.length ?? 0) !== 1) {
-          return;
+      }
+      // The optimizer emits one direct named or default re-export for an imported QRL.
+      if (!isCallable || !node.source || node.attributes.length || node.specifiers.length !== 1) {
+        continue;
+      }
+      const [specifier] = node.specifiers;
+      const original = getIdentifierName(specifier.local);
+      if (!original || getIdentifierName(specifier.exported) !== symbol) {
+        continue;
+      }
+      const source = node.source.value;
+      return isCallable(source, original).then((callable) => {
+        if (!callable) {
+          return code;
         }
-
-        const declarator = declaration.declarations![0];
-        const exportName = getIdentifierName(declarator.id);
-        if (
-          !exportName ||
-          !exportSet.has(exportName) ||
-          typeof declarator.init?.start !== 'number'
-        ) {
-          return;
-        }
-
-        edits.push({
-          kind: 'replace',
-          start: node.start,
-          end: declarator.init.start,
-          text: `const __original_${exportName}__ = `,
-        });
-        wrappedExports.push(exportName);
-      },
-    });
-  } catch (_) {
-    return { code, changed: false };
+        const { prefix, local } = parsed.helper('__qwik_wrap_import__');
+        const binding = parsed.unique('__qwik_binding__');
+        const timed = parsed.unique('__qwik_timed__');
+        // Defer access until invocation: reading the import here can break a module cycle.
+        const text =
+          `import { ${original} as ${binding} } from ${JSON.stringify(source)};` +
+          `const ${timed} = ${local}(() => ${binding}, ${metadata});` +
+          `export { ${timed} as ${symbol} };`;
+        return (
+          prefix +
+          applySourceEdits(code, [{ kind: 'replace', start: node.start, end: node.end, text }])
+        );
+      });
+    }
+  } catch {
+    // Malformed or unsupported syntax must never prevent Vite from serving a module.
   }
-
-  if (edits.length === 0) {
-    return { code, changed: false };
-  }
-
-  let modifiedCode = perfLazyWrapperPreamble + applySourceEdits(code, edits);
-  for (const exportName of wrappedExports) {
-    modifiedCode = appendWrappedExport(modifiedCode, exportName, id);
-  }
-  return { code: modifiedCode, changed: true };
+  return code;
 }
 
 /** Wraps render functions that SSR builds hoist into the module, as `q_X.s(X_component_hash)`. */
 export function wrapHoistedComponentSegments(
   code: string,
-  id: string
+  id: string,
+  version = 0
 ): { code: string; changed: boolean } {
-  if (!code.includes('_component_') || !code.includes('.s(')) {
+  if (!code.includes(QRL_COMPONENT_MARKER) || !code.includes('.s(')) {
     return { code, changed: false };
   }
 
   const edits: SourceEdit[] = [];
+  let helper;
   try {
-    traverseProgram(parseProgram(code), {
+    const parsed = parseSegment(code);
+    if (!parsed) {
+      return { code, changed: false };
+    }
+    helper = parsed.helper('__qwik_wrap_render__');
+    const { local } = helper;
+    traverseProgram(parsed.program, {
       CallExpression(path) {
-        const node = path.node as CallExpressionNode;
+        const node = path.node as CallExpression;
         if (
           node.callee?.type !== 'MemberExpression' ||
           getIdentifierName(node.callee.property) !== 's' ||
@@ -141,7 +164,7 @@ export function wrapHoistedComponentSegments(
         const [segment] = node.arguments;
         const segmentName = getIdentifierName(segment);
         const qrlName = getIdentifierName(node.callee.object);
-        if (!segmentName || !qrlName || !isQwikLazyComponentExportName(segmentName)) {
+        if (!segmentName || !qrlName || !componentSymbol.test(segmentName)) {
           return;
         }
 
@@ -149,7 +172,7 @@ export function wrapHoistedComponentSegments(
           kind: 'replace',
           start: segment.start,
           end: segment.end,
-          text: `__qwik_wrap_render__(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName})`,
+          text: `${local}(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName}, ${JSON.stringify(id)}, ${version})`,
         });
       },
     });
@@ -161,53 +184,9 @@ export function wrapHoistedComponentSegments(
     return { code, changed: false };
   }
 
-  log('wrap hoisted _component_ segments %O', { id, count: edits.length });
+  log('wrap hoisted render segments %O', { id, count: edits.length });
   // Kept on line 1 so user line numbers stay put.
-  const importWrapper = `import { __qwik_wrap_render__ } from ${JSON.stringify(PERF_VIRTUAL_ID)};`;
-  return { code: importWrapper + applySourceEdits(code, edits), changed: true };
+  return { code: helper.prefix + applySourceEdits(code, edits), changed: true };
 }
 
-function appendWrappedExport(code: string, exportName: string, id: string): string {
-  const serializedExportName = JSON.stringify(exportName);
-  const serializedId = JSON.stringify(id);
-  return `${code}
-export const ${exportName} = __qwik_wrap__(__original_${exportName}__, ${serializedExportName}, ${serializedId});
-`;
-}
-
-function isQwikLazyComponentExportName(name: string): boolean {
-  return /^\w+_component_\w+$/.test(name);
-}
-
-function getIdentifierName(node: unknown): string | undefined {
-  if (!node || typeof node !== 'object') {
-    return undefined;
-  }
-  const record = node as { type?: string; name?: string };
-  return record.type === 'Identifier' ? record.name : undefined;
-}
-
-interface CallExpressionNode {
-  type: 'CallExpression';
-  callee?: { type?: string; object?: unknown; property?: unknown };
-  arguments?: { start: number; end: number }[];
-}
-
-interface ExportNamedDeclarationNode {
-  type: 'ExportNamedDeclaration';
-  start: number;
-  declaration?: VariableDeclarationNode;
-}
-
-interface VariableDeclarationNode {
-  type: 'VariableDeclaration';
-  kind?: string;
-  declarations?: VariableDeclaratorNode[];
-}
-
-interface VariableDeclaratorNode {
-  id?: unknown;
-  init?: {
-    start?: number;
-  };
-}
+const componentSymbol = new RegExp(String.raw`^\w+${QRL_COMPONENT_MARKER}\w+$`);

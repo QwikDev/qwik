@@ -17,6 +17,7 @@ import {
   getActionResults,
   groupResults,
   loadRecentIds,
+  requestPerformanceClear,
   resolveRecents,
   saveRecentIds,
   type PaletteActionId,
@@ -97,9 +98,7 @@ export const CommandPalette = component$<CommandPaletteProps>(({ state }) => {
         cycleTheme();
         break;
       case 'clearPerformance':
-        // Open the tab so the clear is observed (and visible), then request it.
-        state.activeTab = 'performance';
-        state.clearPerformanceRequested = true;
+        requestPerformanceClear(state);
         break;
       case 'customizeTabs':
         state.isCustomizeOpen = true;

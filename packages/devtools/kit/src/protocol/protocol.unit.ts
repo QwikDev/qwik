@@ -11,6 +11,9 @@ import {
   NORETURN_HOOK,
   SIGNAL_HOOK_TYPES,
   PERF_VIRTUAL_MODULE_ID,
+  QRL_COMPONENT_CONTEXT,
+  QRL_COMPONENT_MARKER,
+  QRL_COMPONENT_SUFFIX,
 } from './index';
 
 describe('devtools protocol', () => {
@@ -43,6 +46,8 @@ describe('devtools protocol', () => {
         componentTreeUpdate: 'COMPONENT_TREE_UPDATE',
       },
       events: {
+        qrlSegments: 'qwik:devtools-qrl-segments',
+        executionsUpdate: 'qwik:executions-update',
         preloadsUpdate: 'qwik:preloads-update',
         ssrPerf: 'qwik:ssr-perf',
         ssrPreloads: 'qwik:ssr-preloads',
@@ -104,6 +109,9 @@ describe('devtools protocol', () => {
   });
 
   test('keeps current hook and virtual module names stable', () => {
+    expect(QRL_COMPONENT_CONTEXT).toBe('component$');
+    expect(QRL_COMPONENT_SUFFIX).toBe('_component');
+    expect(QRL_COMPONENT_MARKER).toBe('_component_');
     expect(VIRTUAL_QWIK_DEVTOOLS_KEY).toBe('virtual-qwik-devtools.ts');
     expect(PERF_VIRTUAL_MODULE_ID).toBe('virtual:qwik-component-proxy');
     expect([...VARIABLE_DECLARATION_LIST]).toEqual([

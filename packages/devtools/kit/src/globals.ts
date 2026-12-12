@@ -1,13 +1,16 @@
 import { ViteDevServer } from 'vite';
 import type { ParsedStructure } from './types';
 import type { QwikDevtoolsHook } from './hook-types';
+import type { QwikDevtoolsPerfPhase } from './protocol/perf';
 
 interface EventEmitter {
   on: (name: string, handler: (data: any) => void) => void;
   send: (name: string, ...args: any[]) => void;
 }
 
-export interface ViteClientContext extends EventEmitter {}
+export interface ViteClientContext extends EventEmitter {
+  off?: (name: string, handler: (data: any) => void) => void;
+}
 export type ViteServerContext = ViteDevServer;
 
 export const CLIENT_CTX = '__qwik_client_ctx__';
@@ -16,7 +19,7 @@ export const SERVER_RPC = '__qwik_server_rpc__';
 export const CLIENT_RPC = '__qwik_client_rpc__';
 
 // Devtools global state types
-export type QwikPerfPhaseRemembered = 'ssr' | 'csr';
+export type QwikPerfPhaseRemembered = QwikDevtoolsPerfPhase;
 
 export interface QwikPerfErrorRemembered {
   name: string;
@@ -31,15 +34,28 @@ export interface QwikPerfEntryRemembered {
   start: number;
   end: number;
   error?: QwikPerfErrorRemembered;
-  /** Present for wrapped `_component_` render-function modules; helps de-dupe. */
   viteId?: string;
-  /** Present for wrapped `_component_` render-function modules. */
+  context?: string;
+  version?: number;
+  outcome?: 'returned' | 'threw' | 'rejected';
+  totalDuration?: number;
+  maximumDuration?: number;
+  callCount?: number;
   renderCount?: number;
+  ssrCount?: number;
 }
 
 export interface QwikPerfStoreRemembered {
   ssr: QwikPerfEntryRemembered[];
   csr: QwikPerfEntryRemembered[];
+  /** Non-enumerable page history, omitted from extension snapshots. */
+  executions?: QwikPerfEntryRemembered[];
+  /** Completed calls evicted from the detail log, independent of the clear generation. */
+  executionOffset?: number;
+  /** Versions actually evaluated from unversioned URLs after a hot update. */
+  bareModules?: Map<string, number>;
+  generation?: number;
+  clear?(): void;
 }
 
 export type QwikPreloadStatus = 'pending' | 'loaded' | 'error' | 'unknown';
@@ -102,7 +118,29 @@ export interface QwikPreloadEntryRemembered {
 export type QwikSsrPreloadSnapshotRemembered = Partial<QwikPreloadEntryRemembered> &
   Pick<QwikPreloadEntryRemembered, 'href'>;
 
+export interface QwikModuleTiming {
+  chunk: string;
+  version: number;
+  start: number;
+  duration: number;
+  wait?: number;
+  receive?: number;
+  transferSize?: number;
+}
+
+export interface QwikModuleTimings {
+  generation: number;
+  entries: QwikModuleTiming[];
+  offset: number;
+  previous: Map<string, Pick<QwikModuleTiming, 'chunk' | 'version' | 'duration'>>;
+  sessionId?: string;
+  add: (entry: PerformanceResourceTiming) => void;
+  clear: () => void;
+}
+
 export interface QwikPreloadStoreRemembered {
+  /** Page-local occurrences, independent of the merged Preloads view. */
+  moduleTimings?: QwikModuleTimings;
   entries: QwikPreloadEntryRemembered[];
   qrlRequests: QwikPreloadQrlRequestRemembered[];
   startedAt: number;

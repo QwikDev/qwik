@@ -7,18 +7,8 @@ import type {
 } from '@qwik.dev/devtools/kit';
 import type { NoSerialize } from '@qwik.dev/core';
 import { getDefaultVisibleTabIds } from './sidebar-tabs';
-
-export type DevtoolsTabId =
-  | 'overview'
-  | 'packages'
-  | 'renderTree'
-  | 'routes'
-  | 'assets'
-  | 'inspect'
-  | 'codeBreak'
-  | 'performance'
-  | 'preloads'
-  | 'buildAnalysis';
+import type { DevtoolsTabId } from './tabs';
+export type { DevtoolsTabId } from './tabs';
 
 export type DevtoolsRuntimeMode = 'overlay' | 'vite-iframe' | 'browser-extension';
 
@@ -49,7 +39,7 @@ export interface DevtoolsState {
   isPaletteOpen: boolean;
   /** Name of a component the palette asked the active tree to reveal; cleared once revealed. */
   componentReveal: string | null;
-  /** Set by the palette to ask the Performance panel to clear its events; the panel resets it. */
+  /** The active history view resets this after clearing its events. */
   clearPerformanceRequested: boolean;
   /** Whether the Vite devtools plugin overlay is also active on the page. */
   vitePluginDetected?: boolean;
@@ -75,7 +65,7 @@ export function createDevtoolsState(opts?: { runtimeMode?: DevtoolsRuntimeMode }
       height: 0,
     },
     lastPanelBounds: null,
-    visibleTabIds: getDefaultVisibleTabIds(),
+    visibleTabIds: getDefaultVisibleTabIds(opts?.runtimeMode === 'browser-extension'),
     isCustomizeOpen: false,
     isPaletteOpen: false,
     componentReveal: null,

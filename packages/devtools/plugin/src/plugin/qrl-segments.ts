@@ -1,0 +1,221 @@
+import { randomUUID } from 'node:crypto';
+import { posix } from 'node:path';
+import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
+import { DEVTOOLS_MESSAGES, type DevQrlSegment, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
+import type { Plugin } from 'vite';
+import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
+
+type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 'extension'>;
+
+export function createQrlSegments() {
+  const pending = new Map<string, Map<string, DevQrlSegment>>();
+  const files = new Map<string, DevQrlSegment[]>();
+  const modules = new Map<string, DevQrlSegment>();
+  const lookup = (id: string) => modules.get(id);
+  // Hoisted SSR renders and virtual client modules share their source file's HMR version.
+  const versions = new Map<string, number>();
+  const sourceVersion = (id: string) => versions.get(id) ?? 0;
+  let sessionId = '';
+  let root = '';
+  let srcDir = '';
+  let revision = 0;
+  let cached: DevQrlSnapshot | undefined;
+  let notify: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function connect(projectRoot: string, onChange?: () => void, sourceDir?: string | null) {
+    root = projectRoot.replaceAll('\\', '/');
+    srcDir = sourceDir?.replaceAll('\\', '/') ?? posix.join(root, 'src');
+    sessionId = randomUUID();
+    cached = undefined;
+    notify = onChange;
+  }
+
+  function changed() {
+    revision++;
+    cached = undefined;
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      notify?.();
+    }, 30);
+  }
+
+  function projectFile(id: string) {
+    if (
+      !root ||
+      !/^(?:\/|[a-z]:\/)/i.test(id) ||
+      id.includes('\0') ||
+      id.includes('?') ||
+      !shouldTransformStatisticsSource(id)
+    ) {
+      return;
+    }
+    const file = posix.relative(root, id);
+    // Match the optimizer's .server.<ext> and src/**/server/** conventions.
+    const source = posix.relative(srcDir, id);
+    if (
+      !file ||
+      file === '..' ||
+      file.startsWith('../') ||
+      /\.server\.[cm]?[jt]sx?(?:$|_)/.test(file) ||
+      (!source.startsWith('../') && /(^|\/)server\//.test(source))
+    ) {
+      return;
+    }
+    return file;
+  }
+
+  function setTimingUnavailable(id: string, unavailable: boolean) {
+    const row = modules.get(id);
+    if (!row || Boolean(row.timingUnavailable) === unavailable) {
+      return;
+    }
+    if (unavailable) {
+      row.timingUnavailable = true;
+    } else {
+      delete row.timingUnavailable;
+    }
+    changed();
+  }
+
+  function invalidate(id: string, timestamp?: number) {
+    if (timestamp && isSource(id)) {
+      versions.set(id, timestamp);
+    }
+    for (const row of files.get(id) ?? []) {
+      modules.delete(posix.join(root, row.chunk));
+    }
+    pending.delete(id);
+    if (files.delete(id)) {
+      changed();
+    }
+  }
+
+  function isSource(id: string) {
+    return /\.(?:tsx?|jsx|qwik\.[cm]?js)$/i.test(id) && !!projectFile(id);
+  }
+
+  function begin(id: string) {
+    if (notify && isSource(id)) {
+      pending.set(id, new Map());
+    }
+  }
+
+  function collect(id: string, segment: Segment) {
+    const batch = pending.get(id);
+    if (!batch) {
+      return;
+    }
+    const filename = segment.canonicalFilename + '.' + segment.extension;
+    if (/[\\/]/.test(filename)) {
+      return;
+    }
+    const moduleId = posix.join(posix.dirname(id), filename);
+    const version = sourceVersion(id);
+    batch.set(moduleId, {
+      source: posix.relative(root, id),
+      symbol: segment.name,
+      ...(version && { version }),
+      context: segment.ctxName,
+      chunk: posix.relative(root, moduleId),
+    });
+  }
+
+  function finish(id: string, dependencies: unknown) {
+    const batch = pending.get(id);
+    if (!batch) {
+      return;
+    }
+    pending.delete(id);
+    // SSR can emit the same symbols during a concurrent transform.
+    const rows: DevQrlSegment[] = [];
+    if (Array.isArray(dependencies)) {
+      for (const dependency of dependencies) {
+        const row = batch.get(dependency);
+        if (row) {
+          rows.push(row);
+        }
+      }
+    }
+    if (rows.length) {
+      for (const old of files.get(id) ?? []) {
+        modules.delete(posix.join(root, old.chunk));
+      }
+      for (const row of rows) {
+        modules.set(posix.join(root, row.chunk), row);
+      }
+      files.set(id, rows);
+      changed();
+    } else {
+      invalidate(id);
+    }
+  }
+
+  function close() {
+    clearTimeout(timer);
+    timer = undefined;
+    notify = undefined;
+    revision = 0;
+    cached = undefined;
+    pending.clear();
+    files.clear();
+    versions.clear();
+    modules.clear();
+  }
+
+  const plugin: Plugin = {
+    name: 'vite-plugin-qwik-devtools-segments',
+    apply: 'serve',
+    enforce: 'post',
+    configureServer(server) {
+      const { plugins, root } = server.config;
+      const api: QwikVitePluginApi | undefined = plugins.find(
+        (p) => p.name === 'vite-plugin-qwik'
+      )?.api;
+      const onChange = () => server.ws.send(DEVTOOLS_MESSAGES.events.qrlSegments, revision);
+      connect(root, api?.onSegment ? onChange : undefined, api?.getOptions?.()?.srcDir);
+      api?.onSegment?.(collect);
+    },
+    transform(_code, id) {
+      if (this.environment.name === 'client' && pending.has(id)) {
+        finish(id, this.getModuleInfo(id)?.meta.qwikdeps);
+      }
+    },
+    hotUpdate(ctx) {
+      if (this.environment.name === 'client') {
+        invalidate(ctx.file, ctx.timestamp);
+      }
+    },
+    closeBundle: close,
+  };
+
+  function snapshot(): DevQrlSnapshot | null {
+    if (!notify) {
+      return null;
+    }
+    if (cached) {
+      return cached;
+    }
+    // Keep the layout stable across parallel transforms and edits.
+    const rows = Array.from(files.keys())
+      .sort()
+      .flatMap((id) => files.get(id)!);
+    cached = { sessionId, revision, rows };
+    return cached;
+  }
+
+  return {
+    plugin,
+    lookup,
+    projectFile,
+    sourceVersion,
+    setTimingUnavailable,
+    begin,
+    snapshot,
+    connect,
+    collect,
+    finish,
+    invalidate,
+    close,
+  };
+}

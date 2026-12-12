@@ -1,26 +1,15 @@
 import type { Plugin } from 'vite';
+import type { createQrlSegments } from './qrl-segments';
 import { normalizeVirtualModuleId } from '../virtualmodules/ids';
+import { exportsFunction } from './statistics/exportsFunction';
 import { attachSsrPerfInjectorMiddleware } from './statistics/ssrPerfMiddleware';
 import {
-  findQwikLazyComponentExports,
   isPerfVirtualModuleId,
-  rewriteComponentQrlImport,
-  shouldTransformStatisticsSource,
   wrapHoistedComponentSegments,
-  wrapQwikLazyComponentExports,
-} from '../transforms/perf-transform';
+  wrapQrlSegment,
+} from './statistics/sourceTransforms';
 
-/**
- * Statistics plugin: collect Qwik render performance.
- *
- * Responsibilities:
- *
- * - Rewrite `componentQrl` imports to a proxy virtual module
- * - Wrap generated lazy component modules so CSR perf can be recorded
- * - Wrap render functions hoisted into their module so SSR perf can be recorded
- * - Inject SSR perf snapshots into dev HTML responses
- */
-export function statisticsPlugin(): Plugin {
+export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>): Plugin {
   return {
     name: 'vite:qwik-component-proxy-transform',
     enforce: 'post',
@@ -29,31 +18,47 @@ export function statisticsPlugin(): Plugin {
       if (isPerfVirtualModuleId(id)) {
         return null;
       }
-      if (!shouldTransformStatisticsSource(id)) {
+      const path = normalizeVirtualModuleId(id).replaceAll('\\', '/');
+      const file = segments.projectFile(path);
+      if (!file) {
         return null;
       }
 
-      let modifiedCode = code;
-      let hasChanges = false;
-
-      const rewritten = rewriteComponentQrlImport(modifiedCode, id);
-      modifiedCode = rewritten.code;
-      hasChanges = hasChanges || rewritten.changed;
-
-      const cleanId = normalizeVirtualModuleId(id);
-      const exports = cleanId.includes('_component_') ? findQwikLazyComponentExports(code) : [];
-      // User file paths can contain `_component_` too.
-      const wrapped =
-        exports.length > 0
-          ? wrapQwikLazyComponentExports({ code: modifiedCode, id, exports })
-          : wrapHoistedComponentSegments(modifiedCode, id);
-      modifiedCode = wrapped.code;
-      hasChanges = hasChanges || wrapped.changed;
-
-      if (!hasChanges) {
-        return null;
+      if (this?.environment?.name === 'client') {
+        const segment = segments.lookup(path);
+        if (!segment) {
+          return null;
+        }
+        const result = wrapQrlSegment(
+          code,
+          file,
+          segment.symbol,
+          segment.context,
+          segment.version ?? 0,
+          async (source, imported) => {
+            try {
+              const target = await this.resolve(source, id);
+              if (!target || target.external || !segments.projectFile(target.id)) {
+                return false;
+              }
+              this.addWatchFile(target.id);
+              return await exportsFunction(target.id, imported);
+            } catch {
+              return false;
+            }
+          }
+        );
+        const finish = (output: string) => {
+          // HMR can replace the segment while its re-export target is being resolved.
+          if (segments.lookup(path) === segment) {
+            segments.setTimingUnavailable(path, output === code);
+          }
+          return output === code ? null : { code: output, map: null };
+        };
+        return typeof result === 'string' ? finish(result) : result.then(finish);
       }
-      return { code: modifiedCode, map: null };
+      const wrapped = wrapHoistedComponentSegments(code, file, segments.sourceVersion(path));
+      return wrapped.changed ? { code: wrapped.code, map: null } : null;
     },
 
     configureServer(server) {

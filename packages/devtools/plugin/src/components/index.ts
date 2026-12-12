@@ -1,22 +1,15 @@
-import { Component } from '@qwik.dev/devtools/kit';
-import { ServerContext } from '../types';
+import { QRL_COMPONENT_CONTEXT, type Component } from '@qwik.dev/devtools/kit';
+import type { ServerContext } from '../types';
 import fsp from 'node:fs/promises';
 import fg from 'fast-glob';
 
+const componentCall = QRL_COMPONENT_CONTEXT.replace('$', '\\$') + '\\(';
+const defaultComponent = new RegExp(String.raw`export\s+default\s+${componentCall}\s*.*\s*\);`);
+const namedComponent = new RegExp(
+  String.raw`export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*${componentCall}`
+);
+
 export const getComponentsFunctions = ({ config }: ServerContext) => {
-  const getComponentName = (code: string) => {
-    const exportDefaultRegex = /export\s+default\s+component\$\(\s*.*\s*\);/;
-    if (exportDefaultRegex.test(code)) {
-      return 'default';
-    }
-
-    const namedExportRegex =
-      /export\s+(const|let|var|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*component\$\(/;
-    const match = code.match(namedExportRegex);
-
-    return match ? match[2] : 'default';
-  };
-
   const getComponents = async (): Promise<Component[]> => {
     const components: Component[] = [];
 
@@ -38,11 +31,13 @@ export const getComponentsFunctions = ({ config }: ServerContext) => {
     );
 
     for (const { sourceCode, file } of componentsSourceCode) {
-      if (!sourceCode.includes('component$')) {
+      if (!sourceCode.includes(QRL_COMPONENT_CONTEXT)) {
         continue;
       }
 
-      const name = getComponentName(sourceCode);
+      const name = defaultComponent.test(sourceCode)
+        ? 'default'
+        : (namedComponent.exec(sourceCode)?.[1] ?? 'default');
 
       components.push({
         fileName: file.split('/').pop()!,
@@ -51,7 +46,7 @@ export const getComponentsFunctions = ({ config }: ServerContext) => {
       });
     }
 
-    return Promise.resolve(components);
+    return components;
   };
 
   return {

@@ -1,3 +1,4 @@
+import { QRL_COMPONENT_CONTEXT } from '@qwik.dev/devtools/kit';
 import { traverseProgram } from './traverse';
 
 export interface ComponentBodyRange {
@@ -50,7 +51,7 @@ function isComponentCall(node: any): boolean {
   return (
     node?.type === 'CallExpression' &&
     node.callee?.type === 'Identifier' &&
-    node.callee.name === 'component$'
+    node.callee.name === QRL_COMPONENT_CONTEXT
   );
 }
 

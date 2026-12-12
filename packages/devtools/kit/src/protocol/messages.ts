@@ -6,6 +6,8 @@ export const DEVTOOLS_MESSAGES = {
     componentTreeUpdate: 'COMPONENT_TREE_UPDATE',
   },
   events: {
+    qrlSegments: 'qwik:devtools-qrl-segments',
+    executionsUpdate: 'qwik:executions-update',
     preloadsUpdate: 'qwik:preloads-update',
     ssrPerf: 'qwik:ssr-perf',
     ssrPreloads: 'qwik:ssr-preloads',

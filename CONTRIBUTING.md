@@ -48,7 +48,7 @@ For a `P1` or `P2` change, open an issue first with the bug template. Explain th
 We adopt [trunk-based development](https://trunkbaseddevelopment.com/) therefore all Pull Requests are made against the main branch.
 Before releasing, we merge `main` into a release branch, for testing purposes.
 
-### Good first issue
+### Picking an issue
 
 The issues marked with [_Good first issue_](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good starting point to familiarize yourself with the project.
 
@@ -63,10 +63,10 @@ Before submitting a pull request, consider the following guidelines:
 - Fork the repository into your own account.
 - In your forked repository, create a new branch: `git checkout -b my-branch main`
 - Make your changes/fixes.
-- Run `pnpm fmt` to lint the code.
+- Run `pnpm fmt` to format the code.
 - Add a changeset with `pnpm change` if needed ([follow this tutorial](https://go.screenpal.com/watch/cZivIcVPJQV))
 - Push your branch to GitHub: `git push origin my-branch`
-- In GitHub, send a pull request to `QwikDev:main`.
+- In GitHub, send a pull request to `QwikDev:main`, and fill in the PR template, starting with its Summary.
 
 > If you aren't sure your PR is ready, open it as a [draft](https://github.blog/2019-02-14-introducing-draft-pull-requests/) to make it clear to the maintainer.
 
@@ -81,6 +81,69 @@ That's why if the CI checks aren't passing your PR branch is probably not up to 
 2. Run `pnpm api.update`
 3. Run `pnpm build.full`
 4. Commit and push any changes as a result of the above steps
+
+### Coding conventions
+
+Write code that is clean, simple and easy to understand. Complicated one-liners are generally frowned upon, unless they are for performance reasons and are clearly marked as such with a comment and explanation.
+
+When code does something unexpected, add a comment explaining why.
+
+When a comment is longer, prefer using `/** */` JSDoc comments as that will be auto-formatted as Markdown.
+JSDoc comments will also become part of the API documentation when they apply to exports, so write them as such.
+
+`pnpm fmt` is your friend, and we recommend setting up Prettier and using format-on-save in your editor.
+
+### Commit conventions
+
+If you don't follow these commit conventions, your PR will be squashed. This means your local branch will not be part of the commit history of the target branch.
+For larger PRs, it would really help if you follow these guidelines.
+
+- Create a commit for each logical unit and make sure it passes linting.
+- Keep your commits focused and atomic. Each commit should represent a single, coherent change.
+- If you have commits like `wip lol` or `fixup`, squash them. Use `git rebase -i`.
+- Commits must follow the format: `type(scope): description`
+  For example: `feat(qwik-router): confetti animations` or `chore: pnpm api.update`
+
+  Common types include:
+  - feat: A new feature
+  - fix: A bug fix
+  - docs: Documentation only changes
+  - lint: Changes that do not affect the meaning of the code (white-space, formatting, etc)
+  - refactor: A code change that neither fixes a bug nor adds a feature
+  - perf: A code change that improves performance
+  - test: Adding missing tests or correcting existing tests
+  - chore: Changes to the build process or auxiliary tools and libraries such as documentation generation
+
+  The `scope` is optional and should be a short identifier for the changed part of the code.
+
+- Use the imperative mood in the description. For example, use "add" instead of "added" or "adds".
+- For consistency, there should not be a period at the end of the commit message's summary line (the first line of the commit message).
+
+### Writing good commit messages
+
+In addition to writing properly formatted commit messages, it's important to include relevant information so other developers can later understand _why_ a change was made. While this information usually can be found by digging into the code, pull request discussions or upstream changes, it may require a lot of work.
+
+- Be clear and concise in your commit messages.
+- Explain the reason for the change, not just what was changed.
+- If the commit fixes a specific issue, reference it in the commit message (e.g., "Fixes #123").
+
+### Adding a changeset
+
+Whenever you make a change that requires mentioning in the changelog, you should add a changeset. This will automatically generate meaningful release notes and changelog files.
+
+You can add multiple changesets in a PR, for example because you implement different features for different packages, or because you have multiple noteworthy commits.
+
+You create a new changeset file by running:
+
+```shell
+pnpm change
+```
+
+This will ask you which packages should be included in the changeset, and if the changes require a new version bump. Generally you should not select `major`, and you should only select `minor` if there are new features or significant improvements. If you don't select either it will become `patch`.
+
+For your convenience, we prepared a video tutorial that covers the process of adding a changeset:
+
+[📽 TUTORIAL: Adding a changeset](https://go.screenpal.com/watch/cZivIcVPJQV)
 
 ## Local development
 
@@ -107,12 +170,12 @@ clone, so the `.claude/skills` symlink works.
 
 ---
 
-## Development
+## Building and testing
 
-To build Qwik for local development, install the dev dependencies using [pnpm](https://pnpm.io/) and then do an initial build.
+Start with a full build:
 
 ```shell
-pnpm install && pnpm build.full
+pnpm build.full
 ```
 
 This builds every JavaScript package with the TypeScript optimizer and does not need Rust. If you want to work on the Rust optimizer, see [Rust optimizer build](#rust-optimizer-build).
@@ -148,7 +211,7 @@ pnpm build.core.dev
 
 ### Rust optimizer build
 
-The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is still what published apps use by default. It is built separately, and only this step needs the Rust toolchain and `wasm-pack`:
+The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is still what published apps use by default. It is built separately, and only this step needs the Rust toolchain and `wasm-pack`.
 
 Install [Rust](https://www.rust-lang.org/tools/install) and [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) (`cargo install wasm-pack`) first. On Windows, Rust also needs the [C++ build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), or _Desktop development with C++_ when you install Visual Studio.
 
@@ -241,72 +304,3 @@ This will show an interactive UI to update all dependencies. Be careful about pe
 ## Starter CLI `create-qwik`
 
 - [Starter CLI](https://github.com/QwikDev/qwik/blob/main/starters/README.md)
-
-## Pull Requests
-
-- [Open Qwik in StackBlitz Codeflow](https://pr.new/github.com/QwikDev/qwik/)
-- Review PR in StackBlitz
-  ![image](https://user-images.githubusercontent.com/4918140/195581745-8dfca1f9-2dcd-4f6a-b7aa-705f3627f8fa.png)
-
-### Coding conventions
-
-Write code that is clean, simple and easy to understand. Complicated one-liners are generally frowned upon, unless they are for performance reasons and are clearly marked as such with a comment and explanation.
-
-When code does something unexpected, add a comment explaining why.
-
-When a comment is longer, prefer using `/** */` JSDoc comments as that will be auto-formatted as Markdown.
-JSDoc comments will also become part of the API documentation when they apply to exports, so write them as such.
-
-`pnpm fmt` is your friend, and we recommend setting up Prettier and using format-on-save in your editor.
-
-### Commit conventions
-
-If you don't follow these commit conventions, your PR will be squashed. This means your local branch will not be part of the commit history of the target branch.
-For larger PRs, it would really help if you follow these guidelines.
-
-- Create a commit for each logical unit and make sure it passes linting.
-- Keep your commits focused and atomic. Each commit should represent a single, coherent change.
-- If you have commits like `wip lol` or `fixup`, squash them. Use `git rebase -i`.
-- Commits must follow the format: `type(scope): description`
-  For example: `feat(qwik-router): confetti animations` or `chore: pnpm api.update`
-
-  Common types include:
-  - feat: A new feature
-  - fix: A bug fix
-  - docs: Documentation only changes
-  - lint: Changes that do not affect the meaning of the code (white-space, formatting, etc)
-  - refactor: A code change that neither fixes a bug nor adds a feature
-  - perf: A code change that improves performance
-  - test: Adding missing tests or correcting existing tests
-  - chore: Changes to the build process or auxiliary tools and libraries such as documentation generation
-
-  The `scope` is optional and should be a short identifier for the changed part of the code.
-
-- Use the imperative mood in the description. For example, use "add" instead of "added" or "adds".
-- For consistency, there should not be a period at the end of the commit message's summary line (the first line of the commit message).
-
-### Writing good commit messages
-
-In addition to writing properly formatted commit messages, it's important to include relevant information so other developers can later understand _why_ a change was made. While this information usually can be found by digging into the code, pull request discussions or upstream changes, it may require a lot of work.
-
-- Be clear and concise in your commit messages.
-- Explain the reason for the change, not just what was changed.
-- If the commit fixes a specific issue, reference it in the commit message (e.g., "Fixes #123").
-
-### Adding a changeset
-
-Whenever you make a change that requires mentioning in the changelog, you should add a changeset. This will automatically generate meaningful release notes and changelog files.
-
-You can add multiple changesets in a PR, for example because you implement different features for different packages, or because you have multiple noteworthy commits.
-
-You create a new changeset file by running:
-
-```shell
-pnpm change
-```
-
-This will ask you which packages should be included in the changeset, and if the changes require a new version bump. Generally you should not select `major`, and you should only select `minor` if there are new features or significant improvements. If you don't select either it will become `patch`.
-
-For your convenience, we prepared a video tutorial that covers the process of adding a changeset:
-
-[📽 TUTORIAL: Adding a changeset](https://go.screenpal.com/watch/cZivIcVPJQV)

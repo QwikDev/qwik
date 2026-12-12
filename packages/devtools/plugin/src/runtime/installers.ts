@@ -354,6 +354,7 @@ export interface PerfRuntimeOptions {
   perfStoreKey: string;
   renderEventType: string;
   executionsUpdate: string;
+  maxTimingEntries: number;
   ssrPerfCountKey: string;
   ssrPerfIdKey: string;
   ssrPerfIndexKey: string;
@@ -394,12 +395,14 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
       // Extension snapshots serialize only the compact summaries.
       Object.defineProperties(perf, {
         executions: { value: [] },
+        executionOffset: { value: 0, writable: true },
         bareModules: { value: new Map<string, number>() },
         index: { value: index },
         clear: {
           value() {
             perf.generation++;
             perf.executions.length = 0;
+            perf.executionOffset = 0;
             perf.csr.length = 0;
             index.clear();
             notify();
@@ -441,20 +444,32 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
   };
 
   const commitCsr = (perf: RuntimeRecord, entry: RuntimeRecord) => {
+    if (perf.executions.length >= options.maxTimingEntries) {
+      const batch = Math.ceil(options.maxTimingEntries / 2);
+      perf.executions.splice(0, batch);
+      perf.executionOffset += batch;
+    }
     perf.executions.push(entry);
     if (entry.outcome === 'returned') {
-      const key = JSON.stringify([entry.viteId, entry.component, entry.version]);
+      const key = JSON.stringify([entry.viteId, entry.component]);
       let index = perf.index.get(key);
       if (index === undefined) {
         index = perf.csr.length;
         perf.index.set(key, index);
       }
-      const previous = perf.csr[index];
-      perf.csr[index] = {
-        ...entry,
-        renderCount: (previous?.renderCount ?? 0) + 1,
-        totalDuration: (previous?.totalDuration ?? 0) + entry.duration,
-      };
+      const latest = perf.csr[index];
+      // An old async invocation can finish after the replacement module has already run.
+      if ((latest?.version ?? 0) <= entry.version) {
+        const previous = latest?.version === entry.version ? latest : undefined;
+        const count = (previous?.callCount ?? 0) + 1;
+        perf.csr[index] = {
+          ...entry,
+          callCount: count,
+          ...(entry.context === 'component$' && { renderCount: count }),
+          totalDuration: (previous?.totalDuration ?? 0) + entry.duration,
+          maximumDuration: Math.max(previous?.maximumDuration ?? 0, entry.duration),
+        };
+      }
     }
     notify();
     if (entry.outcome === 'returned' && entry.context === 'component$') {

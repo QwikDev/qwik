@@ -50,8 +50,13 @@ export function describeSsrRenders(ssr: PerfSsrItem | undefined): string {
   return `SSR: ${formatMs(ssr.duration)} × ${ssr.renderCount}`;
 }
 
+// Hosts predating the context field only provided component-oriented summaries.
+export function isRenderEntry(item: PerfPayload['csr'][number]) {
+  return item.context === undefined || item.context === 'component$';
+}
+
 function getCallsFromCsr(item: PerfGroupedCsrItem): number {
-  return typeof item.renderCount === 'number' ? item.renderCount : 1;
+  return item.callCount ?? item.renderCount ?? 1;
 }
 
 function totalDuration(item: PerfGroupedCsrItem): number {
@@ -62,7 +67,8 @@ function totalDuration(item: PerfGroupedCsrItem): number {
 export function computeEventRows(csrItems: PerfGroupedCsrItem[]): PerfEventVm[] {
   const byEvent = new Map<string, { time: number; calls: number }>();
   for (const item of csrItems) {
-    const eventName = item.eventName || 'render';
+    const eventName =
+      item.context === 'component$' ? 'render' : (item.context ?? item.eventName ?? 'render');
     const prev = byEvent.get(eventName) || { time: 0, calls: 0 };
     prev.time += totalDuration(item);
     prev.calls += getCallsFromCsr(item);
@@ -81,8 +87,10 @@ function computeComponentVmFromCsr(
   let totalTime = 0;
   let calls = 0;
   for (const item of csrItems) {
-    totalTime += totalDuration(item);
-    calls += getCallsFromCsr(item);
+    if (isRenderEntry(item)) {
+      totalTime += totalDuration(item);
+      calls += getCallsFromCsr(item);
+    }
   }
   const avgTime = calls > 0 ? totalTime / calls : 0;
   return { componentName, totalTime, calls, avgTime, ssr, csrItems };
@@ -121,7 +129,9 @@ function groupComponentsByName(csrRaw: PerfPayload['csr']): PerfComponentVm[] {
   }
   const result: PerfComponentVm[] = [];
   for (const [componentName, csrItems] of byName.entries()) {
-    result.push(computeComponentVmFromCsr(componentName, csrItems));
+    if (csrItems.some(isRenderEntry)) {
+      result.push(computeComponentVmFromCsr(componentName, csrItems));
+    }
   }
   return result;
 }

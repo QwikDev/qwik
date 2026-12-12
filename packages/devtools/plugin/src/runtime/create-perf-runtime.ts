@@ -1,6 +1,7 @@
 import {
   DEFAULT_PERF_STORE_EXPRESSION,
   DEVTOOLS_MESSAGES,
+  MAX_TIMING_ENTRIES,
   PERF_PHASE_CSR,
   PERF_PHASE_SSR,
   QWIK_DEVTOOLS_GLOBAL,
@@ -39,6 +40,7 @@ function runtimeOptionsSource(): string {
     ssrPerfIdKey: QWIK_DEVTOOLS_GLOBAL.ssr.perfId,
     ssrPerfIndexKey: QWIK_DEVTOOLS_GLOBAL.ssr.perfIndex,
     ssrPerfStoreKey: QWIK_DEVTOOLS_GLOBAL.ssr.perfStore,
+    maxTimingEntries: MAX_TIMING_ENTRIES,
     csrPhase: PERF_PHASE_CSR,
     ssrPhase: PERF_PHASE_SSR,
   });

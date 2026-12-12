@@ -69,7 +69,11 @@ describe('devtools plugin transform', () => {
 
     expect(hostStatic).toHaveBeenCalledWith('/__qwik_devtools__/', expect.any(String));
     expect(registerDock).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'qwik-devtools', type: 'iframe' })
+      expect.objectContaining({
+        id: 'qwik-devtools',
+        type: 'iframe',
+        url: '/__qwik_devtools__/?base=%2Fdocs%2F',
+      })
     );
     expect(registerCommand).toHaveBeenCalledOnce();
     expect(registerDock.mock.calls[0][0].icon).toBe('logos:qwik-icon');

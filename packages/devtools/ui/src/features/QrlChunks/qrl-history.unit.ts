@@ -1,17 +1,12 @@
 import { expect, test, vi } from 'vitest';
+import { MAX_TIMING_ENTRIES } from '@qwik.dev/devtools/kit';
 import type {
   DevQrlSegment,
   QwikPerfEntryRemembered,
   QwikPerfStoreRemembered,
 } from '@qwik.dev/devtools/kit';
 import { createModuleTimings } from '../../runtime/module-timings';
-import {
-  historyPage,
-  createHistoryIndex,
-  historyKey,
-  syncSession,
-  executionTiming,
-} from './qrl-history';
+import { historyPage, createHistoryIndex, historyKey, syncSession } from './qrl-history';
 
 const row: DevQrlSegment = {
   source: 'cart.tsx',
@@ -74,7 +69,6 @@ test('accumulates completed calls once, without guessing demand time or assignin
     average: 4,
     maximum: 8,
     download: 8,
-    total: undefined,
   });
   const events = view.rows.get(historyKey(row))!.events;
   expect(events.map((e) => e.kind)).toEqual(['Download', 'Event', 'Event']);
@@ -90,11 +84,32 @@ test('accumulates completed calls once, without guessing demand time or assignin
     download: 16,
   });
   expect(next.rows.get(historyKey(row))!.events).toHaveLength(5);
-  expect(executionTiming(call(1, 12, 4), { demand: 2, responseEnd: 10 })).toMatchObject({
-    preparation: 2,
-    total: 14,
+});
+
+test('restores totals across detail eviction and continues to accumulate only new records', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  const downloads = MAX_TIMING_ENTRIES + 1;
+  for (let i = 0; i < downloads; i++) {
+    log.add(resource(i));
+  }
+  expect(log.entries.length).toBeLessThanOrEqual(MAX_TIMING_ENTRIES);
+  expect(log.offset + log.entries.length).toBe(downloads);
+  const history = createHistoryIndex([row], undefined, undefined, log);
+  const totals = [{ ...call(2, 1, 4), callCount: 2, totalDuration: 14, maximumDuration: 10 }];
+  const view = history.update([call(2, 1, 4)], log.entries, totals);
+  expect(view.truncated).toBe(true);
+  expect(view.rows.get(historyKey(row))).toMatchObject({
+    execution: 14,
+    average: 7,
+    maximum: 10,
+    download: downloads * 8,
   });
-  expect(executionTiming(call(1, 12, 4), { demand: 17, responseEnd: 19 }).total).toBeUndefined();
+  const next = history.update([call(2, 1, 4), call(3, 5, 1)], log.entries);
+  expect(next.rows.get(historyKey(row))).toMatchObject({ execution: 15, average: 5, maximum: 10 });
+  expect(next.modules.get(row.chunk)?.[0].id).toBe('resource-' + log.offset);
+  log.clear();
+  expect(log.offset).toBe(0);
+  expect(log.previous.size).toBe(0);
 });
 
 test('keeps shared requests at module scope and separates exact symbols, HMR and SSR', () => {
@@ -115,7 +130,7 @@ test('keeps shared requests at module scope and separates exact symbols, HMR and
   expect(view.modules.get(row.chunk)).toHaveLength(1);
 });
 
-test('keeps all history in memory, clearing on server replacement but not reconnect', () => {
+test('clears page history on server replacement but not reconnect', () => {
   const log = createModuleTimings('https://app.test', '/shop/', () => 0);
   const calls = Array.from({ length: 220 }, (_, i) => call(i, i, 1));
   const perf: QwikPerfStoreRemembered = {
@@ -152,18 +167,6 @@ test('locates an old invocation across pages even after another burst of renders
   expect(historyPage(events, 0, 20, 'call-1').visible.map((e) => e.id)).toContain('call-1');
   expect(historyPage(events, 0, 20, 'call-44').visible[0].id).toBe('call-44');
   expect(historyPage([], 1, 20).current).toBe(0);
-});
-
-test('only aggregates end-to-end timing while every successful call has a confirmed start', () => {
-  const calls = [
-    { ...call(1, 6, 2), origin: { demand: 1 } },
-    { ...call(2, 12, 4), origin: { demand: 10 } },
-  ];
-  const index = createHistoryIndex([row]);
-  expect(index.update(calls, []).rows.get(historyKey(row))?.total).toBe(13);
-  expect(
-    index.update([...calls, call(3, 18, 4)], []).rows.get(historyKey(row))?.total
-  ).toBeUndefined();
 });
 
 test('accepts an unversioned request after refresh only for a confirmed new module', () => {

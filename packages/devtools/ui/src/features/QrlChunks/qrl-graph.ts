@@ -8,11 +8,15 @@ export interface GraphFocus {
 
 interface GraphOptions {
   development?: boolean;
-  score?: (row: QrlRow & { key: string }) => number | undefined;
   query?: string;
   sharedOnly?: boolean;
   bySize?: boolean;
   focus?: GraphFocus;
+}
+
+interface GraphLink extends QrlRow {
+  key: string;
+  count: number;
 }
 
 interface GraphNode {
@@ -50,9 +54,8 @@ function layout(links: QrlRow[], kind: GraphFocus['kind'], shared: Set<string>) 
   return { ordered, nodes };
 }
 
-export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
-  const { focus, sharedOnly, bySize } = options;
-  const query = options.query?.trim().toLowerCase();
+/** Only a new set of compiled rows changes the project-wide sharing and grouping. */
+export function indexQrlProject(rows: QrlRow[]) {
   const groups = groupQrlChunks(rows);
   const firstSource = new Map<string, number>();
   const shared = new Set<string>();
@@ -74,65 +77,85 @@ export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
     for (const { chunk } of chunks) {
       order = Math.min(order, firstSource.get(chunk)!);
     }
-    if (!focus && !bySize) {
-      const direction = (chunk: string) =>
-        !shared.has(chunk) ? 0 : firstSource.get(chunk) === index ? 1 : -1;
-      chunks.sort((a, b) => direction(a.chunk) - direction(b.chunk));
-    }
-    return { source, chunks, order };
+    const direction = (chunk: string) =>
+      !shared.has(chunk) ? 0 : firstSource.get(chunk) === index ? 1 : -1;
+    const ordered = shared.size
+      ? chunks.slice().sort((a, b) => direction(a.chunk) - direction(b.chunk))
+      : chunks;
+    return { source, chunks, ordered, order };
   });
   clusters.sort((a, b) => a.order - b.order);
-  const edges: (QrlRow & { count: number })[] = [];
-  let total = 0;
-  for (const { source, chunks } of clusters) {
-    for (const { chunk, size, symbols } of chunks) {
-      if (focus) {
-        if ((focus.kind === 'source' ? source : chunk) !== focus.name) {
-          continue;
-        }
-        for (const symbol of symbols) {
-          edges.push({ source, chunk, size, ...symbol, count: 1 });
-        }
-        total += symbols.length;
+  return { clusters, shared };
+}
+
+export function selectQrlLinks(
+  { clusters, shared }: ReturnType<typeof indexQrlProject>,
+  { query, focus, sharedOnly, bySize, development }: GraphOptions = {}
+) {
+  const search = query?.trim().toLowerCase();
+  const grouped = !focus && !development;
+  const links: GraphLink[] = [];
+  for (const { source, chunks, ordered } of clusters) {
+    if (focus?.kind === 'source' && source !== focus.name) {
+      continue;
+    }
+    for (const { chunk, size, symbols } of focus ? chunks : ordered) {
+      // Focusing a node reveals all of its edges, even when the overview is filtered.
+      if (focus?.kind === 'chunk' && chunk !== focus.name) {
         continue;
       }
-      if (sharedOnly && !shared.has(chunk)) {
+      if (!focus && sharedOnly && !shared.has(chunk)) {
         continue;
       }
       const matches =
-        !query || source.toLowerCase().includes(query) || chunk.toLowerCase().includes(query)
+        focus ||
+        !search ||
+        source.toLowerCase().includes(search) ||
+        chunk.toLowerCase().includes(search)
           ? symbols
           : symbols.filter(
               ({ symbol, context }) =>
-                symbol.toLowerCase().includes(query) || context?.toLowerCase().includes(query)
+                symbol.toLowerCase().includes(search) || context?.toLowerCase().includes(search)
             );
-      if (matches.length) {
-        if (options.development) {
-          for (const match of matches) {
-            edges.push({ source, chunk, size, ...match, count: 1 });
-          }
-        } else {
-          edges.push({ source, chunk, size, ...matches[0], count: matches.length });
+      for (const { symbol, context } of matches) {
+        const row = { source, chunk, size, symbol, context };
+        links.push({ ...row, key: historyKey(row), count: grouped ? matches.length : 1 });
+        if (grouped) {
+          break;
         }
-        total += matches.length;
       }
     }
   }
-
-  const links = edges.map((edge) => ({ ...edge, key: historyKey(edge) }));
-  const score = options.score;
-  if (score) {
-    const scores = new Map(links.map((link) => [link.key, score(link) ?? -1]));
-    links.sort((a, b) => scores.get(b.key)! - scores.get(a.key)!);
-  } else if (bySize && !focus) {
+  if (bySize && !focus) {
     links.sort((a, b) => (b.size ?? 0) - (a.size ?? 0) || a.chunk.localeCompare(b.chunk));
   }
+  return links;
+}
+
+/** Keep the same layout when timings change without moving a link. */
+export function rankQrlLinks(
+  links: GraphLink[],
+  score: (row: GraphLink) => number | undefined,
+  previous?: GraphLink[]
+) {
+  const ranked = links.map((link) => ({ link, score: score(link) ?? -1 }));
+  ranked.sort((a, b) => b.score - a.score);
+  if (
+    previous?.length === ranked.length &&
+    ranked.every(({ link }, index) => link === previous[index])
+  ) {
+    return previous;
+  }
+  return ranked.map(({ link }) => link);
+}
+
+export function layoutQrlGraph(links: GraphLink[], shared: Set<string>) {
   const sources = layout(links, 'source', shared);
   const chunks = layout(links, 'chunk', shared);
   return {
     sources: sources.ordered,
     chunks: chunks.ordered,
-    total,
+    total: links.reduce((total, link) => total + link.count, 0),
     shared: chunks.ordered.filter((node) => node.shared).length,
     links: links.map((link) => ({
       ...link,

@@ -98,8 +98,9 @@ test('opens per-QRL history without resetting zoom or requesting a new execution
   await userEvent('button[aria-label="Zoom in"]', 'click');
   await userEvent('button[title="add"]', 'click');
   expect(screen.querySelector('aside')?.textContent).toContain('No page timings');
-  expect(screen.querySelector('aside')?.textContent).toContain('End to end');
-  expect(screen.querySelector('aside')?.textContent).not.toMatch(/Execute|Replay/);
+  expect(screen.querySelector('aside')?.textContent).not.toMatch(
+    /Execute|Replay|Preparation|End to end/
+  );
   await userEvent('button[title="Close history"]', 'click');
   expect(screen.querySelector('aside')).toBeFalsy();
   expect(screen.querySelector('.qrl-zoom span')?.textContent).toBe('120%');
@@ -144,4 +145,18 @@ test('opens a render mark on its own call and separates the server snapshot from
   expect(screen.querySelector('aside')?.textContent).not.toContain('Server render');
   expect(screen.querySelector('.qrl-records')?.textContent).toContain('Event');
   expect(screen.querySelector('.qrl-metrics')).toBeFalsy();
+});
+
+test('explains missing execution timings and retained totals in the drawer', async () => {
+  const { render, screen, userEvent } = await createDOM();
+  const row = { ...report[2], context: 'component$', timingUnavailable: true };
+  const history = createHistoryIndex([row]).update([], []);
+  await render(
+    <QrlGraph development rows={[row]} history={noSerialize({ ...history, truncated: true })} />
+  );
+  await userEvent('button[title="component$ render"]', 'click');
+  const drawer = screen.querySelector('aside')!;
+  expect(drawer.textContent).toContain('Execution timing is unavailable for this export.');
+  expect(drawer.textContent).toContain('Downloads are still recorded.');
+  expect(drawer.textContent).toContain('Totals include earlier events.');
 });

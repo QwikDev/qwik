@@ -11,12 +11,18 @@ import {
 } from '@qwik.dev/core';
 import { IconMagnifyingGlass } from '../../components/Icons/Icons';
 import type { QrlRow } from './qrl-chunks';
-import { buildQrlGraph, type GraphFocus } from './qrl-graph';
+import {
+  indexQrlProject,
+  selectQrlLinks,
+  rankQrlLinks,
+  layoutQrlGraph,
+  type GraphFocus,
+} from './qrl-graph';
 import { HistoryDrawer, measured, type Selection } from './HistoryDrawer';
 import { historyKey, type HistoryView } from './qrl-history';
 import { enableNavigation, zoomAt, ZOOM } from './qrl-viewport';
 
-type Graph = ReturnType<typeof buildQrlGraph>;
+type Graph = ReturnType<typeof layoutQrlGraph>;
 type Node = Graph['sources'][number];
 const RECENT_MARKS = 8;
 const sortLabels = {
@@ -222,17 +228,29 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
   });
   const viewport = useSignal<HTMLDivElement>();
   const position = useSignal({ left: 0, top: 0 });
-  const graph = useComputed$(() => {
-    const metric = sort.value;
-    return buildQrlGraph(rows, {
+  const project = useComputed$(() => indexQrlProject(rows));
+  const matches = useComputed$(() =>
+    selectQrlLinks(project.value, {
       development,
-      score: metric !== 'project' ? (row) => history?.rows.get(row.key)?.[metric] : undefined,
       query: query.value,
       sharedOnly: sharedOnly.value,
       bySize: bySize.value,
       focus: focus.value,
-    });
+    })
+  );
+  const ranked = useComputed$(({ previous }) => {
+    const metric = sort.value;
+    if (metric === 'project') {
+      return matches.value;
+    }
+    const summaries = history?.rows;
+    return rankQrlLinks(
+      matches.value,
+      (row) => summaries?.get(row.key)?.[metric],
+      previous as ReturnType<typeof selectQrlLinks> | undefined
+    );
   });
+  const graph = useComputed$(() => layoutQrlGraph(ranked.value, project.value.shared));
 
   const open = $((target?: GraphFocus, key?: string) => {
     const view = viewport.value;

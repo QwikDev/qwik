@@ -1,10 +1,14 @@
 import qwikLoaderUrl from '@qwik.dev/core/qwikloader.js?url';
 import { render } from '@qwik.dev/core';
-import { getOrCreateQwikDevtoolsGlobal, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
+import {
+  DEVTOOLS_IFRAME,
+  getOrCreateQwikDevtoolsGlobal,
+  QRL_CHUNKS_RPC,
+  QWIK_DEVTOOLS_GLOBAL,
+} from '@qwik.dev/devtools/kit';
 import { initializeIframeAppBase } from './devtools/app-base';
 import { createIframePageDataSource } from './devtools/page-data-source';
 import { QrlChunks } from './features/QrlChunks/QrlChunks';
-import { QRL_CHUNKS_RPC, type QrlChunk } from './features/QrlChunks/qrl-chunks';
 import { QwikDevtoolsIframe } from './devtools/QwikDevtoolsIframe';
 
 const app = document.getElementById('app');
@@ -12,7 +16,9 @@ if (!app) {
   throw new Error('Qwik DevTools app element is missing.');
 }
 
-const isReport = new URLSearchParams(window.location.search).get('view') === 'qrl-chunks';
+const isReport =
+  new URLSearchParams(window.location.search).get(DEVTOOLS_IFRAME.viewParam) ===
+  DEVTOOLS_IFRAME.qrlChunks;
 const loader = document.createElement('script');
 loader.src = qwikLoaderUrl;
 loader.onerror = () => {
@@ -24,9 +30,7 @@ loader.onload = async () => {
     if (isReport) {
       const { getDevToolsRpcClient } = await import('@vitejs/devtools-kit/client');
       const rpc = await getDevToolsRpcClient({ webmcp: false });
-      const rows = (await (rpc.call as (name: string) => Promise<unknown>)(
-        QRL_CHUNKS_RPC
-      )) as QrlChunk[];
+      const rows = await rpc.call(QRL_CHUNKS_RPC);
       if (!Array.isArray(rows)) {
         throw new Error('Invalid QRL build report.');
       }

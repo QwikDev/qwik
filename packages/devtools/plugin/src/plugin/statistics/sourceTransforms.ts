@@ -23,6 +23,23 @@ export function isPerfVirtualModuleId(id: string): boolean {
   return isVirtualModuleRequest(id, PERF_VIRTUAL_ID);
 }
 
+function parseUnwrapped(code: string, helper: string) {
+  const program = parseProgram(code);
+  if (!code.includes(helper)) {
+    return program;
+  }
+  let used = false;
+  traverseProgram(program, {
+    Identifier(path) {
+      if (path.node.name === helper) {
+        used = true;
+        path.stop();
+      }
+    },
+  });
+  return used ? undefined : program;
+}
+
 export function wrapQrlSegment(
   code: string,
   file: string,
@@ -32,7 +49,7 @@ export function wrapQrlSegment(
 ): string {
   const edits: SourceEdit[] = [];
   try {
-    traverseProgram(parseProgram(code), {
+    traverseProgram(parseUnwrapped(code, '__qwik_wrap__'), {
       ExportNamedDeclaration(path) {
         const declaration = (path.node as ExportNamedDeclarationNode).declaration;
         if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') {
@@ -68,19 +85,16 @@ export function wrapQrlSegment(
 /** Wraps render functions that SSR builds hoist into the module, as `q_X.s(X_component_hash)`. */
 export function wrapHoistedComponentSegments(
   code: string,
-  id: string
+  id: string,
+  version = 0
 ): { code: string; changed: boolean } {
-  if (
-    code.includes('__qwik_wrap_render__') ||
-    !code.includes('_component_') ||
-    !code.includes('.s(')
-  ) {
+  if (!code.includes('_component_') || !code.includes('.s(')) {
     return { code, changed: false };
   }
 
   const edits: SourceEdit[] = [];
   try {
-    traverseProgram(parseProgram(code), {
+    traverseProgram(parseUnwrapped(code, '__qwik_wrap_render__'), {
       CallExpression(path) {
         const node = path.node as CallExpressionNode;
         if (
@@ -101,7 +115,7 @@ export function wrapHoistedComponentSegments(
           kind: 'replace',
           start: segment.start,
           end: segment.end,
-          text: `__qwik_wrap_render__(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName}, ${JSON.stringify(id)})`,
+          text: `__qwik_wrap_render__(${segmentName}, ${JSON.stringify(segmentName)}, ${qrlName}, ${JSON.stringify(id)}, ${version})`,
         });
       },
     });

@@ -18,11 +18,21 @@ function transformClient(
   ctxName: string,
   root = '/repo'
 ) {
-  const plugin = statisticsPlugin(() => ({ symbol: name, context: ctxName, version: 23 }));
-  if (typeof plugin.transform !== 'function' || typeof plugin.configResolved !== 'function') {
+  const index = createQrlSegments();
+  index.connect(root);
+  const plugin = statisticsPlugin({
+    ...index,
+    lookup: () => ({
+      symbol: name,
+      context: ctxName,
+      version: 23,
+      source: 'test.tsx',
+      chunk: path,
+    }),
+  });
+  if (typeof plugin.transform !== 'function') {
     throw new Error('missing hooks');
   }
-  Reflect.apply(plugin.configResolved, {}, [{ root }]);
   const context = { environment: { name: 'client' } };
   return Reflect.apply(plugin.transform, context, [code, path]) as { code: string } | null;
 }
@@ -34,6 +44,10 @@ describe('sourceTransforms', () => {
       transformClient('const __qwik_wrap__ = 1;' + plain, '/repo/src/click.js', 'click', 'onClick$')
     ).toBeNull();
     expect(transformClient(plain, '/repo/src/server/private.js', 'click', 'onClick$')).toBeNull();
+    const text = 'export const click = () => "__qwik_wrap__"; // __qwik_wrap__';
+    const { code } = transformClient(text, '/repo/src/click.js', 'click', 'onClick$')!;
+    expect(code).toContain('__qwik_wrap__(() => "__qwik_wrap__"');
+    expect(transformClient(code, '/repo/src/click.js', 'click', 'onClick$')).toBeNull();
   });
   test('an optimized cart uses one shared helper for render, hook and click', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-timing-')));
@@ -58,7 +72,7 @@ describe('sourceTransforms', () => {
         qwikVite({ tsOptimizer: true, csr: true, srcDir: root }),
         devtoolsPlugin({}, index),
         index.plugin,
-        statisticsPlugin(index.lookup),
+        statisticsPlugin(index),
       ],
       server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
       optimizeDeps: { noDiscovery: true },
@@ -86,6 +100,52 @@ describe('sourceTransforms', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  test('preserves imported live bindings and reports when execution timing is unavailable', () => {
+    const { modules } = transformModule({
+      input: [
+        {
+          path: mkFilePath('cart.tsx'),
+          code: mkSourceText(`import { $ } from '@qwik.dev/core';
+          import { pay } from './checkout';
+          export const click = $(pay);`),
+        },
+      ],
+      srcDir: mkFilePath('/app/src'),
+      entryStrategy: { type: 'segment' },
+      mode: 'dev',
+      isServer: false,
+      transpileTs: true,
+    });
+    const child = modules.find((m) => m.kind === 'segment')!;
+    const source = '/app/src/cart.tsx';
+    const id = '/app/src/' + child.path;
+    const index = createQrlSegments();
+    index.connect('/app', () => {});
+    try {
+      index.begin(source);
+      index.collect(source, child.segment);
+      index.finish(source, [id]);
+      const transform = statisticsPlugin(index).transform;
+      if (typeof transform !== 'function') {
+        throw new Error('missing transform');
+      }
+      const run = (code: string) =>
+        Reflect.apply(transform, { environment: { name: 'client' } }, [code, id]);
+      expect(child.code).toContain('export { pay as ');
+      const before = index.snapshot()!.revision;
+      expect(run(child.code)).toBeNull();
+      expect(index.snapshot()!.rows[0].timingUnavailable).toBe(true);
+      expect(run(child.code)).toBeNull();
+      expect(index.snapshot()!.revision).toBe(before + 1);
+      expect(run(`export const ${child.segment.name} = () => 42;`).code).toContain(
+        '__qwik_wrap__('
+      );
+      expect(index.snapshot()!.rows[0].timingUnavailable).toBeUndefined();
+    } finally {
+      index.close();
+    }
+  });
+
   test('two application exports import one helper and contain no installer text', () => {
     for (const name of ['Cart_component_abc', 'Pay_component_xyz']) {
       const code = 'export const ' + name + ' = () => null;';
@@ -198,7 +258,7 @@ q_onClick_abc123.s(onClick);
     const result = wrapHoistedComponentSegments(source, 'src/routes/index.tsx');
 
     expect(result.code).toContain(
-      'q_Foo_component_abc123.s(__qwik_wrap_render__(Foo_component_abc123, "Foo_component_abc123", q_Foo_component_abc123, "src/routes/index.tsx"));'
+      'q_Foo_component_abc123.s(__qwik_wrap_render__(Foo_component_abc123, "Foo_component_abc123", q_Foo_component_abc123, "src/routes/index.tsx", 0));'
     );
     expect(result.code).toContain('q_onClick_abc123.s(onClick);');
     // User source keeps its line numbers for stack traces and breakpoints.
@@ -234,7 +294,9 @@ export const Cmp = component$(() => {
   });
 
   test('wraps hoisted renders even when the file path contains _component_', () => {
-    const transform = statisticsPlugin().transform as (
+    const index = createQrlSegments();
+    index.connect('/');
+    const transform = statisticsPlugin(index).transform as (
       code: string,
       id: string
     ) => { code: string } | null;
@@ -243,6 +305,9 @@ export const Cmp = component$(() => {
     expect(transform(source, '/src/server/private.tsx')).toBeNull();
     expect(transform(source, '/src/private.server.tsx')).toBeNull();
     expect(transform('const __qwik_wrap_render__ = {};' + source, '/src/test.tsx')).toBeNull();
+    expect(
+      transform('const msg = "__qwik_wrap_render__";' + source, '/src/Server/public.tsx')?.code
+    ).toContain('__qwik_wrap_render__(Foo_component_abc123');
     expect(transform(source, '/src/date_component_v2.tsx')?.code).toContain(
       '__qwik_wrap_render__(Foo_component_abc123'
     );

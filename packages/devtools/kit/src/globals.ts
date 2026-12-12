@@ -38,6 +38,8 @@ export interface QwikPerfEntryRemembered {
   version?: number;
   outcome?: 'returned' | 'threw' | 'rejected';
   totalDuration?: number;
+  maximumDuration?: number;
+  callCount?: number;
   renderCount?: number;
 }
 
@@ -46,6 +48,8 @@ export interface QwikPerfStoreRemembered {
   csr: QwikPerfEntryRemembered[];
   /** Non-enumerable page history, omitted from extension snapshots. */
   executions?: QwikPerfEntryRemembered[];
+  /** Completed calls evicted from the detail log, independent of the clear generation. */
+  executionOffset?: number;
   /** Versions actually evaluated from unversioned URLs after a hot update. */
   bareModules?: Map<string, number>;
   generation?: number;
@@ -125,6 +129,8 @@ export interface QwikModuleTiming {
 export interface QwikModuleTimings {
   generation: number;
   entries: QwikModuleTiming[];
+  offset: number;
+  previous: Map<string, Pick<QwikModuleTiming, 'chunk' | 'version' | 'duration'>>;
   sessionId?: string;
   add: (entry: PerformanceResourceTiming) => void;
   clear: () => void;

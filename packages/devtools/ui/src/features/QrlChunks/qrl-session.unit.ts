@@ -3,8 +3,8 @@ import { describe, expect, test, vi } from 'vitest';
 import { watchQrlSegments } from './qrl-session';
 
 describe('QRL Chunks development session', () => {
-  test('keeps the newer response, reconnects and drops listeners on exit', async () => {
-    const handlers = new Map<string, () => void>();
+  test('coalesces bursts, reconnects and drops listeners on exit', async () => {
+    const handlers = new Map<string, (revision?: number) => void>();
     const hot = {
       on: (name: string, handler: () => void) => handlers.set(name, handler),
       off: (name: string) => handlers.delete(name),
@@ -18,11 +18,17 @@ describe('QRL Chunks development session', () => {
       .mockResolvedValueOnce({ revision: 0, rows: [] });
     const update = vi.fn();
     const stop = watchQrlSegments(hot, read, update);
-    expect(handlers.get(DEVTOOLS_MESSAGES.events.qrlSegments)!()).toBeUndefined();
-    await Promise.resolve();
+    const changed = handlers.get(DEVTOOLS_MESSAGES.events.qrlSegments)!;
+    changed(1);
+    changed(2);
+    changed(2);
+    expect(read).toHaveBeenCalledTimes(1);
     first.resolve({ revision: 1, rows: [] });
     await first.promise;
-    expect(update).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    changed(2);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledTimes(2);
     expect(update).toHaveBeenLastCalledWith({ revision: 2, rows: [] });
     handlers.get('vite:ws:disconnect')!();
     expect(update).toHaveBeenLastCalledWith(undefined);

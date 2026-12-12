@@ -1,4 +1,4 @@
-import { DEVTOOLS_MESSAGES, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
+import { DEVTOOLS_IFRAME, DEVTOOLS_MESSAGES, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
 import type { AnyRecord } from './constants';
 import { log } from './constants';
 import hookRuntime from '../../virtualmodules/hookRuntime';
@@ -29,7 +29,7 @@ export function attachSsrPerfInjectorMiddleware(server: any) {
   server.middlewares.use(
     (req: MinimalMiddlewareReq, res: MinimalMiddlewareRes, next: MiddlewareNext) => {
       const accept = normalizeAcceptHeader(req.headers.accept);
-      if (!accept.includes('text/html') || req.url?.startsWith('/__qwik_devtools__/')) {
+      if (!accept.includes('text/html') || req.url?.startsWith(DEVTOOLS_IFRAME.base)) {
         return next();
       }
 

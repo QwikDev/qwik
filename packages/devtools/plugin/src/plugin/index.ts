@@ -18,7 +18,7 @@ export function qwikDevtools(opts: QwikDevtoolsOptions = {}): Plugin[] {
     devtoolsPlugin(opts, segments),
     segments.plugin,
     { ...VueInspector(), apply: 'serve' },
-    statisticsPlugin(segments.lookup),
+    statisticsPlugin(segments),
     qrlChunksPlugin(),
     ...createBuildAnalysisPlugins(),
     // Add more plugins here as needed

@@ -19,9 +19,7 @@ function Details({ event }: { event: TimingEvent }) {
     ['Wait for response', measured(event.wait)],
     ['Receive', measured(event.receive)],
     ['Download', measured(event.download)],
-    ['Preparation', measured(event.preparation)],
     ['Execution', measured(event.execution)],
-    ['End to end', measured(event.total)],
   ];
   return (
     <dl class="qrl-metrics">
@@ -98,12 +96,16 @@ export const HistoryDrawer = component$<{
             {row.source} · {row.context}
           </small>
         </div>
+        {summary?.timingUnavailable && (
+          <p role="status">
+            Execution timing is unavailable for this export. Downloads are still recorded.
+          </p>
+        )}
         <div class="qrl-totals">
           <StatCard compact label="Total execution" value={measured(summary?.execution)} />
           <StatCard compact label="Average" value={measured(summary?.average)} />
           <StatCard compact label="Longest" value={measured(summary?.maximum)} />
           <StatCard compact label="Total download" value={measured(summary?.download)} />
-          <StatCard compact label="End to end" value={measured(summary?.total)} />
         </div>
         {summary?.serverRender !== undefined && (
           <StatCard
@@ -126,8 +128,8 @@ export const HistoryDrawer = component$<{
           {shared ? 'Only shared module downloads' : 'Only downloads'}
         </label>
         <p class="text-muted-foreground text-xs">
-          — Unmeasured. Only successful calls contribute to totals. Downloads are listed separately
-          when no call can be confirmed.
+          — Unmeasured. Only successful calls contribute to execution totals.
+          {history?.truncated && ' Only recent events are shown. Totals include earlier events.'}
         </p>
         {visible.length === 0 ? (
           <p class="text-muted-foreground py-6 text-center text-sm" role="status">

@@ -1,10 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { PluginWithDevTools } from '@vitejs/devtools-kit';
-import {
-  QRL_CHUNKS_RPC,
-  readQrlChunks,
-  type QrlChunk,
-} from '../../../ui/src/features/QrlChunks/qrl-chunks';
+import { DEVTOOLS_IFRAME, QRL_CHUNKS_RPC, type QrlChunk } from '@qwik.dev/devtools/kit';
+import { readQrlChunks } from './qrl-manifest';
 
 export function qrlChunksPlugin(): PluginWithDevTools {
   let enabled = false;
@@ -16,20 +13,12 @@ export function qrlChunksPlugin(): PluginWithDevTools {
     enforce: 'post',
     generateBundle: {
       order: 'post',
-      sequential: true,
       handler(_, output) {
         if (!enabled || this.environment.config.consumer !== 'client') {
           return;
         }
         const manifest = output['q-manifest.json'];
-        rows =
-          manifest?.type === 'asset'
-            ? readQrlChunks(
-                typeof manifest.source === 'string'
-                  ? manifest.source
-                  : new TextDecoder().decode(manifest.source)
-              )
-            : [];
+        rows = manifest?.type === 'asset' ? readQrlChunks(manifest.source) : [];
       },
     },
     devtools: {
@@ -38,16 +27,14 @@ export function qrlChunksPlugin(): PluginWithDevTools {
         if (ctx.mode !== 'build') {
           return;
         }
-        ctx.views.hostStatic(
-          '/__qwik_devtools__/',
-          fileURLToPath(new URL('../client/', import.meta.url))
-        );
+        const { base, icon, viewParam, qrlChunks } = DEVTOOLS_IFRAME;
+        ctx.views.hostStatic(base, fileURLToPath(new URL('../client/', import.meta.url)));
         ctx.docks.register({
-          id: 'qwik-devtools:qrl-chunks',
+          id: QRL_CHUNKS_RPC,
           title: 'QRL Chunks',
-          icon: 'logos:qwik-icon',
+          icon,
           type: 'iframe',
-          url: '/__qwik_devtools__/?view=qrl-chunks',
+          url: `${base}?${viewParam}=${qrlChunks}`,
         });
         ctx.rpc.register({
           name: QRL_CHUNKS_RPC,

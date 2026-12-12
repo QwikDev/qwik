@@ -1,18 +1,10 @@
 import type { DevtoolsTabId } from './state';
-import { devtoolsTabs, isTabAvailable, type DevtoolsTabConfig } from './tabs';
+import { devtoolsTabs, isTabAvailable, resolveTabId, type DevtoolsTabConfig } from './tabs';
 
 const STORAGE_KEY = 'qwik-devtools:visible-tabs';
 
 /** Tab configs keyed by id, for resolving an ordered id list. */
-const tabsById = new Map<DevtoolsTabId, DevtoolsTabConfig>(
-  devtoolsTabs.map((tab): [DevtoolsTabId, DevtoolsTabConfig] => [tab.id, tab])
-);
-
-const KNOWN_TAB_IDS: ReadonlySet<string> = new Set(devtoolsTabs.map((tab) => tab.id));
-
-function isDevtoolsTabId(id: string): id is DevtoolsTabId {
-  return KNOWN_TAB_IDS.has(id);
-}
+const tabsById = new Map<string, DevtoolsTabConfig>(devtoolsTabs.map((tab) => [tab.id, tab]));
 
 /** Default sidebar order for the current host. */
 export function getDefaultVisibleTabIds(isExtension = false): DevtoolsTabId[] {
@@ -70,16 +62,14 @@ export function setTabVisible(
 function normalizeVisibleTabIds(ids: readonly string[]): DevtoolsTabId[] {
   const seen = new Set<DevtoolsTabId>();
   const result: DevtoolsTabId[] = [];
-  const hasGraph = ids.includes('qrlChunks');
   for (const storedId of ids) {
-    if (storedId === 'performance' && hasGraph) {
+    const tab = tabsById.get(resolveTabId(storedId, false));
+    // Prefer the current tab's saved position when a legacy ID is also present.
+    if (!tab || seen.has(tab.id) || (storedId !== tab.id && ids.includes(tab.id))) {
       continue;
     }
-    const id = storedId === 'performance' ? 'qrlChunks' : storedId;
-    if (isDevtoolsTabId(id) && !seen.has(id)) {
-      seen.add(id);
-      result.push(id);
-    }
+    seen.add(tab.id);
+    result.push(tab.id);
   }
   return result;
 }

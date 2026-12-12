@@ -35,22 +35,21 @@ export interface TimingEvent {
   receive?: number;
   transferSize?: number;
   execution?: number;
-  preparation?: number;
-  total?: number;
   outcome?: QwikPerfEntryRemembered['outcome'];
 }
 
 export interface TimingSummary {
   events: TimingEvent[];
+  timingUnavailable?: boolean;
   serverRender?: number;
   execution?: number;
   average?: number;
   maximum?: number;
   download?: number;
-  total?: number;
 }
 
 export interface HistoryView {
+  truncated?: boolean;
   rows: Map<string, TimingSummary>;
   modules: Map<string, TimingEvent[]>;
 }
@@ -77,27 +76,6 @@ function kindOf(context?: string): ExecutionKind {
     return 'Hook';
   }
   return context?.startsWith('on') ? 'Event' : 'QRL';
-}
-
-interface InvocationStart {
-  demand: number;
-  responseEnd?: number;
-}
-
-// Only an invocation-specific start can bridge the gap to the execution clock.
-// A qsymbol notification or a nearby resource entry is not such a start.
-export function executionTiming({ start, end }: QwikPerfEntryRemembered, origin?: InvocationStart) {
-  if (!origin || !(origin.demand >= 0 && origin.demand <= start)) {
-    return {};
-  }
-  const { demand, responseEnd } = origin;
-  return {
-    total: end - demand,
-    preparation:
-      responseEnd !== undefined && responseEnd >= demand && responseEnd <= start
-        ? start - responseEnd
-        : undefined,
-  };
 }
 
 // Both streams arrive in batches. Insert delayed observations by completion time.
@@ -142,7 +120,8 @@ function attachServerRenders(
 export function createHistoryIndex(
   segments: DevQrlSegment[],
   bareModules?: ReadonlyMap<string, number>,
-  snapshot?: QwikPerfEntryRemembered[]
+  snapshot?: QwikPerfEntryRemembered[],
+  timings?: QwikModuleTimings
 ) {
   const rows = new Map<string, TimingSummary>();
   const modules = new Map<string, TimingEvent[]>();
@@ -153,14 +132,14 @@ export function createHistoryIndex(
     const group = byModule.get(row.chunk) ?? [];
     group.push(row);
     byModule.set(row.chunk, group);
-    rows.set(historyKey(row), { events: [] });
+    rows.set(historyKey(row), { events: [], timingUnavailable: row.timingUnavailable });
   }
 
   if (snapshot?.length) {
     attachServerRenders(segments, rows, snapshot);
   }
 
-  function onExecution(entry: QwikPerfEntryRemembered & { origin?: InvocationStart }) {
+  function findExecution(entry: QwikPerfEntryRemembered) {
     const row =
       entry.viteId &&
       byModule
@@ -173,6 +152,14 @@ export function createHistoryIndex(
     if (!row || entry.phase !== 'csr' || !Number.isFinite(entry.duration) || entry.duration < 0) {
       return;
     }
+    return row;
+  }
+
+  function onExecution(entry: QwikPerfEntryRemembered) {
+    const row = findExecution(entry);
+    if (!row) {
+      return;
+    }
     const event: TimingEvent = {
       id: 'call-' + entry.id,
       kind: kindOf(row.context),
@@ -180,7 +167,6 @@ export function createHistoryIndex(
       end: entry.end,
       outcome: entry.outcome,
       execution: entry.duration,
-      ...executionTiming(entry, entry.origin),
     };
     revision++;
     const key = historyKey(row);
@@ -194,20 +180,34 @@ export function createHistoryIndex(
     summary.execution = (summary.execution ?? 0) + entry.duration;
     summary.average = summary.execution / count;
     summary.maximum = Math.max(summary.maximum ?? 0, entry.duration);
-    summary.total =
-      event.total !== undefined && (count === 1 || summary.total !== undefined)
-        ? (summary.total ?? 0) + event.total
-        : undefined;
   }
 
-  function onResource(entry: QwikModuleTiming, index: number) {
+  function resourceOwners(entry: Pick<QwikModuleTiming, 'chunk' | 'version'>) {
     const owners = byModule.get(entry.chunk);
     const version = entry.version || bareModules?.get(entry.chunk) || 0;
     if (!owners || !owners.some((row) => (row.version ?? 0) === version)) {
       return;
     }
+    return owners;
+  }
+
+  const offset = timings?.offset ?? 0;
+  if (timings?.offset) {
+    for (const entry of timings.previous.values()) {
+      const owners = resourceOwners(entry);
+      if (owners?.length === 1) {
+        rows.get(historyKey(owners[0]))!.download = entry.duration;
+      }
+    }
+  }
+
+  function onResource(entry: QwikModuleTiming, index: number) {
+    const owners = resourceOwners(entry);
+    if (!owners) {
+      return;
+    }
     const event: TimingEvent = {
-      id: 'resource-' + index,
+      id: 'resource-' + (offset + index),
       kind: 'Download',
       start: entry.start,
       end: entry.start + entry.duration,
@@ -227,20 +227,42 @@ export function createHistoryIndex(
     }
   }
 
+  let truncated = offset > 0;
   let called = 0;
   let received = 0;
   return {
     get revision() {
       return revision;
     },
-    update(calls: QwikPerfEntryRemembered[], resources: QwikModuleTiming[]): HistoryView {
+    update(
+      calls: QwikPerfEntryRemembered[],
+      resources: QwikModuleTiming[],
+      totals?: QwikPerfEntryRemembered[]
+    ): HistoryView {
       while (called < calls.length) {
         onExecution(calls[called++]);
       }
       while (received < resources.length) {
         onResource(resources[received], received++);
       }
-      return { rows, modules };
+      // On first read after eviction, restore lifetime metrics, including symbols with
+      // no retained details. Subsequent frames only process newly completed calls.
+      if (totals) {
+        truncated = true;
+        for (const entry of totals) {
+          const row = findExecution(entry);
+          if (!row || !entry.callCount || entry.totalDuration === undefined) {
+            continue;
+          }
+          const key = historyKey(row);
+          const summary = rows.get(key)!;
+          counts.set(key, entry.callCount);
+          summary.execution = entry.totalDuration;
+          summary.maximum = entry.maximumDuration;
+          summary.average = entry.totalDuration / entry.callCount;
+        }
+      }
+      return { rows, modules, truncated };
     },
   };
 }

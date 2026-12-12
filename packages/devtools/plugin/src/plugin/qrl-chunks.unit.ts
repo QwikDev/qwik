@@ -12,10 +12,12 @@ test('exports only the QRL rows from the current client output', () => {
     rpc: { register },
   };
   Reflect.apply(plugin.devtools!.setup, undefined, [context]);
+  expect(context.views.hostStatic).toHaveBeenCalledWith('/__qwik_devtools__/', expect.any(String));
   expect(context.docks.register).toHaveBeenCalledWith(
     expect.objectContaining({
       id: 'qwik-devtools:qrl-chunks',
       title: 'QRL Chunks',
+      icon: 'logos:qwik-icon',
       url: '/__qwik_devtools__/?view=qrl-chunks',
     })
   );

@@ -6,6 +6,7 @@ import { createServer, normalizePath } from 'vite';
 import { describe, expect, test, vi } from 'vitest';
 import { devtoolsPlugin } from './devtools';
 import { createQrlSegments } from './qrl-segments';
+import { statisticsPlugin } from './statistics';
 
 const cart = '/app/src/cart.tsx';
 const checkout = '/app/src/checkout.tsx';
@@ -123,6 +124,28 @@ describe('compiled client segments', () => {
     index.close();
   });
 
+  test('applies server exclusions at the configured source directory and file suffix', () => {
+    const { index, compile } = fixture();
+    index.connect('/app', vi.fn(), '/app/client');
+    for (const file of [
+      'client/server/secret.ts',
+      'client/secure.server.tsx',
+      'client/Server/public.tsx',
+      'client/online.server.status.tsx',
+      'client/Widget.TSX',
+      'outside/server/shared.tsx',
+    ]) {
+      compile('/app/' + file, 'test');
+    }
+    expect(index.snapshot()!.rows.map((r) => r.source)).toEqual([
+      'client/Server/public.tsx',
+      'client/Widget.TSX',
+      'client/online.server.status.tsx',
+      'outside/server/shared.tsx',
+    ]);
+    index.close();
+  });
+
   test('batches a burst of changes and cancels queued notifications on close', () => {
     vi.useFakeTimers();
     const { index, compile, notify } = fixture();
@@ -223,7 +246,18 @@ test('separates server restarts and only versions modules affected by HMR', () =
   expect(index.lookup(cart + '_add.js')?.symbol).toBe('add');
   index.invalidate(cart, 42);
   expect(index.lookup(cart + '_add.js')).toBeUndefined();
-  compile(cart, 'add');
+  const transform = statisticsPlugin(index).transform;
+  if (typeof transform !== 'function') {
+    throw new Error('missing transform');
+  }
+  // SSR can run first after an edit, before a client has loaded the new module.
+  const ssr = Reflect.apply(transform, { environment: { name: 'ssr' } }, [
+    'q_Cart_component_abc.s(Cart_component_abc);',
+    cart,
+  ]);
+  expect(ssr.code).toContain('q_Cart_component_abc, "src/cart.tsx", 42)');
+  compile(cart, 'add', 'new');
+  expect(index.lookup(cart + '_new.js')?.version).toBe(42);
   expect(index.snapshot()!.sessionId).toBe(first);
   expect(index.lookup(cart + '_add.js')?.version ?? 0).toBe(42);
   expect(index.snapshot()!.rows.find((row) => row.symbol === 'add')?.version).toBe(42);

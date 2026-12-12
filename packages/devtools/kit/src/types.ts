@@ -84,12 +84,23 @@ export interface BuildAnalysisRunResult {
   error?: string;
 }
 
-export interface DevQrlSegment {
-  version?: number;
+export interface QrlRow {
   source: string;
   symbol: string;
-  context: string;
+  context?: string;
   chunk: string;
+  size?: number;
+}
+
+export interface QrlChunk extends QrlRow {
+  size: number;
+}
+
+export interface DevQrlSegment extends QrlRow {
+  /** True when this export cannot be safely instrumented. */
+  timingUnavailable?: boolean;
+  version?: number;
+  context: string;
 }
 
 export interface DevQrlSnapshot {

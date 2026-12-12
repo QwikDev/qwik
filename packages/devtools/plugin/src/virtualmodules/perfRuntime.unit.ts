@@ -32,7 +32,7 @@ test('the shared helper times SSR renders without importing Qwik or timing hooks
   const wrapHoisted = runInThisContext(`(() => {\n${source}\nreturn __qwik_wrap_render__;\n})()`);
   const render = () => 42;
   const hoist = (displayName: string) =>
-    wrapHoisted(render, displayName + '_abc', { dev: { displayName } }, 'src/cart.tsx');
+    wrapHoisted(render, displayName + '_abc', { dev: { displayName } }, 'src/cart.tsx', 42);
   expect(hoist('Cart_component_useTask')).toBe(render);
   expect(hoist('Cart_component_button_onClick')).toBe(render);
   expect(recorded()).toBeUndefined();
@@ -41,6 +41,7 @@ test('the shared helper times SSR renders without importing Qwik or timing hooks
     expect.objectContaining({
       component: 'Cart_component_abc',
       viteId: 'src/cart.tsx_Cart_component_abc',
+      version: 42,
       renderCount: 1,
     }),
   ]);

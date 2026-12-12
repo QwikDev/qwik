@@ -1,5 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
-import { buildQrlGraph } from './qrl-graph';
+import { indexQrlProject, selectQrlLinks, rankQrlLinks, layoutQrlGraph } from './qrl-graph';
+import type { QrlRow } from './qrl-chunks';
+
+function buildQrlGraph(rows: QrlRow[], options?: Parameters<typeof selectQrlLinks>[1]) {
+  const project = indexQrlProject(rows);
+  return layoutQrlGraph(selectQrlLinks(project, options), project.shared);
+}
 
 const rows = [
   { source: 'cart.tsx', symbol: 'add', context: 'onClick$', chunk: 'shared.js', size: 100 },
@@ -90,21 +96,33 @@ describe('QRL project graph', () => {
 });
 
 test('keeps each development QRL separate, ranking measured rows above unmeasured ones', () => {
-  const graph = buildQrlGraph(rows, {
-    development: true,
-    score: (row) => (row.symbol === 'remove' ? 7 : row.symbol === 'open' ? 0 : undefined),
-  });
-  expect(graph.links.map((row) => row.symbol)).toEqual(['remove', 'open', 'render', 'add']);
-  expect(graph.links.every((row) => row.count === 1)).toBe(true);
+  const links = selectQrlLinks(indexQrlProject(rows), { development: true });
+  const ranked = rankQrlLinks(links, (row) =>
+    row.symbol === 'remove' ? 7 : row.symbol === 'open' ? 0 : undefined
+  );
+  expect(ranked.map((row) => row.symbol)).toEqual(['remove', 'open', 'render', 'add']);
+  expect(ranked.every((row) => row.count === 1)).toBe(true);
   expect(buildQrlGraph(rows, { development: true, query: 'cart.tsx' }).links).toHaveLength(3);
 });
 
 test('scores each QRL once per sort and keeps duplicate symbol identities separate', () => {
   const score = vi.fn(() => 1);
-  const graph = buildQrlGraph([...rows, { ...rows[0], source: 'other.tsx' }], {
-    development: true,
-    score,
-  });
+  const project = indexQrlProject([...rows, { ...rows[0], source: 'other.tsx' }]);
+  const ranked = rankQrlLinks(selectQrlLinks(project, { development: true }), score);
   expect(score).toHaveBeenCalledTimes(5);
-  expect(new Set(graph.links.map((link) => link.key)).size).toBe(5);
+  expect(new Set(ranked.map((link) => link.key)).size).toBe(5);
+});
+
+test('retains filtered rows and layout order across timing updates until a rank changes', () => {
+  const project = indexQrlProject(rows);
+  const links = selectQrlLinks(project, { development: true, query: 'cart.tsx' });
+  const first = rankQrlLinks(links, (row) => (row.symbol === 'remove' ? 3 : 1));
+  const same = rankQrlLinks(links, (row) => (row.symbol === 'remove' ? 4 : 1), first);
+  expect(same).toBe(first);
+  const changed = rankQrlLinks(links, (row) => (row.symbol === 'add' ? 5 : 1), same);
+  expect(changed[0].symbol).toBe('add');
+  expect(changed).not.toBe(same);
+  expect(links.map((link) => link.symbol)).toEqual(['render', 'add', 'remove']);
+  const next = selectQrlLinks(project, { development: true, query: 'open' });
+  expect(rankQrlLinks(next, () => 1, changed)).toEqual(next);
 });

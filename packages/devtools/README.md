@@ -70,10 +70,20 @@ graph update as Vite compiles more modules. Restarting the server clears the gra
 Compilation alone cannot tell you whether a handler ran.
 
 - Search by file path, symbol or context such as `onClick$`.
-- Drag to pan and use the wheel or zoom buttons to change the scale.
+- Drag to pan. Zoom with the buttons or hold Ctrl or Command and scroll.
 - Select a source file to see its modules, or a module to trace its source.
   Select a QRL to highlight its path. **Back to project** restores your filters,
   zoom and position.
+
+Select a QRL to inspect calls and downloads from the current page. Only successful
+calls contribute to execution totals. The latest server render is shown separately.
+Direct re-exports keep their original JavaScript bindings, so DevTools can report
+downloads but cannot time their execution.
+
+The page keeps up to 2,048 recent calls and 2,048 recent downloads. When a log fills,
+DevTools drops its oldest half in one batch and keeps the totals. **Clear history**
+resets both logs and their page totals. If the Vite connection or the optimizer's
+segment API is unavailable, the panel shows the page's Performance view.
 
 ### Static build report
 

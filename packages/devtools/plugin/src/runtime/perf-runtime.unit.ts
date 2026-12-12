@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { QwikPerfStoreRemembered } from '@qwik.dev/devtools/kit';
+import { MAX_TIMING_ENTRIES, type QwikPerfStoreRemembered } from '@qwik.dev/devtools/kit';
 import { __qwik_install_perf_runtime__ } from './installers';
 
 const keys = {
@@ -18,9 +18,10 @@ afterEach(() => {
   }
 });
 
-const installRuntime = () =>
+const installRuntime = (maxTimingEntries = MAX_TIMING_ENTRIES) =>
   __qwik_install_perf_runtime__({
     ...keys,
+    maxTimingEntries,
     defaultPerfStore: { ssr: [], csr: [] },
     devtoolsGlobalKey: '__TEST_DEVTOOLS__',
     globalVersion: 1,
@@ -56,7 +57,7 @@ test('a later component setup keeps the recorded server render', () => {
   ]);
 });
 
-function client() {
+function client(limit?: number) {
   const postMessage = vi.fn();
   const dispatchEvent = vi.fn();
   const win = {
@@ -65,7 +66,7 @@ function client() {
     __TEST_DEVTOOLS__: {} as { perf: QwikPerfStoreRemembered },
   };
   vi.stubGlobal('window', win);
-  const wrap = installRuntime();
+  const wrap = installRuntime(limit);
   return { wrap, dispatchEvent, postMessage, perf: () => win.__TEST_DEVTOOLS__.perf };
 }
 
@@ -146,6 +147,34 @@ describe('client execution history', () => {
     expect(perf().generation).toBe(1);
     await run();
     expect(perf().csr[0].renderCount).toBe(1);
+  });
+
+  test('bounds details without losing totals or cancelling pending calls', async () => {
+    const { wrap, perf } = client(4);
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const pending = wrap(async () => 1, 'pending', path, '$')();
+    const move = wrap((ms: number) => (time += ms), 'move', path, 'onPointerMove$');
+    for (const ms of [20, 1, 2, 3, 4, 5, 6]) {
+      move(ms);
+    }
+    await pending;
+    expect(perf().executionOffset).toBe(4);
+    expect(perf().executions?.map((entry) => entry.id)).toEqual([6, 7, 8, 1]);
+    expect(perf().csr[0]).toMatchObject({ callCount: 7, totalDuration: 41, maximumDuration: 20 });
+    expect(perf().csr[0].renderCount).toBeUndefined();
+    expect(perf().csr[1].component).toBe('pending');
+    perf().clear!();
+    expect(perf().executionOffset).toBe(0);
+    expect(perf().csr).toEqual([]);
+  });
+
+  test('an earlier version completing after HMR cannot replace current totals', async () => {
+    const { wrap, perf } = client();
+    const old = wrap(async () => 1, symbol, path, 'component$', 12)();
+    wrap(() => 2, symbol, path, 'component$', 13)();
+    await old;
+    expect(perf().csr).toEqual([expect.objectContaining({ version: 13, renderCount: 1 })]);
   });
 
   test('a nested click keeps its own identity and the outer invocation', () => {

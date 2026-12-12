@@ -11,17 +11,20 @@ import { getViteClientContext, type DevQrlSnapshot } from '@qwik.dev/devtools/ki
 import { getDevtoolsRpc } from '../../devtools/rpc';
 import type { QrlChunk } from './qrl-chunks';
 import { QrlGraph } from './QrlGraph';
+import { Performance } from '../Performance/Performance';
 import { getPageDataSource } from '../../devtools/page-data-source';
 import type { DevtoolsState } from '../../devtools/state';
 import type { HistoryView } from './qrl-history';
 import { clearPageHistory, watchHistory, watchQrlSegments } from './qrl-session';
 import './qrl-chunks.css';
 
+const loading = 'Loading compiled QRLs…';
 const disconnected = 'Disconnected from the Vite dev server. Reconnect to see compiled QRLs.';
 
 const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   const segments = useSignal<DevQrlSnapshot>();
   const history = useSignal<NoSerialize<HistoryView>>();
+  const status = useSignal(loading);
   const reset = useSignal(0);
   const clear = $(async () => {
     await clearPageHistory(getPageDataSource());
@@ -30,7 +33,7 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   });
 
   useTask$(({ track }) => {
-    if (state && track(() => state.clearPerformanceRequested)) {
+    if (state && !track(() => status.value) && track(() => state.clearPerformanceRequested)) {
       state.clearPerformanceRequested = false;
       return clear();
     }
@@ -50,7 +53,6 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
     },
     { strategy: 'document-ready' }
   );
-  const status = useSignal('Loading compiled QRLs…');
 
   useVisibleTask$(
     async ({ cleanup }) => {
@@ -92,7 +94,10 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   );
 
   return status.value ? (
-    <p role="status">{status.value}</p>
+    <>
+      <p role="status">{status.value}</p>
+      {state && status.value !== loading && <Performance state={state} />}
+    </>
   ) : (
     <QrlGraph
       development

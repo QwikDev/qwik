@@ -186,6 +186,12 @@ describe('command palette recents', () => {
     ]);
   });
 
+  test('migrates only tab IDs and keeps recent history available in the extension', () => {
+    const state = makeState({ isExtension: true });
+    const recents = resolveRecents(['tab:qrlChunks', 'action:clearPerformance'], state);
+    expect(recents.map((item) => item.id)).toEqual(['tab:performance', 'action:clearPerformance']);
+  });
+
   test('resolveRecents keeps existing results in order and drops stale ids', () => {
     const resolved = resolveRecents(
       ['tab:overview', 'component:/src/ghost.tsx', 'action:toggleTheme'],

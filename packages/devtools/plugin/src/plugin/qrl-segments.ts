@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { isAbsolute, posix, relative } from 'node:path';
+import { posix } from 'node:path';
 import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
 import { DEVTOOLS_MESSAGES, type DevQrlSegment, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
 import type { Plugin } from 'vite';
+import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
 
 type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 'extension'>;
 
@@ -11,34 +12,78 @@ export function createQrlSegments() {
   const files = new Map<string, DevQrlSegment[]>();
   const modules = new Map<string, DevQrlSegment>();
   const lookup = (id: string) => modules.get(id);
+  // Hoisted SSR renders and virtual client modules share their source file's HMR version.
   const versions = new Map<string, number>();
+  const sourceVersion = (id: string) => versions.get(id) ?? 0;
   let sessionId = '';
   let root = '';
+  let srcDir = '';
   let revision = 0;
+  let cached: DevQrlSnapshot | undefined;
   let notify: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function connect(projectRoot: string, onChange: () => void) {
-    root = projectRoot;
+  function connect(projectRoot: string, onChange?: () => void, sourceDir?: string | null) {
+    root = projectRoot.replaceAll('\\', '/');
+    srcDir = sourceDir?.replaceAll('\\', '/') ?? posix.join(root, 'src');
     sessionId = randomUUID();
+    cached = undefined;
     notify = onChange;
   }
 
   function changed() {
     revision++;
+    cached = undefined;
     timer ??= setTimeout(() => {
       timer = undefined;
       notify?.();
     }, 30);
   }
 
+  function projectFile(id: string) {
+    if (
+      !root ||
+      !/^(?:\/|[a-z]:\/)/i.test(id) ||
+      id.includes('\0') ||
+      id.includes('?') ||
+      !shouldTransformStatisticsSource(id)
+    ) {
+      return;
+    }
+    const file = posix.relative(root, id);
+    // Match the optimizer's .server.<ext> and src/**/server/** conventions.
+    const source = posix.relative(srcDir, id);
+    if (
+      !file ||
+      file === '..' ||
+      file.startsWith('../') ||
+      /\.server\.[cm]?[jt]sx?(?:$|_)/.test(file) ||
+      (!source.startsWith('../') && /(^|\/)server\//.test(source))
+    ) {
+      return;
+    }
+    return file;
+  }
+
+  function setTimingUnavailable(id: string, unavailable: boolean) {
+    const row = modules.get(id);
+    if (!row || Boolean(row.timingUnavailable) === unavailable) {
+      return;
+    }
+    if (unavailable) {
+      row.timingUnavailable = true;
+    } else {
+      delete row.timingUnavailable;
+    }
+    changed();
+  }
+
   function invalidate(id: string, timestamp?: number) {
+    if (timestamp && isSource(id)) {
+      versions.set(id, timestamp);
+    }
     for (const row of files.get(id) ?? []) {
-      const moduleId = posix.join(root, row.chunk);
-      modules.delete(moduleId);
-      if (timestamp) {
-        versions.set(moduleId, timestamp);
-      }
+      modules.delete(posix.join(root, row.chunk));
     }
     pending.delete(id);
     if (files.delete(id)) {
@@ -46,21 +91,14 @@ export function createQrlSegments() {
     }
   }
 
+  function isSource(id: string) {
+    return /\.(?:tsx?|jsx|qwik\.[cm]?js)$/i.test(id) && !!projectFile(id);
+  }
+
   function begin(id: string) {
-    if (
-      !notify ||
-      !isAbsolute(id) ||
-      !/\.(?:tsx?|jsx|qwik\.[cm]?js)$/.test(id) ||
-      id.includes('\0') ||
-      id.includes('?')
-    ) {
-      return;
+    if (notify && isSource(id)) {
+      pending.set(id, new Map());
     }
-    const file = relative(root, id).replaceAll('\\', '/');
-    if (/^(?:\.\.\/|\/|[a-z]:)|(?:^|\/)(?:node_modules|server)\/|\.server\./i.test(file)) {
-      return;
-    }
-    pending.set(id, new Map());
   }
 
   function collect(id: string, segment: Segment) {
@@ -73,13 +111,13 @@ export function createQrlSegments() {
       return;
     }
     const moduleId = posix.join(posix.dirname(id), filename);
-    const version = versions.get(moduleId);
+    const version = sourceVersion(id);
     batch.set(moduleId, {
-      source: relative(root, id).replaceAll('\\', '/'),
+      source: posix.relative(root, id),
       symbol: segment.name,
       ...(version && { version }),
       context: segment.ctxName,
-      chunk: relative(root, moduleId).replaceAll('\\', '/'),
+      chunk: posix.relative(root, moduleId),
     });
   }
 
@@ -118,6 +156,7 @@ export function createQrlSegments() {
     timer = undefined;
     notify = undefined;
     revision = 0;
+    cached = undefined;
     pending.clear();
     files.clear();
     versions.clear();
@@ -133,10 +172,9 @@ export function createQrlSegments() {
       const api: QwikVitePluginApi | undefined = plugins.find(
         (p) => p.name === 'vite-plugin-qwik'
       )?.api;
-      if (typeof api?.onSegment === 'function') {
-        connect(root, () => server.ws.send(DEVTOOLS_MESSAGES.events.qrlSegments, revision));
-        api.onSegment(collect);
-      }
+      const onChange = () => server.ws.send(DEVTOOLS_MESSAGES.events.qrlSegments, revision);
+      connect(root, api?.onSegment ? onChange : undefined, api?.getOptions?.()?.srcDir);
+      api?.onSegment?.(collect);
     },
     transform(_code, id) {
       if (this.environment.name === 'client' && pending.has(id)) {
@@ -155,12 +193,29 @@ export function createQrlSegments() {
     if (!notify) {
       return null;
     }
+    if (cached) {
+      return cached;
+    }
     // Keep the layout stable across parallel transforms and edits.
     const rows = Array.from(files.keys())
       .sort()
       .flatMap((id) => files.get(id)!);
-    return { sessionId, revision, rows };
+    cached = { sessionId, revision, rows };
+    return cached;
   }
 
-  return { plugin, lookup, begin, snapshot, connect, collect, finish, invalidate, close };
+  return {
+    plugin,
+    lookup,
+    projectFile,
+    sourceVersion,
+    setTimingUnavailable,
+    begin,
+    snapshot,
+    connect,
+    collect,
+    finish,
+    invalidate,
+    close,
+  };
 }

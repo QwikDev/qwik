@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { PluginWithDevTools } from '@vitejs/devtools-kit';
 import { ResolvedConfig, type Plugin } from 'vite';
 import { getServerFunctions } from '../rpc';
-import { createServerRpc, setViteServerContext } from '@qwik.dev/devtools/kit';
+import { createServerRpc, DEVTOOLS_IFRAME, setViteServerContext } from '@qwik.dev/devtools/kit';
 import { startPreloading } from '../npm/index';
 import updateConf from '../utils/updateConf';
 import createDebug from 'debug';
@@ -16,7 +16,7 @@ import { createVirtualModuleRegistry } from '../virtualmodules/registry';
 import { createQrlSegments } from './qrl-segments';
 
 const log = createDebug('qwik:devtools:plugin');
-const icon = 'logos:qwik-icon';
+const { base, icon } = DEVTOOLS_IFRAME;
 
 /** Core Qwik DevTools plugin */
 export function devtoolsPlugin(
@@ -130,13 +130,13 @@ export function devtoolsPlugin(
         // A host that rejects registration must not stop the dev server.
         try {
           const clientPath = fileURLToPath(new URL('../client/', import.meta.url));
-          ctx.views.hostStatic('/__qwik_devtools__/', clientPath);
+          ctx.views.hostStatic(base, clientPath);
           ctx.docks.register({
             id: 'qwik-devtools',
             title: 'Qwik',
             icon,
             type: 'iframe',
-            url: `/__qwik_devtools__/?base=${encodeURIComponent(ctx.viteConfig.base)}`,
+            url: `${base}?base=${encodeURIComponent(ctx.viteConfig.base)}`,
           });
           ctx.commands.register({
             id: 'qwik-devtools:open',

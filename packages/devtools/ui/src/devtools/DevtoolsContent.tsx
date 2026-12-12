@@ -16,6 +16,7 @@ import { QrlChunks } from '../features/QrlChunks/QrlChunks';
 import { RenderTree } from '../features/RenderTree/RenderTree';
 import { Routes } from '../features/Routes/Routes';
 import type { DevtoolsState } from './state';
+import { resolveTabId } from './tabs';
 
 interface DevtoolsContentProps {
   state: DevtoolsState;
@@ -52,7 +53,7 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
   const isExtensionMode = state.runtimeMode === 'browser-extension';
   const assetSummary = formatAssetSummary(state.assets);
 
-  switch (state.activeTab) {
+  switch (resolveTabId(state.activeTab, isExtensionMode)) {
     case 'overview':
       return (
         <TabContent>
@@ -149,15 +150,17 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
         </TabContent>
       );
     case 'performance':
+      return (
+        <TabContent>
+          <TabTitle title="Performance" q:slot="title" />
+          <Performance state={state} q:slot="content" />
+        </TabContent>
+      );
     case 'qrlChunks':
       return (
         <TabContent>
-          <TabTitle title={isExtensionMode ? 'Performance' : 'QRL Chunks'} q:slot="title" />
-          {isExtensionMode ? (
-            <Performance state={state} q:slot="content" />
-          ) : (
-            <QrlChunks state={state} q:slot="content" />
-          )}
+          <TabTitle title="QRL Chunks" q:slot="title" />
+          <QrlChunks state={state} q:slot="content" />
         </TabContent>
       );
     default:

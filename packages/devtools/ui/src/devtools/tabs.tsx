@@ -17,13 +17,25 @@ import type { DevtoolsTabId } from './state';
 export interface DevtoolsTabConfig {
   id: DevtoolsTabId;
   title: string;
+  hint?: string;
   renderIcon: () => JSXOutput;
   /** Tab requires the Vite plugin overlay and is not available in the extension. */
   viteOnly?: boolean;
 }
 
+/** Resolve stored IDs and commands to the history view supported by this host. */
+export function resolveTabId<T extends string>(
+  id: T,
+  isExtension: boolean
+): T | 'performance' | 'qrlChunks' {
+  if (id === 'performance' || id === 'qrlChunks') {
+    return isExtension ? 'performance' : 'qrlChunks';
+  }
+  return id;
+}
+
 export function isTabAvailable(tab: DevtoolsTabConfig, isExtension: boolean): boolean {
-  return isExtension ? !tab.viteOnly : tab.id !== 'performance';
+  return !(isExtension && tab.viteOnly) && resolveTabId(tab.id, isExtension) === tab.id;
 }
 
 export const devtoolsTabs: DevtoolsTabConfig[] = [
@@ -85,6 +97,7 @@ export const devtoolsTabs: DevtoolsTabConfig[] = [
   {
     id: 'qrlChunks',
     title: 'QRL Chunks',
+    hint: 'Performance',
     renderIcon: () => <IconSplit class="h-6 w-6" />,
     viteOnly: true,
   },

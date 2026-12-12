@@ -16,7 +16,7 @@ Let's keep the code healthy, the project smooth, and have some fun along the way
 
 ## Bug Triaging Process
 
-Our bug triaging process makes sure every reported issue gets the attention it deserves. We categorize, prioritize, and assign bugs to the right person to squash them quickly.
+Our bug triaging process makes sure every reported issue gets the attention it deserves. We categorize, prioritize, and assign bugs to the right person to squash them quickly. The priority labels are defined under [Priority Labels](../CONTRIBUTING.md#priority-labels).
 
 Here's how the Triage Titans handle bug reports in the Qwik repository:
 
@@ -32,14 +32,14 @@ flowchart TD
     real --NO--> intended{Is the intended\nbehaviour?}
     intended --YES--> explain[Explain and close.\nPoint to docs if needed.\nTag with\n'STATUS-3: works as expected']
     intended --NO--> open[Tag with\n'STATUS-2: requires discussion'\nand either\n'WAITING FOR: team'\n'WAITING FOR: user']
-    real --YES--> real2["1. Tag with 'STATUS-2: team is working on this'\n2. Add related feature label if\napplicable (e.g. 'COMP: runtime')\n3. Add priority labels (see below)"]
-    real2 --> unusable{Does the\nbug make Qwik\nunusable?}
-    unusable --YES--> maj{Does the bug\naffect the majority\nof Qwik users?}
-    maj --YES--> P4[P4: urgent]
-    maj --NO--> P3[P3: important]
-    unusable --NO--> workarounds{Are there\nworkarounds for\nthe bug?}
-    workarounds --NO--> P2[P2: minor]
-    workarounds --YES--> P1[P1: nice to have / fix]
+    real --YES--> real2["1. Tag with 'STATUS-2: team is working on this'\n2. Add related feature label if\napplicable (e.g. 'COMP: runtime')\n3. Add a priority label (see below)"]
+    real2 --> design{Does the fix need\na careful design decision\nfrom the team?}
+    design --YES--> P1[P1: critical]
+    design --NO--> severe{Regression, crash,\ndata loss, security,\nno workaround, or\nmany users hit it?}
+    severe --YES--> P2[P2: important]
+    severe --NO--> small{Typo, cosmetic\nor nice to have?}
+    small --YES--> P4[P4: nice to have]
+    small --NO--> P3[P3: minor]
 ```
 
 ---

@@ -58,22 +58,9 @@ that fixes a `P1`, `P2` or `v2 GA` issue takes over that issue's card on the pro
 ## Assignee And Priority
 
 Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and give each PR exactly one priority label, checked each time they update the
-description:
-
-- `P1` (critical, not necessarily urgent): other maintainers must review it carefully. A rework of
-  a core mechanism or of the architecture with a high risk of bugs or of breaking current APIs
-  (scheduling, HTML streaming, Catch and Pending boundaries, signals and computeds, qwikloader,
-  preloader, routeLoaders and server functions), a `major` changeset, or a large change in one of
-  those areas.
-- `P2` (important): matters, with a normal review. A `minor` changeset, or 2000+ added or removed
-  lines of lower-risk code such as tooling, lockfile and generated files aside.
-- `P3`: any other fix or feature, including a small fix in one of those areas.
-- `P4`: small stuff: docs, chores, typos.
-
-`P1` and `P2` put the PR on the project board. A PR that fixes an open `P1`, `P2` or `v2 GA` issue
-joins the board whatever its own label, unless it comes from a fork. Other contributors skip both
-steps.
+`--assignee @me` and give each PR exactly one priority label from the PR lines of Priority Labels
+in `CONTRIBUTING.md`. They check it each time they update the description. Other contributors skip
+both steps.
 
 ## Issues
 

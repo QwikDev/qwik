@@ -50,7 +50,7 @@ Before releasing, we merge `main` into a release branch, for testing purposes.
 
 ### Picking an issue
 
-The issues marked with [_Good first issue_](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good starting point to familiarize yourself with the project.
+Issues labeled [`good first issue`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good starting point to get to know the project, and issues labeled [`PR welcomed`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22PR+welcomed%22) are ones we'd like the community to take on.
 
 Start with [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4) issues: they're smaller, and easier for us to review and merge. `P1` and `P2` issues usually need a design discussion with the team first.
 
@@ -147,9 +147,9 @@ For your convenience, we prepared a video tutorial that covers the process of ad
 
 ## Local development
 
-You need [Node](https://nodejs.org) 22.18+ (`.nvmrc` pins 24) and [pnpm](https://pnpm.io/installation) 11.22+. Then run `pnpm install` in the project root.
+You need [Node](https://nodejs.org) 22.18+ (`.nvmrc` pins 24) and [pnpm](https://pnpm.io/installation) 11.22+. Then run `pnpm install` in the project root, and do a [full build](#full-build).
 
-That's all most work needs, agents included. The Rust toolchain is only needed for the Rust optimizer: see [Rust optimizer build](#rust-optimizer-build).
+That's all most work needs, agents included. The Rust toolchain is only needed for the Rust optimizer.
 
 ### Optional: Nix
 
@@ -168,24 +168,9 @@ is a symlink to that folder for Claude Code. Edit these files by hand; nothing i
 On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you
 clone, so the `.claude/skills` symlink works.
 
----
-
-## Building and testing
-
-Start with a full build:
-
-```shell
-pnpm build.full
-```
-
-This builds every JavaScript package with the TypeScript optimizer and does not need Rust. If you want to work on the Rust optimizer, see [Rust optimizer build](#rust-optimizer-build).
-
-> [!NOTE]
-> After running `build.full`, you may see Git diffs for API-related files and `JSXNode`. You should run the `api.update` script to resolve them.
-
 ### Full build
 
-It will build **everything** except the Rust optimizer bindings.
+Start with a full build. It builds **everything** with the TypeScript optimizer, so it doesn't need Rust; only the Rust optimizer bindings are left out (see [Rust optimizer build](#rust-optimizer-build)).
 
 - Builds each submodule
 - Generates bundled `.d.ts` files for each submodule with [API Extractor](https://api-extractor.com/)
@@ -198,6 +183,9 @@ pnpm build.full
 ```
 
 The build output will be written to `packages/qwik/dist`, which will be the directory that is published to [@qwik.dev/core](https://www.npmjs.com/package/@qwik.dev/core).
+
+> [!NOTE]
+> After running `build.full`, you may see Git diffs for API-related files and `JSXNode`. Run `pnpm api.update` to resolve them.
 
 ### Fast build
 

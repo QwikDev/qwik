@@ -120,37 +120,6 @@ This builds every JavaScript package with the TypeScript optimizer and does not 
 > [!NOTE]
 > After running `build.full`, you may see Git diffs for API-related files and `JSXNode`. You should run the `api.update` script to resolve them.
 
-### Fast build
-
-After a full build, rebuild Qwik and Qwik Router in dev mode, types included, after each change:
-
-```shell
-pnpm build.core.dev
-```
-
-`pnpm build.core` does a production build of Qwik and Qwik Router instead. Once `build.full` has run, it's usually enough to run the docs site.
-
-### Custom build
-
-Once you have done a full build, the types are built, and you can build just the code you're working on. For qwik and qwik-router, you can do very fast rebuilds with
-
-```shell
-pnpm build --dev --qwik --qwikrouter
-```
-
-The `--dev` flag skips type checking and generating.
-
-You can run `pnpm build` without parameters to see which flags are available. Notable:
-
-- `--tsc`: build types
-- `--api`: build API docs and type bundles. Requires `--tsc` to have run.
-- `--build`: Qwik (you'll probably also need `--dev`)
-- `--qwikrouter`: Qwik Router (you'll probably also need `--dev`)
-- `--qwikreact`: Qwik React
-- `--eslint`: Eslint plugin
-
-E.g. to build only the React integration, you'd run `pnpm build --qwikreact`.
-
 ### Full build
 
 It will build **everything** except the Rust optimizer bindings.
@@ -166,6 +135,16 @@ pnpm build.full
 ```
 
 The build output will be written to `packages/qwik/dist`, which will be the directory that is published to [@qwik.dev/core](https://www.npmjs.com/package/@qwik.dev/core).
+
+### Fast build
+
+After a full build, rebuild Qwik and Qwik Router in dev mode, types included, after each change:
+
+```shell
+pnpm build.core.dev
+```
+
+`pnpm build.core` does a production build of Qwik and Qwik Router instead. Once `build.full` has run, it's usually enough to run the docs site.
 
 ### Rust optimizer build
 
@@ -331,19 +310,3 @@ This will ask you which packages should be included in the changeset, and if the
 For your convenience, we prepared a video tutorial that covers the process of adding a changeset:
 
 [📽 TUTORIAL: Adding a changeset](https://go.screenpal.com/watch/cZivIcVPJQV)
-
-## PR merging (maintainers)
-
-Make sure the PR follows all the guidelines in this document. Once you think the PR is good to merge, if the commits are "nice", you can merge the PR. If not, squash the PR.
-
-In case the PR is stuck waiting for the original author to apply a trivial
-change (a typo, capitalization change, etc.) and the author allowed the members
-to modify the PR, consider applying it yourself (or commit the existing review
-suggestion). You should pay extra attention to make sure the addition doesn't go
-against the idea of the original PR and would not be opposed by the author.
-
-## Releasing (maintainers)
-
-Merge the "version" PR, that is automatically created when a PR with a changeset is merged. You can first edit the files it created to get a nicer changelog.
-
-Once CI passes, the GitHub Action will publish the new version to NPM.

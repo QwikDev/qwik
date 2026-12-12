@@ -57,6 +57,24 @@ test('a later component setup keeps the recorded server render', () => {
   ]);
 });
 
+test('an old async server render cannot overwrite the new HMR snapshot', async () => {
+  let time = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const wrap = installRuntime();
+  const old = wrap(async () => 'before', symbol, path)();
+  time = 2;
+  wrap(() => (time += 3), symbol, path, 'component$', 42)();
+  time = 10;
+  await old;
+  expect(store[keys.ssrPerfStoreKey]).toEqual([
+    expect.objectContaining({ version: 42, duration: 3, ssrCount: 1 }),
+  ]);
+
+  // A Vite restart in the same process resets source versions to zero.
+  installRuntime()(() => 'restart', symbol, path)();
+  expect(store[keys.ssrPerfStoreKey]).toEqual([expect.objectContaining({ version: 0 })]);
+});
+
 function client(limit?: number) {
   const postMessage = vi.fn();
   const dispatchEvent = vi.fn();

@@ -420,8 +420,12 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     const counts = (store[options.ssrPerfCountKey] ??= Object.create(null));
     const key = entry.viteId || entry.component;
     const index = (indices[key] ??= entries.length);
-    const id =
-      entries[index]?.id ?? (store[options.ssrPerfIdKey] = (store[options.ssrPerfIdKey] || 0) + 1);
+    const latest = entries[index];
+    // Ignore in-flight renders from before an update. A Vite restart can reset versions to zero.
+    if (latest && latest.version !== entry.version && latest.start > entry.start) {
+      return;
+    }
+    const id = latest?.id ?? (store[options.ssrPerfIdKey] = (store[options.ssrPerfIdKey] || 0) + 1);
     const renderCount = (counts[key] = (counts[key] || 0) + 1);
     entries[index] = { ...entry, id, renderCount, ssrCount: renderCount };
   };

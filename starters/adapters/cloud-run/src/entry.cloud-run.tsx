@@ -50,9 +50,6 @@ const DEFAULT_HEADERS = {
 
 const { router, staticFile } = createQwikRouter({
   render,
-  static: {
-    cacheControl: "public, max-age=31536000, immutable",
-  },
   getOrigin(req) {
     // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-Proto
     const protocol = req.headers["x-forwarded-proto"] ?? "http";
@@ -102,7 +99,24 @@ server.on("request", (req, res) => {
     res.setHeader(...header);
   }
 
+  let pathname: string;
+  try {
+    pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    pathname = "";
+  }
+  const base = import.meta.env.BASE_URL;
+  const cacheImmutable =
+    pathname.startsWith(`${base}build/`) ||
+    pathname.startsWith(`${base}assets/`) ||
+    /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname);
+  if (cacheImmutable) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  }
   staticFile(req, res, () => {
+    if (cacheImmutable && !res.headersSent) {
+      res.removeHeader("Cache-Control");
+    }
     router(req, res, () => {});
   });
 });

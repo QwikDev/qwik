@@ -37,6 +37,8 @@ Maintainers give each issue and PR one priority label. `P1` and `P2` items go on
 
 A PR from a branch of this repo that fixes an open `P1`, `P2` or `v2 GA` issue joins the board whatever its own label.
 
+The board's columns move on their own from each item's state, so a card moved by hand goes back on the item's next change. The one exception is **Blocked**: set it by hand, and the card stays there until it leaves the board or its PR merges. The board holds only issues and PRs, no draft notes.
+
 ### `P1` and `P2` work from outside the core team
 
 For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, give a minimal reproduction (only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.

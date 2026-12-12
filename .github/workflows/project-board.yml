@@ -160,7 +160,8 @@ jobs:
                 return;
               }
               const placed = existing && !existing.isArchived;
-              const statusRight = placed && existing.status?.name === place.column;
+              const blockedByHand = existing?.status?.name === 'Blocked' && place.column !== 'Done';
+              const statusRight = placed && (existing.status?.name === place.column || blockedByHand);
               const priorityRight = placed && existing.priority?.name === place.priority;
               if (statusRight && priorityRight) return;
               let itemId = existing?.id;

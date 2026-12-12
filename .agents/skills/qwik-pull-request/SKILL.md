@@ -66,9 +66,23 @@ both steps.
 
 When the user has no write access and the change would be `P1` or `P2` by the PR lines of Priority
 Labels in `CONTRIBUTING.md`, warn them before opening the PR: the team will likely close or redo it.
-Offer to draft an issue instead with the bug template: the problem space, the current state, a
-minimal reproduction holding only the code needed to reproduce the problem, in full, and your
-priority guess in its "Priority you'd give it" field. Open the PR only if the user still wants it.
+Offer to draft an issue instead, titled `[🐞] …`. `gh issue create` can't fill in the bug form, so
+write the body with the form's headings, in this order:
+
+```md
+### Area
+### Versions
+### Problem
+### Current and expected behavior
+### Minimal reproduction
+### Priority you'd give it
+### Will you open a PR?
+### Environment
+```
+
+Under them go the problem space, the current state, a minimal reproduction holding only the code
+needed to reproduce the problem, in full, and your priority guess. Open the PR only if the user
+still wants it.
 
 ## Issues
 

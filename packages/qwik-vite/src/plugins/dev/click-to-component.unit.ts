@@ -247,9 +247,10 @@ describe('click-to-component client script', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  test('clears the progress cursor when fetch rejects and skips data-qwik-inspector="false"', async () => {
+  test('clears the progress cursor when fetch rejects and does not cancel clicks on data-qwik-inspector="false"', async () => {
     const { dispatch, fetchSpy, createInspectTarget, bodyStyle } = mountClickToComponent();
-    dispatch('click', { target: createInspectTarget('false'), altKey: true });
+    const skippedEvent = dispatch('click', { target: createInspectTarget('false'), altKey: true });
+    expect(skippedEvent.defaultPrevented).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
 
     fetchSpy.mockRejectedValueOnce(new Error('network down'));
@@ -257,6 +258,20 @@ describe('click-to-component client script', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(bodyStyle.has('cursor')).toBe(false);
+  });
+
+  test('supports consecutive clicks while a combined non-modifier hotkey remains held', () => {
+    const { dispatch, fetchSpy, createInspectTarget } = mountClickToComponent({
+      hotKeys: ['Alt', 'KeyE'],
+    });
+    const first = createInspectTarget('/src/a.tsx:1:1');
+    const second = createInspectTarget('/src/b.tsx:2:2');
+
+    dispatch('keydown', { code: 'KeyE', altKey: true });
+    dispatch('click', { target: first, altKey: true });
+    dispatch('click', { target: second, altKey: true });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   test('encodes #, ?, and bare % in paths without double-encoding existing percent escapes', () => {

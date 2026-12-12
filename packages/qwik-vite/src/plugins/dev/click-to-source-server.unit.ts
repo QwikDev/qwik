@@ -442,6 +442,42 @@ describe('getClickToSourceServer', () => {
     }
   });
 
+  test('returns 500 and clears throttle when launchEditor throws synchronously', async () => {
+    const { rootDir, srcDir, rootFile } = createFixture();
+    const launchEditor = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('editor crashed');
+      })
+      .mockImplementationOnce(() => {});
+    const handler = getClickToSourceServer(
+      { config: { root: rootDir, base: '/' } } as any,
+      sys,
+      rootDir,
+      srcDir,
+      { launchEditor, throttleMs: 500 }
+    );
+
+    const firstRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
+      firstRes as any,
+      vi.fn()
+    );
+    expect(firstRes.statusCode).toBe(500);
+
+    // Immediate retry succeeds because the failed attempt cleared the throttle.
+    const secondRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
+      secondRes as any,
+      vi.fn()
+    );
+    expect(secondRes.statusCode).toBe(200);
+    expect(launchEditor).toHaveBeenCalledTimes(2);
+    expect(launchEditor).toHaveBeenLastCalledWith(`${path.resolve(rootFile)}:1:1`);
+  });
+
   test('rejects path traversal and files outside allowed roots with 403', async () => {
     const { rootDir, srcDir, outsideFile } = createFixture();
     const launchEditor = vi.fn();
@@ -535,7 +571,11 @@ describe('getClickToSourceServer', () => {
       expect(res.headers.get('cache-control')).toBe('no-store');
       expect(await res.text()).toBe('opening in editor');
       expect(mockedLaunchEditor).toHaveBeenCalledTimes(1);
-      expect(mockedLaunchEditor).toHaveBeenCalledWith(`${path.resolve(rootFile)}:1:29`);
+      expect(mockedLaunchEditor).toHaveBeenCalledWith(
+        `${path.resolve(rootFile)}:1:29`,
+        undefined,
+        expect.any(Function)
+      );
 
       // GET does not launch editor or leak raw source code
       const getRes = await fetch(`${origin}/src/root.tsx?editor:1:29`);

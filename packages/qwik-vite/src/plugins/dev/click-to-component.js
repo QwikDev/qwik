@@ -93,38 +93,35 @@ if (typeof document !== 'undefined') {
       (event) => {
         if (isActive(event)) {
           const target = findContainer(event.target);
-          if (target) {
-            window.__qwik_inspector_state.pressedKeys.clear();
+          const inspectUrl = target && target.getAttribute(inspectAttribute);
+          if (inspectUrl && inspectUrl !== 'false') {
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation();
-            const inspectUrl = target.getAttribute(inspectAttribute);
-            if (inspectUrl && inspectUrl !== 'false') {
-              body.style.setProperty('cursor', 'progress');
-              const match = inspectUrl.match(/^(.*?)(:\d+(:\d+)?)?$/);
-              if (match) {
-                const [, filePath, location] = match;
-                const rawPath = filePath.replace(/\\/g, '/');
-                const normalizedPath = /^[a-zA-Z]:\//.test(rawPath)
-                  ? `/@fs/${rawPath}`
-                  : rawPath.startsWith('/')
-                    ? rawPath
-                    : `/${rawPath}`;
-                const encodedPath = normalizedPath
-                  .replace(/%(?![0-9a-fA-F]{2})/g, '%25')
-                  .replace(/#/g, '%23')
-                  .replace(/\?/g, '%3F');
-                fetch(`${base}${encodedPath}?editor${location || ''}`, {
-                  method: 'POST',
-                  cache: 'no-cache',
-                })
-                  .catch(() => {})
-                  .finally(() => {
-                    body.style.removeProperty('cursor');
-                  });
-              } else {
-                body.style.removeProperty('cursor');
-              }
+            body.style.setProperty('cursor', 'progress');
+            const match = inspectUrl.match(/^(.*?)(:\d+(:\d+)?)?$/);
+            if (match) {
+              const [, filePath, location] = match;
+              const rawPath = filePath.replace(/\\/g, '/');
+              const normalizedPath = /^[a-zA-Z]:\//.test(rawPath)
+                ? `/@fs/${rawPath}`
+                : rawPath.startsWith('/')
+                  ? rawPath
+                  : `/${rawPath}`;
+              const encodedPath = normalizedPath
+                .replace(/%(?![0-9a-fA-F]{2})/g, '%25')
+                .replace(/#/g, '%23')
+                .replace(/\?/g, '%3F');
+              fetch(`${base}${encodedPath}?editor${location || ''}`, {
+                method: 'POST',
+                cache: 'no-cache',
+              })
+                .catch(() => {})
+                .finally(() => {
+                  body.style.removeProperty('cursor');
+                });
+            } else {
+              body.style.removeProperty('cursor');
             }
           }
         }
@@ -137,8 +134,8 @@ if (typeof document !== 'undefined') {
       (event) => {
         if (isActive(event)) {
           const target = findContainer(event.target);
-          if (target) {
-            window.__qwik_inspector_state.pressedKeys.clear();
+          const inspectUrl = target && target.getAttribute(inspectAttribute);
+          if (inspectUrl && inspectUrl !== 'false') {
             event.preventDefault();
           }
         }

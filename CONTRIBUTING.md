@@ -54,7 +54,7 @@ The issues marked with [_Good first issue_](https://github.com/QwikDev/qwik/issu
 
 Start with [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4) issues: they're smaller, and easier for us to review and merge. `P1` and `P2` issues usually need a design discussion with the team first.
 
-Before solving the problem, please check with the maintainers that the issue is still relevant. Feel free to leave a comment on the issue to show your intention to work on it and prevent other people from unintentionally duplicating your effort.
+Before solving the problem, please check with the maintainers that the issue is still relevant. Feel free to leave a comment on the issue, or reach out in the #contributors channel on [Discord](https://qwik.dev/chat), to communicate your intention to work on it and prevent other people from unintentionally duplicating your effort.
 
 ### Sending a Pull Request
 

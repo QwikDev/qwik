@@ -105,12 +105,6 @@ is a symlink to that folder for Claude Code. Edit these files by hand; nothing i
 On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you
 clone, so the `.claude/skills` symlink works.
 
-If you ran Ruler in this checkout before, delete its old Codex skills once:
-
-```sh
-rm -rf .codex/skills
-```
-
 ---
 
 ## Development

@@ -56,7 +56,27 @@ The dock's page panels require a same-origin embedded application page. Standalo
 windows and cross-origin frames are not supported. The dock uses the Vite server's
 `/__qwik_devtools__/` path for its own assets, independently of the application's base.
 
-## QRL Chunks build report
+## QRL Chunks
+
+In development, open **QRL Chunks** in Qwik DevTools and select a client build's
+`q-manifest.json`. If you customized the sidebar, look under **More tools**.
+**Build Analysis** still opens the bundle visualizer.
+
+The project graph shows each source and output once. The number on a line counts
+the QRLs that connect the two files. A shared chunk contains QRLs from more than
+one source. **Size** is the manifest's code length for the entire chunk.
+
+- Search by file path, symbol or context such as `onClick$`. Use **Shared only**
+  to find shared outputs, or sort the chunks by size.
+- Drag to pan and use the wheel or zoom buttons to change the scale.
+- Select a source file to see its outputs, or a chunk to see all its sources.
+  Select a QRL to highlight its path. **Back to project** restores your filters,
+  zoom and position.
+
+The graph covers QRLs with a source, mapping and chunk size in the manifest.
+It does not measure individual functions or show every imported module.
+
+### Static build report
 
 Enable static Vite DevTools output in your Vite config alongside `qwikDevtools()`:
 
@@ -67,9 +87,8 @@ devtools: {
 ```
 
 Run `vite build`, serve the output directory with a static file server, and open
-`/__devtools/` on the static server. Serve the report at the origin root. Select **QRL Chunks** to see the source file,
-QRL symbol, output chunk, and chunk size from the client build's manifest. Several symbols
-can share the same chunk. The size is the manifest's code length for the whole chunk.
+`/__devtools/` at the origin root. Select **QRL Chunks** to see the same graph
+with the client build's data already loaded.
 
 If Vite DevTools fails while setting up a built-in panel, set `builtinDevTools: false`
 for the build to generate a report with only the Qwik panel.

@@ -38,11 +38,15 @@ export const DevtoolsSidebar = component$<DevtoolsSidebarProps>(({ state }) => {
 
   return (
     <div class="glass-bg border-glass-border shadow-r flex h-full w-16 flex-col items-center justify-start gap-3 border-r p-3 md:w-20">
-      {getVisibleTabs(state.visibleTabIds, state.runtimeMode === 'browser-extension').map((tab) => (
-        <Tab key={tab.id} state={state} id={tab.id} title={tab.title}>
-          {tab.renderIcon()}
-        </Tab>
-      ))}
+      <div class="custom-scrollbar -mx-3 flex min-h-0 flex-col items-center gap-3 self-stretch overflow-y-auto *:shrink-0">
+        {getVisibleTabs(state.visibleTabIds, state.runtimeMode === 'browser-extension').map(
+          (tab) => (
+            <Tab key={tab.id} state={state} id={tab.id} title={tab.title}>
+              {tab.renderIcon()}
+            </Tab>
+          )
+        )}
+      </div>
 
       <div class="mt-auto flex flex-col items-center gap-2">
         {moreTabs.length > 0 && (

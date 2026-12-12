@@ -19,6 +19,26 @@ test('rejects JSON without a Qwik manifest structure', () => {
   expect(() => readQrlChunks('{"mapping": []}')).toThrow();
 });
 
+test('skips unmapped symbols and invalid chunk sizes while keeping zero-length chunks', () => {
+  const rows = readQrlChunks(
+    JSON.stringify({
+      mapping: {
+        valid: 'empty.js',
+        noSource: 'empty.js',
+        missing: 'unknown.js',
+        invalid: 'bad.js',
+      },
+      symbols: {
+        valid: { origin: 'cart.tsx' },
+        missing: { origin: 'cart.tsx' },
+        invalid: { origin: 'cart.tsx' },
+      },
+      bundles: { 'empty.js': { size: 0 }, 'bad.js': { size: -1 } },
+    })
+  );
+  expect(rows).toEqual([{ source: 'cart.tsx', symbol: 'valid', chunk: 'empty.js', size: 0 }]);
+});
+
 test('groups each source file and shows a shared chunk once per file', () => {
   expect(
     groupQrlChunks([

@@ -1,4 +1,3 @@
-import { QrlChunks } from '../features/BuildAnalysis/QrlChunks';
 import { component$ } from '@qwik.dev/core';
 import type { AssetInfo } from '@qwik.dev/devtools/kit';
 import { IconMonitor, QwikLogo } from '../components/Icons/Icons';
@@ -13,6 +12,7 @@ import { Overview } from '../features/Overview/Overview';
 import { Packages } from '../features/Packages/Packages';
 import { Performance } from '../features/Performance/Performance';
 import { Preloads } from '../features/Preloads/Preloads';
+import { QrlChunks } from '../features/QrlChunks/QrlChunks';
 import { RenderTree } from '../features/RenderTree/RenderTree';
 import { Routes } from '../features/Routes/Routes';
 import type { DevtoolsState } from './state';
@@ -147,17 +147,22 @@ export const DevtoolsContent = component$<DevtoolsContentProps>(({ state }) => {
     case 'buildAnalysis':
       return (
         <TabContent>
+          <TabTitle title="Build Analysis" q:slot="title" />
+          {isExtensionMode ? (
+            <ViteOnlyPlaceholder feature="Build Analysis" q:slot="content" />
+          ) : (
+            <BuildAnalysis q:slot="content" />
+          )}
+        </TabContent>
+      );
+    case 'qrlChunks':
+      return (
+        <TabContent>
           <TabTitle title="QRL Chunks" q:slot="title" />
           {isExtensionMode ? (
             <ViteOnlyPlaceholder feature="QRL Chunks" q:slot="content" />
           ) : (
-            <div q:slot="content" class="flex min-h-0 flex-col gap-4 overflow-auto">
-              <QrlChunks />
-              <details>
-                <summary>Build Analysis report</summary>
-                <BuildAnalysis />
-              </details>
-            </div>
+            <QrlChunks q:slot="content" />
           )}
         </TabContent>
       );

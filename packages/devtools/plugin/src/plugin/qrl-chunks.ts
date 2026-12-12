@@ -4,7 +4,7 @@ import {
   QRL_CHUNKS_RPC,
   readQrlChunks,
   type QrlChunk,
-} from '../../../ui/src/features/BuildAnalysis/qrl-chunks';
+} from '../../../ui/src/features/QrlChunks/qrl-chunks';
 
 export function qrlChunksPlugin(): PluginWithDevTools {
   let enabled = false;

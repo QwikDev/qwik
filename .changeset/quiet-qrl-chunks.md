@@ -2,4 +2,4 @@
 '@qwik.dev/devtools': minor
 ---
 
-show which output chunk contains each qrl from a qwik build manifest
+explore how QRLs split across output chunks and trace shared chunks back to their sources in the QRL Chunks tab and static build report.

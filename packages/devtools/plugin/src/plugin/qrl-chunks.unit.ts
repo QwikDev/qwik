@@ -12,6 +12,13 @@ test('exports only the QRL rows from the current client output', () => {
     rpc: { register },
   };
   Reflect.apply(plugin.devtools!.setup, undefined, [context]);
+  expect(context.docks.register).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: 'qwik-devtools:qrl-chunks',
+      title: 'QRL Chunks',
+      url: '/__qwik_devtools__/?view=qrl-chunks',
+    })
+  );
   const collect = plugin.generateBundle;
   if (!collect || typeof collect === 'function') {
     throw new Error('Expected an ordered output hook');

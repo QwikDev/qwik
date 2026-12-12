@@ -18,6 +18,19 @@ describe('sidebar tabs model', () => {
     expect(getDefaultVisibleTabIds()).toEqual(registryIds);
   });
 
+  test('Build Analysis and QRL Chunks have separate tabs in Vite DevTools', () => {
+    const ids = getDefaultVisibleTabIds();
+    expect(getVisibleTabs(ids, false)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'buildAnalysis', title: 'Build Analysis' }),
+        expect.objectContaining({ id: 'qrlChunks', title: 'QRL Chunks' }),
+      ])
+    );
+    const extension = getVisibleTabs(ids, true).map((tab) => tab.id);
+    expect(extension).not.toContain('buildAnalysis');
+    expect(extension).not.toContain('qrlChunks');
+  });
+
   test('getDefaultVisibleTabIds returns a fresh array each call', () => {
     const first = getDefaultVisibleTabIds();
     first.pop();

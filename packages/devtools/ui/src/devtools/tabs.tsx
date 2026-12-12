@@ -10,6 +10,7 @@ import {
   IconFolderTree,
   IconMegaphoneMini,
   IconPhotoOutline,
+  IconSplit,
 } from '../components/Icons/Icons';
 import type { DevtoolsTabId } from './state';
 
@@ -73,8 +74,14 @@ export const devtoolsTabs: DevtoolsTabConfig[] = [
   },
   {
     id: 'buildAnalysis',
-    title: 'QRL Chunks',
+    title: 'Build Analysis',
     renderIcon: () => <IconChartBarOutline class="h-6 w-6" />,
+    viteOnly: true,
+  },
+  {
+    id: 'qrlChunks',
+    title: 'QRL Chunks',
+    renderIcon: () => <IconSplit class="h-6 w-6" />,
     viteOnly: true,
   },
 ];

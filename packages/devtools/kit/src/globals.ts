@@ -7,7 +7,9 @@ interface EventEmitter {
   send: (name: string, ...args: any[]) => void;
 }
 
-export interface ViteClientContext extends EventEmitter {}
+export interface ViteClientContext extends EventEmitter {
+  off?: (name: string, handler: (data: any) => void) => void;
+}
 export type ViteServerContext = ViteDevServer;
 
 export const CLIENT_CTX = '__qwik_client_ctx__';

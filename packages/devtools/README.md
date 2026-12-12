@@ -58,23 +58,22 @@ windows and cross-origin frames are not supported. The dock uses the Vite server
 
 ## QRL Chunks
 
-In development, open **QRL Chunks** in Qwik DevTools and select a client build's
-`q-manifest.json`. If you customized the sidebar, look under **More tools**.
+Run the development server, visit a page and open **QRL Chunks** in Qwik DevTools.
+If you customized the sidebar, look under **More tools**.
 **Build Analysis** still opens the bundle visualizer.
 
-The project graph shows each source and output once. The number on a line counts
-the QRLs that connect the two files. A shared chunk contains QRLs from more than
-one source. **Size** is the manifest's code length for the entire chunk.
+The graph connects source files, QRLs and development modules. It includes application
+files Vite has compiled for the client during this server session, including prefetched
+modules and requests from other tabs. Opening the graph reads the existing results
+without scanning the project or starting a build. Navigate or edit a file to see the
+graph update as Vite compiles more modules. Restarting the server clears the graph.
+Compilation alone cannot tell you whether a handler ran.
 
-- Search by file path, symbol or context such as `onClick$`. Use **Shared only**
-  to find shared outputs, or sort the chunks by size.
+- Search by file path, symbol or context such as `onClick$`.
 - Drag to pan and use the wheel or zoom buttons to change the scale.
-- Select a source file to see its outputs, or a chunk to see all its sources.
+- Select a source file to see its modules, or a module to trace its source.
   Select a QRL to highlight its path. **Back to project** restores your filters,
   zoom and position.
-
-The graph covers QRLs with a source, mapping and chunk size in the manifest.
-It does not measure individual functions or show every imported module.
 
 ### Static build report
 
@@ -87,8 +86,12 @@ devtools: {
 ```
 
 Run `vite build`, serve the output directory with a static file server, and open
-`/__devtools/` at the origin root. Select **QRL Chunks** to see the same graph
-with the client build's data already loaded.
+`/__devtools/` at the origin root. Select **QRL Chunks** to trace QRLs to their
+final output chunks using the client build's `q-manifest.json`.
+
+The number on a line counts QRLs connecting one source to one output. Use
+**Shared only** to find chunks containing QRLs from multiple sources.
+**Size** sorts by the manifest's code length for the entire output chunk.
 
 If Vite DevTools fails while setting up a built-in panel, set `builtinDevTools: false`
 for the build to generate a report with only the Qwik panel.

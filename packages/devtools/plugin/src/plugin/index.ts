@@ -3,6 +3,7 @@ import VueInspector from 'vite-plugin-inspect';
 import { createBuildAnalysisPlugins } from '../build-analysis';
 import { devtoolsPlugin } from './devtools';
 import { qrlChunksPlugin } from './qrl-chunks';
+import { createQrlSegments } from './qrl-segments';
 import { statisticsPlugin } from './statistics';
 import type { QwikDevtoolsOptions } from '../virtualmodules/virtualModules';
 
@@ -12,8 +13,10 @@ export type { QwikDevtoolsOptions } from '../virtualmodules/virtualModules';
 
 /** Main entry: combines all devtools plugins */
 export function qwikDevtools(opts: QwikDevtoolsOptions = {}): Plugin[] {
+  const segments = createQrlSegments();
   return [
-    devtoolsPlugin(opts),
+    devtoolsPlugin(opts, segments),
+    segments.plugin,
     { ...VueInspector(), apply: 'serve' },
     statisticsPlugin(),
     qrlChunksPlugin(),

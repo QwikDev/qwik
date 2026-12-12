@@ -84,6 +84,18 @@ export interface BuildAnalysisRunResult {
   error?: string;
 }
 
+export interface DevQrlSegment {
+  source: string;
+  symbol: string;
+  context: string;
+  chunk: string;
+}
+
+export interface DevQrlSnapshot {
+  revision: number;
+  rows: DevQrlSegment[];
+}
+
 export interface ModuleLookupResult {
   pathId: string;
   modules: any;
@@ -108,6 +120,7 @@ export interface ServerFunctions {
   ) => Promise<DependencyOperationResult>;
   updatePackage: (packageName: string) => Promise<DependencyOperationResult>;
   getBuildAnalysisStatus: () => Promise<BuildAnalysisStatus>;
+  getQrlSegments: () => Promise<DevQrlSnapshot | null>;
   buildBuildAnalysisReport: () => Promise<BuildAnalysisRunResult>;
   getModulesByPathIds: (pathIds: string | string[]) => Promise<ModuleLookupResult[]>;
   parseQwikCode: (code: string) => Promise<ParsedQwikCodeResult>;

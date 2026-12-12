@@ -9,6 +9,14 @@ const rows = [
 ];
 
 describe('QRL project graph', () => {
+  test('keeps a development module without a synthetic size', () => {
+    const graph = buildQrlGraph([
+      { source: 'cart.tsx', symbol: 'Cart_click', chunk: 'cart.tsx_Cart_click.js' },
+    ]);
+    expect(graph.chunks[0].size).toBeUndefined();
+    expect(graph.shared).toBe(0);
+    expect(graph.total).toBe(1);
+  });
   test('combines multiple symbols in a single path and counts each output once', () => {
     const graph = buildQrlGraph(rows);
     expect(graph.sources.map((node) => node.name)).toEqual(['cart.tsx', 'header.tsx']);

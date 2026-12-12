@@ -1,6 +1,7 @@
 import { createDOM } from '@qwik.dev/core/testing';
 import { describe, expect, test } from 'vitest';
 import { QrlChunks } from './QrlChunks';
+import { QrlGraph } from './QrlGraph';
 
 const report = [
   { source: 'cart.tsx', symbol: 'add', chunk: 'shared.js', size: 100 },
@@ -10,6 +11,43 @@ const report = [
 ];
 
 describe('QRL Chunks', () => {
+  test('prompts the developer to visit a page when no client modules have compiled', async () => {
+    const { render, screen } = await createDOM();
+    await render(<QrlGraph development rows={[]} />);
+    expect(screen.querySelector('[role=status]')?.textContent).toContain('Visit a page');
+    expect(screen.querySelector('.qrl-path')).toBeFalsy();
+  });
+
+  test('opens in development without a file chooser or build controls', async () => {
+    const { render, screen } = await createDOM();
+    await render(<QrlChunks />);
+    expect(screen.querySelector('input[type=file]')).toBeFalsy();
+    expect(screen.querySelector('[role=status]')).toBeTruthy();
+  });
+
+  test('traces development modules by context without implying a production size', async () => {
+    const { render, screen, userEvent } = await createDOM();
+    const source = 'src/shop/<cart>.tsx';
+    const chunk = 'src/shop/cart.tsx_Cart_click_mlxHwcjTuME.js';
+    await render(
+      <QrlGraph
+        development
+        rows={[{ source, chunk, symbol: 'Cart_click_mlxHwcjTuME', context: 'onClick$' }]}
+      />
+    );
+    expect(screen.querySelector('.qrl-head')?.textContent).toContain('Dev module');
+    expect(screen.querySelector('.qrl-path button')?.textContent).toContain('onClick$');
+    expect(screen.querySelector('.qrl-path button')?.textContent).toContain('mlxHwcjTuME');
+    expect(screen.querySelector('cart')).toBeFalsy();
+    expect(screen.querySelector('.qrl-source')?.getAttribute('title')).toBe(source);
+    expect(screen.querySelector('.qrl-chunk')?.getAttribute('title')).toBe(chunk);
+    expect(screen.querySelector('.qrl-chunk small')).toBeFalsy();
+    expect(screen.querySelector('button[aria-label="Sort by size"]')).toBeFalsy();
+    expect(screen.querySelector('button[aria-label="Shared only"]')).toBeFalsy();
+    await userEvent('.qrl-source', 'click');
+    expect(screen.querySelector('.qrl-trace')?.textContent).toContain(chunk);
+  });
+
   test('shows shared.js once and traces all its symbols across files', async () => {
     const { render, screen, userEvent } = await createDOM();
     await render(<QrlChunks report={report} />);

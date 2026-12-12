@@ -1,10 +1,14 @@
 export const QRL_CHUNKS_RPC = 'qwik-devtools:qrl-chunks';
 
-export interface QrlChunk {
+export interface QrlRow {
   source: string;
   symbol: string;
   context?: string;
   chunk: string;
+  size?: number;
+}
+
+export interface QrlChunk extends QrlRow {
   size: number;
 }
 
@@ -47,10 +51,10 @@ export function readQrlChunks(json: string): QrlChunk[] {
   return rows;
 }
 
-export function groupQrlChunks(rows: QrlChunk[]) {
+export function groupQrlChunks(rows: QrlRow[]) {
   const sources = new Map<
     string,
-    Map<string, { chunk: string; size: number; symbols: Pick<QrlChunk, 'symbol' | 'context'>[] }>
+    Map<string, { chunk: string; size?: number; symbols: Pick<QrlRow, 'symbol' | 'context'>[] }>
   >();
   for (const { source, chunk, size, symbol, context } of rows) {
     let chunks = sources.get(source);

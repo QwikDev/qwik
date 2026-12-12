@@ -13,14 +13,17 @@ import {
   transformRootFile,
 } from '../virtualmodules/virtualModules';
 import { createVirtualModuleRegistry } from '../virtualmodules/registry';
+import { createQrlSegments } from './qrl-segments';
 
 const log = createDebug('qwik:devtools:plugin');
 const icon = 'logos:qwik-icon';
 
 /** Core Qwik DevTools plugin */
-export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
+export function devtoolsPlugin(
+  opts: QwikDevtoolsOptions = {},
+  segments = createQrlSegments()
+): Plugin {
   let resolvedConfig: ResolvedConfig;
-  const qwikData = new Map<string, any>();
   let preloadStarted = false;
   let dockRegistration: 'not-attempted' | 'registered' | 'failed' = 'not-attempted';
   const mode = opts.mode ?? 'auto';
@@ -55,6 +58,9 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
     transform: {
       order: 'pre',
       handler(code, id) {
+        if (this.environment?.name === 'client') {
+          segments.begin(id);
+        }
         let transformed = code;
         if (id.endsWith('.tsx') && transformed.includes('component$')) {
           transformed = transformComponentFile(transformed, id);
@@ -103,7 +109,7 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
       const rpcFunctions = getServerFunctions({
         server,
         config: resolvedConfig,
-        qwikData,
+        getQrlSegments: segments.snapshot,
       });
       createServerRpc(rpcFunctions);
 

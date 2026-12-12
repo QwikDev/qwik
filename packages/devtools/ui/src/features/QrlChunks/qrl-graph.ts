@@ -1,4 +1,4 @@
-import { groupQrlChunks, type QrlChunk } from './qrl-chunks';
+import { groupQrlChunks, type QrlRow } from './qrl-chunks';
 
 export interface GraphFocus {
   kind: 'source' | 'chunk';
@@ -21,7 +21,7 @@ interface GraphNode {
 }
 
 // Place each node at the midpoint of its allocated rows.
-function layout(links: QrlChunk[], kind: GraphFocus['kind'], shared: Set<string>) {
+function layout(links: QrlRow[], kind: GraphFocus['kind'], shared: Set<string>) {
   const nodes = new Map<string, GraphNode>();
   for (const [index, row] of links.entries()) {
     const name = row[kind];
@@ -47,7 +47,7 @@ function layout(links: QrlChunk[], kind: GraphFocus['kind'], shared: Set<string>
   return { ordered, nodes };
 }
 
-export function buildQrlGraph(rows: QrlChunk[], options: GraphOptions = {}) {
+export function buildQrlGraph(rows: QrlRow[], options: GraphOptions = {}) {
   const { focus, sharedOnly, bySize } = options;
   const query = options.query?.trim().toLowerCase();
   const groups = groupQrlChunks(rows);
@@ -79,7 +79,7 @@ export function buildQrlGraph(rows: QrlChunk[], options: GraphOptions = {}) {
     return { source, chunks, order };
   });
   clusters.sort((a, b) => a.order - b.order);
-  const links: (QrlChunk & { count: number })[] = [];
+  const links: (QrlRow & { count: number })[] = [];
   let total = 0;
   for (const { source, chunks } of clusters) {
     for (const { chunk, size, symbols } of chunks) {
@@ -111,7 +111,7 @@ export function buildQrlGraph(rows: QrlChunk[], options: GraphOptions = {}) {
   }
 
   if (bySize && !focus) {
-    links.sort((a, b) => b.size - a.size || a.chunk.localeCompare(b.chunk));
+    links.sort((a, b) => (b.size ?? 0) - (a.size ?? 0) || a.chunk.localeCompare(b.chunk));
   }
   const sources = layout(links, 'source', shared);
   const chunks = layout(links, 'chunk', shared);

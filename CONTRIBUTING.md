@@ -23,7 +23,7 @@ Maintainers' agents triage new issues periodically with the [`qwik-issue-triage`
 Maintainers give each issue and PR one priority label. `P1` and `P2` items go on the [Qwik Development board](https://github.com/orgs/QwikDev/projects/1). When unsure between two labels, pick the less urgent one.
 
 - **`P1` Critical**
-  - Issue: urgent, such as a security problem or a broken release, or a bug that significantly harms every Qwik project. An issue that blocks the v2 GA release carries both `v2 GA` and `P1`.
+  - Issue: urgent, such as a security problem or a broken release, or a bug that significantly harms every Qwik project. An issue that blocks a release carries `P1` and that release's label.
   - PR: not necessarily urgent, but other maintainers must review it carefully. A rework of a core mechanism or of the architecture with a high risk of bugs or of breaking current APIs (scheduling, HTML streaming, Catch and Pending boundaries, signals and computeds, qwikloader, preloader, routeLoaders and server functions), a `major` changeset, or a large change in one of those areas.
 - **`P2` Important**
   - Issue: a regression in a released version, a crash or data loss, a core feature broken with no workaround, or a bug or missing feature that many users hit.

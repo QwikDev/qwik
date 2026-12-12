@@ -84,109 +84,17 @@ That's why if the CI checks aren't passing your PR branch is probably not up to 
 
 ## Local development
 
-This is the best approach because all required dependencies will be installed in the docker container for you and won't affect your personal configuration in any way.
+You need [Node](https://nodejs.org) 22.18+ (`.nvmrc` pins 24) and [pnpm](https://pnpm.io/installation) 11.22+. Then run `pnpm install` in the project root.
 
-### Prerequisites
+That's all most work needs, agents included. The Rust toolchain is only needed for the Rust optimizer: see [Rust optimizer build](#rust-optimizer-build).
 
-You need to have these tools up and running in your local machine:
+### Optional: Nix
 
-- an editor. We recommend [VSCode](https://code.visualstudio.com/).
-- one of the following:
-  - [Nix](https://nixos.org)
-  - [Docker](https://www.docker.com/)
-  - Locally installed NodeJS v22+ (Rust is only needed for the Rust optimizer, see below)
+[Nix](https://nixos.org/download.html) works on macOS and Linux and gives you every tool listed in `flake.nix`, without installing anything outside `/nix`. Install it with flakes enabled (the [DetSys installer](https://github.com/DeterminateSystems/nix-installer) makes that easy), then run `nix develop` in the project root. With [direnv](https://direnv.net/), run `direnv allow` once and the tools load whenever you `cd` into the project.
 
-#### Nix
+### Optional: Dev Container
 
-[Nix](https://nixos.org/download.html) can be used on macOS and Linux. It keeps installation files in `/nix` and doesn't write anywhere else. It has a declarative configuration in the `flake.nix` file, which describes all the tools needed to build the project.
-
-- Install it on your machine and enable flakes. The [DetSys installer](https://github.com/DeterminateSystems/nix-installer) makes that easy.
-- run `nix develop` in the project root to open a shell with all the tools, or use `direnv` to have them automatically added into your current shell.
-
-##### Nix + Direnv (optional)
-
-You can additionally use [direnv](https://direnv.net/) to automatically load the dev environment when you enter the project directory.
-There is also a VSCode plugin for direnv that reloads the extensions so they get environment changes.
-When you install direnv, you'll need to allow it once with `direnv allow` in the project root. From then on, when you `cd` into the project, it will automatically have the correct tools installed.
-
-#### Docker
-
-- Install the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension in your VSCode.
-- Once installed you will be prompted to 'Reopen the folder to develop in a container [learn more](https://code.visualstudio.com/docs/devcontainers/containers) or Clone repository in Docker volume for [better I/O performance](https://code.visualstudio.com/docs/devcontainers/containers#_quick-start-open-a-git-repository-or-github-pr-in-an-isolated-container-volume)'. If you're not prompted, you can run the `Dev Containers: Open Folder in Container` command from the [VSCode Command Palette](https://code.visualstudio.com/docs/getstarted/userinterface#_command-palette).
-
-Alternatively you can use [devcontainers/cli](https://github.com/devcontainers/cli):
-
-- Install devcontainers following their documentation.
-- In your terminal navigate to the Qwik's project root directory.
-- Then run `devcontainer up --workspace-folder .`. This command will start a Docker container with all required environment dependencies.
-
-> [!TIP]
-> If you are using Podman, be sure to update the [VSCode dev container settings](https://code.visualstudio.com/remote/advancedcontainers/docker-options#_podman). Don't forget to allocate enough resources to the Podman machine to avoid slow builds.
-
-> [!NOTE]
-> You may run into an `EEXISTS` error when the Dev Container runs the "updateContentCommand" script. This may happen if pnpm gets installed automatically during the setup process. You can ignore the error because the container will be setup correctly, then run `pnpm install` in the project root once the container is connected and the terminal is available.
-
-> [!CAUTION]
-> The Dev Container may not work on Windows properly due to a difference with Windows container host volume permissions and ownership. It's recommended to use Mac or Linux instead, or configure your environment to build the project without Dev Containers.
-
-##### Using development container without Dev Containers and VSCode
-
-If you would like to make use of the development container solution, but don't use VSCode or Dev Containers, you still can do so, by following steps:
-
-- Build development container locally: `cd .devcontainer; docker build -t qwik-container .`
-- Run development container from Qwik project root, binding the directory to container: `cd ..; docker run --rm -d --name qwik-container -p 3300:3300 -p 9229:9299 -v $PWD:/home/circleci/project -t qwik-container`
-
-Docker command does:
-
-- Create a new container that is removed once stopped,
-- In daemon mode,
-- With name `qwik-container`,
-- That exposes the ports `3300` and `9229`, and
-- Binds `qwik` project directory to container working directory.
-
-##### Podman extras
-
-> This section is highly influenced by SO answer: https://serverfault.com/a/1075838/352338
-> If you use [Podman](https://podman.io/) instead of Docker as your containers engine, then you need to know the following:
-
-- Container runs as user `circleci` with UID `1001` and GID `1002`.
-- As you are accustomed to using Podman, you will need to append `:Z` to `volumes | -v` parameter so the command becomes:
-
-```bash
-$ subuid_size=65536
-$ subgid_size=65536
-$ container_uid=1001
-$ container_gid=1002
-$ podman run --rm \
-    --user $container_uid:$container_gid \
-    --uidmap=0:1:$container_uid \
-    --uidmap=$((container_uid + 1)):$((container_uid + 1)):$((subuid_size - $container_uid)) \
-    --uidmap=$container_uid:0:1 \
-    --gidmap=0:1:$container_gid \
-    --gidmap=$((container_gid + 1)):$((container_gid + 1)):$((subgid_size - $container_gid)) \
-    --gidmap=$container_gid:0:1 \
-    -d --name qwik-container \
-    -p 3300:3300 -p 9229:9299 \
-    -v .:/home/circleci/project:Z \
-    -t qwik-container
-```
-
-#### Locally installed tools
-
-If you're not able to use the dev container, make sure you have NodeJS v18+ installed, as well as `pnpm`.
-
-1. Node version >= `22`.
-2. Make sure you have [pnpm](https://pnpm.io/installation) installed.
-3. run `pnpm install`
-
-The local scripts and tests use the TypeScript optimizer, so no Rust toolchain is needed for
-day-to-day work. Only building or testing the Rust optimizer (`@qwik.dev/optimizer`) needs it:
-
-1. Make sure [Rust](https://www.rust-lang.org/tools/install) is installed.
-2. Install [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) with `cargo install wasm-pack` .
-
-> On Windows, Rust requires [C++ build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/). You can also select _Desktop development with C++_
-> while installing Visual Studio.
+The `.devcontainer` folder describes a container with every tool installed. Open the project in it with the VSCode [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension, or run `devcontainer up --workspace-folder .` with the [devcontainer CLI](https://github.com/devcontainers/cli). It may not work on Windows, because of how Windows handles volume permissions.
 
 ### AI Assistants
 
@@ -266,6 +174,8 @@ The build output will be written to `packages/qwik/dist`, which will be the dire
 ### Rust optimizer build
 
 The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is still what published apps use by default. It is built separately, and only this step needs the Rust toolchain and `wasm-pack`:
+
+Install [Rust](https://www.rust-lang.org/tools/install) and [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) (`cargo install wasm-pack`) first. On Windows, Rust also needs the [C++ build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), or _Desktop development with C++_ when you install Visual Studio.
 
 ```shell
 pnpm build.rust

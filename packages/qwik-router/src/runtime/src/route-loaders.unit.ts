@@ -413,6 +413,21 @@ describe('route loader execution', () => {
   });
 });
 
+describe('fetchRouteLoaderData URL', () => {
+  it('stays on the page origin for a path that starts with //: //evil.com/ fetches /evil.com/', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    clearNavFetchCache();
+    try {
+      await fetchRouteLoaderData('abc', '//evil.com/', 'h1');
+      expect(fetchMock.mock.calls[0][0]).toBe('/evil.com/q-loader-abc.h1.json');
+    } finally {
+      clearNavFetchCache();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('fetchRouteLoaderData nav cache', () => {
   it('does not share a strict dev root loader fetch between pages', async () => {
     const previousStrictLoaders = globalThis.__STRICT_LOADERS__;

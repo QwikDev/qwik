@@ -44,6 +44,15 @@ describe('submitAction', () => {
     expect(location.href).toBe('https://qwik.dev/old/');
   });
 
+  it('submits to the page origin for a path that starts with //: //evil.com/ posts to /evil.com/', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(await makeJsonResponse({ result: undefined }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await submitAction({ id: 'act-a', data: {} } as any, new URL('https://qwik.dev//evil.com/'));
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/^\/evil\.com\/\?/);
+  });
+
   it('clears action.data immediately after capture to prevent re-submission on task rerun', async () => {
     vi.stubGlobal(
       'fetch',

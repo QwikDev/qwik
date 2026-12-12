@@ -122,11 +122,13 @@ This builds every JavaScript package with the TypeScript optimizer and does not 
 
 ### Fast build
 
-This will build only Qwik and Qwik Router and their types. This is not enough to run the docs.
+After a full build, rebuild Qwik and Qwik Router in dev mode, types included, after each change:
 
 ```shell
-pnpm build.core
+pnpm build.core.dev
 ```
+
+`pnpm build.core` does a production build of Qwik and Qwik Router instead. Once `build.full` has run, it's usually enough to run the docs site.
 
 ### Custom build
 

@@ -1355,3 +1355,27 @@ test('supports vitest 4 cache key generator name and older vitest without one', 
   assert.equal(generateCacheKey({ id: '/app/src/routes/index.tsx' }), false);
   assert.doesNotThrow(() => plugin.configureVitest({}));
 });
+
+test('configureServer mounts click-to-source middleware only when clickToSource is enabled with hotkeys', async () => {
+  const countMiddlewares = async (clickToSource?: string[] | false) => {
+    const plugins = qwikVite({
+      optimizerOptions: mockOptimizerOptions(),
+      devTools: {
+        imageDevTools: false,
+        ...(clickToSource !== undefined ? { clickToSource } : {}),
+      },
+    });
+    await plugins[0].config.call(
+      configHookPluginContext,
+      {},
+      { command: 'serve', mode: 'development' }
+    );
+    let count = 0;
+    plugins[1].configureServer({ middlewares: { use: () => count++ } } as any);
+    return count;
+  };
+
+  assert.equal(await countMiddlewares(undefined), 1);
+  assert.equal(await countMiddlewares(false), 0);
+  assert.equal(await countMiddlewares([]), 0);
+});

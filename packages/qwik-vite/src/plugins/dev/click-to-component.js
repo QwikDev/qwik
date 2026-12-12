@@ -29,6 +29,17 @@ if (typeof document !== 'undefined') {
     overlay.setAttribute('aria-hidden', 'true');
     body.appendChild(overlay);
 
+    const modifierProp = {
+      Alt: 'altKey',
+      Control: 'ctrlKey',
+      Meta: 'metaKey',
+      Shift: 'shiftKey',
+    };
+
+    function normalizeKey(key) {
+      return key ? key.replace(/(Left|Right)$/g, '') : undefined;
+    }
+
     function findContainer(el) {
       if (el && el instanceof Element) {
         return el.closest(`[${inspectAttribute}]`);
@@ -40,7 +51,7 @@ if (typeof document !== 'undefined') {
       'keydown',
       (event) => {
         window.__qwik_inspector_state.pressedKeys.add(event.code);
-        updateOverlay();
+        updateOverlay(event);
       },
       { capture: true }
     );
@@ -49,7 +60,7 @@ if (typeof document !== 'undefined') {
       'keyup',
       (event) => {
         window.__qwik_inspector_state.pressedKeys.delete(event.code);
-        updateOverlay();
+        updateOverlay(event);
       },
       { capture: true }
     );
@@ -72,31 +83,45 @@ if (typeof document !== 'undefined') {
         } else {
           window.__qwik_inspector_state.hoveredElement = undefined;
         }
-        updateOverlay();
+        updateOverlay(event);
       },
       { capture: true }
     );
 
-    document.addEventListener(
+    window.addEventListener(
       'click',
       (event) => {
-        if (isActive()) {
-          window.__qwik_inspector_state.pressedKeys.clear();
+        if (isActive(event)) {
           const target = findContainer(event.target);
-          if (target) {
+          const inspectUrl = target && target.getAttribute(inspectAttribute);
+          if (inspectUrl && inspectUrl !== 'false') {
             event.preventDefault();
             event.stopPropagation();
-            const inspectUrl = target.getAttribute(inspectAttribute);
-            if (inspectUrl !== 'false') {
-              body.style.setProperty('cursor', 'progress');
-              const match = inspectUrl.match(/^(.*?)(:\d+(:\d+)?)?$/);
-              if (match) {
-                const [, filePath, location] = match;
-                fetch(`${base}${filePath}?editor${location}`, { cache: 'no-cache' }).then((r) => {
+            event.stopImmediatePropagation();
+            body.style.setProperty('cursor', 'progress');
+            const match = inspectUrl.match(/^(.*?)(:\d+(:\d+)?)?$/);
+            if (match) {
+              const [, filePath, location] = match;
+              const rawPath = filePath.replace(/\\/g, '/');
+              const normalizedPath = /^[a-zA-Z]:\//.test(rawPath)
+                ? `/@fs/${rawPath}`
+                : rawPath.startsWith('/')
+                  ? rawPath
+                  : `/${rawPath}`;
+              const encodedPath = normalizedPath
+                .replace(/%(?![0-9a-fA-F]{2})/g, '%25')
+                .replace(/#/g, '%23')
+                .replace(/\?/g, '%3F');
+              fetch(`${base}${encodedPath}?editor${location || ''}`, {
+                method: 'POST',
+                cache: 'no-cache',
+              })
+                .catch(() => {})
+                .finally(() => {
                   body.style.removeProperty('cursor');
-                  r.blob();
                 });
-              }
+            } else {
+              body.style.removeProperty('cursor');
             }
           }
         }
@@ -104,13 +129,13 @@ if (typeof document !== 'undefined') {
       { capture: true }
     );
 
-    document.addEventListener(
+    window.addEventListener(
       'contextmenu',
       (event) => {
-        if (isActive()) {
-          window.__qwik_inspector_state.pressedKeys.clear();
+        if (isActive(event)) {
           const target = findContainer(event.target);
-          if (target) {
+          const inspectUrl = target && target.getAttribute(inspectAttribute);
+          if (inspectUrl && inspectUrl !== 'false') {
             event.preventDefault();
           }
         }
@@ -118,9 +143,9 @@ if (typeof document !== 'undefined') {
       { capture: true }
     );
 
-    function updateOverlay() {
+    function updateOverlay(event) {
       const hoverElement = window.__qwik_inspector_state.hoveredElement;
-      if (hoverElement && isActive()) {
+      if (hoverElement && isActive(event)) {
         const rect = hoverElement.getBoundingClientRect();
         overlay.style.setProperty('height', rect.height + 'px');
         overlay.style.setProperty('width', rect.width + 'px');
@@ -136,19 +161,31 @@ if (typeof document !== 'undefined') {
       }
     }
 
-    function checkKeysArePressed() {
-      const activeKeys = Array.from(window.__qwik_inspector_state.pressedKeys).map((key) =>
-        key ? key.replace(/(Left|Right)$/g, '') : undefined
-      );
-      return hotKeys.every((key) => activeKeys.includes(key));
+    function checkKeysArePressed(event) {
+      if (!hotKeys.length) {
+        return false;
+      }
+      const activeKeys = Array.from(window.__qwik_inspector_state.pressedKeys, normalizeKey);
+      return hotKeys.every((key) => {
+        const normalized = normalizeKey(key);
+        const prop = normalized && modifierProp[normalized];
+        if (prop && event && prop in event) {
+          return Boolean(event[prop]);
+        }
+        return activeKeys.includes(normalized);
+      });
     }
 
-    function isActive() {
-      return checkKeysArePressed();
+    function isActive(event) {
+      return checkKeysArePressed(event);
     }
-    window.addEventListener('resize', updateOverlay);
-    document.addEventListener('scroll', updateOverlay);
+    window.addEventListener('resize', () => updateOverlay());
+    document.addEventListener('scroll', () => updateOverlay());
   };
 
-  document.addEventListener('DOMContentLoaded', register);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', register);
+  } else {
+    register();
+  }
 }

@@ -16,7 +16,7 @@ Without enough information to reproduce the issue, we will close it because we c
 
 ## Triaging Issues
 
-If you're interested in helping out with triaging issues, please follow the [Triaging Guide](./contributing/TRIAGE.md).
+Maintainers' agents triage new issues every week with the [`qwik-issue-triage`](./.agents/skills/qwik-issue-triage/SKILL.md) skill: they add labels and a priority, and ask for a reproduction when one is missing.
 
 ## Priority Labels
 

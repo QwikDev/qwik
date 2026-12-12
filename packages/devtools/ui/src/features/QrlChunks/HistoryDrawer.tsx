@@ -3,17 +3,11 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { IconXMark } from '../../components/Icons/Icons';
 import { StatCard } from '../Performance/components/StatCard';
 import { formatMs } from '../Performance/utils/formatMs';
-import {
-  historyPage,
-  executionKinds,
-  historyKey,
-  type HistoryView,
-  type TimingEvent,
-} from './qrl-history';
+import { historyPage, historyKey, type HistoryView, type TimingEvent } from './qrl-history';
 import type { QrlRow } from './qrl-chunks';
 
 export interface Selection {
-  row?: QrlRow;
+  row: QrlRow;
   event?: string;
 }
 
@@ -56,23 +50,18 @@ function Details({ event }: { event: TimingEvent }) {
 export const HistoryDrawer = component$<{
   selection: Selection;
   history?: NoSerialize<HistoryView>;
-  select$: QRL<(selection?: Selection) => void>;
-}>(({ selection, history, select$ }) => {
+  onClose$: QRL<() => void>;
+}>(({ selection, history, onClose$ }) => {
   const panel = useSignal<HTMLElement>();
-  const filter = useSignal('All');
+  const downloadsOnly = useSignal(false);
   const page = useSignal(0);
   const expanded = useSignal(selection.event);
   const { row } = selection;
-  const summary = row && history?.rows.get(historyKey(row));
-  const requests = row && history?.modules.get(row.chunk);
+  const summary = history?.rows.get(historyKey(row));
+  const requests = history?.modules.get(row.chunk);
   const shared = !!requests?.length && summary?.download === undefined;
-  const records = row ? (filter.value === 'Download' ? requests : summary?.events) : history?.live;
-  const events =
-    !row && filter.value !== 'All'
-      ? (records?.filter((record) => record.kind === filter.value) ?? [])
-      : (records ?? []);
+  const events = (downloadsOnly.value ? requests : summary?.events) ?? [];
   const { pages, current, visible } = historyPage(events, page.value, PAGE_SIZE, expanded.value);
-  const title = row ? 'QRL history' : 'Live Renders';
 
   useVisibleTask$(({ cleanup }) => {
     const element = panel.value!;
@@ -84,7 +73,7 @@ export const HistoryDrawer = component$<{
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && element.contains(event.target as Node)) {
         event.stopPropagation();
-        void select$();
+        void onClose$();
       }
     };
     doc.addEventListener('keydown', escape, true);
@@ -95,119 +84,77 @@ export const HistoryDrawer = component$<{
   });
 
   return (
-    <aside class="qrl-drawer text-sm" aria-label={title} tabIndex={-1} ref={panel}>
+    <aside class="qrl-drawer text-sm" aria-label="QRL history" tabIndex={-1} ref={panel}>
       <header class="border-border flex items-center justify-between border-b px-4 py-3">
-        <h2 class="font-semibold">{title}</h2>
-        <IconButton title="Close history" onClick$={() => select$()}>
+        <h2 class="font-semibold">QRL history</h2>
+        <IconButton title="Close history" onClick$={onClose$}>
           <IconXMark class="h-5 w-5" />
         </IconButton>
       </header>
       <div class="custom-scrollbar flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
-        {row ? (
-          <>
-            <div class="break-words">
-              <code class="block text-xs font-medium">{row.symbol}</code>
-              <small class="text-muted-foreground">
-                {row.source} · {row.context}
-              </small>
-            </div>
-            <div class="qrl-totals">
-              <StatCard compact label="Total execution" value={measured(summary?.execution)} />
-              <StatCard compact label="Average" value={measured(summary?.average)} />
-              <StatCard compact label="Longest" value={measured(summary?.maximum)} />
-              <StatCard compact label="Total download" value={measured(summary?.download)} />
-              <StatCard compact label="End to end" value={measured(summary?.total)} />
-            </div>
-            <label class="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={filter.value === 'Download'}
-                onChange$={(_, input) => {
-                  filter.value = input.checked ? 'Download' : 'All';
-                  page.value = 0;
-                  expanded.value = undefined;
-                }}
-              />
-              {shared ? 'Only shared module downloads' : 'Only downloads'}
-            </label>
-            <p class="text-muted-foreground text-xs">
-              — Unmeasured. Only successful calls contribute to totals. Downloads are listed
-              separately when no call can be confirmed.
-            </p>
-          </>
-        ) : (
-          <>
-            <p class="text-muted-foreground text-xs">
-              Completed QRL calls in this page, newest first. Select a call to inspect its QRL.
-            </p>
-            <div class="qrl-filters">
-              {['All', ...executionKinds].map((kind) => (
-                <button
-                  type="button"
-                  key={kind}
-                  aria-pressed={filter.value === kind}
-                  onClick$={() => {
-                    filter.value = kind;
-                    page.value = 0;
-                  }}
-                >
-                  {kind}
-                </button>
-              ))}
-            </div>
-            {!!history?.ssr.length && (
-              <details>
-                <summary>Server render snapshot</summary>
-                <p class="text-muted-foreground text-xs">
-                  Server process timings are excluded from page totals.
-                </p>
-                {history.ssr.map((entry) => (
-                  <div key={entry.id} class="flex justify-between gap-2 text-xs">
-                    <code class="truncate" title={entry.component}>
-                      {entry.component}
-                    </code>
-                    {measured(entry.duration)}
-                  </div>
-                ))}
-              </details>
-            )}
-          </>
+        <div class="break-words">
+          <code class="block text-xs font-medium">{row.symbol}</code>
+          <small class="text-muted-foreground">
+            {row.source} · {row.context}
+          </small>
+        </div>
+        <div class="qrl-totals">
+          <StatCard compact label="Total execution" value={measured(summary?.execution)} />
+          <StatCard compact label="Average" value={measured(summary?.average)} />
+          <StatCard compact label="Longest" value={measured(summary?.maximum)} />
+          <StatCard compact label="Total download" value={measured(summary?.download)} />
+          <StatCard compact label="End to end" value={measured(summary?.total)} />
+        </div>
+        {summary?.serverRender !== undefined && (
+          <StatCard
+            compact
+            label="Server render"
+            value={measured(summary.serverRender)}
+            subtitle="Latest server snapshot, excluded from page totals."
+          />
         )}
+        <label class="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={downloadsOnly.value}
+            onChange$={(_, input) => {
+              downloadsOnly.value = input.checked;
+              page.value = 0;
+              expanded.value = undefined;
+            }}
+          />
+          {shared ? 'Only shared module downloads' : 'Only downloads'}
+        </label>
+        <p class="text-muted-foreground text-xs">
+          — Unmeasured. Only successful calls contribute to totals. Downloads are listed separately
+          when no call can be confirmed.
+        </p>
         {visible.length === 0 ? (
           <p class="text-muted-foreground py-6 text-center text-sm" role="status">
-            No timing records yet.
+            {downloadsOnly.value ? 'No downloads yet.' : 'No page timings yet.'}
           </p>
         ) : (
           <ol class="qrl-records">
             {visible.map((event) => {
-              const isOpen = !!row && event.id === expanded.value;
+              const isOpen = event.id === expanded.value;
               return (
                 <li key={event.id}>
                   <button
                     type="button"
-                    aria-expanded={row ? isOpen : undefined}
+                    aria-expanded={isOpen}
                     onClick$={() => {
-                      if (row) {
-                        page.value = current;
-                        expanded.value = expanded.value === event.id ? undefined : event.id;
-                      } else {
-                        return select$({ row: event.row, event: event.id });
-                      }
+                      page.value = current;
+                      expanded.value = isOpen ? undefined : event.id;
                     }}
                   >
                     <span class="qrl-kind" data-kind={event.kind}>
                       {event.kind}
                     </span>
-                    <span class="min-w-0 flex-1 text-left">
-                      {!row && (
-                        <code class="block truncate" title={event.row?.symbol}>
-                          {event.row?.symbol}
-                        </code>
-                      )}
-                      <span class="text-muted-foreground text-xs">+{formatMs(event.start)}</span>
+                    <span class="text-muted-foreground min-w-0 flex-1 text-left text-xs">
+                      +{formatMs(event.start)}
                     </span>
                     <strong>{measured(event.execution ?? event.download)}</strong>
-                    <span aria-hidden="true">{row ? (isOpen ? '−' : '+') : '→'}</span>
+                    <span aria-hidden="true">{isOpen ? '−' : '+'}</span>
                   </button>
                   {isOpen && <Details event={event} />}
                 </li>
@@ -216,7 +163,7 @@ export const HistoryDrawer = component$<{
           </ol>
         )}
         {pages > 1 && (
-          <div class="qrl-filters justify-between">
+          <div class="qrl-pagination justify-between">
             <button
               type="button"
               disabled={!current}

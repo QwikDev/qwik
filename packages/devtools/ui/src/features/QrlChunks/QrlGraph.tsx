@@ -47,7 +47,7 @@ const Paths = component$<{
   development?: boolean;
   selected: Signal<string | undefined>;
   history?: NoSerialize<HistoryView>;
-  select$: QRL<(selection?: Selection) => void>;
+  select$: QRL<(selection: Selection) => void>;
   open$: QRL<(target: GraphFocus, key?: string) => void>;
 }>(({ graph, focus, selected, open$, development, history, select$ }) => {
   const output = development ? 'Dev module' : 'Output chunk';
@@ -216,10 +216,8 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
   const zoom = useSignal(ZOOM.initial);
   const sort = useSignal<Sort>('project');
   const drawer = useSignal<Selection>();
-  const select = $((selection?: Selection) => {
-    if (selection?.row) {
-      selected.value = historyKey(selection.row);
-    }
+  const select = $((selection: Selection) => {
+    selected.value = historyKey(selection.row);
     drawer.value = selection;
   });
   const viewport = useSignal<HTMLDivElement>();
@@ -404,14 +402,9 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
           </>
         )}
         {development && (
-          <>
-            <button type="button" aria-label="Live Renders" onClick$={() => select({})}>
-              Live Renders
-            </button>
-            <button type="button" aria-label="Clear history" onClick$={clear$}>
-              Clear history
-            </button>
-          </>
+          <button type="button" aria-label="Clear history" onClick$={clear$}>
+            Clear history
+          </button>
         )}
       </div>
       <div
@@ -451,12 +444,12 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
       )}
       {development && drawer.value && (
         <HistoryDrawer
-          key={
-            drawer.value.row ? historyKey(drawer.value.row) + (drawer.value.event ?? '') : 'live'
-          }
+          key={historyKey(drawer.value.row) + (drawer.value.event ?? '')}
           history={history}
           selection={drawer.value}
-          select$={select}
+          onClose$={() => {
+            drawer.value = undefined;
+          }}
         />
       )}
     </>

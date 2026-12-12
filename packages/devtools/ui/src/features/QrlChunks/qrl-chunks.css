@@ -60,6 +60,15 @@
     }
   }
 
+  /* Keep the header visible when a selected record scrolls inside the drawer. */
+  &:has(> .qrl-viewport[data-development]) {
+    height: 100%;
+  }
+
+  .qrl-viewport[data-development] {
+    min-height: 10rem;
+  }
+
   .qrl-viewport {
     position: relative;
     overflow: auto;
@@ -280,7 +289,7 @@
     display: flex;
     flex-direction: column;
     width: min(28rem, 100%);
-    max-height: clamp(15rem, 100dvh - 10rem, 46rem);
+    max-height: min(100%, 46rem);
     background: var(--color-background);
     color: var(--color-foreground);
     border: 1px solid var(--color-border);
@@ -302,7 +311,7 @@
     gap: 0.375rem;
   }
 
-  .qrl-filters {
+  .qrl-pagination {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -312,10 +321,6 @@
       border: 1px solid var(--color-border);
       border-radius: 0.375rem;
       padding: 0.375rem 0.625rem;
-      &[aria-pressed='true'] {
-        border-color: var(--trace);
-        background: var(--selection);
-      }
       &:disabled {
         opacity: 0.5;
         cursor: default;

@@ -76,8 +76,10 @@ test('accumulates completed calls once, without guessing demand time or assignin
     download: 8,
     total: undefined,
   });
-  expect(view.live.map((e) => e.kind)).toEqual(['Event', 'Event']);
-  expect(view.live[0].download).toBeUndefined();
+  const events = view.rows.get(historyKey(row))!.events;
+  expect(events.map((e) => e.kind)).toEqual(['Download', 'Event', 'Event']);
+  expect(events[1].download).toBeUndefined();
+  expect(view).not.toHaveProperty('live');
   calls.push(call(3, 19, 4));
   log.add(resource(18));
   const next = history.update(calls, log.entries);
@@ -87,7 +89,6 @@ test('accumulates completed calls once, without guessing demand time or assignin
     maximum: 8,
     download: 16,
   });
-  expect(next.live).toHaveLength(3);
   expect(next.rows.get(historyKey(row))!.events).toHaveLength(5);
   expect(executionTiming(call(1, 12, 4), { demand: 2, responseEnd: 10 })).toMatchObject({
     preparation: 2,
@@ -106,7 +107,7 @@ test('keeps shared requests at module scope and separates exact symbols, HMR and
     [call(1, 0, 3), { ...call(2, 0, 1), viteId: newer.chunk }, { ...call(3, 4, 8), phase: 'ssr' }],
     log.entries
   );
-  expect(view.live).toHaveLength(1);
+  expect(view.rows.get(historyKey(row))!.events).toHaveLength(1);
   expect(view.rows.get(historyKey(row))!.execution).toBe(3);
   expect(view.rows.get(historyKey(newer))?.execution).toBeUndefined();
   expect(view.rows.get(historyKey(other))?.download).toBeUndefined();
@@ -129,7 +130,8 @@ test('keeps all history in memory, clearing on server replacement but not reconn
   log.add(resource(0));
   syncSession('first', perf, log);
   const history = createHistoryIndex([row]);
-  expect(history.update(calls, log.entries).live).toHaveLength(220);
+  const events = history.update(calls, log.entries).rows.get(historyKey(row))!.events;
+  expect(events.filter((event) => event.kind === 'Event')).toHaveLength(220);
   syncSession('second', perf, log);
   expect(perf.clear).toHaveBeenCalledOnce();
   expect(log.entries).toHaveLength(0);
@@ -140,7 +142,7 @@ test('keeps failed invocations visible without including them in successful call
   const history = createHistoryIndex([row]);
   const calls = [call(1, 0, 2), { ...call(2, 2, 8), outcome: 'rejected' as const }];
   const view = history.update(calls, []);
-  expect(view.live).toHaveLength(2);
+  expect(view.rows.get(historyKey(row))!.events[1].outcome).toBe('rejected');
   expect(view.rows.get(historyKey(row))).toMatchObject({ execution: 2, average: 2, maximum: 2 });
 });
 
@@ -174,4 +176,34 @@ test('accepts an unversioned request after refresh only for a confirmed new modu
   expect(read()).toBeUndefined();
   expect(read(new Map([[row.chunk, 41]]))).toBeUndefined();
   expect(read(new Map([[row.chunk, 42]]))).toBe(8);
+});
+
+test('shows a server snapshot only on its exact component and keeps client totals independent', () => {
+  const component = { ...row, source: 'src/cart.tsx', context: 'component$' };
+  const server = { ...call(1, 30, 12), phase: 'ssr' as const, viteId: 'src/cart.tsx_add' };
+  const other = { ...component, source: 'lib/cart.tsx', chunk: 'lib/cart.tsx_add.js' };
+  const history = createHistoryIndex([component, other], undefined, [server]);
+  const view = history.update([call(2, 0, 3), call(3, 5, 1)], []);
+  const summary = view.rows.get(historyKey(component))!;
+  expect(summary).toMatchObject({ serverRender: 12, execution: 4, average: 2, maximum: 3 });
+  expect(summary.events.map((event) => event.kind)).toEqual(['Render', 'Render']);
+  expect(view.rows.get(historyKey(other))?.serverRender).toBeUndefined();
+  expect(view).not.toHaveProperty('ssr');
+});
+
+test('ignores stale, ambiguous or invalid server snapshots and never assigns one to a hook or event', () => {
+  const component = { ...row, context: 'component$' };
+  const server = { ...call(1, 0, 0), phase: 'ssr' as const, viteId: 'cart.tsx_add' };
+  const read = (rows: DevQrlSegment[], entry: QwikPerfEntryRemembered = server) =>
+    createHistoryIndex(rows, undefined, [entry]).update([], []).rows.get(historyKey(rows[0]))
+      ?.serverRender;
+  expect(read([component])).toBe(0);
+  expect(read([component, { ...component, chunk: 'other.js' }])).toBeUndefined();
+  expect(read([{ ...component, version: 42 }])).toBeUndefined();
+  expect(read([row])).toBeUndefined();
+  expect(read([{ ...row, context: 'useTask$' }])).toBeUndefined();
+  expect(read([component], { ...server, component: 'remove' })).toBeUndefined();
+  expect(read([component], { ...server, phase: 'csr' })).toBeUndefined();
+  expect(read([component], { ...server, duration: NaN })).toBeUndefined();
+  expect(read([component], { ...server, duration: -1 })).toBeUndefined();
 });

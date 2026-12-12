@@ -1,3 +1,5 @@
+import { noSerialize } from '@qwik.dev/core';
+import { createHistoryIndex } from './qrl-history';
 import { createDOM } from '@qwik.dev/core/testing';
 import { describe, expect, test } from 'vitest';
 import { QrlChunks } from './QrlChunks';
@@ -95,14 +97,14 @@ test('opens per-QRL history without resetting zoom or requesting a new execution
   expect(screen.querySelectorAll('.qrl-path')).toHaveLength(4);
   await userEvent('button[aria-label="Zoom in"]', 'click');
   await userEvent('button[title="add"]', 'click');
-  expect(screen.querySelector('aside')?.textContent).toContain('No timing records');
+  expect(screen.querySelector('aside')?.textContent).toContain('No page timings');
   expect(screen.querySelector('aside')?.textContent).toContain('End to end');
+  expect(screen.querySelector('aside')?.textContent).not.toMatch(/Execute|Replay/);
   await userEvent('button[title="Close history"]', 'click');
   expect(screen.querySelector('aside')).toBeFalsy();
   expect(screen.querySelector('.qrl-zoom span')?.textContent).toBe('120%');
-  await userEvent('button[aria-label="Live Renders"]', 'click');
-  expect(screen.querySelector('aside')?.textContent).toContain('Live Renders');
-  expect(screen.querySelector('aside')?.textContent).not.toMatch(/Execute|Replay/);
+  expect(screen.querySelector('button[aria-label="Live Renders"]')).toBeFalsy();
+  expect(screen.querySelector('button[aria-label="Clear history"]')).toBeTruthy();
 });
 
 test('static reports do not show live timing controls', async () => {
@@ -110,4 +112,36 @@ test('static reports do not show live timing controls', async () => {
   await render(<QrlChunks report={report} />);
   expect(screen.querySelector('button[aria-label="Live Renders"]')).toBeFalsy();
   expect(screen.querySelector('button[aria-label="Clear history"]')).toBeFalsy();
+});
+
+test('opens a render mark on its own call and separates the server snapshot from page timings', async () => {
+  const { render, screen, userEvent } = await createDOM();
+  const component = { ...report[2], context: 'component$' };
+  const handler = { ...report[0], context: 'onClick$' };
+  const rows = [component, handler];
+  const call = { id: 1, component: 'render', start: 0, end: 2, duration: 2 };
+  const index = createHistoryIndex(rows, undefined, [
+    { ...call, phase: 'ssr', viteId: 'cart.tsx_render', duration: 17, end: 17 },
+  ]);
+  const history = index.update(
+    [
+      { ...call, phase: 'csr', viteId: component.chunk },
+      { ...call, phase: 'csr', viteId: handler.chunk, component: 'add', id: 2 },
+    ],
+    []
+  );
+  await render(<QrlGraph development rows={rows} history={noSerialize(history)} />);
+  await userEvent('.qrl-mark[data-kind="Render"]', 'click');
+  expect(screen.querySelector('aside')?.textContent).toContain('Server render');
+  expect(screen.querySelector('aside')?.textContent).toContain('17ms');
+  expect(screen.querySelector('.qrl-totals')?.textContent).not.toContain('17ms');
+  expect(screen.querySelector('.qrl-records [aria-expanded="true"]')?.textContent).toContain(
+    'Render'
+  );
+  expect(screen.querySelectorAll('.qrl-records li')).toHaveLength(1);
+  await userEvent('button[title="Close history"]', 'click');
+  await userEvent('button[title="onClick$ add"]', 'click');
+  expect(screen.querySelector('aside')?.textContent).not.toContain('Server render');
+  expect(screen.querySelector('.qrl-records')?.textContent).toContain('Event');
+  expect(screen.querySelector('.qrl-metrics')).toBeFalsy();
 });

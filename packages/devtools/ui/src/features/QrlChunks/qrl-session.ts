@@ -102,12 +102,12 @@ export function watchHistory(
       previousTimings = timings;
       timingGeneration = timings?.generation;
       loadedVersions = perf?.bareModules?.size;
-      index = createHistoryIndex(snapshot.rows, perf?.bareModules);
+      index = createHistoryIndex(snapshot.rows, perf?.bareModules, perf?.ssr);
       previous = perf;
       generation = perf?.generation;
     }
     const before = index.revision;
-    const view = index.update(perf?.executions ?? [], timings?.entries ?? [], perf?.ssr);
+    const view = index.update(perf?.executions ?? [], timings?.entries ?? []);
     if (reset || index.revision !== before) {
       publish(view);
     }

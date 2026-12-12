@@ -9,8 +9,7 @@ import type { QrlRow } from './qrl-chunks';
 
 export const historyKey = (row: QrlRow) => JSON.stringify([row.source, row.symbol, row.chunk]);
 
-export const executionKinds = ['Render', 'Hook', 'Event', 'QRL'] as const;
-type ExecutionKind = (typeof executionKinds)[number];
+type ExecutionKind = 'Render' | 'Hook' | 'Event' | 'QRL';
 
 export function historyPage<T extends { id: string }>(
   events: T[],
@@ -31,7 +30,6 @@ export interface TimingEvent {
   kind: ExecutionKind | 'Download';
   start: number;
   end: number;
-  row?: QrlRow;
   download?: number;
   wait?: number;
   receive?: number;
@@ -44,6 +42,7 @@ export interface TimingEvent {
 
 export interface TimingSummary {
   events: TimingEvent[];
+  serverRender?: number;
   execution?: number;
   average?: number;
   maximum?: number;
@@ -54,8 +53,6 @@ export interface TimingSummary {
 export interface HistoryView {
   rows: Map<string, TimingSummary>;
   modules: Map<string, TimingEvent[]>;
-  live: TimingEvent[];
-  ssr: QwikPerfEntryRemembered[];
 }
 
 export function syncSession(
@@ -112,13 +109,43 @@ function insert(events: TimingEvent[], event: TimingEvent) {
   events.splice(i, 0, event);
 }
 
+// The server stores the latest successful render per source and symbol, on a
+// different clock from the page. Never insert it into the client event stream.
+function attachServerRenders(
+  segments: DevQrlSegment[],
+  rows: Map<string, TimingSummary>,
+  snapshot: QwikPerfEntryRemembered[]
+) {
+  const components = new Map<string, DevQrlSegment | null>();
+  for (const row of segments) {
+    if (row.context === 'component$') {
+      // Match the full ID emitted by __qwik_wrap_render__. Skip ambiguous owners.
+      const id = row.source + '_' + row.symbol;
+      components.set(id, components.has(id) ? null : row);
+    }
+  }
+  for (const entry of snapshot) {
+    const row = entry.viteId && components.get(entry.viteId);
+    if (
+      row &&
+      entry.phase === 'ssr' &&
+      entry.component === row.symbol &&
+      (entry.version ?? 0) === (row.version ?? 0) &&
+      Number.isFinite(entry.duration) &&
+      entry.duration >= 0
+    ) {
+      rows.get(historyKey(row))!.serverRender = entry.duration;
+    }
+  }
+}
+
 export function createHistoryIndex(
   segments: DevQrlSegment[],
-  bareModules?: ReadonlyMap<string, number>
+  bareModules?: ReadonlyMap<string, number>,
+  snapshot?: QwikPerfEntryRemembered[]
 ) {
   const rows = new Map<string, TimingSummary>();
   const modules = new Map<string, TimingEvent[]>();
-  const live: TimingEvent[] = [];
   const byModule = new Map<string, DevQrlSegment[]>();
   const counts = new Map<string, number>();
   let revision = 0;
@@ -127,6 +154,10 @@ export function createHistoryIndex(
     group.push(row);
     byModule.set(row.chunk, group);
     rows.set(historyKey(row), { events: [] });
+  }
+
+  if (snapshot?.length) {
+    attachServerRenders(segments, rows, snapshot);
   }
 
   function onExecution(entry: QwikPerfEntryRemembered & { origin?: InvocationStart }) {
@@ -144,7 +175,6 @@ export function createHistoryIndex(
     }
     const event: TimingEvent = {
       id: 'call-' + entry.id,
-      row,
       kind: kindOf(row.context),
       start: entry.start,
       end: entry.end,
@@ -153,7 +183,6 @@ export function createHistoryIndex(
       ...executionTiming(entry, entry.origin),
     };
     revision++;
-    insert(live, event);
     const key = historyKey(row);
     const summary = rows.get(key)!;
     insert(summary.events, event);
@@ -204,18 +233,14 @@ export function createHistoryIndex(
     get revision() {
       return revision;
     },
-    update(
-      calls: QwikPerfEntryRemembered[],
-      resources: QwikModuleTiming[],
-      ssr: QwikPerfEntryRemembered[] = []
-    ): HistoryView {
+    update(calls: QwikPerfEntryRemembered[], resources: QwikModuleTiming[]): HistoryView {
       while (called < calls.length) {
         onExecution(calls[called++]);
       }
       while (received < resources.length) {
         onResource(resources[received], received++);
       }
-      return { rows, modules, live, ssr };
+      return { rows, modules };
     },
   };
 }

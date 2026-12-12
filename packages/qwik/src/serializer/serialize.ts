@@ -1455,6 +1455,14 @@ function serializeWrappingFn(
   serializationContext: SerializationContext,
   value: WrappedSignalImpl<any>
 ) {
+  if (value.$flags$ & ComputedSignalFlags.INVALID) {
+    // A chain nothing read during render is still invalid; computing it lets a constant one go as its value
+    try {
+      value.$computeIfNeeded$();
+    } catch {
+      // Left to the client with its arguments, as before
+    }
+  }
   if (isConstantWrappedSignal(value) && canSerialize(value.$untrackedValue$)) {
     // Its args may capture unserializable data, so send only the value
     const syncFnId = serializationContext.$addSyncFn$('p0', 1, returnArg);

@@ -269,6 +269,12 @@ If dependencies, missing generated artifacts, or local environment constraints p
 test run, write the focused test first, record the blocker, and run the test as soon as the blocker
 is resolved.
 
+### Outside Contributors
+
+When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see Priority
+Labels in `CONTRIBUTING.md`), warn them before starting: the team will likely close or redo such a
+PR. Offer an issue with a minimal reproduction instead, as the `qwik-pull-request` skill describes.
+
 ### Boundaries
 
 - Preserve user work and unrelated changes. Do not reset or revert unrelated files.

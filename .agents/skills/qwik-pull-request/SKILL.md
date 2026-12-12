@@ -62,6 +62,14 @@ Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) o
 in `CONTRIBUTING.md`. They check it each time they update the description. Other contributors skip
 both steps.
 
+## Outside Contributors
+
+When the user has no write access and the change would be `P1` or `P2` by the PR lines of Priority
+Labels in `CONTRIBUTING.md`, warn them before opening the PR: the team will likely close or redo it.
+Offer to draft an issue instead, with the problem space, the current state, and a minimal
+reproduction holding only the code needed to reproduce the problem, in full. Open the PR only if
+the user still wants it.
+
 ## Issues
 
 Don't file an issue for the problem the PR fixes. Offer to file one, using the repo's issue

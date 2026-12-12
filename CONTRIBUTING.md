@@ -37,6 +37,10 @@ Maintainers give each issue and PR one priority label. `P1` and `P2` items go on
 
 A PR from a branch of this repo that fixes an open `P1`, `P2` or `v2 GA` issue joins the board whatever its own label.
 
+### `P1` and `P2` work from outside the core team
+
+For a `P1` or `P2` change, open an issue first. Explain the problem space and the current state, and give a minimal reproduction: only the code needed to reproduce the problem, in full. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
+
 ## Submitting a Pull Request (PR)
 
 ### Branch Organization

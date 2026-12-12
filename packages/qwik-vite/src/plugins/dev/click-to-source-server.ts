@@ -88,25 +88,41 @@ async function resolveEditorFile(
   fs: typeof import('node:fs'),
   path: typeof import('node:path')
 ): Promise<string | undefined> {
-  // 1. Check all Vite environment module graphs (SSR-rendered Qwik components live in `ssr`,
-  //    whereas client-resumed modules live in `client`).
+  // 1. Check all Vite environment module graphs synchronously first (SSR-rendered Qwik
+  //    components live in `ssr`, whereas client-resumed modules live in `client`), then
+  //    fall back to async `getModuleByUrl` guarded per environment.
   const envs = server.environments ? Object.values(server.environments) : [];
   for (const env of envs) {
     const mod =
-      env.moduleGraph?.urlToModuleMap?.get(origUrl) ??
-      (await env.moduleGraph?.getModuleByUrl?.(origUrl)) ??
-      env.moduleGraph?.getModuleById?.(origUrl);
+      env.moduleGraph?.urlToModuleMap?.get(origUrl) ?? env.moduleGraph?.getModuleById?.(origUrl);
     if (mod?.file) {
       return mod.file;
     }
   }
-
-  const legacyMod =
+  const legacySyncMod =
     server.moduleGraph?.urlToModuleMap?.get(origUrl) ??
-    (await server.moduleGraph?.getModuleByUrl?.(origUrl)) ??
     server.moduleGraph?.getModuleById?.(origUrl);
-  if (legacyMod?.file) {
-    return legacyMod.file;
+  if (legacySyncMod?.file) {
+    return legacySyncMod.file;
+  }
+
+  for (const env of envs) {
+    try {
+      const mod = await env.moduleGraph?.getModuleByUrl?.(origUrl);
+      if (mod?.file) {
+        return mod.file;
+      }
+    } catch {
+      // Try next environment or resolver fallback.
+    }
+  }
+  try {
+    const legacyAsyncMod = await server.moduleGraph?.getModuleByUrl?.(origUrl);
+    if (legacyAsyncMod?.file) {
+      return legacyAsyncMod.file;
+    }
+  } catch {
+    // Fall through to pluginContainer / filesystem fallback.
   }
 
   // 2. Ask Vite's plugin container to resolve aliases / virtual URLs in SSR or client environment.
@@ -184,29 +200,31 @@ export const getClickToSourceServer = (
     }
 
     const [, rawPath, line, col] = match;
-    let decodedPath: string;
+    const rawBase = server.config?.base ?? '/';
+    const basePrefix = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
+    const strippedRawPath =
+      basePrefix.startsWith('/') && basePrefix !== '/' && rawPath.startsWith(basePrefix + '/')
+        ? rawPath.slice(basePrefix.length)
+        : rawPath;
+
+    let decodedRawPath: string;
+    let origUrl: string;
     try {
-      decodedPath = decodeURIComponent(rawPath);
+      decodedRawPath = decodeURIComponent(rawPath);
+      origUrl = decodeURIComponent(strippedRawPath);
     } catch {
       res.statusCode = 400;
       res.end();
       return;
     }
 
-    if (!decodedPath || decodedPath.includes('\0')) {
+    if (!origUrl || decodedRawPath.includes('\0') || origUrl.includes('\0')) {
       res.statusCode = 400;
       res.end();
       return;
     }
 
-    const rawBase = server.config?.base ?? '/';
-    const basePrefix = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
-    let origUrl = decodedPath;
-    if (basePrefix.startsWith('/') && basePrefix !== '/' && origUrl.startsWith(basePrefix + '/')) {
-      origUrl = origUrl.slice(basePrefix.length);
-    }
-
-    if (isUncOrNetworkPath(decodedPath) || isUncOrNetworkPath(origUrl)) {
+    if (isUncOrNetworkPath(decodedRawPath) || isUncOrNetworkPath(origUrl)) {
       res.statusCode = 403;
       res.end();
       return;
@@ -266,16 +284,32 @@ export const getClickToSourceServer = (
       const target = `${resolvedFile}${location}`;
 
       if (!doNotEdit) {
+        let throttleTimer: ReturnType<typeof setTimeout> | undefined;
         if (throttleMs > 0) {
           doNotEdit = true;
-          setTimeout(() => (doNotEdit = false), throttleMs);
+          throttleTimer = setTimeout(() => (doNotEdit = false), throttleMs);
         }
         try {
           console.warn(`Opening in editor: ${target}`);
-          const launchEditor = options?.launchEditor ?? (await import('launch-editor')).default;
-          launchEditor(target);
+          if (options?.launchEditor) {
+            options.launchEditor(target);
+          } else {
+            const launchEditor = (await import('launch-editor')).default;
+            launchEditor(target, undefined, (_file: string, errorMessage?: string) => {
+              if (errorMessage) {
+                console.error(`Failed to open editor: ${errorMessage}`);
+              }
+            });
+          }
         } catch (e: any) {
-          console.error(`Failed to open editor: ${e.message}`);
+          if (throttleTimer) {
+            clearTimeout(throttleTimer);
+          }
+          doNotEdit = false;
+          console.error(`Failed to open editor: ${e?.message ?? e}`);
+          res.statusCode = 500;
+          res.end();
+          return;
         }
       }
 

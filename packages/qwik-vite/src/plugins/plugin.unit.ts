@@ -1085,7 +1085,7 @@ async function mockPlugin(os = process.platform, useRealOptimizer = false, tsOpt
       os,
       dynamicImport: async (path) => import(path),
       strictDynamicImport: async (path) => import(path),
-      path: path as any,
+      path: (os === 'win32' ? path.win32 : path) as any,
     },
     ...(useRealOptimizer ? {} : { binding: { mockBinding: true } }),
   });
@@ -1213,7 +1213,7 @@ describe('transform: globalThis.__QWIK_MANIFEST__ replacement', () => {
 
 describe('transform: devPath Windows rootDir matching', () => {
   test('matches rootDir case-insensitively on win32 and rejects sibling directories with the same prefix', async () => {
-    const plugin = await mockPlugin('win32', { useRealOptimizer: true, tsOptimizer: true });
+    const plugin = await mockPlugin('win32', true, true);
     await plugin.normalizeOptions({
       target: 'ssr',
       buildMode: 'development',

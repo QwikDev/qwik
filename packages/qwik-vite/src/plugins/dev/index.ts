@@ -11,6 +11,7 @@ import imageDevTools from './image-size-runtime.js?compiled-string';
 import imageDevToolsTemplate from './image-size-warning.html?raw';
 import qwikErrorOverlayStyles from './qwik-error-overlay.css?inline';
 import inspectorStyles from './qwik-inspector.css?inline';
+export { getClickToSourceServer } from './click-to-source-server';
 
 export async function configurePreviewServer(
   middlewares: Connect.Server,

@@ -16,7 +16,12 @@ import type {
   TransformModule,
 } from '../types';
 import { type BundleGraphAdder } from './bundle-graph';
-import { configurePreviewServer, getViteIndexTags, isViteErrorOverlayEnabled } from './dev';
+import {
+  configurePreviewServer,
+  getClickToSourceServer,
+  getViteIndexTags,
+  isViteErrorOverlayEnabled,
+} from './dev';
 import { getImageSizeServer } from './dev/image-size-server';
 import {
   createQwikPlugin,
@@ -747,6 +752,22 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       viteServer = server;
       qwikPlugin.configureServer(server);
       const imageDevTools = qwikViteOpts?.devTools?.imageDevTools ?? true;
+      const clickToSource = qwikPlugin.getOptions().devTools?.clickToSource;
+
+      if (
+        clickToSource !== false &&
+        (!Array.isArray(clickToSource) || clickToSource.length > 0) &&
+        server.middlewares
+      ) {
+        server.middlewares.use(
+          getClickToSourceServer(
+            server,
+            qwikPlugin.getSys(),
+            rootDir ?? undefined,
+            srcDir ?? undefined
+          )
+        );
+      }
 
       if (imageDevTools) {
         server.middlewares.use(getImageSizeServer(qwikPlugin.getSys(), rootDir!, srcDir!));

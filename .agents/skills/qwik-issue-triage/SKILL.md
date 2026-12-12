@@ -5,27 +5,28 @@ description: Use when triaging QwikDev/qwik issues, labeling new issues, asking 
 
 # Qwik Issue Triage
 
-Label every open issue that has no labels yet. The skill keeps no state between runs: an issue with
-no labels is an issue nobody has triaged.
+Triage every open issue that has no priority label (`P1` to `P4`). The skill keeps no state between
+runs: an issue without a priority label is an issue nobody has triaged.
 
 ## Find The Issues
 
 ```bash
-gh issue list --repo QwikDev/qwik --state open --search "no:label" --limit 100 --json number,title,body,author,url
+gh issue list --repo QwikDev/qwik --state open --search "-label:P1 -label:P2 -label:P3 -label:P4" --limit 200 --json number,title,body,author,url,labels,createdAt
 gh label list --repo QwikDev/qwik --limit 200 --json name
 ```
 
 ## Label Each Issue
 
-Use only labels that `gh label list` returns.
+Use only labels that `gh label list` returns, and add only the ones an issue is missing.
 
 - Type, exactly one: `bug`, `enhancement` or `docs`.
 - Areas, only when clearly relevant: `runtime`, `optimizer`, `router`, `SSR`, `preloader`,
-  `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`.
+  `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`. The
+  bug form's "Area" answer is a hint.
 - Version, when the issue says it: `V1` or `V2`.
 - `needs reproduction`: a bug nobody could reproduce from the issue alone. A StackBlitz, `qwik.new`
-  or repository link counts, and so does a minimal code example with the steps to run it. Also post
-  the comment below.
+  or repository link counts, and so does a minimal code example with the steps to run it. Post the
+  comment below only on issues opened in the last 14 days; older ones only get the label.
 - Priority, exactly one, from the issue lines of Priority Labels in `CONTRIBUTING.md`. Give `P1`
   very sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority
   you'd give it" answer is the reporter's guess, so don't let it sway you either way.

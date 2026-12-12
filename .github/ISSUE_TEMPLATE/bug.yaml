@@ -1,67 +1,99 @@
 name: 🐞 Bug Report
-description: Something does not work or is flaky! let us know!
+description: Something doesn't work as it should.
 title: '[🐞]'
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to fill out this bug report!
+        Thanks for reporting a bug! Writing this with an agent? Point it at [CONTRIBUTING.md](https://github.com/QwikDev/qwik/blob/main/CONTRIBUTING.md) first. Short and concrete beats long.
 
   - type: dropdown
-    id: component
+    id: area
     attributes:
-      label: Which component is affected?
+      label: Area
       options:
-        - Qwik Runtime
-        - Qwik Rollup / Vite plugin
-        - Qwik Optimizer (rust)
-        - Qwik Optimizer (typescript)
-        - Qwik React
-        - Qwik Router
+        - Runtime
+        - Reactivity
+        - SSR
+        - Router
+        - Optimizer
+        - Preloader
+        - Styling
+        - Types
         - Starters / CLI
-        - Qwik Playground
-    validations:
-      required: true
-
-  - type: textarea
-    id: description
-    attributes:
-      description: 'A clear and concise description of what you expected to happen instead. If you intend to submit a PR for this issue, tell us in the description. Thanks!'
-      label: Describe the bug
-      placeholder: I am doing ... What I expect is ... What actually happening is ...
-
+        - Insights
+        - React integration
+        - Other
     validations:
       required: true
 
   - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The versions of `@qwik.dev/core` and `@qwik.dev/router` you use, or of `@builder.io/qwik` for v1.
+      placeholder: '@qwik.dev/core 2.0.0-rc.5, @qwik.dev/router 2.0.0-rc.5'
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong, for whom, and why it matters.
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Current and expected behavior
+      description: What happens now, and what should happen instead.
+      placeholder: |
+        Current: ...
+        Expected: ...
+    validations:
+      required: true
+
+  - type: textarea
     id: reproduction
     attributes:
-      label: Reproduction
-      description: Please provide a link via [qwik.new](https://qwik.new/) or a link to a repo that can reproduce the problem you ran into. `npm create qwik@latest` can be used as a starter template. A [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example) is required ([Why?](https://antfu.me/posts/why-reproductions-are-required)). If a report is vague (e.g. just a generic error message) and has no reproduction, it will receive a "need reproduction" label. If no reproduction is provided after 3 days, it will be auto-closed.
-      placeholder: Reproduction URL
+      label: Minimal reproduction
+      description: Only the code needed to reproduce the problem, in full, as code blocks or a link to [qwik.new](https://qwik.new) or a repo. Add the steps to run it. We can't fix what we can't reproduce.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority you'd give it
+      description: See [Priority Labels](https://github.com/QwikDev/qwik/blob/main/CONTRIBUTING.md#priority-labels). Maintainers set the final label.
+      options:
+        - Not sure
+        - P1 Critical
+        - P2 Important
+        - P3 Minor
+        - P4 Nice to have
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pull-request
+    attributes:
+      label: Will you open a PR?
+      description: For P1 and P2 issues we will likely do the fix ourselves, so a clear issue helps most.
+      options:
+        - 'No'
+        - 'Yes'
+      default: 0
     validations:
       required: true
 
   - type: textarea
-    id: reproduction-steps
+    id: environment
     attributes:
-      label: Steps to reproduce
-      description: Please provide any reproduction steps that may need to be described. E.g. if it happens only when running the dev or build script make sure it's clear which one to use.
-      placeholder: Run `npm install` followed by `npm run dev`
-
-  - type: textarea
-    id: system-info
-    attributes:
-      label: System Info
-      description: Output of `npx envinfo --system --npmPackages '{vite,typescript,@builder.io/*,@qwik.dev/*}' --binaries --browsers`
-      render: shell
-      placeholder: System, Binaries, Browsers
-    validations:
-      required: true
-
-  - type: textarea
-    id: additional_information
-    attributes:
-      label: Additional Information
+      label: Environment
+      description: OS, browser, Node version, adapter or deployment target, only when they seem to matter.
     validations:
       required: false

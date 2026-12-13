@@ -1080,12 +1080,28 @@ export const getLoaderRequestEvent = (
  * View of a request event whose response controls (status/headers/redirect/error/fail/cacheControl)
  * are captured locally, so a streamed loader's status/redirect/error surfaces on its own signal
  * instead of mutating the page response. The originals also call `check()`, which throws once SSR
- * streaming has started — a streamed loader must fail on its signal, not crash.
+ * streaming has started — a streamed loader must fail on its signal, not crash. The methods that
+ * answer the request throw, for the same reason.
  */
 const detachResponseFromEvent = (requestEv: RequestEvent): RequestEvent => {
   let status = 200;
   const headers = new Headers();
+  const cannotAnswer = {
+    value: () => {
+      throw new Error(
+        'A streamed loader cannot answer the page request. Set `blocking: true` on it.'
+      );
+    },
+    enumerable: true,
+  };
   return Object.create(requestEv, {
+    json: cannotAnswer,
+    html: cannotAnswer,
+    text: cannotAnswer,
+    send: cannotAnswer,
+    getWritableStream: cannotAnswer,
+    exit: cannotAnswer,
+    rewrite: cannotAnswer,
     headers: { value: headers, enumerable: true },
     status: {
       value: (statusCode?: number) => {

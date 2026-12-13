@@ -897,6 +897,32 @@ describe('resolve-request-handler', () => {
       expect(renderHandler).toHaveBeenCalledOnce();
       expect(requestEv.status()).toBe(200);
     });
+
+    it.each([
+      ['json', (ev: any) => ev.json(201, { ok: true })],
+      ['html', (ev: any) => ev.html(201, '<p>ok</p>')],
+      ['text', (ev: any) => ev.text(201, 'ok')],
+      ['send', (ev: any) => ev.send(201, 'ok')],
+      ['getWritableStream', (ev: any) => ev.getWritableStream()],
+      ['exit', (ev: any) => ev.exit()],
+      ['rewrite', (ev: any) => ev.rewrite('/other/')],
+    ])(
+      'a streamed loader cannot answer the page request: its %s() leaves the page at 200',
+      async (_method, call) => {
+        const answer = vi.fn(call);
+        const route = pageRouteWithLoaders(makeLoader('l1', answer, { blocking: false }));
+        const renderHandler = exitRender();
+        const requestEv = runPage(route, renderHandler);
+
+        await requestEv.next();
+        await vi.waitFor(() => expect(answer).toHaveBeenCalled());
+
+        expect(answer.mock.results[0].type).toBe('throw');
+        expect(renderHandler).toHaveBeenCalledOnce();
+        expect(requestEv.status()).toBe(200);
+        expect(requestEv.headersSent).toBe(false);
+      }
+    );
   });
 
   describe('action result resolution', () => {

@@ -1,5 +1,7 @@
 import path, { resolve } from 'node:path';
-import { parseAst, type Rolldown } from 'vite';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { build, parseAst, type Rolldown } from 'vite';
 import { assert, describe, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { OptimizerOptions } from '../types';
@@ -78,6 +80,46 @@ const getPlugin = (opts: QwikVitePluginOptions | undefined) =>
 
 // undefined for Vite 5 - 6, an object for Vite 7
 const configHookPluginContext = undefined as any;
+
+test('a lazy import loads its stylesheet when CSS splitting is enabled', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'qwik-split-css-'));
+  const input = path.join(root, 'entry.ts');
+  const preloader = path.join(root, 'preloader.ts');
+  const external = ['@qwik.dev/core', '@qwik.dev/core/internal'];
+  try {
+    await Promise.all([
+      writeFile(input, "export const load = () => import('./lazy');"),
+      writeFile(path.join(root, 'lazy.ts'), "import './lazy.css'; export const value = 1;"),
+      writeFile(path.join(root, 'lazy.css'), '.lazy { color: red; }'),
+      writeFile(preloader, 'export {};'),
+    ]);
+    const result = await build({
+      configFile: false,
+      logLevel: 'silent',
+      root,
+      plugins: [
+        qwikVite({ srcDir: root, client: { input }, tsOptimizer: true, lint: false }),
+        { name: 'enable-css-split', config: () => ({ build: { cssCodeSplit: true } }) },
+      ],
+      resolve: { alias: { '@qwik.dev/core/preloader': preloader } },
+      build: { write: false, minify: false, rolldownOptions: { external } },
+      worker: { rolldownOptions: { external } },
+    });
+    const outputs = (Array.isArray(result) ? result : [result]).flatMap((bundle) =>
+      'output' in bundle ? bundle.output : []
+    );
+    const css = outputs.find((file) => file.type === 'asset' && file.fileName.endsWith('.css'));
+    const entry = outputs.find(
+      (file): file is Rolldown.OutputChunk =>
+        file.type === 'chunk' && normalizePath(file.facadeModuleId ?? '') === normalizePath(input)
+    );
+    assert.isDefined(css);
+    assert.isDefined(entry);
+    assert.include(entry.code, path.basename(css.fileName));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('command: serve, mode: development', async () => {
   const initOpts = {

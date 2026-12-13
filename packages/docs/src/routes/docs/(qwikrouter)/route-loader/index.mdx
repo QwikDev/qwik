@@ -307,7 +307,7 @@ Without the flag every loader blocks, and `blocking: false` throws.
 
 A loader that takes validators passes them as `validation`, next to `blocking`: `routeLoader$(fn, { validation: [validator], blocking: true })`.
 
-<Note>When you turn the flag on in an existing app, add `blocking: true` to every loader that redirects, sets a status, or writes headers or cookies.</Note>
+<Note>When you turn the flag on in an existing app, add `blocking: true` to every loader that guards the route, redirects, rewrites, sets a status, or writes headers or cookies.</Note>
 
 A streamed loader is treated as a **separate request**: it cannot redirect or error the page response. If it calls `redirect()` or `error()`, that control flow is captured on its own signal (surfacing when `.value` is read) and never changes the page's status or headers. Keep route guards that must redirect or set a status in a [request handler](/docs/middleware) such as `onRequest`, or in a blocking loader.
 

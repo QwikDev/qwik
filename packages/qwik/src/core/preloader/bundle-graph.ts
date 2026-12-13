@@ -17,6 +17,7 @@ export let graph: BundleGraph;
 export let isWaitingForGraph = false;
 let isWatchingHandlers = false;
 let graphRequest: ReturnType<typeof fetch> | undefined;
+let graphLoad = 0;
 const parsedGraphs = new WeakMap<ReturnType<typeof fetch>, Promise<BundleGraph>>();
 
 const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
@@ -141,6 +142,7 @@ export const loadBundleGraph = (
 
   if (serializedResponse) {
     graphRequest = serializedResponse;
+    const load = ++graphLoad;
     isWaitingForGraph = true;
     let parsedGraph = parsedGraphs.get(serializedResponse);
     if (!parsedGraph) {
@@ -151,7 +153,7 @@ export const loadBundleGraph = (
     }
     parsedGraph
       .then((graphOfRequest) => {
-        if (serializedResponse !== graphRequest) {
+        if (load !== graphLoad) {
           return;
         }
         graph = graphOfRequest;
@@ -167,6 +169,10 @@ export const loadBundleGraph = (
         }
         let nextIndex = 0;
         const replayPendingBundles = () => {
+          if (load !== graphLoad) {
+            resumeReplay.$destroy$?.();
+            return;
+          }
           const deadline = performance.now() + yieldInterval;
           while (nextIndex < pendingBundles.length) {
             const bundle = pendingBundles[nextIndex++];
@@ -191,6 +197,9 @@ export const loadBundleGraph = (
       })
       .catch((error) => {
         console.warn(error);
+        if (load !== graphLoad) {
+          return;
+        }
         isWaitingForGraph = false;
         nextTriggerMacroTask();
       });

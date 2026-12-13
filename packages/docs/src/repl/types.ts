@@ -56,6 +56,7 @@ export interface ReplModuleInput {
 
 export interface ReplModuleOutput {
   path: string;
+  expansionKey: string;
   code: string;
   size?: string;
 }

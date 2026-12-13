@@ -7,7 +7,7 @@ const FILE_MODULE_DIV_ID = 'file-modules-client-modules';
 
 export const ReplOutputModules = component$(({ outputs, headerText }: ReplOutputModulesProps) => {
   const selectedPath = useSignal(outputs.length ? outputs[0].path : '');
-  const expandedPaths = useSignal(new Set<string>());
+  const expandedKeys = useSignal(new Set<string>());
   const pathInView$ = $((path: string) => {
     selectedPath.value = path;
   });
@@ -47,9 +47,9 @@ export const ReplOutputModules = component$(({ outputs, headerText }: ReplOutput
       right={
         <div class="file-modules" id={FILE_MODULE_DIV_ID}>
           {outputs.map((o, i) => {
-            const path = o.path;
+            const { expansionKey } = o;
             const isLarge = o.code.length > 3000;
-            const isExpanded = expandedPaths.value.has(path);
+            const isExpanded = expandedKeys.value.has(expansionKey);
             const code = isLarge && !isExpanded ? o.code.slice(0, 3000) : o.code;
             return (
               <div class="file-item output-panel-section" data-output-item={i} key={o.path}>
@@ -69,11 +69,11 @@ export const ReplOutputModules = component$(({ outputs, headerText }: ReplOutput
                       type="button"
                       class="file-toggle-button"
                       onClick$={() => {
-                        const next = new Set(expandedPaths.value);
-                        if (!next.delete(path)) {
-                          next.add(path);
+                        const next = new Set(expandedKeys.value);
+                        if (!next.delete(expansionKey)) {
+                          next.add(expansionKey);
                         }
-                        expandedPaths.value = next;
+                        expandedKeys.value = next;
                       }}
                       aria-expanded={isExpanded}
                     >

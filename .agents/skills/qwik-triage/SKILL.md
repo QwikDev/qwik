@@ -53,7 +53,8 @@ The script sends this section and `.github/priority-labels.md` to the agent as i
   sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
   give it" answer is the reporter's guess, so don't let it sway you either way.
 - Needs reproduction: a bug without a link to a runnable minimal reproduction, such as a repository,
-  StackBlitz or `qwik.new` link. Inline code isn't enough.
+  StackBlitz or `qwik.new` link. The label only asks for one: an issue that describes the problem
+  clearly stays open and gets triaged like any other.
 
 ## PR Rules
 

@@ -10,9 +10,7 @@ Before creating a new issue, please search through open issues using the [GitHub
 
 We want a bug-free and best-performing project. That's why we take all reported issues to heart. But please be aware that if we can't reproduce the problem, we won't have a way of locating and adequately fixing it.
 
-Therefore, to solve the problem in the best possible way, please create a minimal repository that reproduces the problem with the least possible code explaining and demonstrating the error.
-
-Without enough information to reproduce the issue, we will close it because we can't recreate and solve it.
+A minimal reproduction, a repository or a [qwik.new](https://qwik.new) playground with the least code that shows the error, helps us most. If you can't make one, describe the problem clearly, with the code and steps that trigger it. If we then can't reproduce it ourselves, we'll ask you for one.
 
 ## Triaging
 
@@ -24,7 +22,7 @@ Maintainers give each issue and PR a priority label, `P1` to `P4`, as defined in
 
 ### `P1` and `P2` work
 
-For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, link a minimal reproduction (a repository or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
+For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, link a minimal reproduction if you can (a repository or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
 
 ## Submitting a Pull Request (PR)
 

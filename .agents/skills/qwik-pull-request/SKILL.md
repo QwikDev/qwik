@@ -14,7 +14,9 @@ A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why; a 
 chores, typos) doesn't need one. Before opening the PR:
 
 1. Look for an issue that already covers the problem
-   (`gh issue list --repo QwikDev/qwik --search "<keywords>"`) and use it if there is one.
+   (`gh issue list --repo QwikDev/qwik --search "<keywords>"`) and use it if there is one. If it has
+   no reproduction and you can't reproduce the problem, tell the user: they decide whether to ask
+   the reporter again or close the issue.
 2. Otherwise open one with `gh issue create`, titled plainly, with these headings:
    - `### Problem space`: the general problem, outside this codebase.
    - `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
@@ -101,8 +103,8 @@ so write the body with the form's headings, in this order:
 
 Under them go the problem space, the current state, a link to a runnable minimal reproduction (a
 repository the user publishes, or a `qwik.new` playground) holding only the code needed to reproduce
-the problem, in full, the steps to see it there, and your priority guess. Inline code isn't enough.
-Open the PR only if the user still wants it.
+the problem, in full, the steps to see it, and your priority guess. Without a link, put the full code
+and steps under "Steps to reproduce". Open the PR only if the user still wants it.
 
 ## Other Issues
 

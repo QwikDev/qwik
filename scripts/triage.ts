@@ -225,7 +225,7 @@ const triagePullRequest = (pr: PullRequest) => {
 
 const reproRequest = (author: string) =>
   [
-    `Hello @${author}. Please provide a [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example) using a GitHub repository or [StackBlitz](https://qwik.new).`,
+    `Hello @${author}. A [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example), in a GitHub repository or on [StackBlitz](https://qwik.new), would help us fix this faster.`,
     '[Here](https://antfu.me/posts/why-reproductions-are-required#why-reproduction) is why reproductions help us fix issues faster.',
     'Thanks 🙏',
   ].join('\n');

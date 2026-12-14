@@ -59,16 +59,16 @@ body:
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. Inline code isn't enough, we need something we can run. We can't fix what we can't reproduce.
+      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. It helps us most. If you can't make one, put the code and steps in "Steps to reproduce".
       placeholder: Reproduction URL
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
-      description: What to run and do in the reproduction to see the problem.
+      description: What to run and do to see the problem, in the reproduction or in your own code.
       placeholder: Run `pnpm install` then `pnpm dev`, open /, click ...
     validations:
       required: true

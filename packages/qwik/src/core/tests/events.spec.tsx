@@ -471,6 +471,28 @@ it('runs both synchronous child click handlers before the parent reads their res
   expect(document.querySelector('div')!.getAttribute('seen')).toBe('first second');
 });
 
+it('runs microtasks scheduled by a chunk handler before starting the next chunk handler', async () => {
+  const Cmp = component$(() => (
+    <button
+      onClick$={[
+        $((_, button) => {
+          queueMicrotask(() => {
+            button.textContent = 'ready';
+          });
+        }),
+        $((_, button) => {
+          button.setAttribute('seen', button.textContent!);
+        }),
+      ]}
+    />
+  ));
+
+  const { document } = await ssrRenderToDom(<Cmp />, { debug });
+  const button = document.querySelector('button')!;
+  await trigger(document.body, button, 'click');
+  expect(button.getAttribute('seen')).toBe('ready');
+});
+
 describe('domRender: events', () => {
   it("an event settles once its own handlers are done: a click whose handler finished settles while another click's handler is pending", async () => {
     holdPendingClick();

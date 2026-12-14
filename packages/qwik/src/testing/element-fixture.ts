@@ -184,8 +184,17 @@ export const dispatch = async (
   const elements: Element[] = [];
   const captureHandlers: boolean[] = [];
   const tasks: Promise<void>[] = [];
+  // Resolve chunks in propagation order, independently of handler results.
+  let ready: Promise<unknown> = Promise.resolve();
+  const load = (symbol: string) => {
+    const ref = (globalThis as any).__qrl_back_channel__?.get(symbol);
+    ready = ready.then(() => ref);
+    return ready;
+  };
   const run = (element: Element) => {
-    tasks.push(dispatchOnElement(element, event, scopedKebabName, kebabName, allowPreventDefault));
+    tasks.push(
+      dispatchOnElement(element, event, scopedKebabName, kebabName, allowPreventDefault, load)
+    );
   };
   let current = element as Node | null;
   while (current) {
@@ -229,7 +238,8 @@ const dispatchOnElement = async (
   event: Event,
   scopedKebabName: string,
   kebabName: string,
-  allowPreventDefault: boolean
+  allowPreventDefault: boolean,
+  load: (symbol: string) => Promise<unknown>
 ) => {
   if (kebabName) {
     if (allowPreventDefault && element.hasAttribute(PREVENT_DEFAULT + kebabName)) {
@@ -257,25 +267,21 @@ const dispatchOnElement = async (
   if (!attrValue) {
     return;
   }
-  const qrls = attrValue.split('|');
-  let deferred = false;
-  for (let i = 0; i < qrls.length; i++) {
-    const qrl = qrls[i];
+  const qrls = attrValue.split('|').map((qrl) => {
     const [chunk, symbol, captures] = qrl.split('#');
-    let fn: Function;
     if (chunk) {
-      // Yield once so ready handlers on this element stay together.
-      const ref = (globalThis as any).__qrl_back_channel__?.get(symbol);
-      fn = !deferred || isPromise(ref) ? await ref : ref;
-      deferred = true;
-      if (typeof fn !== 'function') {
-        throw new Error(`QRL function not found in back channel for ${qrl}`);
-      }
-    } else {
-      const container = getDomContainer(element as HTMLElement);
-      const sync = container.parseQRL(qrl) as QRLInternal<Function>;
-      sync.resolve();
-      fn = sync.resolved as Function;
+      return { qrl, captures, ref: load(symbol) };
+    }
+    const container = getDomContainer(element as HTMLElement);
+    const sync = container.parseQRL(qrl) as QRLInternal<Function>;
+    sync.resolve();
+    return { qrl, captures, ref: sync.resolved };
+  });
+  for (let i = 0; i < qrls.length; i++) {
+    const { qrl, captures, ref } = qrls[i];
+    const fn = isPromise(ref) ? await ref : ref;
+    if (typeof fn !== 'function') {
+      throw new Error(`QRL function not found in back channel for ${qrl}`);
     }
     const result = fn.apply(captures, [event, element]);
     if (isPromise(result)) {

@@ -1,4 +1,4 @@
-import { QRL_COMPONENT_CONTEXT } from '@qwik.dev/devtools/kit';
+import { QRL_COMPONENT_CONTEXT } from '../../../kit/src/protocol/qrl';
 import { traverseProgram } from './traverse';
 
 export interface ComponentBodyRange {

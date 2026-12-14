@@ -1,9 +1,9 @@
 import {
   DEVTOOLS_MESSAGES,
-  QRL_COMPONENT_SUFFIX,
   QWIK_DEVTOOLS_GLOBAL,
   QWIK_VNODE_PROTOCOL,
 } from '@qwik.dev/devtools/kit';
+import { QRL_COMPONENT_SUFFIX } from '../../../kit/src/protocol/qrl';
 import {
   createRuntimeCall,
   createRuntimeInstallerSource,

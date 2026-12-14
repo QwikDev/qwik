@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/infix-routes/';
 
@@ -18,6 +19,7 @@ test('client navigation can move from a plain parameter route to its infix sibli
   page,
 }) => {
   await page.goto(`${base}camera/`);
+  await waitForQwikloader(page);
   await page.evaluate(() => ((window as any).__infixNavigation = true));
   await page.locator('#infix-reviews').click();
   await expect(page.locator('#infix-result')).toHaveText('Reviews camera');

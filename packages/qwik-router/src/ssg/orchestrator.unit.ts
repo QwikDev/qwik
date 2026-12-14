@@ -76,6 +76,7 @@ test('prerenders each infix sibling with its literal affixes', async () => {
       _V: {
         '_V::-reviews': { _P: 'product', _9: '-reviews', _I: page },
         '_V:compare-:': { _P: 'product', _0: 'compare-', _I: page, _4: page },
+        '_V:tag%23:%25': { _P: 'product', _0: 'tag#', _9: '%', _I: page },
       },
     },
     render: async ({ pathname }) => createRenderResult(pathname),
@@ -83,7 +84,12 @@ test('prerenders each infix sibling with its literal affixes', async () => {
 
   const result = await mainThread(sys);
 
-  assert.sameMembers(result.staticPaths, ['/camera', '/camera-reviews', '/compare-camera']);
+  assert.sameMembers(result.staticPaths, [
+    '/camera',
+    '/camera-reviews',
+    '/compare-camera',
+    '/tag%23camera%25',
+  ]);
 });
 
 test('should not prefix the base pathname twice when reconstructing routes', async () => {

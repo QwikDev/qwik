@@ -326,7 +326,9 @@ export async function mainThread(sys: System) {
         // Wildcard and infix child nodes both consume a single segment.
         const walkParam = async (childNode: RouteData) => {
           const paramName = childNode._P ?? 'param';
-          const pathPart = `${childNode._0 ?? ''}[${paramName}]${childNode._9 ?? ''}`;
+          const prefix = encodeURIComponent(childNode._0 ?? '');
+          const suffix = encodeURIComponent(childNode._9 ?? '');
+          const pathPart = `${prefix}[${paramName}]${suffix}`;
           await traverseRouteTree(
             childNode,
             [...pathParts, pathPart],

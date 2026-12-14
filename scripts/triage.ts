@@ -32,7 +32,6 @@ const AREAS = [
   'performance',
   'migration',
 ];
-const VERSIONS = ['V1', 'V2'];
 const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 const NO_PRIORITY = '-label:P1 -label:P2 -label:P3 -label:P4';
 const REPRO_LINK =
@@ -50,6 +49,7 @@ interface Labeled {
 }
 
 interface Issue extends Labeled {
+  url: string;
   createdAt: string;
   comments: { author: { login: string }; body: string }[];
 }
@@ -67,7 +67,7 @@ interface PullRequest extends Labeled {
 interface Verdict {
   type?: string;
   areas?: string[];
-  version?: string;
+  v1?: boolean;
   priority?: string;
   needsReproduction?: boolean;
 }
@@ -108,7 +108,7 @@ const answerProperties = {
     ? {}
     : {
         type: { type: 'string', enum: TYPES },
-        version: { type: 'string', enum: [...VERSIONS, 'unknown'] },
+        v1: { type: 'boolean' },
         needsReproduction: { type: 'boolean' },
       }),
 };
@@ -250,8 +250,8 @@ const triageIssue = async (issue: Issue) => {
   if (!hasType && TYPES.includes(verdict.type ?? '')) {
     wanted.push(verdict.type as string);
   }
-  if (VERSIONS.includes(verdict.version ?? '')) {
-    wanted.push(verdict.version as string);
+  if (verdict.v1 === true) {
+    wanted.push('V1');
   }
   const isBug = current.has('bug') || (!hasType && verdict.type === 'bug');
   const missingRepro = isBug && verdict.needsReproduction === true && !linksReproduction(issue);
@@ -290,7 +290,7 @@ const reproRequest = (author: string) =>
 
 const fields = prs
   ? 'number,title,body,state,author,labels,isCrossRepository,additions,deletions,headRefOid,headRepository,headRepositoryOwner,files'
-  : 'number,title,body,state,createdAt,author,labels,comments';
+  : 'number,title,body,url,state,createdAt,author,labels,comments';
 const fetched: (Issue | PullRequest)[] = number
   ? [JSON.parse(gh(prs ? 'pr' : 'issue', 'view', number, '--repo', REPO, '--json', fields))]
   : JSON.parse(
@@ -309,6 +309,9 @@ const fetched: (Issue | PullRequest)[] = number
         fields
       )
     );
+if (!prs && fetched.some((item) => (item as Issue).url.includes('/pull/'))) {
+  throw new Error(`#${number} is a PR: run with --prs`);
+}
 const items = fetched.filter(
   (item) =>
     item.state === 'OPEN' &&
@@ -326,15 +329,6 @@ for (const item of items) {
     if (dryRun) {
       continue;
     }
-    if (labels.length > 0) {
-      gh(
-        'api',
-        '--method',
-        'POST',
-        `repos/${REPO}/issues/${item.number}/labels`,
-        ...labels.flatMap((label) => ['-f', `labels[]=${label}`])
-      );
-    }
     if (askForRepro) {
       gh(
         'issue',
@@ -344,6 +338,15 @@ for (const item of items) {
         REPO,
         '--body',
         reproRequest(item.author.login)
+      );
+    }
+    if (labels.length > 0) {
+      gh(
+        'api',
+        '--method',
+        'POST',
+        `repos/${REPO}/issues/${item.number}/labels`,
+        ...labels.flatMap((label) => ['-f', `labels[]=${label}`])
       );
     }
   } catch (error) {

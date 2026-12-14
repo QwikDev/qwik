@@ -13,7 +13,8 @@ Label an issue or PR with the rules below when you open it, update it, or are as
 - Add only the labels it's missing (`gh issue edit <n> --add-label …`, or `gh pr edit`). Never change
   a priority it already has.
 - Always give it a priority. The triage workflow skips every issue and PR that has one, so a priority
-  keeps it from adding labels of its own. It also skips issues that maintainers open.
+  keeps it from adding labels of its own. Its automatic runs also skip issues that maintainers open;
+  runs started by hand from the Actions tab don't.
 - Judge the priority from what you can check: read the code involved, run the reproduction, and look
   for related issues and PRs.
 - Ask the user before posting a reproduction request or any other comment: it goes out under their
@@ -30,7 +31,8 @@ finds the sections by their headings, so keep both headings and keep each sectio
 - Areas, only when clearly relevant: `runtime`, `optimizer`, `router`, `SSR`, `preloader`,
   `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`. The
   bug form's "Area" answer is a hint.
-- Version, when the issue says it: `V1` or `V2`; otherwise `unknown`.
+- `V1`, when the issue is about Qwik v1 (`@builder.io/qwik` or `@builder.io/qwik-city`). Qwik v2
+  issues get no version label.
 - Priority, exactly one, from the issue lines of `.github/priority-labels.md`. Give `P1` very
   sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
   give it" answer is the reporter's guess, so don't let it sway you either way.

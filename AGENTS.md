@@ -148,6 +148,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change                                                          |
+| `qwik-issues`                | Opening, updating or commenting on an issue                                |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
 | `qwik-triage`                | Triaging open issues and PRs from forks: labels, priority, reproductions   |
@@ -273,7 +274,7 @@ is resolved.
 
 When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see
 `.github/priority-labels.md`), warn them before starting: the team will likely close or redo such a
-PR. Offer an issue with a minimal reproduction instead, as the `qwik-pull-request` skill describes.
+PR. Offer an issue with a minimal reproduction instead, as the `qwik-issues` skill describes.
 A security problem never goes in a public issue or PR: report it privately, as `SECURITY.md` says.
 
 ### Boundaries

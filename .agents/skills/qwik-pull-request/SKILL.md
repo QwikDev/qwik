@@ -78,7 +78,9 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
   input, and the output or behavior before and after;
-- a **Risks** paragraph, only for a big risk that the issue doesn't already list;
+- a **Risks** paragraph, only for big risks the issue doesn't already list. Weigh every risk you can
+  think of, then keep only the ones a reviewer must know, in two or three plain sentences, never a
+  list; leave the paragraph out when none is left;
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
   `qwik-plan` skill.
 

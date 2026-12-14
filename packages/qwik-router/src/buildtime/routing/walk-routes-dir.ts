@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BuildTrieNode } from '../types';
 import { normalizePath } from '../../utils/fs';
+import { infixTrieKey } from '../../utils/route-trie-key';
 import { getSourceFile } from './source-file';
 
 /**
@@ -10,7 +11,7 @@ import { getSourceFile } from './source-file';
  * - `(group)` → pathless group node (returns null key, stored with original name)
  * - `[slug]` → `{ key: '_W', paramName: 'slug' }`
  * - `[...rest]` → `{ key: '_A', paramName: 'rest' }`
- * - `pre[slug]post` → `{ key: '_W', paramName: 'slug', prefix: 'pre', suffix: 'post' }`
+ * - `pre[slug]post` → an infix key with the prefix and suffix stored on the node
  * - `blog` → `{ key: 'blog' }` (lowercased)
  */
 export function parseDirName(name: string): {
@@ -33,11 +34,12 @@ export function parseDirName(name: string): {
   // Param or infix param: [name] or pre[name]post
   const paramMatch = /^(.*?)\[([\w-]+)\](.*?)$/.exec(name);
   if (paramMatch) {
+    const [, prefix, paramName, suffix] = paramMatch;
     return {
-      key: '_W',
-      paramName: paramMatch[2],
-      prefix: paramMatch[1] || undefined,
-      suffix: paramMatch[3] || undefined,
+      key: prefix || suffix ? infixTrieKey(prefix, suffix) : '_W',
+      paramName,
+      prefix: prefix || undefined,
+      suffix: suffix || undefined,
     };
   }
 

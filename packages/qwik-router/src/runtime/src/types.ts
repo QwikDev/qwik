@@ -293,13 +293,13 @@ export type MenuModuleLoader = () => Promise<MenuModule>;
  *
  * - Use `_W` as the key for a single dynamic segment (param); `_P` on that node names the param.
  * - Use `_A` as the key for a rest/catch-all segment; `_P` on that node names the param.
- * - For infix params like `pre[slug]post`, use `_W` with `_0` (prefix) and `_9` (suffix).
+ * - Infix params like `pre[slug]post` are stored under `_V`, with `_0` and `_9` on each child.
  * - Use `_M` for an array of group (pathless layout) nodes, sorted by group name.
  *
  * Exact segments match case-insensitively. When several routes match, the most specific wins,
- * compared segment by segment: an exact segment beats `_W` (with optional prefix/suffix), which
- * beats `_A`. When no route matches, the closest `_E` (error.tsx) or `_4` (404.tsx) loader in the
- * ancestor chain is used to render the error page.
+ * compared segment by segment: an exact segment beats an infix param, which beats a plain param,
+ * which beats `_A`. When no route matches, the closest `_E` (error.tsx) or `_4` (404.tsx) loader in
+ * the ancestor chain is used to render the error page.
  *
  * @public
  */
@@ -322,12 +322,14 @@ export interface RouteData {
   _4?: ContentModuleLoader | ModuleLoader[];
   /** Error (error.tsx) boundary, same single-or-override-chain shape as `_4`. */
   _E?: ContentModuleLoader | ModuleLoader[];
-  /** The parameter name when this node is reached via `_W` or `_A` from the parent */
+  /** The parameter name on a dynamic child node */
   _P?: string;
-  /** Prefix for infix params (e.g. "pre" for `pre[slug]post`) — only on `_W` nodes */
+  /** Prefix for infix params (e.g. "pre" for `pre[slug]post`) */
   _0?: string;
-  /** Suffix for infix params (e.g. "post" for `pre[slug]post`) — only on `_W` nodes */
+  /** Suffix for infix params (e.g. "post" for `pre[slug]post`) */
   _9?: string;
+  /** Infix parameter child nodes keyed by the literal prefix and suffix. */
+  _V?: RouteData;
   /** Group (pathless layout) nodes merged into this level, sorted by group name */
   _M?: RouteData[];
   /** Menu loader for this subtree (from menu.md). Runtime uses nearest ancestor during traversal. */

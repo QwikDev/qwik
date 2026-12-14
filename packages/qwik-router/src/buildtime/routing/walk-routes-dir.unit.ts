@@ -34,7 +34,7 @@ test('param directory names may contain dashes', () => {
     suffix: undefined,
   });
   assert.deepEqual(parseDirName('pre[user-id]post'), {
-    key: '_W',
+    key: '_V:pre:post',
     paramName: 'user-id',
     prefix: 'pre',
     suffix: 'post',

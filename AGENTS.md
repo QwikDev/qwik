@@ -151,7 +151,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-issues`                | Opening, updating or commenting on an issue                                |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
-| `qwik-triage`                | Triaging open issues and PRs from forks: labels, priority, reproductions   |
+| `qwik-triage`                | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 

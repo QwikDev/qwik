@@ -1,54 +1,38 @@
 ---
 name: qwik-triage
-description: Use when triaging QwikDev/qwik issues or pull requests from forks, labeling them, giving them a priority, or asking for a reproduction. Triage runs periodically on a maintainer's machine through scripts/triage.ts and a read-only agent.
+description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens: picking its type, areas, version and priority, or asking for a reproduction. Its rules sections also feed the triage workflow.
 ---
 
 # Qwik Triage
 
-Triage runs through `scripts/triage.ts`, for open issues and for PRs from forks that have no priority
-label. Maintainers' agents label their own PRs through the `qwik-pull-request` skill. Issue and PR
-text is written by anyone, so the agent that reads it runs in read-only mode and only returns labels
-as JSON; the script checks them against its allowlists and is the only thing that writes to GitHub.
+For maintainers only: `gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`. Other
+contributors can't label issues or PRs.
 
-## Run It
+Label an issue or PR with the rules below when you open it, update it, or are asked to triage it:
 
-Point `TRIAGE_AGENT` at your agent's command in read-only mode. Any agent works if it reads the
-prompt on stdin, prints its JSON answer on stdout, and runs with no shell, file-writing or web
-tools, no MCP servers and no skills. With Claude Code:
+- Add only the labels it's missing (`gh issue edit <n> --add-label …`, or `gh pr edit`). Never change
+  a priority it already has.
+- Always give it a priority. The triage workflow skips every issue and PR that has one, so a priority
+  keeps it from adding labels of its own. Its automatic runs also skip issues that maintainers open;
+  runs started by hand from the Actions tab don't.
+- Judge the priority from what you can check: read the code involved, run the reproduction, and look
+  for related issues and PRs.
+- Ask the user before posting a reproduction request or any other comment: it goes out under their
+  name.
 
-```bash
-export TRIAGE_AGENT='claude -p --tools "" --strict-mcp-config --disable-slash-commands --model haiku'
-GH_TOKEN=<token> node scripts/triage.ts --dry-run        # issues
-GH_TOKEN=<token> node scripts/triage.ts --prs --dry-run  # PRs from forks
-```
-
-- Use a fine-grained token limited to Issues and Pull requests, read and write, on QwikDev/qwik, not
-  your own `gh` login, so an issue or PR that fools the agent can at worst pick wrong labels. The
-  script refuses to run without `GH_TOKEN`.
-- `--dry-run` prints what it would do; drop it to apply. `--limit <n>` triages only the first `n`
-  items.
-- It adds only the labels an item is missing. The one label it removes is `needs reproduction`,
-  once the issue's body or its author's comments link a reproduction; the agent plays no part in
-  that.
-- It sends the agent at most 20,000 characters of an issue or PR description, and never a PR's code:
-  only its file list, size and changeset bumps.
-- It posts the reproduction request only on bugs opened in the last 14 days that link no repository,
-  StackBlitz or `qwik.new` reproduction. Links to QwikDev's own repositories don't count. It never
-  comments on PRs.
-- It prints one line per item: the labels added, and whether it asked for a reproduction.
-
-To run it on a schedule, call the same commands from cron, launchd or your agent app's scheduled
-tasks. Never give an agent issue or PR text with tools turned on.
+The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
+no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model
+with no tools, and it removes `needs reproduction` once the reporter links one. `scripts/triage.ts`
+finds the sections by their headings, so keep both headings and keep each section self-contained.
 
 ## Issue Rules
-
-The script sends this section and `.github/priority-labels.md` to the agent as its rules for issues.
 
 - Type, exactly one: `bug`, `enhancement` or `docs`.
 - Areas, only when clearly relevant: `runtime`, `optimizer`, `router`, `SSR`, `preloader`,
   `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`. The
   bug form's "Area" answer is a hint.
-- Version, when the issue says it: `V1` or `V2`; otherwise `unknown`.
+- `V1`, when the issue is about Qwik v1 (`@builder.io/qwik` or `@builder.io/qwik-city`). Qwik v2
+  issues get no version label.
 - Priority, exactly one, from the issue lines of `.github/priority-labels.md`. Give `P1` very
   sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
   give it" answer is the reporter's guess, so don't let it sway you either way.
@@ -57,9 +41,6 @@ The script sends this section and `.github/priority-labels.md` to the agent as i
   clearly stays open and gets triaged like any other.
 
 ## PR Rules
-
-The script sends this section and `.github/priority-labels.md` to the agent as its rules for PRs
-from forks.
 
 - Priority, exactly one, from the PR lines of `.github/priority-labels.md`. Judge it from the changed
   files, the size, the changeset bumps and what the description says the PR changes. A priority the

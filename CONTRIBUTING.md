@@ -14,7 +14,7 @@ A minimal reproduction, a repository or a [qwik.new](https://qwik.new) playgroun
 
 ## Triaging
 
-Maintainers triage new issues and PRs from forks periodically with [`scripts/triage.ts`](./scripts/triage.ts): an agent in read-only mode suggests labels and a priority, and the script applies them and asks for a reproduction when an issue lacks one. See the [`qwik-triage`](./.agents/skills/qwik-triage/SKILL.md) skill.
+A GitHub workflow triages new issues as they come in, and PRs from forks every hour, with [`scripts/triage.ts`](./scripts/triage.ts): a model with no tools suggests labels and a priority from the rules in the [`qwik-triage`](./.agents/skills/qwik-triage/SKILL.md) skill, and the script applies them and asks for a reproduction when a bug lacks one. It skips anything that already has a priority label. Maintainers can also run it from the Actions tab, on everything without a priority or on one number, as a dry run by default.
 
 ## Priority Labels
 

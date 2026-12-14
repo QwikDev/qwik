@@ -58,14 +58,15 @@ that fixes a `P1` or `P2` issue takes over that issue's card on the project boar
 ## Assignee And Priority
 
 Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and give each PR exactly one priority label from the PR lines of Priority Labels
-in `CONTRIBUTING.md`. They check it each time they update the description. Other contributors skip
-both steps.
+`--assignee @me` and give each PR exactly one priority label from the PR lines of
+`.github/priority-labels.md`. They check it each time they update the description. Other
+contributors skip both steps.
 
 ## Outside Contributors
 
-When the user has no write access and the change would be `P1` or `P2` by the PR lines of Priority
-Labels in `CONTRIBUTING.md`, warn them before opening the PR: the team will likely close or redo it.
+When the user has no write access and the change would be `P1` or `P2` by the PR lines of
+`.github/priority-labels.md`, warn them before opening the PR: the team will likely close or redo
+it.
 Offer to draft an issue instead, titled `[🐞] …`. `gh issue create` can't fill in the bug form, so
 write the body with the form's headings, in this order:
 

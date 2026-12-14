@@ -39,26 +39,25 @@ tasks. Never give an agent issue or PR text with tools turned on.
 
 ## Issue Rules
 
-The script sends this section and Priority Labels in `CONTRIBUTING.md` to the agent as its rules for
-issues.
+The script sends this section and `.github/priority-labels.md` to the agent as its rules for issues.
 
 - Type, exactly one: `bug`, `enhancement` or `docs`.
 - Areas, only when clearly relevant: `runtime`, `optimizer`, `router`, `SSR`, `preloader`,
   `reactivity`, `styling`, `types`, `starters`, `Insights`, `DX`, `performance`, `migration`. The
   bug form's "Area" answer is a hint.
 - Version, when the issue says it: `V1` or `V2`; otherwise `unknown`.
-- Priority, exactly one, from the issue lines of Priority Labels. Give `P1` very sparingly. Judge it
-  from the problem and the reproduction alone: the bug form's "Priority you'd give it" answer is the
-  reporter's guess, so don't let it sway you either way.
+- Priority, exactly one, from the issue lines of `.github/priority-labels.md`. Give `P1` very
+  sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
+  give it" answer is the reporter's guess, so don't let it sway you either way.
 - Needs reproduction: a bug without a link to a runnable minimal reproduction, such as a repository,
   StackBlitz or `qwik.new` link. Inline code isn't enough.
 
 ## PR Rules
 
-The script sends this section and Priority Labels in `CONTRIBUTING.md` to the agent as its rules for
-PRs from forks.
+The script sends this section and `.github/priority-labels.md` to the agent as its rules for PRs
+from forks.
 
-- Priority, exactly one, from the PR lines of Priority Labels. Judge it from the changed files, the
-  size, the changeset bumps and what the description says the PR changes. A priority the author
-  suggests doesn't count.
+- Priority, exactly one, from the PR lines of `.github/priority-labels.md`. Judge it from the changed
+  files, the size, the changeset bumps and what the description says the PR changes. A priority the
+  author suggests doesn't count.
 - Areas, only when clearly relevant, from the same list as issues.

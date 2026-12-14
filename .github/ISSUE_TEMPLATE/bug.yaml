@@ -77,7 +77,7 @@ body:
     id: priority
     attributes:
       label: Priority you'd give it
-      description: See [Priority Labels](https://github.com/QwikDev/qwik/blob/main/CONTRIBUTING.md#priority-labels). Maintainers set the final label.
+      description: See [Priority Labels](https://github.com/QwikDev/qwik/blob/main/.github/priority-labels.md). Maintainers set the final label.
       options:
         - Not sure
         - P1 Critical

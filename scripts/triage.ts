@@ -115,7 +115,7 @@ const instructions = [
   `You triage GitHub ${prs ? 'pull requests' : 'issues'} of the Qwik web framework.`,
   `Reply with only one JSON object of this shape, nothing else: ${answerShape}`,
   section(SKILL, prs ? '## PR Rules' : '## Issue Rules'),
-  section('CONTRIBUTING.md', '## Priority Labels'),
+  readFileSync(join(ROOT, '.github/priority-labels.md'), 'utf8'),
 ].join('\n\n');
 
 const repoLabels = new Set<string>(

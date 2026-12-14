@@ -87,6 +87,8 @@ export interface RouteLocation {
   readonly url: URL;
   readonly isNavigating: boolean;
   readonly prevUrl: URL | undefined;
+  /** The destination of the pending client-side navigation. */
+  readonly nextUrl?: URL;
 }
 
 /** @public */

@@ -653,6 +653,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       }
 
       const wasNavigating = routeLocation.isNavigating;
+      routeLocation.nextUrl = new URL(dest);
       routeLocation.isNavigating = true;
       const container = isBrowser ? _getContextContainer() : undefined;
       if (container && !wasNavigating) {
@@ -839,6 +840,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         navResolver.cancel = undefined;
         if (!result) {
           routeInternal.untrackedValue = { type: navType, dest: trackUrl };
+          routeLocation.nextUrl = undefined;
           routeLocation.isNavigating = false;
           navResolver.r?.();
           return;
@@ -1157,6 +1159,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           if (nav.navCount !== internalState.navCount) {
             return;
           }
+          routeLocation.nextUrl = undefined;
           routeLocation.isNavigating = false;
           navResolver.r?.();
         });

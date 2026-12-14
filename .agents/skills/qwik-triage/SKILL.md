@@ -19,6 +19,7 @@ Label an issue or PR with the rules below when you open it, update it, or are as
   for related issues and PRs.
 - Ask the user before posting a reproduction request or any other comment: it goes out under their
   name.
+- Then check whether an issue belongs on a tracker (`qwik-issues`, Trackers).
 
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model

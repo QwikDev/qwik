@@ -1,6 +1,6 @@
 ---
 name: qwik-issues
-description: Use when opening, updating or commenting on a QwikDev/qwik issue, including the issue a maintainer's P1 to P3 PR starts from, a follow-up, or a bug report drafted for an outside contributor.
+description: Use when opening, updating or commenting on a QwikDev/qwik issue, including the issue a maintainer's P1 to P3 PR starts from, a follow-up, a tracker, or a bug report drafted for an outside contributor.
 ---
 
 # Qwik Issues
@@ -72,3 +72,26 @@ and steps under "Steps to reproduce".
 
 Offer to file an issue for a related problem or follow-up that the current work leaves out when users
 are likely to hit it, or when the design needs discussion before code.
+
+## Trackers
+
+A tracker is a parent issue, labelled `tracker`, that lists the issues that are cases of one
+problem, most important first. Maintainers keep trackers by hand: nothing adds to one automatically.
+
+Open one, or change what it lists, only when the user asks.
+
+- Title: the problem, in plain words. Labels: `tracker`, its areas, and the priority of its most
+  urgent open issue.
+- First paragraph: what it lists, and the rule that decides whether an issue belongs.
+- Then `From most to least important:` and a numbered list, one issue per line: `1. #<n>`. GitHub
+  shows its title and state. Before the reference, write the issue's `v2 GA`, `P1` or `P2` label
+  when it has one: `1. [v2 GA] [P1] #<n>`.
+- Add each issue as a sub-issue too, unless it already has a parent.
+
+An issue goes on a tracker only when it fits that rule. When in doubt, leave it out. A problem with
+no issue gets one first.
+
+When an issue you open or triage fits, propose its line and rank to the user, and add it on their
+yes. Keep a closed issue's line, and keep the labels on a line in step with the issue's. Delete the
+line of one that doesn't belong, without renumbering, and note where it went:
+`#<n> moved to #<m>: <why>`.

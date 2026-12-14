@@ -22,15 +22,6 @@ One sentence each: the issue, the fix, and its impact and risks.
 Add a small table or code snippet when it shows the change better: a measured performance change, or the code users write before and after.
 -->
 
-# What is it?
-
-<!-- pick one and remove the others -->
-
-- Feature / enhancement
-- Bug
-- Docs / tests / types / typos
-- Infra
-
 # Description
 
 <!--

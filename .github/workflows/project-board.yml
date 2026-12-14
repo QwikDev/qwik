@@ -19,7 +19,8 @@ jobs:
   reconcile:
     name: Move P1 and P2 cards on the Qwik Development board
     if: >-
-      (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
+      github.actor != 'dependabot[bot]'
+      && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
       && (!github.event.label || contains(fromJSON('["P1", "P2"]'), github.event.label.name))
     runs-on: ubuntu-latest
     concurrency:

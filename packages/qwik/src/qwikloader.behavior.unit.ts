@@ -1083,7 +1083,7 @@ describe('qwikloader behavior', () => {
     await vi.waitFor(() => expect(logs).toEqual(['leave', 'over', 'finished']));
   });
 
-  test('a second click on the same button does not wait for the first click', async () => {
+  test('a second click on the same button can finish before the first click', async () => {
     const { doc } = createLoaderEnvironment(['e:click']);
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => (finish = resolve));
@@ -1132,7 +1132,7 @@ describe('qwikloader behavior', () => {
   });
 
   test.each(['client', 'imported', 'inline'])(
-    'only the next handler on the same button waits for a pending click (%s handlers)',
+    'within a single click, the second handler waits for the first to finish (%s handlers)',
     async (source) => {
       let finish!: () => void;
       const pending = new Promise<void>((resolve) => (finish = resolve));

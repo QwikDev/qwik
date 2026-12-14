@@ -88,7 +88,7 @@ qwikRouter({
 - `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path.
 - `destination` is a page route. A `[param]` takes the source's value. A literal segment where the route has a param sets that param: `/artist-page/chords/[name]/` serves `src/routes/artist-page/[view]/[name]/` with `view` set to `chords`.
 - The page's loader data is still requested under the visible URL, so your middleware runs for it as on a page load: it can still redirect. Loaders of shared layouts keep their own paths, so data the client already has is not fetched again.
-- A declared rewrite is final. Don't also `rewrite()` a declared URL to another page in middleware: the client renders the destination you declared.
+- If your middleware still rewrites a declared URL to another page, such as a 404 page, the page's loader request gets a 404, and the client then loads the URL in full, so that page shows under it. This needs a page loader on the destination, and happens at most once per URL within a few seconds, so a page served from a stale cache can't reload in a loop.
 
 A rewrite that depends on the request (a cookie, the database) stays in middleware.
 

@@ -258,13 +258,16 @@ const dispatchOnElement = async (
     return;
   }
   const qrls = attrValue.split('|');
+  let deferred = false;
   for (let i = 0; i < qrls.length; i++) {
     const qrl = qrls[i];
     const [chunk, symbol, captures] = qrl.split('#');
     let fn: Function;
     if (chunk) {
-      // Defer chunk handlers until synchronous propagation completes.
-      fn = await (globalThis as any).__qrl_back_channel__?.get(symbol);
+      // Yield once so ready handlers on this element stay together.
+      const ref = (globalThis as any).__qrl_back_channel__?.get(symbol);
+      fn = !deferred || isPromise(ref) ? await ref : ref;
+      deferred = true;
       if (typeof fn !== 'function') {
         throw new Error(`QRL function not found in back channel for ${qrl}`);
       }

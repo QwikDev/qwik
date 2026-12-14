@@ -416,19 +416,26 @@ describe.each([
   it('awaits handlers in the same onClick$ array in order', async () => {
     holdPendingClick();
     const Cmp = component$(() => (
-      <button
-        onClick$={[
-          $(() => (globalThis as any).pendingClick),
-          $((_, button) => {
-            button.textContent = 'done';
-          }),
-        ]}
-      />
+      <div
+        onClick$={(_, parent) => {
+          parent.setAttribute('seen', 'true');
+        }}
+      >
+        <button
+          onClick$={[
+            $(() => (globalThis as any).pendingClick),
+            $((_, button) => {
+              button.textContent = 'done';
+            }),
+          ]}
+        />
+      </div>
     ));
 
     const { document } = await render(<Cmp />, { debug });
     const button = document.querySelector('button')!;
     const click = trigger(document.body, button, 'click');
+    await expect.poll(() => button.parentElement!.getAttribute('seen')).toBe('true');
     expect(await settlesWithin(click)).toBe('still pending');
     expect(button.textContent).toBe('');
 
@@ -436,6 +443,32 @@ describe.each([
     await click;
     expect(button.textContent).toBe('done');
   });
+});
+
+it('runs both synchronous child click handlers before the parent reads their result', async () => {
+  const Cmp = component$(() => (
+    <div
+      onClick$={(event, parent) => {
+        parent.setAttribute('seen', (event.target as Element).textContent!);
+      }}
+    >
+      <button
+        onClick$={[
+          $((_, button) => {
+            button.textContent = 'first';
+          }),
+          $((_, button) => {
+            button.textContent += ' second';
+          }),
+        ]}
+      />
+    </div>
+  ));
+
+  const { document } = await ssrRenderToDom(<Cmp />, { debug });
+  expect(document.querySelector('button')!.getAttribute('q-e:click')?.split('|')).toHaveLength(2);
+  await trigger(document.body, 'button', 'click');
+  expect(document.querySelector('div')!.getAttribute('seen')).toBe('first second');
 });
 
 describe('domRender: events', () => {

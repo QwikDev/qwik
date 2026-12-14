@@ -864,9 +864,12 @@ export function matchRouteTree(
   // the params its destination gives as literal segments.
   const declared = matched && (done || i >= len) ? node._X : undefined;
   if (declared) {
+    const walkedParams = { ...params };
     for (const walked in declared.a) {
-      params[declared.a[walked]] = params[walked];
       delete params[walked];
+    }
+    for (const walked in declared.a) {
+      params[declared.a[walked]] = walkedParams[walked];
     }
     Object.assign(params, declared.p);
   }

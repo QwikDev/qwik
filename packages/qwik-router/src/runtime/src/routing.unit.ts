@@ -803,6 +803,21 @@ test('matchRouteTree — a declared rewrite renders its destination under the vi
   assert.equal('/' + home.routeParts.join('/'), '/home');
 });
 
+test('matchRouteTree — a declared rewrite can swap the names of params it shares', () => {
+  const routes: RouteData = {
+    pair: { _W: { _P: 'a', _W: { _P: 'b', _I: makeLoader() } } },
+    swap: {
+      _W: {
+        _P: 'a',
+        _W: { _P: 'b', _G: '/pair/_W/_W/', _X: { n: 'pair/[a]/[b]/', a: { a: 'b', b: 'a' } } },
+      },
+    },
+  };
+  const match = matchRouteTree(routes, '/swap/1/2/');
+  assert.deepEqual(match.params, { a: '2', b: '1' });
+  assert.equal(match.rewritten, '/pair/2/1/');
+});
+
 test('loadRoute — _G target not found returns 404', async () => {
   const routes: RouteData = {
     es: {

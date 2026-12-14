@@ -42,10 +42,9 @@ headings, and its Solutions and risks section, rewritten in the form above, fill
 
 ## Labels
 
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) give an issue the
-labels it's missing: one priority from the issue lines of `.github/priority-labels.md` (the PR's
-priority when it comes with a PR), and its type and area labels, so triage leaves it alone. Don't
-change a priority it already has. Other contributors can't label issues.
+Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) label the issue
+following the `qwik-triage` skill, with the PR's priority when it comes with a PR. Other contributors
+can't label issues.
 
 ## Outside Contributors
 

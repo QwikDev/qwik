@@ -65,8 +65,8 @@ The problem space, the current state and the solutions weighed live in the issue
 ## Assignee And Priority
 
 Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and give each PR exactly one priority label from the PR lines of
-`.github/priority-labels.md`. Each time they update the description, they check the label, and add
+`--assignee @me` and label each PR following the `qwik-triage` skill, with exactly one priority from
+the PR lines of `.github/priority-labels.md`. Each time they update the description, they check the label, and add
 themselves as assignee (`gh pr edit --add-assignee @me`) if nobody is assigned. Other contributors
 skip both steps.
 

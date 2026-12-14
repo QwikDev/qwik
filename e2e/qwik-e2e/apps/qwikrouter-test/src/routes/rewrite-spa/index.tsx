@@ -17,12 +17,6 @@ export default component$(() => {
       <Link href="/qwikrouter-test/rewrite-spa/declared/" data-test-link="rewrite-spa-declared">
         declared rewrite to the target
       </Link>
-      <Link
-        href="/qwikrouter-test/rewrite-spa/declared-elsewhere/"
-        data-test-link="rewrite-spa-declared-elsewhere"
-      >
-        declared, but the middleware sends it elsewhere
-      </Link>
     </>
   );
 });

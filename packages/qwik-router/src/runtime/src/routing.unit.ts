@@ -771,30 +771,34 @@ test('matchRouteTree — a declared rewrite renders its destination under the vi
       },
     },
     _G: '/home/',
-    _X: ['home/'],
+    _X: { n: 'home/' },
     אומנים: {
       _W: {
         _P: 'name',
         אקורדים: {
           _G: '/artist-page/_W/_W/',
-          _X: ['artist-page/[view]/[name]/', 'view', 'chords'],
+          _X: { n: 'artist-page/[view]/[name]/', p: { view: 'chords' } },
         },
       },
     },
   };
   const visible = '/' + ['אומנים', 'עידן_עמדי', 'אקורדים'].map(encodeURIComponent).join('/');
   const artist = matchRouteTree(routes, visible);
-  assert.isTrue(artist.rewritten);
+  assert.equal(
+    artist.rewritten,
+    '/artist-page/chords/%D7%A2%D7%99%D7%93%D7%9F_%D7%A2%D7%9E%D7%93%D7%99/'
+  );
   assert.deepEqual(artist.params, { name: 'עידן_עמדי', view: 'chords' });
   assert.equal('/' + artist.routeParts.join('/'), '/artist-page/[view]/[name]');
   assert.deepEqual(artist.routeBundleNames, ['artist-bundle']);
+  // The root layout's loader keeps its own path, the page's goes under the visible URL.
   assert.deepEqual(artist.loaderPathsByHash, {
-    'root-loader': visible + '/',
+    'root-loader': '/',
     'artist-loader': visible + '/',
   });
 
   const home = matchRouteTree(routes, '/');
-  assert.isTrue(home.rewritten);
+  assert.equal(home.rewritten, '/home/');
   assert.isFalse(home.notFound);
   assert.equal('/' + home.routeParts.join('/'), '/home');
 });

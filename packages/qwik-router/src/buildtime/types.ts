@@ -17,10 +17,10 @@ export interface BuildTrieNode {
   /** Rewrite target path (set by rewriteRoutes), e.g. '/about/' or '/blog/_W/' */
   _G?: string;
   /**
-   * Set on a `{ source, destination }` rewriteRoutes source: the destination's route name, then
-   * pairs of a destination param and the literal value the rule gives it.
+   * Set on a `{ source, destination }` rewriteRoutes source: `n` the destination's route name, `p`
+   * the params its literal segments set, `a` shared params renamed to the rule's names.
    */
-  _X?: string[];
+  _X?: { n: string; p?: Record<string, string>; a?: Record<string, string> };
   /** Source files at this directory level */
   _files: RouteSourceFile[];
   /** Children keyed by trie key (lowercase static, `_W`, `_A`, or `(groupName)`) */
@@ -207,6 +207,22 @@ export interface PluginOptions {
    * Defaults to `true`.
    */
   strictLoaders?: boolean;
+  /**
+   * Resolve middleware `rewrite()` targets on client navigation.
+   *
+   * A `rewrite()` made by middleware (e.g. a database lookup that maps `/articles/some-title` to
+   * `/articles/7777`) only happens on the server, so the client can't tell which route to render
+   * for the original URL. When true, a client navigation to a URL that has no page, only matches a
+   * dynamic or wildcard route, or matches a route without a component, first asks the server
+   * (`q-route.json`) where the URL finally routes to, then renders that route while keeping the
+   * original URL. Costs one extra request for those navigations.
+   *
+   * Rewrites the URL alone decides don't need it: declare them in `rewriteRoutes`. When false, a
+   * navigation to a route without a component (an `onGet` that redirects) does a full page load.
+   *
+   * Defaults to `false`.
+   */
+  serverRewrites?: boolean;
 }
 
 export interface MdxPlugins {

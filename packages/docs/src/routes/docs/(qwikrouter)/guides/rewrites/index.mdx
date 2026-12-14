@@ -48,7 +48,13 @@ their internal routing behavior.
 
 ## Rewrites and client navigation
 
-A `rewrite()` happens on the server, so on a client navigation the router can't know which route a rewritten URL renders. When the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router asks the server where the URL finally routes to (`q-route.json`), then renders that route while keeping the original URL.
+A `rewrite()` happens on the server, so on a client navigation the router can't know which route a rewritten URL renders. If the URL alone decides the route, declare it instead (see [Declared rewrites](#declared-rewrites)): the client then needs no server call.
+
+For rewrites that depend on the request, enable `serverRewrites` in the Vite plugin. When the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router then asks the server where the URL finally routes to (`q-route.json`), and renders that route while keeping the original URL:
+
+```ts title="vite.config.ts"
+qwikRouter({ serverRewrites: true });
+```
 
 A static route that matches the URL exactly is always rendered as-is, so don't keep a page on a URL that your middleware rewrites.
 
@@ -81,7 +87,8 @@ qwikRouter({
 
 - `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path.
 - `destination` is a page route. A `[param]` takes the source's value. A literal segment where the route has a param sets that param: `/artist-page/chords/[name]/` serves `src/routes/artist-page/[view]/[name]/` with `view` set to `chords`.
-- Loader data is still requested under the visible URL, so your middleware runs for it as on a page load: it can still redirect, or answer with a 404. If it rewrites the URL to another page, the client does a full page load of that page.
+- The page's loader data is still requested under the visible URL, so your middleware runs for it as on a page load: it can still redirect, or throw `error(404)`. Loaders of shared layouts keep their own paths, so data the client already has is not fetched again.
+- A declared rewrite is final. Don't also `rewrite()` a declared URL to another page in middleware: the client renders the destination you declared.
 
 A rewrite that depends on the request (a cookie, the database) stays in middleware.
 

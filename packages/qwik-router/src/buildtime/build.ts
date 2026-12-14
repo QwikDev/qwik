@@ -449,7 +449,7 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
 
     // A static segment follows the route's own folder; elsewhere it is the value of the param there.
     const keys: string[] = [];
-    const values: string[] = [];
+    const literals: Record<string, string> = {};
     let node = root;
     for (const segment of splitPath(destination)) {
       const step = parseDirName(segment);
@@ -465,7 +465,17 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
           fail(`"${segment}" is not in the source`);
         }
       } else if (!staticChild) {
-        values.push(child._P!, segment);
+        // The param's own prefix and suffix (`[id].html`) are not part of its value.
+        const prefix = child._0 ?? '';
+        const suffix = child._9 ?? '';
+        if (
+          segment.length <= prefix.length + suffix.length ||
+          !segment.startsWith(prefix) ||
+          !segment.endsWith(suffix)
+        ) {
+          fail(`"${segment}" does not fit the route's "${prefix}[${child._P}]${suffix}"`);
+        }
+        literals[child._P!] = segment.slice(prefix.length, segment.length - suffix.length);
       }
       keys.push(key);
       node = child;
@@ -476,10 +486,13 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
       fail('the destination is not a page route');
     }
 
+    // The source joins the routes that share its path, pathless groups included, so the matcher
+    // finds one node per segment. A param keeps the name that route gives it, mapped to the rule's.
+    const aliases: Record<string, string> = {};
     let current = root;
     for (const step of sourceSteps) {
       const key = step.key ?? fail('a source cannot have a (group)');
-      let child = current.children.get(key);
+      let child = findTrieChild(current, key);
       if (!child) {
         child = {
           _files: [],
@@ -489,12 +502,10 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
           _9: step.suffix,
         };
         current.children.set(key, child);
-      } else if (
-        child._P !== step.paramName ||
-        child._0 !== step.prefix ||
-        child._9 !== step.suffix
-      ) {
+      } else if (child._0 !== step.prefix || child._9 !== step.suffix) {
         fail(`a route has a different param at "${step.paramName}"`);
+      } else if (step.paramName && child._P !== step.paramName) {
+        aliases[child._P!] = step.paramName;
       }
       current = child;
     }
@@ -502,7 +513,11 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
       fail('the source already has a page');
     }
     current._G = keys.join('/');
-    current._X = [route!.routeName, ...values];
+    current._X = {
+      n: route!.routeName,
+      ...(Object.keys(literals).length ? { p: literals } : {}),
+      ...(Object.keys(aliases).length ? { a: aliases } : {}),
+    };
   }
 }
 

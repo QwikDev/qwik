@@ -130,6 +130,13 @@ export type DataValidator<T extends Record<string, any> = {}> = {
     validate(ev: RequestEvent, data: unknown): Promise<ValidatorReturn<T>>;
 };
 
+// @public
+export interface DeclaredRewrite {
+    a?: Record<string, string>;
+    n: string;
+    p?: Record<string, string>;
+}
+
 export { DeferReturn }
 
 // @public (undocumented)
@@ -522,7 +529,7 @@ export interface RouteData {
     _0?: string;
     _4?: ContentModuleLoader | ModuleLoader[];
     _9?: string;
-    [part: string]: RouteData | RouteData[] | ModuleLoader[] | ContentModuleLoader | MenuModuleLoader | string[] | string | undefined;
+    [part: string]: RouteData | RouteData[] | ModuleLoader[] | ContentModuleLoader | MenuModuleLoader | DeclaredRewrite | string[] | string | undefined;
     _B?: string[];
     _D?: string[];
     _E?: ContentModuleLoader | ModuleLoader[];
@@ -536,7 +543,7 @@ export interface RouteData {
     _N?: MenuModuleLoader;
     _P?: string;
     _R?: string[];
-    _X?: string[];
+    _X?: DeclaredRewrite;
 }
 
 // Warning: (ae-forgotten-export) The symbol "LoaderConstructor" needs to be exported by the entry point index.d.ts

@@ -14,9 +14,9 @@ Therefore, to solve the problem in the best possible way, please create a minima
 
 Without enough information to reproduce the issue, we will close it because we can't recreate and solve it.
 
-## Triaging Issues
+## Triaging
 
-Maintainers triage new issues periodically with [`scripts/issue-triage.ts`](./scripts/issue-triage.ts): an agent in read-only mode suggests labels and a priority, and the script applies them and asks for a reproduction when one is missing. See the [`qwik-issue-triage`](./.agents/skills/qwik-issue-triage/SKILL.md) skill.
+Maintainers triage new issues and PRs from forks periodically with [`scripts/triage.ts`](./scripts/triage.ts): an agent in read-only mode suggests labels and a priority, and the script applies them and asks for a reproduction when an issue lacks one. See the [`qwik-triage`](./.agents/skills/qwik-triage/SKILL.md) skill.
 
 ## Priority Labels
 

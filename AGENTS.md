@@ -150,7 +150,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-plan`                  | Planning a change                                                          |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
-| `qwik-issue-triage`          | Triaging open issues: labels, priority, reproduction requests              |
+| `qwik-triage`                | Triaging open issues and PRs from forks: labels, priority, reproductions   |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 

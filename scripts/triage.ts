@@ -40,6 +40,7 @@ const REPRO_LINK =
   /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
 const REPRO_REQUEST_DAYS = 14;
 const MAX_TEXT_CHARS = 20_000;
+const SECRET_ENV = ['GH_TOKEN', 'GITHUB_TOKEN'];
 
 interface Labeled {
   number: number;
@@ -86,6 +87,10 @@ const agent = process.env.TRIAGE_AGENT;
 if (!agent) {
   throw new Error('Set TRIAGE_AGENT to your agent command in read-only mode (qwik-triage).');
 }
+
+const agentEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !SECRET_ENV.includes(name))
+);
 
 const gh = (...ghArgs: string[]) => execFileSync('gh', ghArgs, { encoding: 'utf8' });
 
@@ -140,6 +145,7 @@ const ask = (facts: string[], text: string): Verdict => {
   ].join('\n');
   const output = execFileSync('sh', ['-c', agent], {
     cwd: emptyDir,
+    env: agentEnv,
     input: prompt,
     encoding: 'utf8',
   });

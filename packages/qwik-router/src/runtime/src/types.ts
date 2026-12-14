@@ -247,7 +247,7 @@ export type DocumentScript = (
   );
 
 /** @public */
-export interface DocumentHeadProps extends RouteLocation {
+export interface DocumentHeadProps extends Omit<RouteLocation, 'nextUrl'> {
   readonly head: ResolvedDocumentHead;
   /** The HTTP status code of the response (e.g. 200, 404). */
   readonly status: number;

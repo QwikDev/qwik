@@ -178,18 +178,22 @@ test.describe('loader lifecycle', () => {
 
     test('shows the pending destination until navigation finishes', async ({ page }) => {
       await waitForQwikloader(page);
+      await snapshot(page);
       const next = page.locator('#next-loader-navigation');
       await expect(next).toBeEmpty();
       const held = await holdLoader(page, '**/q-loader-navigation-static-child.*');
       try {
-        await page.locator('#navigate-static').click();
+        await page.evaluate((path) => {
+          void (window as any).__navigateLoaderTest(path);
+        }, base + 'child');
         await held.requested;
         await expect(page.locator('#loader-navigation-status')).toHaveText('navigating');
         await expect(next).toHaveText(base + 'child/');
       } finally {
         held.release();
       }
-      await completed(page, 'child/');
+      await expect(page).toHaveURL(base + 'child/');
+      await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
       await expect(next).toBeEmpty();
     });
 
@@ -615,6 +619,7 @@ test.describe('loader lifecycle', () => {
     });
 
     test('redirects before a resumed shared loader has a client value', async ({ page }) => {
+      await waitForQwikloader(page);
       const next = page.locator('#next-loader-navigation');
       const source = await holdLoader(page, '**/redirect/q-route.json');
       const destination = await holdLoader(page, '**/q-loader-navigation-static-child.*');

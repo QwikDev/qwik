@@ -136,7 +136,7 @@ export { DeferReturn }
 export type DocumentHead = DocumentHeadValue | ((props: DocumentHeadProps) => DocumentHeadValue);
 
 // @public (undocumented)
-export interface DocumentHeadProps extends RouteLocation {
+export interface DocumentHeadProps extends Omit<RouteLocation, 'nextUrl'> {
     // (undocumented)
     readonly head: ResolvedDocumentHead;
     // (undocumented)

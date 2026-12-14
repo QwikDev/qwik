@@ -76,8 +76,8 @@ Measured with `pnpm playwright test e2e/preloader-e2e --config e2e/preloader-e2e
 
 Every PR gets, under Description:
 
-- a minimal code example of the change when it applies: the smallest input, and the output or
-  behavior before and after;
+- a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
+  input, and the output or behavior before and after;
 - a **Risks** paragraph, only for a big risk that the issue doesn't already list;
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
   `qwik-plan` skill.

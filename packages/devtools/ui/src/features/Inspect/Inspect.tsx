@@ -65,8 +65,8 @@ export const Inspect = component$(() => {
             <>
               <p>Inspect requires Vite DevTools.</p>
               <p>
-                Install <code>@vitejs/devtools</code>, enable <code>devtools: true</code> in your Vite
-                config, and restart Vite.
+                Install <code>@vitejs/devtools</code>, enable <code>devtools: true</code> in your
+                Vite config, and restart Vite.
               </p>
               <a href="https://devtools.vite.dev/guide/" target="_blank" rel="noreferrer">
                 Vite DevTools setup guide

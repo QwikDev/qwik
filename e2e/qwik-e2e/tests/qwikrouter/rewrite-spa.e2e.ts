@@ -215,3 +215,36 @@ test.describe('a URL another app serves on the same origin', () => {
     expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
   });
 });
+
+test.describe('declared rewrites (vite `rewrites`)', () => {
+  const declared = '/qwikrouter-test/rewrite-spa/declared/';
+
+  test('a click, then back and forward, render the destination without asking the server', async ({
+    page,
+  }) => {
+    const lookups: string[] = [];
+    page.on('request', (r) => r.url().includes('q-route.json') && lookups.push(r.url()));
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.evaluate(() => ((window as any).__noReload = true));
+
+    await page.locator('[data-test-link="rewrite-spa-declared"]').click();
+    await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${declared}$`));
+    await expect(page.locator('#rewrite-spa-original')).toHaveText(declared);
+
+    await page.goBack();
+    await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+    await page.goForward();
+    await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+
+    expect(lookups).toEqual([]);
+    expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+  });
+
+  test('q-route.json answers with the destination, for a client built before the rule', async ({
+    request,
+  }) => {
+    const response = await request.get(`${declared}q-route.json`);
+    expect(await response.json()).toEqual({ p: target });
+  });
+});

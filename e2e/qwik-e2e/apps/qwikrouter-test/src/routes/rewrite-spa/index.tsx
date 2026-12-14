@@ -23,6 +23,9 @@ export default component$(() => {
       <Link href="/qwikrouter-test/rewrite-spa/dynamic/one/" data-test-link="rewrite-spa-dynamic">
         a dynamic route
       </Link>
+      <Link href="/qwikrouter-test/rewrite-spa/declared/" data-test-link="rewrite-spa-declared">
+        declared rewrite to the target
+      </Link>
     </>
   );
 });

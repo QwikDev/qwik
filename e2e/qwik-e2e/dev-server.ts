@@ -195,9 +195,13 @@ export { router }
               projects: 'projekte',
             },
           },
+          ...(appName === 'qwikrouter-test'
+            ? [{ source: '/rewrite-spa/declared/', destination: '/rewrite-spa/target/' }]
+            : []),
         ],
         // Legacy e2e tests rely on actions re-running all loaders
         strictLoaders: false,
+        serverRewrites: appName === 'qwikrouter-test',
       }) as PluginOption
       // qwikRouterSsg.nodeServerAdapter({
       //   ssg: null,

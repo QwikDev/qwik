@@ -33,6 +33,7 @@ export const loadRoute = async (
     params,
     routeParts,
     notFound,
+    rewritten,
     routeBundleNames,
     loaderPathsByHash,
     loaderParamsByHash,
@@ -90,6 +91,7 @@ export const loadRoute = async (
     $params$: params,
     $mods$: modules,
     $menu$: deepFreeze(menu),
+    $rewritten$: rewritten,
     $routeBundleNames$: routeBundleNames,
     $notFound$: notFound,
     $errorLoader$: errorLoader,
@@ -113,6 +115,7 @@ function walkTrieKeys(
       layouts: ModuleLoader[];
       loaderPaths: Record<string, string>;
       loaderParams: Record<string, PathParams>;
+      pathname: string;
     }
   | undefined {
   let node = root;
@@ -160,7 +163,7 @@ function walkTrieKeys(
       collect(node);
     }
   }
-  return { node, layouts, loaderPaths, loaderParams };
+  return { node, layouts, loaderPaths, loaderParams, pathname };
 }
 
 type ResolvedIndex = {
@@ -168,6 +171,8 @@ type ResolvedIndex = {
   node: RouteData;
   loaderPaths?: Record<string, string>;
   loaderParams?: Record<string, PathParams>;
+  /** The concrete pathname of a `_G` target, e.g. `/artist-page/chords/queen/`. */
+  pathname?: string;
 };
 
 /** Resolve the page and its modules, following rewrite targets. */
@@ -188,6 +193,9 @@ function resolveLoaders(
     if (resolved && !resolved.loaderPaths) {
       resolved.loaderPaths = target.loaderPaths;
       resolved.loaderParams = target.loaderParams;
+    }
+    if (resolved && !resolved.pathname) {
+      resolved.pathname = target.pathname;
     }
     return resolved;
   }
@@ -664,6 +672,11 @@ export function matchRouteTree(
   params: PathParams;
   routeParts: string[];
   notFound: boolean;
+  /**
+   * Matched through a declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`): the
+   * destination's pathname, e.g. `/artist-page/chords/queen/`. The server routes it the same.
+   */
+  rewritten?: string;
   routeBundleNames: string[] | undefined;
   loaderPathsByHash: Record<string, string> | undefined;
   loaderParamsByHash: Record<string, PathParams> | undefined;
@@ -847,6 +860,17 @@ export function matchRouteTree(
     }
   }
 
+  // A declared rewrite renames the params it shares with other routes to its own names, and sets
+  // the params its destination gives as literal segments.
+  const declared = matched && (done || i >= len) ? node._X : undefined;
+  if (declared) {
+    for (const walked in declared.a) {
+      params[declared.a[walked]] = params[walked];
+      delete params[walked];
+    }
+    Object.assign(params, declared.p);
+  }
+
   // Resolve loaders from _I or _G
   const resolved =
     matched && (done || i >= len) ? resolveLoaders(root, node, layouts, params) : undefined;
@@ -953,13 +977,25 @@ export function matchRouteTree(
   }
 
   collectPageLoaders(resolved!, loaderPathsByHash, loaderParamsByHash, pathname, params);
+  if (declared) {
+    // The page's own loaders go under the visible URL, so the server runs its middleware for them
+    // too. Loaders of shared layouts keep their own paths, so their data is reused across pages.
+    for (const hash in loaderPathsByHash) {
+      if (loaderPathsByHash[hash] === resolved!.pathname) {
+        loaderPathsByHash[hash] = ensureSlash(pathname);
+        loaderParamsByHash[hash] = { ...params };
+      }
+    }
+  }
 
   return {
     loaders,
     params,
-    routeParts,
+    // The destination's name: the bundle graph and `q:route` know routes by their own name.
+    routeParts: declared ? declared.n.split('/').filter((p) => p.length > 0) : routeParts,
     notFound: false,
-    routeBundleNames: node._B as string[] | undefined,
+    rewritten: declared ? resolved!.pathname : undefined,
+    routeBundleNames: (declared ? resolved!.node._B : node._B) as string[] | undefined,
     loaderPathsByHash: Object.keys(loaderPathsByHash).length > 0 ? loaderPathsByHash : undefined,
     loaderParamsByHash: Object.keys(loaderParamsByHash).length > 0 ? loaderParamsByHash : undefined,
     menuLoader: menuLoaderRef.v,

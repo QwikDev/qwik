@@ -16,6 +16,11 @@ export interface BuildTrieNode {
   _9?: string;
   /** Rewrite target path (set by rewriteRoutes), e.g. '/about/' or '/blog/_W/' */
   _G?: string;
+  /**
+   * Set on a `{ source, destination }` rewriteRoutes source: `n` the destination's route name, `p`
+   * the params its literal segments set, `a` shared params renamed to the rule's names.
+   */
+  _X?: { n: string; p?: Record<string, string>; a?: Record<string, string> };
   /** Source files at this directory level */
   _files: RouteSourceFile[];
   /** Children keyed by trie key (lowercase static, `_W`, `_A`, or `(groupName)`) */
@@ -137,6 +142,18 @@ export interface RewriteRouteOption {
 }
 
 /** @public */
+export interface RewriteRule {
+  /** The URL to match, in route syntax relative to the base path: `/artists/[name]/chords/` */
+  source: string;
+  /**
+   * The page route that renders it. A `[param]` takes the source's value; a literal segment where
+   * the route has a param sets that param: `/artist-page/chords/[name]/` for
+   * `artist-page/[view]/[name]`.
+   */
+  destination: string;
+}
+
+/** @public */
 export interface PluginOptions {
   /** Directory of the `routes`. Defaults to `"src/routes"`. */
   routesDir?: string;
@@ -164,8 +181,15 @@ export interface PluginOptions {
    * (the default).
    */
   platform?: Record<string, unknown>;
-  /** Configuration to rewrite url paths */
-  rewriteRoutes?: RewriteRouteOption[];
+  /**
+   * URLs served by another route, known at build time, so server and client both render the target
+   * and a client navigation never asks the server where the URL goes (`q-route.json`).
+   *
+   * - `{ prefix, paths }` renames path segments, for every route that has them (translated URLs).
+   * - `{ source, destination }` serves one URL pattern with a page route. Loader data is still
+   *   requested under the visible URL, so middleware runs for it as on a page load.
+   */
+  rewriteRoutes?: (RewriteRouteOption | RewriteRule)[];
   /** The serialization strategy for route loaders. Defaults to `auto`. */
   defaultLoadersSerializationStrategy?: SerializationStrategy;
   /**
@@ -183,6 +207,22 @@ export interface PluginOptions {
    * Defaults to `true`.
    */
   strictLoaders?: boolean;
+  /**
+   * Resolve middleware `rewrite()` targets on client navigation.
+   *
+   * A `rewrite()` made by middleware (e.g. a database lookup that maps `/articles/some-title` to
+   * `/articles/7777`) only happens on the server, so the client can't tell which route to render
+   * for the original URL. When true, a client navigation to a URL that has no page, only matches a
+   * dynamic or wildcard route, or matches a route without a component, first asks the server
+   * (`q-route.json`) where the URL finally routes to, then renders that route while keeping the
+   * original URL. Costs one extra request for those navigations.
+   *
+   * Rewrites the URL alone decides don't need it: declare them in `rewriteRoutes`. When false, a
+   * navigation to a route without a component (an `onGet` that redirects) does a full page load.
+   *
+   * Defaults to `false`.
+   */
+  serverRewrites?: boolean;
 }
 
 export interface MdxPlugins {

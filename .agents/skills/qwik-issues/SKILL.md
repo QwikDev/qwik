@@ -87,11 +87,12 @@ Open one, or change what it lists, only when the user asks.
   shows its title and state. Before the reference, write the issue's `v2 GA`, `P1` or `P2` label
   when it has one: `1. [v2 GA] [P1] #<n>`.
 - Add each issue as a sub-issue too, unless it already has a parent.
+- Start each listed issue's description with a line of its own: `tracked in #<tracker>`.
 
 An issue goes on a tracker only when it fits that rule. When in doubt, leave it out. A problem with
 no issue gets one first.
 
 When an issue you open or triage fits, propose its line and rank to the user, and add it on their
 yes. Keep a closed issue's line, and keep the labels on a line in step with the issue's. Delete the
-line of one that doesn't belong, without renumbering, and note where it went:
-`#<n> moved to #<m>: <why>`.
+line of one that doesn't belong, without renumbering, with its `tracked in` line, and note where it
+went: `#<n> moved to #<m>: <why>`.

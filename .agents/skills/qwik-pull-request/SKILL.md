@@ -26,11 +26,15 @@ Before opening the PR:
    - `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
      reproduction: a repository or `qwik.new` link, or the failing test the PR adds when it shows
      the bug on its own.
-   - `### Possible solutions`: the approaches worth weighing, each with its risks. Always for `P1`
-     and `P2`; for `P3`, only when more than one fix is plausible.
+   - `### Solutions and risks`: the approaches worth weighing. Group solutions that share their
+     risks under one `####` subsection; a solution with a different approach and different risks
+     gets its own. In each subsection, name each solution in a line, then summarize its important
+     risks in two or three plain sentences, never a list: weigh every risk you can think of, and
+     keep only the ones a reviewer must know. Always for `P1` and `P2`; for `P3`, only when more
+     than one fix is plausible.
 
-   A plan made with the `qwik-plan` skill already holds these: its Issue and Solutions sections
-   fill the headings.
+   A plan made with the `qwik-plan` skill already holds these: its Issue section fills the first two
+   headings, and its Solutions and risks section, rewritten in the form above, fills the third.
 3. With an existing issue, read it and its comments against the same headings. For each heading
    that is missing, unclear or outdated there, post one comment with only those sections, each
    titled `### <Heading> (update)`, such as `### Current state (update)`. Don't repeat what the
@@ -78,9 +82,9 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
   input, and the output or behavior before and after;
-- a **Risks** paragraph, only for big risks the issue doesn't already list. Weigh every risk you can
-  think of, then keep only the ones a reviewer must know, in two or three plain sentences, never a
-  list; leave the paragraph out when none is left;
+- a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
+  risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
+  when none is left;
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
   `qwik-plan` skill.
 

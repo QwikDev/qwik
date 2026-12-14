@@ -8,9 +8,29 @@
  * - https://bun.sh/docs/api/http
  *
  */
+import type { QwikManifest } from "@qwik.dev/core/optimizer";
 import { getRequestEvent } from "@qwik.dev/router";
 import { createQwikRouter } from "@qwik.dev/router/middleware/bun";
+import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import render from "./entry.ssr";
+
+let immutablePaths: Set<string> | undefined;
+try {
+  const { assets, bundles } = JSON.parse(
+    readFileSync(new URL("../dist/q-manifest.json", import.meta.url), "utf8"),
+  ) as QwikManifest;
+  const base = new URL(import.meta.env.BASE_URL, "http://localhost").pathname;
+  // The manifest omits files copied from public/.
+  immutablePaths = new Set([
+    ...Object.keys(assets ?? {}).map((file) => posix.join(base, file)),
+    ...Object.keys(bundles).map((file) =>
+      posix.join(base, "build", file.replaceAll("\\", "/")),
+    ),
+  ]);
+} catch {
+  // Without the manifest, no file gets the one-year header.
+}
 
 // Create the Qwik Router Bun middleware
 const { router, staticFile } = createQwikRouter({
@@ -62,11 +82,10 @@ Bun.serve({
     const staticResponse = await staticFile(request);
     if (staticResponse?.ok) {
       const pathname = new URL(request.url).pathname;
-      const base = import.meta.env.BASE_URL;
       if (
-        pathname.startsWith(`${base}build/`) ||
-        pathname.startsWith(`${base}assets/`) ||
-        /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname)
+        immutablePaths !== undefined &&
+        (immutablePaths.has(pathname) ||
+          /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname))
       ) {
         staticResponse.headers.set(
           "Cache-Control",

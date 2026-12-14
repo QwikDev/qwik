@@ -1,18 +1,18 @@
 import { execSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_TIMEOUT, scaffoldQwikProject } from '../utils';
 
 test.each([
-  ['node-server', '/'],
-  ['cloud-run', '/docs/'],
+  ['node-server', '/', 'assets'],
+  ['cloud-run', '/docs/', 'static'],
 ])(
   'the %s starter limits one-year caching to build assets',
   { timeout: DEFAULT_TIMEOUT * 2 },
-  async (adapter, base) => {
+  async (adapter, base, assetDir) => {
     const { tmpDir, cleanupFn } = scaffoldQwikProject('empty');
     try {
       const buildOptions = {
@@ -24,12 +24,18 @@ test.each([
       if (base !== '/') {
         const configPath = join(tmpDir, 'vite.config.ts');
         const config = readFileSync(configPath, 'utf8');
-        writeFileSync(configPath, config.replace('  return {', `  return {\n    base: '${base}',`));
+        const build = `build: { rolldownOptions: { output: { assetFileNames: '${assetDir}/[hash]-[name].[ext]' } } },`;
+        writeFileSync(
+          configPath,
+          config.replace('  return {', `  return {\n    base: '${base}',\n    ${build}`)
+        );
       }
+      mkdirSync(join(tmpDir, 'public/assets'), { recursive: true });
+      copyFileSync(join(tmpDir, 'public/favicon.svg'), join(tmpDir, 'public/assets/logo.svg'));
       execSync('npm run build', buildOptions);
 
       const chunk = readdirSync(join(tmpDir, 'dist/build')).find((file) => file.endsWith('.js'));
-      const asset = readdirSync(join(tmpDir, 'dist/assets')).find((file) =>
+      const asset = readdirSync(join(tmpDir, 'dist', assetDir)).find((file) =>
         file.endsWith('-bundle-graph.json')
       );
       expect(chunk).toBeDefined();
@@ -56,13 +62,18 @@ test.each([
         expect(favicon.headers.get('cache-control')).toBeNull();
         await favicon.body?.cancel();
 
+        const logo = await fetch(`${origin}${base}assets/logo.svg`);
+        expect(logo.status).toBe(200);
+        expect(logo.headers.get('cache-control')).toBeNull();
+        await logo.body?.cancel();
+
         const immutable = 'public, max-age=31536000, immutable';
         const chunkResponse = await fetch(`${origin}${base}build/${chunk}`);
         expect(chunkResponse.status).toBe(200);
         expect(chunkResponse.headers.get('cache-control')).toBe(immutable);
         await chunkResponse.body?.cancel();
 
-        const assetResponse = await fetch(`${origin}${base}assets/${asset}`);
+        const assetResponse = await fetch(`${origin}${base}${assetDir}/${asset}`);
         expect(assetResponse.status).toBe(200);
         expect(assetResponse.headers.get('cache-control')).toBe(immutable);
         await assetResponse.body?.cancel();
@@ -72,10 +83,12 @@ test.each([
         expect(manifest.headers.get('cache-control')).toBeNull();
         await manifest.body?.cancel();
 
-        const missing = await fetch(`${origin}${base}build/missing.js`, { redirect: 'manual' });
-        expect(missing.ok).toBe(false);
-        expect(missing.headers.get('cache-control') ?? '').not.toContain('immutable');
-        await missing.body?.cancel();
+        for (const path of ['build/missing.js', 'assets/q-loader-missing.fixture.json']) {
+          const missing = await fetch(`${origin}${base}${path}`, { redirect: 'manual' });
+          expect(missing.ok).toBe(false);
+          expect(missing.headers.get('cache-control') ?? '').not.toContain('immutable');
+          await missing.body?.cancel();
+        }
       } finally {
         server.kill();
         await stopped;

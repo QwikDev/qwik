@@ -37,7 +37,7 @@ const VERSIONS = ['V1', 'V2'];
 const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 const NO_PRIORITY = '-label:P1 -label:P2 -label:P3 -label:P4';
 const REPRO_LINK =
-  /https?:\/\/(github\.com\/[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
+  /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
 const REPRO_REQUEST_DAYS = 14;
 const MAX_TEXT_CHARS = 20_000;
 
@@ -298,5 +298,49 @@ for (const item of items) {
     }
   } catch (error) {
     console.error(`#${item.number}: failed, ${(error as Error).message}`);
+  }
+}
+
+if (!prs) {
+  const waiting: (Issue & { comments: { author: { login: string }; body: string }[] })[] =
+    JSON.parse(
+      gh(
+        'issue',
+        'list',
+        '--repo',
+        REPO,
+        '--state',
+        'open',
+        '--label',
+        'needs reproduction',
+        '--limit',
+        String(limit),
+        '--json',
+        'number,body,author,comments'
+      )
+    );
+  for (const issue of waiting) {
+    const byAuthor = issue.comments.filter(
+      (comment) => comment.author.login === issue.author.login
+    );
+    if (!REPRO_LINK.test([issue.body, ...byAuthor.map((comment) => comment.body)].join('\n'))) {
+      continue;
+    }
+    console.log(`#${issue.number}: reproduction linked, removed needs reproduction`);
+    if (!dryRun) {
+      try {
+        gh(
+          'issue',
+          'edit',
+          String(issue.number),
+          '--repo',
+          REPO,
+          '--remove-label',
+          'needs reproduction'
+        );
+      } catch (error) {
+        console.error(`#${issue.number}: failed, ${(error as Error).message}`);
+      }
+    }
   }
 }

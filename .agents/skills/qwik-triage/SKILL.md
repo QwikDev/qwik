@@ -27,11 +27,14 @@ GH_TOKEN=<token> node scripts/triage.ts --prs --dry-run  # PRs from forks
   script refuses to run without `GH_TOKEN`.
 - `--dry-run` prints what it would do; drop it to apply. `--limit <n>` triages only the first `n`
   items.
-- It adds only the labels an item is missing and never removes one. It sends the agent at most
-  20,000 characters of an issue or PR description, and never a PR's code: only its file list, size
-  and changeset bumps.
+- It adds only the labels an item is missing. The one label it removes is `needs reproduction`,
+  once the issue's body or its author's comments link a reproduction; the agent plays no part in
+  that.
+- It sends the agent at most 20,000 characters of an issue or PR description, and never a PR's code:
+  only its file list, size and changeset bumps.
 - It posts the reproduction request only on bugs opened in the last 14 days that link no repository,
-  StackBlitz or `qwik.new` reproduction. It never comments on PRs.
+  StackBlitz or `qwik.new` reproduction. Links to QwikDev's own repositories don't count. It never
+  comments on PRs.
 - It prints one line per item: the labels added, and whether it asked for a reproduction.
 
 To run it on a schedule, call the same commands from cron, launchd or your agent app's scheduled

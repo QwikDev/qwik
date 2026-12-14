@@ -21,7 +21,7 @@ export const trackFn =
   (obj: (() => unknown) | object | Signal<unknown>, prop?: string) => {
     const ctx = newInvokeContext();
     if (!isCurrent || isCurrent()) {
-      ctx.$effectSubscriber$ = getSubscriber(target, EffectProperty.COMPONENT);
+      ctx.$effectSubscriber$ = getSubscriber(target, EffectProperty.VNODE);
     }
     ctx.$container$ = container || undefined;
     return invoke(ctx, () => {

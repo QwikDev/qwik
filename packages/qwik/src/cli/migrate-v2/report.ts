@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { isBinaryPath } from './tools/binary-extensions';
-import { visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
+import { visitFiles, visitNotIgnoredFiles } from './tools/visit-not-ignored-files';
 
 const warnings: string[] = [];
 
@@ -15,8 +15,8 @@ export function takeWarnings() {
 }
 
 /** Warns for every non-binary file containing `text`. */
-export function warnMentions(text: string, message: string) {
-  visitNotIgnoredFiles('.', (path) => {
+export function warnMentions(text: string, message: string, paths?: string[]) {
+  visitFiles(paths, (path) => {
     if (!isBinaryPath(path) && readFileSync(path, 'utf-8').includes(text)) {
       warn(path, message);
     }
@@ -83,6 +83,10 @@ const NEXT_STEPS: [marker: string | RegExp, step: string][] = [
   [
     /\bRouterHead\b/,
     'Render `<DocumentHeadTags />` from "@qwik.dev/router" instead of a custom `RouterHead` component.',
+  ],
+  [
+    /\buseResource\$|<Resource\b/,
+    'Replace the deprecated `useResource$` and `<Resource>` with an async `useComputed$`, see the "Deprecated APIs" section of the upgrade guide.',
   ],
 ];
 

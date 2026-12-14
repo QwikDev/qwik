@@ -13,6 +13,7 @@ import {
   Slot,
   useContext,
   useContextProvider,
+  useOnDocument,
   useSignal,
   useStore,
   useTask$,
@@ -2376,6 +2377,263 @@ describe.each([
     });
   });
 
+  describe('a Slot removed while the author of its content stays', () => {
+    it('keeps one running copy of the content: after hiding and showing the Slot twice, a signal change runs its task once', async () => {
+      (globalThis as any).log = [];
+      const Projected = component$((props: { count: Signal<number> }) => {
+        useTask$(({ track }) => {
+          (globalThis as any).log.push(`run ${track(props.count)}`);
+        });
+        return <span>projected</span>;
+      });
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const count = useSignal(0);
+        // read in the body so the author renders again on every switch
+        const isShown = show.value;
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="count" onClick$={() => count.value++} />
+            <View show={isShown}>
+              <Projected count={count} />
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      for (let i = 0; i < 4; i++) {
+        await trigger(document.body, '#toggle', 'click');
+      }
+      await expect(document.querySelector('div')).toMatchDOM(
+        <div>
+          <span>projected</span>
+        </div>
+      );
+      const log = (globalThis as any).log as string[];
+      log.length = 0;
+      await trigger(document.body, '#count', 'click');
+      expect(log).toEqual(['run 1']);
+    });
+
+    it('keeps the content out of the page while the Slot is removed: an element added meanwhile appears when the Slot returns', async () => {
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const extra = useSignal(false);
+        const isShown = show.value;
+        const hasExtra = extra.value;
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="extra" onClick$={() => (extra.value = true)} />
+            <View show={isShown}>
+              <b>always</b>
+              {hasExtra && <i>extra</i>}
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#toggle', 'click');
+      await trigger(document.body, '#extra', 'click');
+      await expect(document.querySelector('div')).toMatchDOM(<div></div>);
+      expect(document.querySelectorAll('b, i').length).toBe(0);
+      await trigger(document.body, '#toggle', 'click');
+      await expect(document.querySelector('div')).toMatchDOM(
+        <div>
+          <b>always</b>
+          <i>extra</i>
+        </div>
+      );
+    });
+
+    it('cleans up the content with its author: after the author unmounts with the Slot removed, a signal change runs no task', async () => {
+      (globalThis as any).log = [];
+      const Projected = component$((props: { count: Signal<number> }) => {
+        useTask$(({ track }) => {
+          (globalThis as any).log.push(`run ${track(props.count)}`);
+        });
+        return <span>projected</span>;
+      });
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Author = component$((props: { show: boolean; count: Signal<number> }) => {
+        // read in the body so the author renders again on every switch
+        const isShown = props.show;
+        return (
+          <View show={isShown}>
+            <Projected count={props.count} />
+          </View>
+        );
+      });
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const hasAuthor = useSignal(true);
+        const count = useSignal(0);
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="remove" onClick$={() => (hasAuthor.value = false)} />
+            <button id="count" onClick$={() => count.value++} />
+            {hasAuthor.value && <Author show={show.value} count={count} />}
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      for (let i = 0; i < 3; i++) {
+        await trigger(document.body, '#toggle', 'click');
+      }
+      await trigger(document.body, '#remove', 'click');
+      const log = (globalThis as any).log as string[];
+      log.length = 0;
+      await trigger(document.body, '#count', 'click');
+      expect(log).toEqual([]);
+    });
+
+    it('keeps the state of the content when the Slot moves to another element in one render: a counter keeps its value', async () => {
+      const Counter = component$(() => {
+        const n = useSignal(0);
+        return (
+          <button id="inc" onClick$={() => n.value++}>
+            count {n.value}
+          </button>
+        );
+      });
+      const View = component$((props: { wide: boolean }) =>
+        props.wide ? (
+          <article>
+            <Slot />
+          </article>
+        ) : (
+          <aside>
+            <Slot />
+          </aside>
+        )
+      );
+      const Parent = component$(() => {
+        const wide = useSignal(true);
+        const isWide = wide.value;
+        return (
+          <>
+            <button id="switch" onClick$={() => (wide.value = !wide.value)} />
+            <View wide={isWide}>
+              <Counter />
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#inc', 'click');
+      await trigger(document.body, '#switch', 'click');
+      await expect(document.querySelector('aside')).toMatchDOM(
+        <aside>
+          <button id="inc">count 1</button>
+        </aside>
+      );
+      await trigger(document.body, '#inc', 'click');
+      await trigger(document.body, '#switch', 'click');
+      await expect(document.querySelector('article')).toMatchDOM(
+        <article>
+          <button id="inc">count 2</button>
+        </article>
+      );
+      expect(document.querySelectorAll('#inc').length).toBe(1);
+    });
+
+    it('renders projected components with new props while the Slot is removed: the items show the new props when the Slot returns', async () => {
+      const Item = component$<{ n: number; tick: number }>(({ n, tick }) => (
+        <div class="item">
+          item {n}: {tick % 2 === 0 ? <b>even</b> : <i>odd</i>}
+        </div>
+      ));
+      const Boundary = component$<{ path: string }>(({ path }) =>
+        path === 'a' ? (
+          <Fragment key="projected">
+            <Slot />
+          </Fragment>
+        ) : (
+          <Fragment key="own">
+            <p>own content for {path}</p>
+          </Fragment>
+        )
+      );
+      const Parent = component$(() => {
+        const path = useSignal('a');
+        const tick = useSignal(0);
+        return (
+          <main>
+            <button id="path" onClick$={() => (path.value = path.value === 'a' ? 'b' : 'a')} />
+            <button id="tick" onClick$={() => tick.value++} />
+            <Boundary path={path.value}>
+              {[1, 2, 3].map((n) => (
+                <Item key={n} n={n} tick={tick.value} />
+              ))}
+            </Boundary>
+          </main>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#path', 'click');
+      await trigger(document.body, '#tick', 'click');
+      expect(document.querySelectorAll('.item').length).toBe(0);
+      await trigger(document.body, '#path', 'click');
+      expect(
+        Array.from(document.querySelectorAll('.item')).map((item) => item.textContent)
+      ).toEqual(['item 1: odd', 'item 2: odd', 'item 3: odd']);
+    });
+
+    it('updates content whose Slot its host hides and shows: new data from the author appears after the Slot returns', async () => {
+      const Frame = component$(() => {
+        // the Slot is not in the server output, so the client shows it first
+        const open = useSignal(false);
+        return (
+          <section>
+            <button id="open" onClick$={() => (open.value = !open.value)} />
+            {open.value && <Slot />}
+          </section>
+        );
+      });
+      const Area = component$((props: { value: string }) => <p>{props.value}</p>);
+      const Parent = component$(() => {
+        const data = useSignal('v1');
+        // read in the body so the author renders again when the data changes
+        const value = data.value;
+        return (
+          <>
+            <button id="reload" onClick$={() => (data.value = 'v2')} />
+            <Frame>
+              <Area value={value} />
+            </Frame>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#open', 'click');
+      await trigger(document.body, '#open', 'click');
+      await trigger(document.body, '#open', 'click');
+      await expect(document.querySelector('section')).toMatchDOM(
+        <section>
+          <button id="open"></button>
+          <p>v1</p>
+        </section>
+      );
+      await trigger(document.body, '#reload', 'click');
+      await expect(document.querySelector('section')).toMatchDOM(
+        <section>
+          <button id="open"></button>
+          <p>v2</p>
+        </section>
+      );
+    });
+  });
+
   describe('svg', () => {
     it('#4215 - should toggle svg children with correct namespace', async () => {
       const QwikSvgWithSlot = component$(() => {
@@ -3660,7 +3918,10 @@ describe.each([
 describe('slot-projected head/body', () => {
   it('defers the useOn placeholder into <head> instead of under <html>', async () => {
     const Provider = component$(() => {
-      _useHmr('provider.tsx');
+      useOnDocument(
+        'click',
+        $(() => {})
+      );
       return <Slot />;
     });
 

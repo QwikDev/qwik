@@ -422,7 +422,7 @@ export function createDocumentationManifest(packageRoot: string): LlmsManifestEn
             inlineContent:
               '# Glossary\n\n' +
               glossaryEntries
-                .map(([, entry]) => `## ${entry.display}\n\n${entry.short}`)
+                .map(([id, entry]) => `## ${entry.display} {#${id}}\n\n${entry.short}`)
                 .join('\n\n'),
           });
         } else if (pathname === '/api/') {
@@ -986,9 +986,13 @@ export function transformSourceToMarkdown(source: string) {
       continue;
     }
 
-    const headingMatch = trimmed.match(/^<h([1-6])(?:\s[^>]*)?>(.*)<\/h\1>$/i);
+    const headingMatch = trimmed.match(/^<h([1-6])(\s[^>]*)?>(.*)<\/h\1>$/i);
     if (headingMatch) {
-      output.push(`${'#'.repeat(Number(headingMatch[1]))} ${cleanupInlineText(headingMatch[2])}`);
+      // Section links need the id the site renders, which no slug of the text gives.
+      const id = extractAttribute(headingMatch[2] ?? '', 'id');
+      output.push(
+        `${'#'.repeat(Number(headingMatch[1]))} ${cleanupInlineText(headingMatch[3])}${id ? ` {#${id}}` : ''}`
+      );
       output.push('');
       continue;
     }
@@ -1029,7 +1033,10 @@ function normalizeMarkdownForLlms(content: string) {
     .replace(/├/g, '|')
     .replace(/└/g, '`')
     .replace(/─/g, '-')
-    .replace(/\p{Extended_Pictographic}(?:\uFE0F)?\s*/gu, '');
+    .replace(/^(?! {0,3}#{1,6}(?:[ \t]|$)).+$/gm, (line) =>
+      // Keep heading emoji so section anchors match the docs site's.
+      line.replace(/\p{Extended_Pictographic}(?:\uFE0F)?[ \t]*/gu, '')
+    );
 }
 
 function splitLinkSuffix(url: string) {

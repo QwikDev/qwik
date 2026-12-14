@@ -88,6 +88,10 @@ export function createStore<T extends object>(
   obj: T,
   flags: StoreFlags
 ): T {
+  // A store of a store would track every change twice.
+  if (isStore(obj)) {
+    return obj;
+  }
   return new Proxy(obj, new StoreHandler(flags, container || null)) as T;
 }
 
@@ -171,8 +175,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     let shouldWrapRecursively = false;
     if (flags & StoreFlags.RECURSIVE && isObject(value)) {
       try {
-        shouldWrapRecursively =
-          !Object.isFrozen(value) && !isStore(value) && !Object.isFrozen(target);
+        shouldWrapRecursively = !Object.isFrozen(value) && !Object.isFrozen(target);
       } catch {
         // ignore
       }

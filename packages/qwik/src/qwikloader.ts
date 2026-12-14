@@ -124,10 +124,10 @@ const waitForContainerReady = (container: QContainerElement) => {
     container.getAttribute('q:container') === 'paused' &&
     doc.readyState === 'loading' &&
     !readyContainers[hash] &&
-    new Promise<void>((resolve) => {
+    new Promise<boolean>((resolve) => {
       const ready = () => {
         if (doc.readyState !== 'loading' || readyContainers[hash]) {
-          resolve();
+          resolve(!!readyContainers[hash]);
         }
       };
       addEventListener(doc, readyStateChange, ready);
@@ -375,8 +375,9 @@ const dispatch = (
       if (waitForReady) {
         defer = true;
         tasks.push(async () => {
-          await waitForReady;
-          await run(chunk ? await handler : (await resolve(false)) || (await resolve()));
+          // A cut-off page load may never send its container's sync handlers
+          const isContainerReady = await waitForReady;
+          await run(chunk ? await handler : await resolve(isContainerReady));
         });
       } else if (isPromise(handler)) {
         defer = true;

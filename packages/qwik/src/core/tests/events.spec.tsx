@@ -1,6 +1,14 @@
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
-import { describe, expect, it } from 'vitest';
-import { $, component$, Fragment as Component, inlinedQrl, type QRL } from '@qwik.dev/core';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import {
+  $,
+  component$,
+  Fragment as Component,
+  inlinedQrl,
+  useSignal,
+  type QRL,
+} from '@qwik.dev/core';
+import { ErrorProvider } from '../../testing/rendering.unit-util';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
@@ -11,6 +19,23 @@ const delayQrl = <T extends Function>(qrl: QRL<T>): QRL<T> => {
     'd_' + (qrl as any).$symbol$,
     (qrl as any).$captures$ as any
   ) as any;
+};
+
+const settlesWithin = (promise: Promise<unknown>, ms = 50) =>
+  Promise.race([
+    promise.then(() => 'settled'),
+    new Promise((resolve) => setTimeout(() => resolve('still pending'), ms)),
+  ]);
+
+const holdPendingClick = () => {
+  (globalThis as any).pendingClick = new Promise<void>((resolve) => {
+    (globalThis as any).releasePendingClick = resolve;
+    onTestFinished(() => {
+      resolve();
+      (globalThis as any).pendingClick = undefined;
+      (globalThis as any).releasePendingClick = undefined;
+    });
+  });
 };
 
 describe.each([
@@ -196,6 +221,210 @@ describe.each([
     expect((globalThis as any).logs).toEqual(['child', 'parent']);
     (globalThis as any).logs = undefined;
   });
+
+  it("an event's target is the element it fired on: a click on a button gives that button", async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          id="save"
+          onClick$={(event) => {
+            (globalThis as any).logs.push((event.target as Element | null)?.id);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click');
+
+    expect((globalThis as any).logs).toEqual(['save']);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a bubbling event keeps its target: a click on a button that its parent div handles gives the button', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          id="toolbar"
+          onClick$={(event) => {
+            (globalThis as any).logs.push((event.target as Element | null)?.id);
+          }}
+        >
+          <button id="save"></button>
+        </div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click');
+
+    expect((globalThis as any).logs).toEqual(['save']);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a target in the payload replaces the default: a focusout with a target and a relatedTarget gives both to the handler', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          id="date"
+          onFocusOut$={(event) => {
+            (globalThis as any).logs.push([
+              (event.target as Element | null)?.id,
+              (event.relatedTarget as Element | null)?.id,
+            ]);
+          }}
+        >
+          <input id="day" />
+          <input id="year" />
+        </div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#date', 'focusout', {
+      target: document.querySelector('#day'),
+      relatedTarget: document.querySelector('#year'),
+    });
+
+    expect((globalThis as any).logs).toEqual([['day', 'year']]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a null target in the payload stays null: a click with { target: null } gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          id="save"
+          onClick$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, '#save', 'click', { target: null });
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a window event gets no target from trigger: a resize through window:onResize$ gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          window:onResize$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, null, 'w:resize');
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a document event gets no target from trigger: DOMContentLoaded through document:onDOMContentLoaded$ gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <button
+          document:onDOMContentLoaded$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, null, 'd:DOMContentLoaded');
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a lifecycle event has no target, as the loader never dispatches it: a qvisible gives null', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      return (
+        <div
+          onQVisible$={(event) => {
+            (globalThis as any).logs.push(event.target);
+          }}
+        ></div>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    await trigger(document.body, 'div', 'qvisible');
+
+    expect((globalThis as any).logs).toEqual([null]);
+    (globalThis as any).logs = undefined;
+  });
+
+  it("an event settles without waiting for other events' pending handlers: a click on an element with no handler settles while another click's handler is pending", async () => {
+    holdPendingClick();
+    const Cmp = component$(() => {
+      return (
+        <>
+          <button id="pending" onClick$={() => (globalThis as any).pendingClick}></button>
+          <p id="no-handler"></p>
+        </>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    void trigger(document.body, '#pending', 'click');
+
+    expect(await settlesWithin(trigger(document.body, '#no-handler', 'click'))).toBe('settled');
+  });
+
+  it("a deferred handler keeps event order: a click's second handler runs after an earlier click's pending handler", async () => {
+    (globalThis as any).logs = [];
+    holdPendingClick();
+    const Cmp = component$(() => {
+      return (
+        <>
+          <button
+            id="pending"
+            onClick$={async () => {
+              await (globalThis as any).pendingClick;
+              (globalThis as any).logs.push('pending');
+            }}
+          ></button>
+          <button
+            id="deferred"
+            onClick$={[
+              $(async () => {}),
+              $(() => {
+                (globalThis as any).logs.push('deferred');
+              }),
+            ]}
+          ></button>
+        </>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    const pending = trigger(document.body, '#pending', 'click');
+    const deferred = trigger(document.body, '#deferred', 'click');
+
+    expect(await settlesWithin(deferred)).toBe('still pending');
+    expect((globalThis as any).logs).toEqual([]);
+
+    (globalThis as any).releasePendingClick();
+    await Promise.all([pending, deferred]);
+    expect((globalThis as any).logs).toEqual(['pending', 'deferred']);
+    (globalThis as any).logs = undefined;
+  });
 });
 
 // delayed handlers can be only for ssr
@@ -251,4 +480,80 @@ it('preserves mouseleave and mouseover execution order when delayed qrls resolve
   (globalThis as any).overPromise = undefined;
   (globalThis as any).resolveLeave = undefined;
   (globalThis as any).resolveOver = undefined;
+});
+
+describe('domRender: events', () => {
+  it("an event settles once its own handlers are done: a click whose handler finished settles while another click's handler is pending", async () => {
+    holdPendingClick();
+    const Cmp = component$(() => {
+      const count = useSignal(0);
+      return (
+        <>
+          <button id="pending" onClick$={() => (globalThis as any).pendingClick}></button>
+          <button id="count" onClick$={() => count.value++}>
+            {count.value}
+          </button>
+        </>
+      );
+    });
+
+    const { document } = await domRender(<Cmp />, { debug });
+    void trigger(document.body, '#pending', 'click');
+
+    expect(await settlesWithin(trigger(document.body, '#count', 'click'))).toBe('settled');
+    expect(document.querySelector('#count')!.textContent).toBe('1');
+  });
+
+  it('an async handler settles the event when it resolves: a click whose async handler resolves settles while an earlier one is still pending', async () => {
+    (globalThis as any).logs = [];
+    holdPendingClick();
+    const Cmp = component$(() => {
+      return (
+        <>
+          <button id="pending" onClick$={() => (globalThis as any).pendingClick}></button>
+          <button
+            id="async"
+            onClick$={async () => {
+              (globalThis as any).logs.push('async');
+            }}
+          ></button>
+        </>
+      );
+    });
+
+    const { document } = await domRender(<Cmp />, { debug });
+    void trigger(document.body, '#pending', 'click');
+
+    expect(await settlesWithin(trigger(document.body, '#async', 'click'))).toBe('settled');
+    expect((globalThis as any).logs).toEqual(['async']);
+    (globalThis as any).logs = undefined;
+  });
+
+  it("a failing handler's error still reaches the error boundary: a click whose handler throws sets the boundary's error while another click's handler is pending", async () => {
+    holdPendingClick();
+    const Cmp = component$(() => {
+      return (
+        <>
+          <button id="pending" onClick$={() => (globalThis as any).pendingClick}></button>
+          <button
+            id="failing"
+            onClick$={async () => {
+              throw new Error('refused');
+            }}
+          ></button>
+        </>
+      );
+    });
+
+    const { document } = await domRender(
+      <ErrorProvider>
+        <Cmp />
+      </ErrorProvider>,
+      { debug }
+    );
+    void trigger(document.body, '#pending', 'click');
+
+    expect(await settlesWithin(trigger(document.body, '#failing', 'click'))).toBe('settled');
+    expect(ErrorProvider.error?.message).toBe('refused');
+  });
 });

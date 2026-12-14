@@ -12,7 +12,7 @@ pnpm add -D eslint-plugin-qwik
 yarn add -D eslint-plugin-qwik
 ```
 
-> `eslint-plugin-qwik` uses the tsc typechecker to type information. You must include the `tsconfigRootDir` in the `parserOptions`.
+> `eslint-plugin-qwik` uses your project's `typescript` package, a peer dependency, for type information. You must include the `tsconfigRootDir` in the `parserOptions`.
 
 ## Configurations
 

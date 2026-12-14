@@ -87,6 +87,8 @@ export {
   canSerialize as _canSerialize,
   preprocessState as _preprocessState,
 } from './shared/serdes/index';
+export { isBinaryState as _isBinaryState } from './shared/serdes/binary-state';
+export { binaryStateRootsToJson as _binaryStateToJson } from './shared/serdes/binary-state-dump';
 export { _setDomRefCheck } from './shared/serdes/can-serialize';
 export {
   BIGINT_PAYLOAD_REGEXP as _BIGINT_PAYLOAD_REGEXP,
@@ -137,7 +139,7 @@ export {
   StoreFlags as _StoreFlags,
   type AsyncSignalOptions,
 } from './reactive-primitives/types';
-export { eagerPreload as _eagerPreload, setEvent as _setEvent } from './ssr/ssr-events';
+export { setEvent as _setEvent } from './ssr/ssr-events';
 export { _useHmr, _hmr } from './use/use-hmr';
 export {
   _addProjection,

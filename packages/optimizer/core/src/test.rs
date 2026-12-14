@@ -167,6 +167,62 @@ fn parent_code(code: &str, entry_strategy: EntryStrategy) -> String {
 }
 
 #[test]
+fn preserves_indexed_reads_before_mutating_the_index() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const value = values[index];
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn preserves_captured_reads_before_mutating_the_binding() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader() {
+  let index = 0;
+  return (_) => {
+    const value = index;
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn removes_inlined_declarators_from_mixed_const_statements() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const label = 42, value = values[index];
+    index++;
+    return label + value;
+  };
+}
+"#
+		.to_string(),
+		minify: MinifyMode::None,
+		..TestInput::default()
+	});
+}
+
+#[test]
 fn qrl_used_through_a_function_comes_before_code_calling_it() {
 	let code = r#"
 import { $ } from '@qwik.dev/core';
@@ -1940,6 +1996,30 @@ export const Works = component$((props) => {
 		transpile_jsx: true,
 		..TestInput::default()
 	});
+}
+
+#[test]
+fn only_server_dollar_registers_rpc_symbols() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { server$, serverCokolwiek$ } from './marker';
+export const rpc = server$(() => 'rpc');
+export const internal = serverCokolwiek$(() => 'internal');
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Hoist,
+		reg_ctx_name: Some(vec!["server".into()]),
+		transpile_ts: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = output
+		.modules
+		.iter()
+		.map(|module| module.code.as_str())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert_eq!(code.matches("_regSymbol(").count(), 1, "{code}");
 }
 
 #[test]
@@ -11449,4 +11529,21 @@ export const read = component$((props) => {
 	let code = &output.modules[0].code;
 	assert!(code.contains("const alias = props;"), "{code}");
 	assert!(code.contains("const title = alias.title;"), "{code}");
+}
+
+#[test]
+fn keeps_return_apart_from_a_folded_constant() {
+	test_input!(TestInput {
+		code: r#"
+import { $ } from '@qwik.dev/core';
+
+export const isReady = $((value) => {
+  if (value === null) return!0;
+  if (value === 0) return-1+2;
+  return!1;
+});
+"#
+		.to_string(),
+		..TestInput::default()
+	});
 }

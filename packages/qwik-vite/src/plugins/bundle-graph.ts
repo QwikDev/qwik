@@ -86,6 +86,10 @@ export function convertManifestToBundleGraph(
 
   // Remove unused bundles
   const notUsed = new Set(Object.keys(graph));
+  notUsed.delete(manifest.core!);
+  for (const eagerBundle of manifest.eagerBundles ?? []) {
+    notUsed.delete(eagerBundle);
+  }
   for (const bundleName of Object.keys(graph)) {
     for (const dep of graph[bundleName].imports!) {
       notUsed.delete(dep);
@@ -113,7 +117,10 @@ export function convertManifestToBundleGraph(
   for (const bundleName of names) {
     const bundle = graph[bundleName];
     const deps = new Set<string>();
-    const kindMarker = getKindMarker(bundle, manifest);
+    const kindMarker =
+      bundleName !== manifest.core &&
+      !manifest.eagerBundles?.includes(bundleName) &&
+      getKindMarker(bundle, manifest);
     if (kindMarker) {
       deps.add(kindMarker as any as string);
     }

@@ -3,7 +3,6 @@
 
 # For docs PRs
 packages/docs @QwikDev/docs-team @QwikDev/qwik-team
-contributing @QwikDev/docs-team @QwikDev/qwik-team
 README.md @QwikDev/docs-team @QwikDev/qwik-team
 CONTRIBUTING.md @QwikDev/docs-team @QwikDev/qwik-team
 CODE_OF_CONDUCT.md @QwikDev/docs-team @QwikDev/qwik-team

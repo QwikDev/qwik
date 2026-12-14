@@ -1047,7 +1047,7 @@ describe('qwikloader behavior', () => {
     }
   });
 
-  test('starts mouseleave before mouseover when the mouseover chunk loads first', async () => {
+  test('preserves event order when chunks load out of order', async () => {
     const logs: string[] = [];
     let loadLeave!: () => void;
     const leave = new Promise<void>((resolve) => (loadLeave = resolve));

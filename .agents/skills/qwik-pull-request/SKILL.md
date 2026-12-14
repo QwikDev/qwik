@@ -8,11 +8,35 @@ description: Use when opening or updating a QwikDev/qwik pull request, writing o
 Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`), starting with its Summary.
 Rewrite the whole description, Summary included, each time the PR changes; never append to it.
 
+## Issue First
+
+A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why; a `P4` PR (docs,
+chores, typos) doesn't need one. Before opening the PR:
+
+1. Look for an issue that already covers the problem
+   (`gh issue list --repo QwikDev/qwik --search "<keywords>"`) and use it if there is one.
+2. Otherwise open one with `gh issue create`, titled plainly, with these headings:
+   - `### Problem space`: the general problem, outside this codebase.
+   - `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
+     reproduction: a repository or `qwik.new` link, or the failing test the PR adds when it shows
+     the bug on its own.
+   - `### Possible solutions`: the approaches worth weighing, each with its risks. Always for `P1`
+     and `P2`; for `P3`, only when more than one fix is plausible.
+
+   A plan made with the `qwik-plan` skill already holds these: its Issue and Solutions sections
+   fill the headings.
+3. Give the issue the PR's priority label, and its type and area labels, so triage leaves it alone.
+
+Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
+(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
+that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
+
 ## Summary
 
 Three sentences, in this order:
 
-1. The issue: what goes wrong or is missing, for the user or the developer.
+1. The issue: `Fixes #1234:` and, in a few words, what goes wrong or is missing. A `P4` PR with no
+   issue says what's wrong in plain words.
 2. The fix: what the PR changes, in plain words.
 3. The impact and risks: who notices the change, and what could break.
 
@@ -42,18 +66,11 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies: the smallest input, and the output or
   behavior before and after;
+- a **Risks** paragraph, only for a big risk that the issue doesn't already list;
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
   `qwik-plan` skill.
 
-PRs labeled `P1` or `P2` also get the plan's sections, in the plan's order, with the Plan's steps
-saying what the PR changed. When a GitHub issue covers the problem, link it (`fixes #1234`) in
-place of the Issue section, and keep a two-line summary of the current state and its repro so
-reviewers don't need to open the issue; still write the Problem space when the issue doesn't lay it
-out clearly.
-
-Link every issue the PR fixes with `fixes #1234`. Link related issues with a plain reference
-(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
+The problem space, the current state and the solutions weighed live in the issue, not in the PR.
 
 ## Assignee And Priority
 
@@ -67,9 +84,8 @@ skip both steps.
 
 When the user has no write access and the change would be `P1` or `P2` by the PR lines of
 `.github/priority-labels.md`, warn them before opening the PR: the team will likely close or redo
-it.
-Offer to draft an issue instead, titled `[🐞] …`. `gh issue create` can't fill in the bug form, so
-write the body with the form's headings, in this order:
+it. Offer to draft an issue instead, titled `[🐞] …`. `gh issue create` can't fill in the bug form,
+so write the body with the form's headings, in this order:
 
 ```md
 ### Area
@@ -88,8 +104,7 @@ repository the user publishes, or a `qwik.new` playground) holding only the code
 the problem, in full, the steps to see it there, and your priority guess. Inline code isn't enough.
 Open the PR only if the user still wants it.
 
-## Issues
+## Other Issues
 
-Don't file an issue for the problem the PR fixes. Offer to file one, using the repo's issue
-template, for a related issue or follow-up the PR leaves out when users are likely to hit it, or
-when the design needs discussion before code.
+Offer to file an issue, with the Issue First headings, for a related problem or follow-up the PR
+leaves out when users are likely to hit it, or when the design needs discussion before code.

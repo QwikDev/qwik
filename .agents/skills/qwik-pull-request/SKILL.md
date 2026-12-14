@@ -14,10 +14,9 @@ A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why; a 
 chores, typos) doesn't need one. Before opening the PR:
 
 1. Look for an issue that already covers the problem
-   (`gh issue list --repo QwikDev/qwik --search "<keywords>"`) and use it if there is one. If it has
-   no reproduction and you can't reproduce the problem, tell the user: they decide whether to ask
-   the reporter again or close the issue.
-2. Otherwise open one with `gh issue create`, titled plainly, with these headings:
+   (`gh issue list --repo QwikDev/qwik --search "<keywords>"`, then `gh issue view <n> --comments`).
+   Open a new one only when none does.
+2. With no such issue, open one with `gh issue create`, titled plainly, with these headings:
    - `### Problem space`: the general problem, outside this codebase.
    - `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
      reproduction: a repository or `qwik.new` link, or the failing test the PR adds when it shows
@@ -27,7 +26,13 @@ chores, typos) doesn't need one. Before opening the PR:
 
    A plan made with the `qwik-plan` skill already holds these: its Issue and Solutions sections
    fill the headings.
-3. Give the issue the PR's priority label, and its type and area labels, so triage leaves it alone.
+3. With an existing issue, read it and its comments against the same headings. For each heading
+   that is missing, unclear or outdated there, post one comment with only those sections, each
+   titled `### <Heading> (update)`, such as `### Current state (update)`. Don't repeat what the
+   issue already says well. If it has no reproduction and you can't reproduce the problem, tell the
+   user: they decide whether to ask the reporter again or close the issue.
+4. Give the issue the labels it's missing, the PR's priority and its type and area labels, so triage
+   leaves it alone. Don't change a priority it already has.
 
 Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
 (`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo

@@ -136,7 +136,7 @@ export { DeferReturn }
 export type DocumentHead = DocumentHeadValue | ((props: DocumentHeadProps) => DocumentHeadValue);
 
 // @public (undocumented)
-export interface DocumentHeadProps extends RouteLocation {
+export interface DocumentHeadProps extends Omit<RouteLocation, 'nextUrl'> {
     // (undocumented)
     readonly head: ResolvedDocumentHead;
     // (undocumented)
@@ -554,6 +554,7 @@ export function routeLoaderQrl(loaderQrl: QRL<(event: RequestEventLoader) => unk
 export interface RouteLocation {
     // (undocumented)
     readonly isNavigating: boolean;
+    readonly nextUrl?: URL;
     // (undocumented)
     readonly params: Readonly<Record<string, string>>;
     // (undocumented)

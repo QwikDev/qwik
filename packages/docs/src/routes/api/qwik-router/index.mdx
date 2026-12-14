@@ -470,10 +470,10 @@ export type DocumentHead =
 <h2 id="documentheadprops">DocumentHeadProps</h2>
 
 ```typescript
-export interface DocumentHeadProps extends RouteLocation
+export interface DocumentHeadProps extends Omit<RouteLocation, 'nextUrl'>
 ```
 
-**Extends:** [RouteLocation](#routelocation)
+**Extends:** Omit&lt;[RouteLocation](#routelocation), 'nextUrl'&gt;
 
 <table><thead><tr><th>
 
@@ -2678,6 +2678,23 @@ isNavigating
 boolean
 
 </td><td>
+
+</td></tr>
+<tr><td>
+
+nextUrl?
+
+</td><td>
+
+`readonly`
+
+</td><td>
+
+URL
+
+</td><td>
+
+_(Optional)_ The destination of the pending client-side navigation.
 
 </td></tr>
 <tr><td>

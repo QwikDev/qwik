@@ -145,6 +145,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-router-development`    | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
 | `qwik-optimizer-development` | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
+| `qwik-ci-development`        | Editing/debugging the CI workflow, its actions, `flake.nix`, `nix/ci.nix`  |
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change, or writing a PR description                             |

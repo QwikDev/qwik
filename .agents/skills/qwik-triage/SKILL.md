@@ -1,53 +1,42 @@
 ---
 name: qwik-triage
-description: Use when triaging QwikDev/qwik issues or pull requests from forks, labeling them, giving them a priority, or asking for a reproduction. Triage runs periodically on a maintainer's machine through scripts/triage.ts and a read-only agent.
+description: Use when triaging QwikDev/qwik issues or pull requests from forks, labeling them, giving them a priority, or asking for a reproduction. Triage runs in CI through the triage workflow and scripts/triage.ts.
 ---
 
 # Qwik Triage
 
-Triage runs through `scripts/triage.ts`, for open issues and for PRs from forks that have no priority
-label. Maintainers' agents label their own PRs through the `qwik-pull-request` skill. Issue and PR
-text is written by anyone, so the agent that reads it runs in read-only mode and only returns labels
-as JSON; the script checks them against its allowlists and is the only thing that writes to GitHub.
+The triage workflow (`.github/workflows/triage.yml`) runs `scripts/triage.ts` for open issues and
+for PRs from forks that have no priority label. Maintainers' agents label their own issues and PRs
+through the `qwik-issues` and `qwik-pull-request` skills, so the workflow skips issues they open.
+Issue and PR text is written by anyone, so the model that reads it gets no tools and only returns
+labels as JSON; the script checks them against its allowlists and is the only thing that writes to
+GitHub.
 
-## Run It
+## How It Runs
 
-Point `TRIAGE_AGENT` at your agent's command in read-only mode. Any agent works if it reads the
-prompt on stdin, prints its JSON answer on stdout, and runs with no shell, file-writing or web
-tools, no MCP servers and no skills. With Claude Code:
+- **New and edited issues:** on `issues` events, for that issue only.
+- **Reproduction links:** when an issue's author comments, the script removes `needs reproduction`
+  once the body or the author's comments link a reproduction. The model plays no part in that.
+- **PRs from forks:** hourly. Their `pull_request` runs get no secrets.
+- **By hand:** run the workflow from the Actions tab to triage everything without a priority, or one
+  issue or PR by number. It defaults to a dry run, which prints what it would do.
 
-```bash
-export TRIAGE_AGENT='claude -p --tools "" --strict-mcp-config --disable-slash-commands --model haiku'
-export QWIK_TRIAGE_APP_CLIENT_ID=<client ID>
-key() { security find-generic-password -s qwik-triage-app-key -w; }
-QWIK_TRIAGE_APP_PRIVATE_KEY="$(key)" node scripts/triage.ts --dry-run        # issues
-QWIK_TRIAGE_APP_PRIVATE_KEY="$(key)" node scripts/triage.ts --prs --dry-run  # PRs from forks
-```
+It acts as the Qwik Triage GitHub App (Issues write, Pull requests read), with a token the workflow
+mints for each run, so labels and comments come from `qwik-triage[bot]`. It needs the
+`QWIK_TRIAGE_APP_CLIENT_ID` variable and the `QWIK_TRIAGE_APP_PRIVATE_KEY` and `QWIK_AGENT_TRIAGE_KEY`
+secrets. Each run asks the Models API for the newest Sonnet that supports structured outputs, so a new Sonnet takes over on release; the API's default fallback model answers when Sonnet declines. A new Sonnet that rejects the request fails the runs, visible in Actions.
 
-- The script acts as the Qwik Triage GitHub App, which can only label and comment on issues and PRs
-  of QwikDev/qwik, and read PRs. Labels and comments come from `qwik-triage[bot]`, and an issue or PR that fools the
-  agent can at worst pick wrong labels. The script mints a one-hour token on each run and renews it
-  during long runs.
-- Each maintainer who runs it generates their own private key in the app's settings, so one key can
-  be revoked alone. Keep it in your OS keychain or password manager, as PEM or base64; the macOS
-  keychain needs base64, since it can't return a multi-line value as is. Pass it to the triage
-  command alone, never with `export`, so the programs you start later don't inherit it.
-- Without the app, a fine-grained `GH_TOKEN` limited to QwikDev/qwik, with Issues write and Pull
-  requests read, also works, but labels and comments then come from you. Never use your own `gh` login.
-- `--dry-run` prints what it would do; drop it to apply. `--limit <n>` triages only the first `n`
-  items.
-- It adds only the labels an item is missing. The one label it removes is `needs reproduction`,
-  once the issue's body or its author's comments link a reproduction; the agent plays no part in
-  that.
-- It sends the agent at most 20,000 characters of an issue or PR description, and never a PR's code:
+- It adds only the labels an item is missing, and never changes a priority it already has.
+- It sends the model at most 20,000 characters of an issue or PR description, and never a PR's code:
   only its file list, size and changeset bumps.
 - It posts the reproduction request only on bugs opened in the last 14 days that link no repository,
   StackBlitz or `qwik.new` reproduction. Links to QwikDev's own repositories don't count. It never
   comments on PRs.
-- It prints one line per item: the labels added, and whether it asked for a reproduction.
+- It prints one line per item, and the run fails when an item fails.
 
-To run it on a schedule, call the same commands from cron, launchd or your agent app's scheduled
-tasks. Never give an agent issue or PR text with tools turned on.
+To run it locally, set `GH_TOKEN` to a fine-grained token limited to QwikDev/qwik (Issues write,
+Pull requests read), never your own `gh` login, and `ANTHROPIC_API_KEY`, then
+`node scripts/triage.ts [--prs] [--number <n>] [--dry-run] [--limit <n>]`.
 
 ## Issue Rules
 

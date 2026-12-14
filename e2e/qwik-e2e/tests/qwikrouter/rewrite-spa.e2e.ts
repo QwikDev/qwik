@@ -157,6 +157,19 @@ test.describe('declared rewrites (vite `rewrites`)', () => {
     expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
   });
 
+  test('a declared URL the middleware sends elsewhere loads that page under the same URL', async ({
+    page,
+  }) => {
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.evaluate(() => ((window as any).__noReload = true));
+
+    await page.locator('[data-test-link="rewrite-spa-declared-elsewhere"]').click();
+
+    await expect(page.locator('#rewrite-spa-elsewhere')).toBeVisible();
+    await expect(page).toHaveURL(/\/rewrite-spa\/declared-elsewhere\/$/);
+    expect(await page.evaluate(() => (window as any).__noReload)).toBeUndefined();
+  });
+
   test('q-route.json answers with the destination, for a client built before the rule', async ({
     request,
   }) => {

@@ -11,7 +11,12 @@ Rewrite the whole description, Summary included, each time the PR changes; never
 ## Issue First
 
 A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why; a `P4` PR (docs,
-chores, typos) doesn't need one. Before opening the PR:
+chores, typos) doesn't need one. Issues are public, so ask the user first, and act only on their
+yes, before opening or commenting on one for work that is internal to the team (CI, releases,
+tooling, team process) or sensitive. A security problem never goes in a public issue, comment or PR
+description: it goes through a private security advisory, as `SECURITY.md` says.
+
+Before opening the PR:
 
 1. Look for an issue that already covers the problem
    (`gh issue list --repo QwikDev/qwik --search "<keywords>"`, then `gh issue view <n> --comments`).
@@ -109,7 +114,8 @@ so write the body with the form's headings, in this order:
 Under them go the problem space, the current state, a link to a runnable minimal reproduction (a
 repository the user publishes, or a `qwik.new` playground) holding only the code needed to reproduce
 the problem, in full, the steps to see it, and your priority guess. Without a link, put the full code
-and steps under "Steps to reproduce". Open the PR only if the user still wants it.
+and steps under "Steps to reproduce". Open the PR only if the user still wants it. A security
+problem goes through the private advisory form in `SECURITY.md` instead, never a public issue.
 
 ## Other Issues
 

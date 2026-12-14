@@ -274,6 +274,7 @@ is resolved.
 When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see
 `.github/priority-labels.md`), warn them before starting: the team will likely close or redo such a
 PR. Offer an issue with a minimal reproduction instead, as the `qwik-pull-request` skill describes.
+A security problem never goes in a public issue or PR: report it privately, as `SECURITY.md` says.
 
 ### Boundaries
 

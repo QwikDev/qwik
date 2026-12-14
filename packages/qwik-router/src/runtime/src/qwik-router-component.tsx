@@ -612,6 +612,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           const newUrl = new URL(dest.href);
           ensureRouteInternal(routeInternal, routeLocation).dest = newUrl;
           routeLocation.url = newUrl;
+          if (routeLocation.nextUrl) {
+            routeLocation.nextUrl = normalizeNavigationUrl(newUrl);
+          }
           const contentModules = contentInternal.untrackedValue;
           if (contentModules) {
             updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);

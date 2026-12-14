@@ -179,21 +179,30 @@ test.describe('loader lifecycle', () => {
     test('shows the pending destination until navigation finishes', async ({ page }) => {
       await waitForQwikloader(page);
       await snapshot(page);
+      const navigate = (path: string) =>
+        page.evaluate((destination) => {
+          void (window as any).__navigateLoaderTest(destination);
+        }, path);
       const next = page.locator('#next-loader-navigation');
       await expect(next).toBeEmpty();
       const held = await holdLoader(page, '**/q-loader-navigation-static-child.*');
       try {
-        await page.evaluate((path) => {
-          void (window as any).__navigateLoaderTest(path);
-        }, base + 'child');
+        await navigate(base + 'child#one');
         await held.requested;
         await expect(page.locator('#loader-navigation-status')).toHaveText('navigating');
-        await expect(next).toHaveText(base + 'child/');
+        await expect(next).toHaveText(base + 'child/#one');
+        await expect(page).toHaveURL(base + 'child/#one');
+        await navigate(base + 'child/#two');
+        await expect(page).toHaveURL(base + 'child/#two');
+        await expect(next).toHaveText(base + 'child/#two');
       } finally {
         held.release();
       }
-      await expect(page).toHaveURL(base + 'child/');
       await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(next).toBeEmpty();
+
+      await navigate(base + 'child/#three');
+      await expect(page).toHaveURL(base + 'child/#three');
       await expect(next).toBeEmpty();
     });
 

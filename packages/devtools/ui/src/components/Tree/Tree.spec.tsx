@@ -13,9 +13,9 @@ test('repeated clicks alternate a node between expanded and collapsed', async ()
   const { container, document } = await ssrRenderToDom(<TreeFixture />);
   const child = () => document.querySelector('[data-node-id="child"]');
 
-  expect(child()).toBeNull();
+  expect(child()).toBeFalsy();
   for (const expected of [true, false, true, false]) {
     await trigger(container.element, '[data-node-id="parent"]', 'click');
-    expect(child() !== null).toBe(expected);
+    expect(Boolean(child())).toBe(expected);
   }
 });

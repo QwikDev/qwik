@@ -126,6 +126,7 @@ export interface InsightsDbData {
 
 export interface ServerFunctions {
   healthCheck(): boolean;
+  getInspectPath?(): string | null;
   getAssetsFromPublicDir: () => Promise<AssetInfo[]>;
   getComponents: () => Promise<Component[]>;
   getRoutes: () => any;

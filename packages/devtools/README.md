@@ -40,6 +40,9 @@ export default defineConfig({
 });
 ```
 
+The Inspect tab requires Vite DevTools to be enabled. Follow the
+[Vite DevTools setup guide](https://devtools.vite.dev/guide/) and restart your dev server.
+
 ## Features
 
 - 🔍 Route Explorer

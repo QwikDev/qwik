@@ -59,8 +59,9 @@ that fixes a `P1` or `P2` issue takes over that issue's card on the project boar
 
 Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
 `--assignee @me` and give each PR exactly one priority label from the PR lines of
-`.github/priority-labels.md`. They check it each time they update the description. Other
-contributors skip both steps.
+`.github/priority-labels.md`. Each time they update the description, they check the label, and add
+themselves as assignee (`gh pr edit --add-assignee @me`) if nobody is assigned. Other contributors
+skip both steps.
 
 ## Outside Contributors
 

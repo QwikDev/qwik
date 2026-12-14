@@ -1,4 +1,4 @@
-import type { NoSerialize, Signal } from '@qwik.dev/core';
+import type { NoSerialize } from '@qwik.dev/core';
 import type {
   Diagnostic,
   QwikManifest,
@@ -56,9 +56,9 @@ export interface ReplModuleInput {
 
 export interface ReplModuleOutput {
   path: string;
+  expansionKey: string;
   code: string;
   size?: string;
-  shorten?: Signal<boolean>;
 }
 
 export interface ReplEvent {

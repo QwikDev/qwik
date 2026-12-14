@@ -205,6 +205,14 @@ async function loadOptimizer() {
 const getOutput = (o: OutputChunk | OutputAsset) => {
   const f: ReplModuleOutput = {
     path: o.fileName,
+    expansionKey:
+      o.type !== 'chunk'
+        ? o.fileName
+        : o.facadeModuleId
+          ? JSON.stringify(['facade', o.facadeModuleId])
+          : o.moduleIds.length
+            ? JSON.stringify(['modules', ...[...o.moduleIds].sort()])
+            : o.fileName,
     code: '',
     size: '',
   };

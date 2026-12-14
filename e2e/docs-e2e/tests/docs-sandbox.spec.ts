@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createPlaygroundShareUrl } from '../../../packages/docs/src/repl/ui/repl-share-url';
 
 test.describe('Sandbox smoke tests', () => {
   test('counter example page loads', async ({ page }) => {
@@ -76,27 +77,61 @@ test.describe('Sandbox smoke tests', () => {
       await expect(bundles.first().locator('pre code')).not.toBeEmpty();
     });
 
-    test('a truncated bundle expands when asked to show more', async ({ page }) => {
-      await page.goto('/playground/');
+    test('a truncated bundle stays expanded when its output path changes', async ({ page }) => {
+      const fixtureSource = (marker: string) => `import { component$ } from '@qwik.dev/core';
+export default component$(() => (
+  <button onClick$={() => console.log('${marker}${'x'.repeat(3500)}')}>Print</button>
+));`;
+      await page.goto(
+        createPlaygroundShareUrl({
+          version: 'bundled',
+          buildMode: 'development',
+          entryStrategy: 'segment',
+          files: [
+            { path: '/app.tsx', code: fixtureSource('longBundleBeforeEdit') },
+            {
+              path: '/entry.server.tsx',
+              code: `import { renderToString, type RenderOptions } from '@qwik.dev/core/server';
+import App from './app';
+export default (opts: RenderOptions) => renderToString(<App />, opts);`,
+            },
+          ],
+        })
+      );
       await page.getByRole('button', { name: 'Client Bundles' }).click();
 
-      const longBundle = page
-        .locator('.output-modules .file-item')
-        .filter({ has: page.locator('.file-toggle-button') })
-        .first();
-      const toggle = longBundle.locator('.file-toggle-button');
-      const code = longBundle.locator('pre code');
-      await expect(toggle).toHaveText('Truncated - show more');
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      const truncatedLength = (await code.innerText()).length;
+      const bundleWith = (marker: string) =>
+        page.locator('.output-modules .file-item').filter({
+          has: page.locator('pre code').filter({ hasText: marker }),
+        });
+      const originalBundle = bundleWith('longBundleBeforeEdit');
+      const bundlePath = (bundle: ReturnType<typeof bundleWith>) =>
+        bundle.locator('.file-info > span').first();
+      const originalToggle = originalBundle.getByRole('button', { name: 'Truncated - show more' });
+      await expect(originalToggle).toHaveAttribute('aria-expanded', 'false');
+      const devPath = await bundlePath(originalBundle).innerText();
+      await originalToggle.click();
+      await expect(originalBundle.getByRole('button', { name: 'Show less' })).toBeVisible();
 
-      await toggle.click();
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('production');
+      await expect(bundlePath(originalBundle)).not.toHaveText(devPath);
+      const prodPath = await bundlePath(originalBundle).innerText();
+      await expect(originalBundle.getByRole('button', { name: 'Show less' })).toBeVisible();
 
-      await expect(toggle).toHaveText('Show less');
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect
-        .poll(async () => (await code.innerText()).length)
-        .toBeGreaterThan(truncatedLength);
+      const editor = page.locator('.monaco-editor [role="textbox"]').first();
+      await editor.focus();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.insertText(fixtureSource('longBundleAfterEdit'));
+
+      const editedBundle = bundleWith('longBundleAfterEdit');
+      await expect(bundlePath(editedBundle)).not.toHaveText(prodPath);
+      const expandedToggle = editedBundle.getByRole('button', { name: 'Show less' });
+      await expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
+      await expandedToggle.click();
+      await expect(
+        editedBundle.getByRole('button', { name: 'Truncated - show more' })
+      ).toHaveAttribute('aria-expanded', 'false');
     });
   });
 });

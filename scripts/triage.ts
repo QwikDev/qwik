@@ -88,7 +88,8 @@ if (numberAt !== -1 && !/^\d+$/.test(number ?? '')) {
   throw new Error(`--number takes an issue or PR number, not "${number ?? ''}"`);
 }
 
-const gh = (...ghArgs: string[]) => execFileSync('gh', ghArgs, { encoding: 'utf8' });
+const gh = (...ghArgs: string[]) =>
+  execFileSync('gh', ghArgs, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 
 const section = (file: string, heading: string) => {
   const text = readFileSync(join(ROOT, file), 'utf8');

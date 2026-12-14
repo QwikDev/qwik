@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 import {
   assertPage,
   getScrollHeight,
@@ -79,6 +80,26 @@ test.describe('nav', () => {
       await link.click();
       expect(new URL(page.url()).hash).toBe('#navigate');
       await expect(increment).toHaveText('Click me 1');
+    });
+
+    test('a Link navigates while another button is still fetching data', async ({ page }) => {
+      await page.goto('/qwikrouter-test/products/hat/');
+      await waitForQwikloader(page);
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/products/hat/', async (route) => {
+        await pending;
+        await route.continue();
+      });
+      try {
+        const request = page.waitForRequest('**/products/hat/');
+        await page.getByRole('button', { name: /fetch/ }).click();
+        await request;
+        await page.locator('[data-test-link="products-jacket"]').click();
+        await expect(page.locator('h1')).toHaveText('Product: jacket', { timeout: 5000 });
+      } finally {
+        release();
+      }
     });
 
     test('should update history and render immediately during SPA nav', async ({ page }) => {

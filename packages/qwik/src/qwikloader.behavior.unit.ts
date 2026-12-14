@@ -49,7 +49,9 @@ function createEventTarget() {
   };
 }
 
-function bootLoader(document: any, window: any) {
+const importHandler = (href: string) => import(/* @vite-ignore */ href.replace('%2C', ','));
+
+function bootLoader(document: any, window: any, load: typeof importHandler) {
   const loaderScript = qwikLoader.replace(/\bimport\(/g, '__import__(');
   const CustomEventImpl = class<T = unknown> {
     type: string;
@@ -84,18 +86,10 @@ function bootLoader(document: any, window: any) {
     'performance',
     '__import__',
     loaderScript
-  )(
-    window,
-    document,
-    CustomEventImpl,
-    IntersectionObserverImpl,
-    CSSImpl,
-    { now: () => 1 },
-    (href: string) => import(/* @vite-ignore */ href.replace('%2C', ','))
-  );
+  )(window, document, CustomEventImpl, IntersectionObserverImpl, CSSImpl, { now: () => 1 }, load);
 }
 
-function createLoaderEnvironment(initialEvents: QwikEventItem[]) {
+function createLoaderEnvironment(initialEvents: QwikEventItem[], load = importHandler) {
   const doc = createEventTarget() as any;
   doc.readyState = 'loading';
   doc.baseURI = 'http://qwik.dev/';
@@ -107,7 +101,7 @@ function createLoaderEnvironment(initialEvents: QwikEventItem[]) {
   win.requestIdleCallback = undefined;
   win.setTimeout = vi.fn();
 
-  bootLoader(doc, win);
+  bootLoader(doc, win, load);
 
   return { doc, win };
 }
@@ -1053,39 +1047,121 @@ describe('qwikloader behavior', () => {
     }
   });
 
-  test('keeps browser event order while an earlier async click handler is still running', async () => {
-    const { doc } = createLoaderEnvironment(['e:click']);
+  test('starts mouseleave before mouseover when the mouseover chunk loads first', async () => {
     const logs: string[] = [];
-    const previousLogs = (globalThis as any).__qwikLoaderStopLogs;
-    let finishFirst!: () => void;
+    let loadLeave!: () => void;
+    const leave = new Promise<void>((resolve) => (loadLeave = resolve));
+    let finishLeave!: () => void;
+    const pending = new Promise<void>((resolve) => (finishLeave = resolve));
+    const load = vi.fn(async (href: string) => {
+      if (href.endsWith('leave.js')) {
+        await leave;
+        return {
+          run: async () => {
+            logs.push('leave');
+            await pending;
+            logs.push('finished');
+          },
+        };
+      }
+      return { run: () => logs.push('over') };
+    });
+    const { doc } = createLoaderEnvironment(['e:mouseleave', 'e:mouseover'], load);
     const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
-    const first = createMockElement(
-      container,
-      {},
-      () =>
-        new Promise<void>((resolve) => {
-          finishFirst = () => {
-            logs.push('first');
-            resolve();
-          };
-        }),
-      'e:click'
-    );
-    const second = createMockElement(container, { 'q-e:click': stopLogHandlerQrl('second') });
+    const red = createMockElement(container, { 'q-e:mouseleave': 'leave.js#run#' });
+    const blue = createMockElement(container, { 'q-e:mouseover': 'over.js#run#' });
 
-    (globalThis as any).__qwikLoaderStopLogs = logs;
-    try {
-      getSingleListener(doc, 'click').handler(createMockEvent(first));
-      getSingleListener(doc, 'click').handler(createMockEvent(second));
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(logs).toEqual([]);
+    getSingleListener(doc, 'mouseleave').handler(createMockEvent(red, 'mouseleave'));
+    getSingleListener(doc, 'mouseover').handler(createMockEvent(blue, 'mouseover'));
+    await flushQueuedTasks();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(logs).toEqual([]);
 
-      finishFirst();
-      await vi.waitFor(() => {
-        expect(logs).toEqual(['first', 'second']);
-      });
-    } finally {
-      (globalThis as any).__qwikLoaderStopLogs = previousLogs;
-    }
+    loadLeave();
+    await vi.waitFor(() => expect(logs).toEqual(['leave', 'over']));
+    finishLeave();
+    await vi.waitFor(() => expect(logs).toEqual(['leave', 'over', 'finished']));
   });
+
+  test('a second click on the same button does not wait for the first click', async () => {
+    const { doc } = createLoaderEnvironment(['e:click']);
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => (finish = resolve));
+    const completed: number[] = [];
+    const button = createMockElement(null, {});
+    button._qDispatch = {
+      'e:click': [
+        async (event: MouseEvent) => {
+          if (event.detail === 1) {
+            await pending;
+          }
+        },
+        (event: MouseEvent) => completed.push(event.detail),
+      ],
+    };
+    const click = getSingleListener(doc, 'click').handler;
+
+    click(createMockEvent(button, 'click', { detail: 1 }));
+    click(createMockEvent(button, 'click', { detail: 2 }));
+    await flushQueuedTasks();
+    expect(completed).toEqual([2]);
+
+    finish();
+    await flushQueuedTasks();
+    expect(completed).toEqual([2, 1]);
+  });
+
+  test('sync$ can prevent default while another click handler is pending', () => {
+    const { doc } = createLoaderEnvironment(['e:click']);
+    const container = createMockElement(null, {
+      'q:container': 'resumed',
+      'q:base': './',
+      'q:instance': 'sync',
+    });
+    const slowHandler = vi.fn(() => new Promise<void>(() => {}));
+    const slow = createMockElement(container, {}, slowHandler);
+    const link = createMockElement(container, { 'q-e:click': '#0#' });
+    doc.qFuncs_sync = [(event: Event) => event.preventDefault()];
+    const click = getSingleListener(doc, 'click').handler;
+    const event = createMockEvent(link);
+
+    click(createMockEvent(slow));
+    expect(slowHandler).toHaveBeenCalledOnce();
+    click(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  test.each(['client', 'imported', 'inline'])(
+    'only the next handler on the same button waits for a pending click (%s handlers)',
+    async (source) => {
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => (finish = resolve));
+      const start = vi.fn(() => pending);
+      const next = vi.fn();
+      const other = vi.fn();
+      const { doc } = createLoaderEnvironment(['e:click'], async () => ({ start, next, other }));
+      const container = createMockElement(null, {
+        'q:container': 'resumed',
+        'q:base': './',
+        'q:instance': 'test',
+      });
+      const first = createMockElement(container, {
+        'q-e:click': source === 'inline' ? '#0#|#1#' : 'click.js#start#|click.js#next#',
+      });
+      if (source === 'client') {
+        first._qDispatch = { 'e:click': [start, next] };
+      }
+      doc.qFuncs_test = [start, next];
+      const second = createMockElement(container, { 'q-e:click': 'other.js#other#' });
+      const click = getSingleListener(doc, 'click').handler;
+
+      click(createMockEvent(first));
+      click(createMockEvent(second));
+      await vi.waitFor(() => expect(other).toHaveBeenCalledOnce());
+      expect(start).toHaveBeenCalledOnce();
+      expect(next).not.toHaveBeenCalled();
+      finish();
+      await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    }
+  );
 });

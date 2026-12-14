@@ -51,6 +51,7 @@ interface Labeled {
 
 interface Issue extends Labeled {
   createdAt: string;
+  comments: { author: { login: string }; body: string }[];
 }
 
 interface PullRequest extends Labeled {
@@ -83,8 +84,8 @@ const apiKey = process.env.ANTHROPIC_API_KEY;
 if (!process.env.GH_TOKEN || !apiKey) {
   throw new Error('Set GH_TOKEN and ANTHROPIC_API_KEY (qwik-triage).');
 }
-if (number !== undefined && !/^\d+$/.test(number)) {
-  throw new Error(`--number takes an issue or PR number, not "${number}"`);
+if (numberAt !== -1 && !/^\d+$/.test(number ?? '')) {
+  throw new Error(`--number takes an issue or PR number, not "${number ?? ''}"`);
 }
 
 const gh = (...ghArgs: string[]) => execFileSync('gh', ghArgs, { encoding: 'utf8' });
@@ -125,25 +126,32 @@ const instructions = [
 
 const anthropicHeaders = { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' };
 
-const modelsResponse = await fetch('https://api.anthropic.com/v1/models?limit=1000', {
-  headers: anthropicHeaders,
-});
-if (!modelsResponse.ok) {
-  throw new Error(`Claude Models API ${modelsResponse.status}: ${await modelsResponse.text()}`);
-}
-const newestSonnet: string | undefined = (await modelsResponse.json()).data
-  .filter(
-    (model: { id: string; capabilities: { structured_outputs: { supported: boolean } } }) =>
-      model.id.startsWith('claude-sonnet-') && model.capabilities.structured_outputs.supported
-  )
-  .sort(
-    (a: { created_at: string }, b: { created_at: string }) =>
-      Date.parse(b.created_at) - Date.parse(a.created_at)
-  )[0]?.id;
-if (!newestSonnet) {
-  throw new Error('The Claude Models API lists no Sonnet with structured outputs');
-}
-console.log(`Using ${newestSonnet}`);
+const findNewestSonnet = async () => {
+  const response = await fetch('https://api.anthropic.com/v1/models?limit=1000', {
+    headers: anthropicHeaders,
+  });
+  if (!response.ok) {
+    throw new Error(`Claude Models API ${response.status}: ${await response.text()}`);
+  }
+  const id: string | undefined = (await response.json()).data
+    .filter(
+      (model: {
+        id: string;
+        capabilities: { structured_outputs?: { supported: boolean } } | null;
+      }) =>
+        model.id.startsWith('claude-sonnet-') && model.capabilities?.structured_outputs?.supported
+    )
+    .sort(
+      (a: { created_at: string }, b: { created_at: string }) =>
+        Date.parse(b.created_at) - Date.parse(a.created_at)
+    )[0]?.id;
+  if (!id) {
+    throw new Error('The Claude Models API lists no Sonnet with structured outputs');
+  }
+  console.log(`Using ${id}`);
+  return id;
+};
+let newestSonnet: Promise<string> | undefined;
 
 const repoLabels = new Set<string>(
   JSON.parse(gh('label', 'list', '--repo', REPO, '--limit', '300', '--json', 'name')).map(
@@ -170,7 +178,7 @@ const ask = async (facts: string[], text: string): Promise<Verdict> => {
       'anthropic-beta': 'server-side-fallback-2026-07-01',
     },
     body: JSON.stringify({
-      model: newestSonnet,
+      model: await (newestSonnet ??= findNewestSonnet()),
       fallbacks: 'default',
       max_tokens: 4096,
       system: instructions,
@@ -188,6 +196,16 @@ const ask = async (facts: string[], text: string): Promise<Verdict> => {
   const answer = message.content.find((block: { type: string }) => block.type === 'text');
   return JSON.parse(answer.text);
 };
+
+const linksReproduction = (issue: Issue) =>
+  REPRO_LINK.test(
+    [
+      issue.body,
+      ...issue.comments
+        .filter((comment) => comment.author.login === issue.author.login)
+        .map((comment) => comment.body),
+    ].join('\n')
+  );
 
 const missingLabels = (item: Labeled, wanted: string[]) => {
   const current = new Set(item.labels.map((label) => label.name));
@@ -235,7 +253,7 @@ const triageIssue = async (issue: Issue) => {
     wanted.push(verdict.version as string);
   }
   const isBug = current.has('bug') || (!hasType && verdict.type === 'bug');
-  const missingRepro = isBug && verdict.needsReproduction === true && !REPRO_LINK.test(issue.body);
+  const missingRepro = isBug && verdict.needsReproduction === true && !linksReproduction(issue);
   if (missingRepro) {
     wanted.push('needs reproduction');
   }
@@ -271,7 +289,7 @@ const reproRequest = (author: string) =>
 
 const fields = prs
   ? 'number,title,body,state,author,labels,isCrossRepository,additions,deletions,headRefOid,headRepository,headRepositoryOwner,files'
-  : 'number,title,body,state,createdAt,author,labels';
+  : 'number,title,body,state,createdAt,author,labels,comments';
 const fetched: (Issue | PullRequest)[] = number
   ? [JSON.parse(gh(prs ? 'pr' : 'issue', 'view', number, '--repo', REPO, '--json', fields))]
   : JSON.parse(
@@ -335,7 +353,7 @@ for (const item of items) {
 
 if (!prs) {
   const waitingFields = 'number,body,state,author,labels,comments';
-  const waiting: (Issue & { comments: { author: { login: string }; body: string }[] })[] = (
+  const waiting: Issue[] = (
     number
       ? [JSON.parse(gh('issue', 'view', number, '--repo', REPO, '--json', waitingFields))]
       : JSON.parse(
@@ -359,10 +377,7 @@ if (!prs) {
       issue.state === 'OPEN' && issue.labels.some((label) => label.name === 'needs reproduction')
   );
   for (const issue of waiting) {
-    const byAuthor = issue.comments.filter(
-      (comment) => comment.author.login === issue.author.login
-    );
-    if (!REPRO_LINK.test([issue.body, ...byAuthor.map((comment) => comment.body)].join('\n'))) {
+    if (!linksReproduction(issue)) {
       continue;
     }
     console.log(`#${issue.number}: reproduction linked, removed needs reproduction`);

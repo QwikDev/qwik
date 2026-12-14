@@ -28,8 +28,7 @@ jobs:
   triage:
     name: Label new issues and PRs from forks
     if: >-
-      (github.event_name != 'issues'
-        || !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
+      (!contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
       && (github.event_name != 'issue_comment'
         || (!github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login))
     runs-on: ubuntu-latest

@@ -75,13 +75,18 @@ describe('prefetchLoaderData', () => {
     expect(fetchedIds()).toEqual(['a']);
   });
 
-  it('skips loaders without a fetch path', () => {
+  it('fetches a loader the route tree has no path for from the page path, as a navigation does', () => {
     const loadedRoute = createLoadedRoute([createLoader('a'), createLoader('pathless')]);
+    (loadedRoute.$loaderPaths$ as Record<string, string | undefined>).a = '/layout/';
     (loadedRoute.$loaderPaths$ as Record<string, string | undefined>).pathless = undefined;
 
     prefetchLoaderData(loadedRoute, new URL('http://localhost/next/'), manifestHash);
 
-    expect(fetchedIds()).toEqual(['a']);
+    const paths = fetchRouteLoaderDataMock.mock.calls.map(([id, path]: unknown[]) => [id, path]);
+    expect(paths).toEqual([
+      ['a', '/layout/'],
+      ['pathless', '/next/'],
+    ]);
   });
 
   it('fetches a loader with a custom id by its id, as a navigation does', () => {
@@ -155,14 +160,16 @@ describe('prefetchLoaderData', () => {
     expect(fetchedIds()).toEqual(['live']);
   });
 
-  it("falls back to the hash for a loader it can't find in the route's modules", () => {
-    const loadedRoute = createLoadedRoute([createLoader('a')]);
-    (loadedRoute.$loaders$ as string[]).push('orphan');
-    (loadedRoute.$loaderPaths$ as Record<string, string>).orphan = '/next/';
+  it("never requests a hash the route's modules don't export, like a shared file's other loader", () => {
+    // `import { useProducts } from '~/shared/loaders'; export { useProducts };` lists every loader of
+    // the shared file, `useOrders` too, but only `useProducts` runs on this route.
+    const loadedRoute = createLoadedRoute([createLoader('products', { hash: 'h4shProducts' })]);
+    (loadedRoute.$loaders$ as string[]).push('h4shOrders');
+    (loadedRoute.$loaderPaths$ as Record<string, string>).h4shOrders = '/next/';
 
     prefetchLoaderData(loadedRoute, new URL('http://localhost/next/'), manifestHash);
 
-    expect(fetchedIds()).toEqual(['a', 'orphan']);
+    expect(fetchedIds()).toEqual(['products']);
   });
 
   it('skips a loader dropped for a duplicate id: only the one that runs is requested', () => {
@@ -178,16 +185,5 @@ describe('prefetchLoaderData', () => {
     prefetchLoaderData(loadedRoute, new URL('http://localhost/next/'), manifestHash);
 
     expect(fetchedIds()).toEqual(['dup']);
-  });
-
-  it("reads each loader's hash from its QRL", () => {
-    const loader = createLoader('a');
-    const loadedRoute = createLoadedRoute([loader]);
-    vi.mocked(loader.__qrl.getHash).mockClear();
-
-    prefetchLoaderData(loadedRoute, new URL('http://localhost/next/'), manifestHash);
-
-    expect(loader.__qrl.getHash).toHaveBeenCalled();
-    expect(fetchedIds()).toEqual(['a']);
   });
 });

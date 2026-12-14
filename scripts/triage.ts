@@ -37,6 +37,7 @@ const NO_PRIORITY = '-label:P1 -label:P2 -label:P3 -label:P4';
 const REPRO_LINK =
   /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
 const REPRO_REQUEST_DAYS = 14;
+const REPRO_GUIDE = 'https://stackoverflow.com/help/minimal-reproducible-example';
 const MAX_TEXT_CHARS = 20_000;
 
 interface Labeled {
@@ -262,7 +263,10 @@ const triageIssue = async (issue: Issue) => {
   return {
     labels: missingLabels(issue, wanted),
     askForRepro:
-      missingRepro && !current.has('needs reproduction') && ageInDays <= REPRO_REQUEST_DAYS,
+      missingRepro &&
+      !current.has('needs reproduction') &&
+      ageInDays <= REPRO_REQUEST_DAYS &&
+      !issue.comments.some((comment) => comment.body.includes(REPRO_GUIDE)),
   };
 };
 
@@ -283,7 +287,7 @@ const triagePullRequest = async (pr: PullRequest) => {
 
 const reproRequest = (author: string) =>
   [
-    `Hello @${author}. A [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example), in a GitHub repository or on [StackBlitz](https://qwik.new), would help us fix this faster.`,
+    `Hello @${author}. A [minimal reproduction](${REPRO_GUIDE}), in a GitHub repository or on [StackBlitz](https://qwik.new), would help us fix this faster.`,
     '[Here](https://antfu.me/posts/why-reproductions-are-required#why-reproduction) is why reproductions help us fix issues faster.',
     'Thanks 🙏',
   ].join('\n');

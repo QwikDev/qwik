@@ -18,13 +18,22 @@ tools, no MCP servers and no skills. With Claude Code:
 
 ```bash
 export TRIAGE_AGENT='claude -p --tools "" --strict-mcp-config --disable-slash-commands --model haiku'
-GH_TOKEN=<token> node scripts/triage.ts --dry-run        # issues
-GH_TOKEN=<token> node scripts/triage.ts --prs --dry-run  # PRs from forks
+export QWIK_TRIAGE_APP_CLIENT_ID=<client ID>
+key() { security find-generic-password -s qwik-triage-app-key -w; }
+QWIK_TRIAGE_APP_PRIVATE_KEY="$(key)" node scripts/triage.ts --dry-run        # issues
+QWIK_TRIAGE_APP_PRIVATE_KEY="$(key)" node scripts/triage.ts --prs --dry-run  # PRs from forks
 ```
 
-- Use a fine-grained token limited to Issues and Pull requests, read and write, on QwikDev/qwik, not
-  your own `gh` login, so an issue or PR that fools the agent can at worst pick wrong labels. The
-  script refuses to run without `GH_TOKEN`.
+- The script acts as the Qwik Triage GitHub App, which can only label and comment on issues and PRs
+  of QwikDev/qwik, and read PRs. Labels and comments come from `qwik-triage[bot]`, and an issue or PR that fools the
+  agent can at worst pick wrong labels. The script mints a one-hour token on each run and renews it
+  during long runs.
+- Each maintainer who runs it generates their own private key in the app's settings, so one key can
+  be revoked alone. Keep it in your OS keychain or password manager, as PEM or base64; the macOS
+  keychain needs base64, since it can't return a multi-line value as is. Pass it to the triage
+  command alone, never with `export`, so the programs you start later don't inherit it.
+- Without the app, a fine-grained `GH_TOKEN` limited to QwikDev/qwik, with Issues write and Pull
+  requests read, also works, but labels and comments then come from you. Never use your own `gh` login.
 - `--dry-run` prints what it would do; drop it to apply. `--limit <n>` triages only the first `n`
   items.
 - It adds only the labels an item is missing. The one label it removes is `needs reproduction`,

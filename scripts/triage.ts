@@ -2,14 +2,16 @@
  * Triage open QwikDev/qwik issues, or PRs from forks, that have no priority label.
  *
  * Their text is written by anyone, so TRIAGE_AGENT must run an agent in read-only mode: it only
- * returns labels as JSON, and this script checks them against allowlists before applying them. Run
- * it with a GH_TOKEN limited to Issues and Pull requests, read and write, on QwikDev/qwik.
+ * returns labels as JSON, and this script checks them against allowlists before applying them. It
+ * acts as the Qwik Triage GitHub App (QWIK_TRIAGE_APP_CLIENT_ID and QWIK_TRIAGE_APP_PRIVATE_KEY,
+ * the key as PEM or base64), or with a GH_TOKEN limited to Issues (write) and Pull requests (read)
+ * on QwikDev/qwik.
  *
  * Usage: TRIAGE_AGENT='<agent command>' node scripts/triage.ts [--prs] [--dry-run] [--limit <n>]
  */
 
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createSign, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,7 +42,8 @@ const REPRO_LINK =
   /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
 const REPRO_REQUEST_DAYS = 14;
 const MAX_TEXT_CHARS = 20_000;
-const SECRET_ENV = ['GH_TOKEN', 'GITHUB_TOKEN'];
+const SECRET_ENV = ['GH_TOKEN', 'GITHUB_TOKEN', 'QWIK_TRIAGE_APP_PRIVATE_KEY'];
+const TOKEN_RENEWAL_MARGIN_MS = 10 * 60_000;
 
 interface Labeled {
   number: number;
@@ -78,9 +81,12 @@ const dryRun = args.includes('--dry-run');
 const limitAt = args.indexOf('--limit');
 const limit = limitAt === -1 ? 200 : Number(args[limitAt + 1]);
 
-if (!process.env.GH_TOKEN) {
+const appClientId = process.env.QWIK_TRIAGE_APP_CLIENT_ID;
+const appPrivateKey = process.env.QWIK_TRIAGE_APP_PRIVATE_KEY ?? '';
+const usesApp = Boolean(appClientId && appPrivateKey);
+if (!usesApp && !process.env.GH_TOKEN) {
   throw new Error(
-    'Set GH_TOKEN to a token limited to Issues and Pull requests on QwikDev/qwik (qwik-triage).'
+    'Set QWIK_TRIAGE_APP_CLIENT_ID and QWIK_TRIAGE_APP_PRIVATE_KEY, or GH_TOKEN (qwik-triage).'
   );
 }
 const agent = process.env.TRIAGE_AGENT;
@@ -93,6 +99,45 @@ const agentEnv = Object.fromEntries(
 );
 
 const gh = (...ghArgs: string[]) => execFileSync('gh', ghArgs, { encoding: 'utf8' });
+
+let appTokenExpiresAt = 0;
+const renewAppToken = async () => {
+  if (!usesApp || appTokenExpiresAt - Date.now() > TOKEN_RENEWAL_MARGIN_MS) {
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: now - 60, exp: now + 540, iss: appClientId })}`;
+  const pem = appPrivateKey.includes('-----BEGIN')
+    ? appPrivateKey
+    : Buffer.from(appPrivateKey, 'base64').toString('utf8');
+  const jwt = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(pem, 'base64url')}`;
+  const appApi = async (path: string, body?: object) => {
+    const response = await fetch(`https://api.github.com${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${jwt}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: body && JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub App ${path}: ${response.status} ${await response.text()}`);
+    }
+    return response.json();
+  };
+  const installation = await appApi(`/repos/${REPO}/installation`);
+  const { token, expires_at } = await appApi(
+    `/app/installations/${installation.id}/access_tokens`,
+    {
+      repositories: [REPO.split('/')[1]],
+      permissions: { issues: 'write', pull_requests: 'read' },
+    }
+  );
+  process.env.GH_TOKEN = token;
+  appTokenExpiresAt = Date.parse(expires_at);
+};
 
 const section = (file: string, heading: string) => {
   const text = readFileSync(join(ROOT, file), 'utf8');
@@ -123,6 +168,7 @@ const instructions = [
   readFileSync(join(ROOT, '.github/priority-labels.md'), 'utf8'),
 ].join('\n\n');
 
+await renewAppToken();
 const repoLabels = new Set<string>(
   JSON.parse(gh('label', 'list', '--repo', REPO, '--limit', '300', '--json', 'name')).map(
     (label: { name: string }) => label.name
@@ -271,6 +317,7 @@ const items: (Issue | PullRequest)[] = prs
     );
 
 for (const item of items) {
+  await renewAppToken();
   try {
     const { labels, askForRepro } = prs
       ? triagePullRequest(item as PullRequest)
@@ -282,13 +329,11 @@ for (const item of items) {
     }
     if (labels.length > 0) {
       gh(
-        prs ? 'pr' : 'issue',
-        'edit',
-        String(item.number),
-        '--repo',
-        REPO,
-        '--add-label',
-        labels.join(',')
+        'api',
+        '--method',
+        'POST',
+        `repos/${REPO}/issues/${item.number}/labels`,
+        ...labels.flatMap((label) => ['-f', `labels[]=${label}`])
       );
     }
     if (askForRepro) {
@@ -308,6 +353,7 @@ for (const item of items) {
 }
 
 if (!prs) {
+  await renewAppToken();
   const waiting: (Issue & { comments: { author: { login: string }; body: string }[] })[] =
     JSON.parse(
       gh(

@@ -262,3 +262,9 @@ A serialized BigInt was not a plain decimal integer of at most 1000 digits. Larg
 **Invalid serialized payload**
 
 Serialized state contains a value with the wrong shape or a reference to an invalid effect. Regenerate the state with Qwik's serializer and ensure the client and server use compatible Qwik versions.
+
+## Q43
+
+**The code of a computed this run can reach could not be preloaded, so the run did not start**
+
+A task or event handler can read a computed whose code was still being preloaded. The run waits for that code, but not past 10 seconds, nor after a preload fails twice. Instead of starting, it fires a `qerror` event, like a chunk that fails to load. Listen for `qerror` on `document` to tell the user, or reload the page when a deploy removed the chunk. A `$()` function you call yourself fires no event: its promise rejects with this error, so catch it where you await the call.

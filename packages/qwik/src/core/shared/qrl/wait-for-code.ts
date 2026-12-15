@@ -50,6 +50,19 @@ const lastWaits = /*#__PURE__*/ registerSingleton(
 
 const ignore = () => {};
 
+const trackImport = (
+  imports: Map<string, Promise<void> | undefined>,
+  key: string,
+  loading: Promise<unknown>
+): Promise<void> => {
+  const settle = () => {
+    imports.set(key, undefined);
+  };
+  const inFlight = loading.then(settle, settle);
+  imports.set(key, inFlight);
+  return inFlight;
+};
+
 type CodeLoads = { $all$: Promise<void>; $endTurn$: (isReady: boolean) => void };
 
 const loadChunks = (
@@ -64,23 +77,7 @@ const loadChunks = (
   const live: string[] = [];
   const { $imports$: imports, $queues$: queues, $stalled$: stalled } = importedBy(container);
   const isGivenUpOn = (key: string) => isDomUpdate && stalled.has(key);
-  const load = (key: string, chunk: string, start: () => ValueOrPromise<unknown>) => {
-    let inFlight = imports.get(key);
-    if (!imports.has(key)) {
-      toPreload.push(chunk);
-      try {
-        const loading = start();
-        if (isPromise(loading)) {
-          const settle = () => {
-            imports.set(key, undefined);
-          };
-          inFlight = loading.then(settle, settle);
-        }
-      } catch {
-        // ignore
-      }
-      imports.set(key, inFlight);
-    }
+  const join = (key: string, inFlight: Promise<void> | undefined) => {
     if (isGivenUpOn(key)) {
       return;
     }
@@ -91,6 +88,22 @@ const loadChunks = (
       waitedFor.push(key);
     }
   };
+  const load = (key: string, chunk: string, start: () => ValueOrPromise<unknown>) => {
+    let inFlight = imports.get(key);
+    if (!imports.has(key)) {
+      toPreload.push(chunk);
+      imports.set(key, undefined);
+      try {
+        const loading = start();
+        if (isPromise(loading)) {
+          inFlight = trackImport(imports, key, loading);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    join(key, inFlight);
+  };
   for (let i = 0; i < code.$logic$.length; i++) {
     const found: FoundQrl = code.$logic$[i];
     const qrl = found.$qrl$;
@@ -99,8 +112,13 @@ const loadChunks = (
         getPlatform().importSymbol(element, found.$chunk$, found.$symbol$)
       );
     } else if (!qrl.resolved && !isGivenUpOn(found.$symbol$)) {
-      loads.push(qrl.resolve(container).then(ignore, ignore));
+      const resolving = qrl.resolve(container).then(ignore, ignore);
+      loads.push(resolving);
       live.push(found.$symbol$);
+      join(
+        found.$symbol$,
+        imports.get(found.$symbol$) || trackImport(imports, found.$symbol$, resolving)
+      );
     }
   }
   for (let i = 0; element && i < code.$logicChunks$.length; i++) {
@@ -161,6 +179,7 @@ export const codeStartOf = (container: Container, qrl: QRLInternal): CodeStart =
   const own = qrl.resolved ? undefined : qrl.resolve(container);
   if (isPromise(own)) {
     start.$own$ = own.then(ignore, (error) => (start.$failed$ = error));
+    imports.get(qrl.$symbol$) || trackImport(imports, qrl.$symbol$, start.$own$);
   }
   return start;
 };

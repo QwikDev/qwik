@@ -1,4 +1,5 @@
 import {
+  $,
   component$,
   createComputed$,
   createComputedQrl,
@@ -12,6 +13,7 @@ import {
   useStore,
   useTask$,
   useVisibleTask$,
+  type QRL,
   type ReadonlySignal,
 } from '@qwik.dev/core';
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
@@ -248,6 +250,45 @@ describe('server-written state', () => {
       heldButtonA.restore();
 
       expect(log()).toEqual(['a', 2, 'b', 2]);
+    });
+
+    it("starts a click that reaches another handler's loading code after that handler: b, calling a's save, clicked after a while save loads, logs save b save", async () => {
+      const SaveAgain = component$((props: { save: QRL<() => void> }) => (
+        <button
+          id="b"
+          onClick$={async () => {
+            log().push('b');
+            await props.save();
+          }}
+        >
+          save again
+        </button>
+      ));
+      const SavePair = component$(() => {
+        const count = useSignal(0);
+        const save = $(() => {
+          count.value++;
+          log().push('save');
+        });
+        return (
+          <>
+            <button id="a" onClick$={save}>
+              save
+            </button>
+            <SaveAgain save={save} />
+          </>
+        );
+      });
+      const { document } = await ssrRenderToDom(<SavePair />);
+      heldCode = holdCodeOf((symbol) => symbol.includes('SavePair_component_save'));
+
+      const a = clickAsQwikLoader(document.querySelector('#a')!);
+      const b = clickAsQwikLoader(document.querySelector('#b')!);
+      await delay(10);
+      heldCode.release();
+      await Promise.all([a, b]);
+
+      expect(log()).toEqual(['save', 'b', 'save']);
     });
 
     it('runs a click made while another waits for the same code once: two clicks on Counter while double loads log click 4 click 6', async () => {

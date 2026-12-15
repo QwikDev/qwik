@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatform, setPlatform } from '../platform/platform';
 import { isPromise } from '../utils/promises';
 import type { Container } from '../types';
+import type { FoundQrl } from './reachable-code';
 import { whenCodeReady } from './wait-for-code';
 
 describe('whenCodeReady', () => {
@@ -149,6 +150,37 @@ describe('whenCodeReady', () => {
       start('again');
 
       expect(runs).toEqual(['first', 'again']);
+    });
+
+    it('keep click order when they share a live QRL still loading: the first run, also waiting for its own chunk, starts before the second', async () => {
+      vi.useFakeTimers();
+      const shared = held();
+      const own = held();
+      const container = {} as Container;
+      const runs: string[] = [];
+      const live = {
+        $chunk$: 'q-shared.js',
+        $symbol$: 's_shared',
+        $qrl$: { resolve: () => shared.released },
+      } as unknown as FoundQrl;
+      const click = (name: string, ownLoad?: Promise<unknown>) =>
+        whenCodeReady(
+          container,
+          { $roots$: [], $qrls$: [live], $own$: ownLoad },
+          () => runs.push(name),
+          () => runs.push(`${name} stalled`)
+        );
+
+      click('first', own.released);
+      click('second');
+      shared.release();
+      await vi.advanceTimersByTimeAsync(0);
+      const runsOnceShared = runs.slice();
+      own.release();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(runsOnceShared).toEqual([]);
+      expect(runs).toEqual(['first', 'second']);
     });
 
     it('never hold a DOM update back: a render starts once the import has arrived, while an earlier run still restores a computed', async () => {

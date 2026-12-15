@@ -1,6 +1,7 @@
 import type { FunctionComponent } from '@qwik.dev/core';
 import { component$ } from '@qwik.dev/core';
 import { Async } from './components/async/async';
+import { AsyncSiblingFallbacks } from './components/async-sibling-fallbacks/async-sibling-fallbacks';
 import { IndependentRenderCommits } from './components/independent-render-commits/independent-render-commits';
 import { Attributes } from './components/attributes/attributes';
 import { BroadcastEvents } from './components/broadcast-events/broadcast-event';
@@ -58,6 +59,7 @@ const tests: Record<string, FunctionComponent> = {
   '/e2e/render': () => <Render />,
   '/e2e/events': () => <Events />,
   '/e2e/async': () => <Async />,
+  '/e2e/async-sibling-fallbacks': () => <AsyncSiblingFallbacks />,
   '/e2e/independent-render-commits': () => <IndependentRenderCommits />,
   '/e2e/container': () => <Containers />,
   '/e2e/factory': () => <Factory />,

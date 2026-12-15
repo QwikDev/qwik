@@ -58,7 +58,7 @@ const columns: {
       {
         title: 'Cacheable loaders',
         description:
-          'Each routeLoader$ gets its own JSON endpoint, with cacheControl, eTag and blockSSR.',
+          'Each routeLoader$ gets its own JSON endpoint, with cacheControl, eTag and blocking.',
         tags: ['@qwik.dev/router'],
       },
       {

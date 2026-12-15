@@ -1,9 +1,12 @@
 import { component$ } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 
-export const useData = routeLoader$(() => {
-  return 'data-c';
-});
+export const useData = routeLoader$(
+  () => {
+    return 'data-c';
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const data = useData();

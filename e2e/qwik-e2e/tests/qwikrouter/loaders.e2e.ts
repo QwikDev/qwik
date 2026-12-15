@@ -520,13 +520,26 @@ test.describe('loaders', () => {
       await expect(body).toContainText('server-error-data');
     });
 
-    test('a blockSSR:false loader is isolated from the page response', async ({ page }) => {
+    test("a loader streams by default: an unmarked loader's error leaves the page at 200", async ({
+      page,
+    }) => {
       const response = await page.goto('/qwikrouter-test/loaders/non-blocking/');
 
       // Neither the unread error() nor the read fail() leaks its status onto the page response.
       expect(response?.status()).toEqual(200);
       await expect(page.locator('#non-blocking-rendered')).toBeVisible();
       await expect(page.locator('#non-blocking-fail')).toHaveText('background-fail');
+    });
+
+    test('`blocking: true` makes a loader block: its redirect answers the page request', async ({
+      page,
+    }) => {
+      const response = await page.request.get('/qwikrouter-test/loaders/blocking-redirect/', {
+        maxRedirects: 0,
+      });
+
+      expect(response.status()).toEqual(302);
+      expect(response.headers().location).toEqual('/qwikrouter-test/loaders/non-blocking/');
     });
 
     test('should serialize small loaders by default and preserve serializationStrategy: always', async ({

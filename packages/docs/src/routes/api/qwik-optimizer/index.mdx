@@ -55,8 +55,6 @@ string
 
 <h2 id="experimentalfeatures-binarystate">binaryState</h2>
 
-<h2 id="experimentalfeatures-blockssr">blockSSR</h2>
-
 <h2 id="bundlegraphadder">BundleGraphAdder</h2>
 
 A function that returns a map of bundle names to their dependencies.
@@ -387,19 +385,6 @@ Serialize container state as a byte stream instead of JSON
 </td></tr>
 <tr><td>
 
-blockSSR
-
-</td><td>
-
-`"blockSSR"`
-
-</td><td>
-
-Enable the `blockSSR: false` route loader option
-
-</td></tr>
-<tr><td>
-
 catchBoundary
 
 </td><td>
@@ -474,6 +459,19 @@ show
 </td><td>
 
 Enable the Show conditional primitive
+
+</td></tr>
+<tr><td>
+
+streamedLoaders
+
+</td><td>
+
+`"streamedLoaders"`
+
+</td><td>
+
+Stream route loaders by default; `blocking: true` makes one block
 
 </td></tr>
 <tr><td>
@@ -3189,6 +3187,8 @@ number
 
 </td></tr>
 </tbody></table>
+
+<h2 id="experimentalfeatures-streamedloaders">streamedLoaders</h2>
 
 <h2 id="symbolmapper">SymbolMapper</h2>
 

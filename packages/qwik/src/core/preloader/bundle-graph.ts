@@ -16,8 +16,13 @@ export let base: string | undefined;
 export let graph: BundleGraph;
 export let isWaitingForGraph = false;
 let isWatchingHandlers = false;
-let graphRequest: ReturnType<typeof fetch> | undefined;
+/** Slices of one base merge into one graph; another base starts a new load */
 let graphLoad = 0;
+let graphLoadBase: string | undefined;
+let graphLoadOfGraph = 0;
+let isGraphMerged = false;
+let pendingGraphSlices = 0;
+const graphRequests = new Set<ReturnType<typeof fetch>>();
 const parsedGraphs = new WeakMap<ReturnType<typeof fetch>, Promise<BundleGraph>>();
 
 const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
@@ -96,20 +101,38 @@ export const getBundle = (name: string) => {
   if (!bundle) {
     let deps: BundleDep[] | undefined;
     let kind: number | undefined;
-    if (graph) {
-      const entry = graph.get(name);
-      if (!entry) {
-        return;
-      }
+    const entry = graph?.get(name);
+    if (entry) {
       kind = entry.$kind$;
       if (entry.$deps$.length) {
         deps = entry.$deps$;
       }
+    } else if (graph && !isWaitingForGraph) {
+      // A slice still loading may hold it; otherwise the graph doesn't know it
+      return;
     }
     bundle = makeBundle(name, deps, kind);
     bundles.set(name, bundle);
   }
   return bundle;
+};
+
+/** Adopts a load's first slice as the graph, and adds the later ones to it. */
+const mergeGraphSlice = (slice: BundleGraph, load: number) => {
+  if (graphLoadOfGraph !== load) {
+    graph = slice;
+    graphLoadOfGraph = load;
+    isGraphMerged = false;
+    return;
+  }
+  if (!isGraphMerged) {
+    // The first slice is cached for its request, so merge into a copy
+    graph = new Map(graph);
+    isGraphMerged = true;
+  }
+  for (const [name, entry] of slice) {
+    graph.set(name, entry);
+  }
 };
 
 /** Used in browser */
@@ -134,16 +157,27 @@ export const loadBundleGraph = (
     preloadHandlersInView();
     preloadHandlersOnIntent();
   }
-  if (serializedResponse && serializedResponse === graphRequest) {
+  if (serializedResponse && graphRequests.has(serializedResponse)) {
     nextTriggerMacroTask();
     return;
   }
   base = basePath;
 
   if (serializedResponse) {
-    graphRequest = serializedResponse;
-    const load = ++graphLoad;
+    if (basePath !== graphLoadBase) {
+      graphLoadBase = basePath;
+      graphLoad++;
+      pendingGraphSlices = 0;
+      graphRequests.clear();
+    }
+    graphRequests.add(serializedResponse);
+    const load = graphLoad;
+    pendingGraphSlices++;
     isWaitingForGraph = true;
+    const finishSlice = () => {
+      isWaitingForGraph = --pendingGraphSlices > 0;
+      nextTriggerMacroTask();
+    };
     let parsedGraph = parsedGraphs.get(serializedResponse);
     if (!parsedGraph) {
       parsedGraph = serializedResponse
@@ -156,16 +190,15 @@ export const loadBundleGraph = (
         if (load !== graphLoad) {
           return;
         }
-        graph = graphOfRequest;
-        // Snapshot hints before dependency propagation adds new bundle records.
-        const pendingBundles = Array.from(bundles.values());
+        mergeGraphSlice(graphOfRequest, load);
+        // Snapshot the slice's hints before dependency propagation adds new bundle records.
+        const pendingBundles = Array.from(bundles.values()).filter((bundle) =>
+          graphOfRequest.has(bundle.$name$)
+        );
         for (let i = 0; i < pendingBundles.length; i++) {
           const bundle = pendingBundles[i];
-          const entry = graph.get(bundle.$name$);
-          if (entry) {
-            bundle.$kind$ = entry.$kind$;
-            bundle.$rank$ = UNRANKED;
-          }
+          bundle.$kind$ = graphOfRequest.get(bundle.$name$)!.$kind$;
+          bundle.$rank$ = UNRANKED;
         }
         let nextIndex = 0;
         const replayPendingBundles = () => {
@@ -176,12 +209,9 @@ export const loadBundleGraph = (
           const deadline = performance.now() + yieldInterval;
           while (nextIndex < pendingBundles.length) {
             const bundle = pendingBundles[nextIndex++];
-            const entry = graph.get(bundle.$name$);
-            if (entry) {
-              bundle.$deps$ = entry.$deps$;
-              if (bundle.$priority$ > 0) {
-                replayBundle(bundle);
-              }
+            bundle.$deps$ = graphOfRequest.get(bundle.$name$)!.$deps$;
+            if (bundle.$priority$ > 0) {
+              replayBundle(bundle);
             }
             if (nextIndex < pendingBundles.length && performance.now() >= deadline) {
               resumeReplay();
@@ -189,8 +219,7 @@ export const loadBundleGraph = (
             }
           }
           resumeReplay.$destroy$?.();
-          isWaitingForGraph = false;
-          nextTriggerMacroTask();
+          finishSlice();
         };
         const resumeReplay = createMacroTask(replayPendingBundles);
         replayPendingBundles();
@@ -200,8 +229,7 @@ export const loadBundleGraph = (
         if (load !== graphLoad) {
           return;
         }
-        isWaitingForGraph = false;
-        nextTriggerMacroTask();
+        finishSlice();
       });
   }
 };

@@ -1851,3 +1851,85 @@ describe('a second start, after one before the page loaded', () => {
     expect(countWatchers()).toEqual({ inViewScans: 1, pointeroverListeners: 1 });
   });
 });
+
+describe('bundle graph slices', () => {
+  test("merges a second slice of the same base: loadBundleGraph('/build/', base) then ('/build/', about), preload(['base.js', 'about.js'], 1) links both and their imports", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph('/build/', graphResponseOf(['base.js', 2, 'base-import.js']).response);
+    loadBundleGraph('/build/', graphResponseOf(['about.js', 2, 'about-import.js']).response);
+    await vi.runAllTimersAsync();
+    preload(['base.js', 'about.js'], 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual([
+      '/build/about-import.js',
+      '/build/about.js',
+      '/build/base-import.js',
+      '/build/base.js',
+    ]);
+  });
+
+  test("merges slices whatever order they arrive in: about arriving before base, preload('base.js', 1) still links base.js and its import", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const baseSlice = deferredGraphResponseOf(['base.js', 2, 'base-import.js']);
+    const aboutSlice = deferredGraphResponseOf(['about.js', 2, 'about-import.js']);
+
+    loadBundleGraph('/build/', baseSlice.response);
+    loadBundleGraph('/build/', aboutSlice.response);
+    aboutSlice.arrive();
+    await vi.runAllTimersAsync();
+    baseSlice.arrive();
+    await vi.runAllTimersAsync();
+    preload('base.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/base-import.js', '/build/base.js']);
+  });
+
+  test("a chunk hinted while its slice loads waits for that slice: base arrived, about pending, preload('about.js', 0.8) links about.js with its import once about arrives", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const aboutSlice = deferredGraphResponseOf(['about.js', 2, 'about-import.js']);
+
+    loadBundleGraph('/build/', graphResponseOf(['base.js']).response, { P: 2 });
+    loadBundleGraph('/build/', aboutSlice.response, { P: 2 });
+    await vi.runAllTimersAsync();
+    preload('about.js', 0.8);
+    await vi.runAllTimersAsync();
+    expect(linkPaths(document)).toEqual([]);
+
+    aboutSlice.arrive();
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/about-import.js', '/build/about.js']);
+  });
+
+  test("a failed slice doesn't hold the others: about's fetch rejects, preload('base.js', 0.8) still links base.js and its import", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    loadBundleGraph('/build/', graphResponseOf(['base.js', 2, 'base-import.js']).response, {
+      P: 2,
+    });
+    loadBundleGraph('/build/', Promise.reject(new Error('about slice failed')), { P: 2 });
+    preload('base.js', 0.8);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/base-import.js', '/build/base.js']);
+  });
+
+  test("a slice for an old base never joins the new one: '/a/' about arrives after loadBundleGraph('/b/', base), preload('about.js', 1) links nothing", async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const oldAboutSlice = deferredGraphResponseOf(['about.js', 2, 'about-import.js']);
+
+    loadBundleGraph('/a/', oldAboutSlice.response);
+    loadBundleGraph('/b/', graphResponseOf(['base.js']).response);
+    await vi.runAllTimersAsync();
+    oldAboutSlice.arrive();
+    await vi.runAllTimersAsync();
+    preload('about.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document)).toEqual([]);
+  });
+});

@@ -3,7 +3,12 @@ import { fileURLToPath } from 'node:url';
 import type { PluginWithDevTools } from '@vitejs/devtools-kit';
 import { ResolvedConfig, type Plugin } from 'vite';
 import { getServerFunctions } from '../rpc';
-import { createServerRpc, setViteServerContext } from '@qwik.dev/devtools/kit';
+import { toRpcDefinitions } from '../rpc/define';
+import {
+  createServerRpc,
+  setViteServerContext,
+  type ServerFunctions,
+} from '@qwik.dev/devtools/kit';
 import { startPreloading } from '../npm/index';
 import updateConf from '../utils/updateConf';
 import createDebug from 'debug';
@@ -25,6 +30,7 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
   let dockRegistration: 'not-attempted' | 'registered' | 'failed' = 'not-attempted';
   const mode = opts.mode ?? 'auto';
   const virtualModuleRegistry = createVirtualModuleRegistry();
+  let serverFunctions: ServerFunctions | undefined;
 
   const plugin = {
     name: 'vite-plugin-qwik-devtools',
@@ -100,12 +106,12 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
       });
 
       setViteServerContext(server as any);
-      const rpcFunctions = getServerFunctions({
+      serverFunctions = getServerFunctions({
         server,
         config: resolvedConfig,
         qwikData,
       });
-      createServerRpc(rpcFunctions);
+      createServerRpc(serverFunctions);
 
       return () => {
         if (mode === 'dock' && dockRegistration !== 'registered') {
@@ -143,6 +149,24 @@ export function devtoolsPlugin(opts: QwikDevtoolsOptions = {}): Plugin {
           dockRegistration = 'failed';
           (resolvedConfig?.logger ?? console).warn(
             `[Qwik DevTools] Could not register the Vite DevTools dock: ${error}`
+          );
+        }
+        if (dockRegistration !== 'registered') {
+          return;
+        }
+        try {
+          const lazyFunctions = () => {
+            if (!serverFunctions) {
+              throw new Error('The Qwik DevTools server is not ready yet');
+            }
+            return serverFunctions;
+          };
+          for (const definition of toRpcDefinitions(lazyFunctions)) {
+            ctx.rpc.register(definition as never);
+          }
+        } catch (error) {
+          (resolvedConfig?.logger ?? console).warn(
+            `[Qwik DevTools] Could not register the Vite DevTools RPC functions: ${error}`
           );
         }
       },

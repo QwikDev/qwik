@@ -7,9 +7,12 @@ import type {
   QwikPerfStoreRemembered,
   QwikPreloadStoreRemembered,
 } from '@qwik.dev/devtools/kit';
-import { DEVTOOLS_MESSAGES, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
+import {
+  DEVTOOLS_MESSAGES,
+  parseExtensionMessage,
+  QWIK_DEVTOOLS_GLOBAL,
+} from '@qwik.dev/devtools/kit';
 import type { ComponentDetailEntry, ExtensionMessage, RenderEvent, VNodeTreeNode } from './types';
-import { isExtensionMessage } from './types';
 
 type DevtoolsPort = chrome.runtime.Port & {
   postMessage(message: ExtensionMessage): void;
@@ -134,8 +137,9 @@ function requestContentMessage<T extends ExtensionMessage>(
       resolve(null);
     }, timeoutMs);
 
-    const handler = (response: unknown) => {
-      if (!isExtensionMessage(response) || response.type !== expectedType) {
+    const handler = (raw: unknown) => {
+      const response = parseExtensionMessage(raw);
+      if (!response || response.type !== expectedType) {
         return;
       }
       window.clearTimeout(timeout);
@@ -225,12 +229,9 @@ export function createRemotePageDataSource(): PageDataSource {
         return null;
       }
 
-      const handler = (message: unknown) => {
-        if (
-          isExtensionMessage(message) &&
-          message.type === DEVTOOLS_MESSAGES.types.componentTreeUpdate &&
-          Array.isArray(message.payload)
-        ) {
+      const handler = (raw: unknown) => {
+        const message = parseExtensionMessage(raw);
+        if (message?.type === DEVTOOLS_MESSAGES.types.componentTreeUpdate) {
           cb(message.payload);
         }
       };
@@ -281,8 +282,9 @@ export function createRemotePageDataSource(): PageDataSource {
         return null;
       }
 
-      const handler = (message: unknown) => {
-        if (isExtensionMessage(message) && message.type === DEVTOOLS_MESSAGES.types.render) {
+      const handler = (raw: unknown) => {
+        const message = parseExtensionMessage(raw);
+        if (message?.type === DEVTOOLS_MESSAGES.types.render) {
           cb(message.payload);
         }
       };

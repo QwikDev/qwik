@@ -121,6 +121,10 @@ test.describe('a route check', () => {
 
     await expect(page).toHaveURL(target);
     await expect(page.getByRole('heading', { name: 'Other site' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
   });
 
   test('ignores a late login redirect from Settings after opening Item 1', async ({ page }) => {

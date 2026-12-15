@@ -2,4 +2,4 @@
 '@qwik.dev/router': patch
 ---
 
-fix: preserve browser history when a navigation fails or `usePreventNavigate$` blocks it, even if another navigation finishes during confirmation.
+fix: preserve browser history across external redirects, failed navigations and overlapping `usePreventNavigate$` checks.

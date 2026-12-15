@@ -640,7 +640,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         if (!isSameOrigin(url, lastDest)) {
           if (isBrowser) {
-            location.href = url.href;
+            if (replaceState || popstate || pendingTarget(router.pending)?.route.historyEntry) {
+              location.replace(url.href);
+            } else {
+              location.href = url.href;
+            }
           }
           return;
         }

@@ -1627,6 +1627,21 @@ _(Optional)_ The bundle graph fileName
 </td></tr>
 <tr><td>
 
+bundleGraphSlices?
+
+</td><td>
+
+</td><td>
+
+\{ folder: string; baseRoots: string[]; }
+
+</td><td>
+
+_(Optional)_ Where the bundle graph's slices are, and what the base slice starts from, when a plugin asked
+
+</td></tr>
+<tr><td>
+
 bundles
 
 </td><td>
@@ -2393,6 +2408,21 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+enableBundleGraphSlices
+
+</td><td>
+
+</td><td>
+
+() =&gt; void
+
+</td><td>
+
+Splits the client's bundle graph into slices a page fetches as it needs them.
+
+</td></tr>
+<tr><td>
+
 getClientOutDir
 
 </td><td>
@@ -2967,6 +2997,7 @@ export type ServerQwikManifest = Pick<
   | "injections"
   | "bundleGraph"
   | "bundleGraphAsset"
+  | "bundleGraphSlices"
   | "mapping"
   | "preloader"
   | "qwikLoader"

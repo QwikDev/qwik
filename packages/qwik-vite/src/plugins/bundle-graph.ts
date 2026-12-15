@@ -1,3 +1,12 @@
+import {
+  BASE_GRAPH_SLICE_FILE,
+  getGraphSliceFileName,
+  getReachableNames,
+  indexBundleGraph,
+  isJSRegex,
+  REST_GRAPH_SLICE_FILE,
+  serializeGraphPart,
+} from '../../../qwik/src/core/shared/utils/graph-slices';
 import type { QwikBundle, QwikBundleGraph, QwikManifest } from '../types';
 
 const QRL_IMPORTS_MARKER = -1;
@@ -289,4 +298,45 @@ export function condenseImportGraph(graph: Record<string, QwikBundle>): Condense
   }
 
   return { componentOf, components, successors };
+}
+
+/** The part of a bundle graph its roots reach, in the same format and self-contained. */
+export function sliceBundleGraph(bundleGraph: QwikBundleGraph, roots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  return serializeGraphPart(bundleGraph, entries, getReachableNames(bundleGraph, entries, roots));
+}
+
+/**
+ * Splits a bundle graph into slices keyed by file name: a base slice with what `baseRoots` reach,
+ * one per route or layout key, and a rest slice with what none of those reach. Every page loads the
+ * base slice, so the others name its entries without repeating them.
+ */
+export function createBundleGraphSlices(bundleGraph: QwikBundleGraph, baseRoots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  const baseNames = getReachableNames(bundleGraph, entries, baseRoots);
+  const slices: Record<string, QwikBundleGraph> = {
+    [BASE_GRAPH_SLICE_FILE]: serializeGraphPart(bundleGraph, entries, baseNames),
+  };
+  const reached = new Set(baseNames);
+  for (const name of entries.keys()) {
+    if (isJSRegex.test(name)) {
+      continue;
+    }
+    const keyNames = getReachableNames(bundleGraph, entries, [name]);
+    slices[getGraphSliceFileName(name)] = serializeGraphPart(
+      bundleGraph,
+      entries,
+      keyNames,
+      baseNames
+    );
+    keyNames.forEach((keyName) => reached.add(keyName));
+  }
+  const unreached = [...entries.keys()].filter((name) => !reached.has(name));
+  slices[REST_GRAPH_SLICE_FILE] = serializeGraphPart(
+    bundleGraph,
+    entries,
+    getReachableNames(bundleGraph, entries, unreached),
+    baseNames
+  );
+  return slices;
 }

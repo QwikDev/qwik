@@ -146,15 +146,6 @@ describe('convertManifestToBundleGraph', () => {
       -1,
       14,
       'large-file.js', // 14
-      'sym1', // 15
-      -1,
-      5,
-      'sym2', // 18
-      -1,
-      11,
-      'sym3', // 21
-      -1,
-      14,
     ]);
   });
 
@@ -191,7 +182,7 @@ describe('convertManifestToBundleGraph', () => {
       } as Record<string, QwikBundle>,
       mapping: { s_run: 'run.js' },
     } as QwikManifest;
-    expect(convertManifestToBundleGraph(manifest)).toEqual(['core.js', 'run.js', 0, 'run', -1, 1]);
+    expect(convertManifestToBundleGraph(manifest)).toEqual(['core.js', 'run.js', 0]);
   });
 
   test('import cycle through the reduced bundle keeps reachable deps', () => {
@@ -251,8 +242,53 @@ describe('convertManifestToBundleGraph', () => {
       mapping: { sym1: 'widget.js' },
       symbols: {},
     } as unknown as QwikManifest;
-    // widget.js stays reachable only through its symbol
-    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js', 'sym1', -1, 0]);
+    // widget.js stays because it holds a symbol
+    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js']);
+  });
+
+  describe('symbol entries', () => {
+    test("leaves symbol hashes out of the client graph: a manifest mapping s_abc123 to a.js gives no 'abc123' entry", () => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'a.js': { size, total, imports: ['core.js'], symbols: ['s_abc123'] },
+          'core.js': { size, total },
+        } as Record<string, QwikBundle>,
+        mapping: { s_abc123: 'a.js' },
+      } as unknown as QwikManifest);
+
+      expect(graph).not.toContain('abc123');
+      expect(graph).toEqual(['a.js', 2, 'core.js']);
+    });
+
+    test('keeps the chunk of a symbol that nothing imports and that imports nothing: leaf.js holding s_leaf stays', () => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'leaf.js': { size, total, symbols: ['s_leaf'] },
+          'unused.js': { size, total },
+        } as Record<string, QwikBundle>,
+        mapping: { s_leaf: 'leaf.js' },
+      } as unknown as QwikManifest);
+
+      expect(graph).toEqual(['leaf.js']);
+    });
+
+    test("points an Insights route entry at its symbols' bundles: 'about/' importing 'abc123' and 's_def456' links a.js and b.js", () => {
+      const manifest = {
+        bundles: {
+          'a.js': { size, total, symbols: ['s_abc123'] },
+          'b.js': { size, total, symbols: ['s_def456'] },
+        } as Record<string, QwikBundle>,
+        mapping: { s_abc123: 'a.js', s_def456: 'b.js' },
+      } as unknown as QwikManifest;
+      // Insights' adder: a route's symbols, by hash or by name, as static imports
+      const insightsAdder = (manifest: QwikManifest) => ({
+        'about/': { ...manifest.bundles['about/'], imports: ['abc123', 's_def456'] },
+      });
+
+      const graph = convertManifestToBundleGraph(manifest, new Set([insightsAdder]));
+
+      expect(graph).toEqual(['a.js', 'b.js', 'about/', 0, 1]);
+    });
   });
 
   test('adder', () => {
@@ -291,16 +327,7 @@ describe('convertManifestToBundleGraph', () => {
       -1,
       12,
       'large-file.js', // 12
-      'sym1', // 13
-      -1,
-      5,
-      'sym2', // 16
-      -1,
-      9,
-      'sym3', // 19
-      -1,
-      12,
-      'dashboard/', // 22
+      'dashboard/', // 13
       2,
       -1,
       8,
@@ -462,114 +489,6 @@ describe('convertManifestToBundleGraph', () => {
         72,
         "src-vendor-lib-libB.ts.js",
         72,
-        "BjxcCeNQ9ak",
-        -1,
-        40,
-        "eevMxFvmCM8",
-        -1,
-        47,
-        "99K9SAWjPFQ",
-        -1,
-        40,
-        "LopIayqLfMo",
-        -1,
-        17,
-        "VjDx6RO4Kis",
-        -1,
-        31,
-        "HEFxKy9cwuk",
-        -1,
-        40,
-        "6VMZkqoH00Q",
-        -1,
-        5,
-        "9PcKHFjikV0",
-        -1,
-        64,
-        "9fcUDoGM9Wo",
-        -1,
-        17,
-        "SHtFir1Ia94",
-        -1,
-        47,
-        "cH9twROgaEg",
-        -1,
-        14,
-        "dAo05yeFq1I",
-        -1,
-        69,
-        "ds9jIPT1g9s",
-        -1,
-        37,
-        "lTNqDDf58lI",
-        -1,
-        11,
-        "m7u9ARcfDGU",
-        -1,
-        34,
-        "q56DrQcc9VE",
-        -1,
-        23,
-        "vG0UuU4cNCg",
-        -1,
-        40,
-        "vXTAPbOW0Ig",
-        -1,
-        50,
-        "0pasaG6nmEA",
-        -1,
-        37,
-        "BMutFDNOKhc",
-        -1,
-        17,
-        "Iyy38y0K3Hw",
-        -1,
-        40,
-        "MOLFIZOhXmE",
-        -1,
-        47,
-        "WOcPLNnm2is",
-        -1,
-        34,
-        "3mjmVvTlJqo",
-        -1,
-        29,
-        "5DbAsQLGGo4",
-        -1,
-        8,
-        "Nhj4Mq4ilm8",
-        -1,
-        26,
-        "rufUrhffR5k",
-        -1,
-        20,
-        "0xCNPioszTk",
-        -1,
-        11,
-        "1F0Ft5Y9bOI",
-        -1,
-        5,
-        "ANY7TPAnAd8",
-        -1,
-        50,
-        "BdwdOv10pp0",
-        -1,
-        17,
-        "YCi2vDzuhns",
-        -1,
-        50,
-        "dNtHVLGwESE",
-        -1,
-        14,
-        "ep3t0fF0SDA",
-        -1,
-        40,
-        "lWJp5Z4VtFs",
-        -1,
-        11,
-        "s3XioIi2Huw",
-        -1,
-        17,
       ]
     `);
   });

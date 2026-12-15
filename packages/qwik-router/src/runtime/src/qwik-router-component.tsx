@@ -99,6 +99,8 @@ import {
   ensureRouteLoaderSignals,
   getClientRouteLoaders,
   isImmutableLoader,
+  rememberServerRewrite,
+  resolveServerRewrite,
   setLoaderSignalValue,
 } from './route-loaders';
 import type {
@@ -208,29 +210,6 @@ const ensureRouteInternal = (
   routeLocation: RouteLocation
 ): RouteStateInternal =>
   (routeInternal.untrackedValue ||= { type: 'initial', dest: routeLocation.url });
-
-/**
- * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
- * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
- * `undefined` when the URL is not rewritten.
- */
-const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
-  try {
-    const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
-      redirect: 'manual',
-      headers: { accept: 'application/json' },
-    });
-    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
-      return 'reload';
-    }
-    if (response.ok) {
-      const { p } = await response.json();
-      return typeof p === 'string' ? p : undefined;
-    }
-  } catch {
-    // Fall back to rendering what the client matched.
-  }
-};
 
 const getRouterContainer = () => _getDomContainer(document.documentElement);
 
@@ -898,6 +877,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       // Clear after the kick-off above so hover-prefetched promises are consumed
       // by this nav's fetches; the next hover starts a fresh per-nav cache.
       clearNavFetchCache();
+      if (rewrittenTo) {
+        rememberServerRewrite(trackUrl, rewrittenTo);
+      }
       if (internalState.navCount !== navCountBefore) {
         return;
       }

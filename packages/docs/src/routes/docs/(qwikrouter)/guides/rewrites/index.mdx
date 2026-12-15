@@ -52,6 +52,27 @@ A `rewrite()` happens on the server, so on a client navigation the router can't 
 
 A static route that matches the URL exactly is always rendered as-is, so don't keep a page on a URL that your middleware rewrites.
 
+A `<Link>` to a URL with no page of its own asks the same question when it prefetches, following its `prefetchBundles` and `prefetchData` strategy, and then prefetches the route in the answer. The click reuses that answer and doesn't ask again. Your middleware therefore runs when such a Link is prefetched, not only when it is clicked.
+
+The router keeps an answer until the next navigation. A Link that stays on screen asks again after each navigation, unless the browser can cache the answer.
+
+A request sent while prefetching carries a `Purpose: prefetch` header; the one a click sends does not. Use it to skip work that should only happen on a real navigation:
+
+```tsx
+export const onRequest: RequestHandler = async ({ request, url, rewrite }) => {
+  if (request.headers.get('Purpose') !== 'prefetch') {
+    await rateLimit(request);
+  }
+  const match = url.pathname.match(/^\/articles\/(.*)$/);
+  if (match) {
+    const { id } = await db.getArticleByName(match[1]);
+    throw rewrite(`/articles/${id}`);
+  }
+};
+```
+
+The header comes from the browser, so don't use it to decide what a user may see. A click that reuses a prefetch sends no second request, so skipping prefetches on the server doesn't count page views; count those on the client.
+
 The answer is sent with the response headers your middleware has set when it calls `rewrite()`, and `private` if it set no `Cache-Control`, like loaders. To cache it (browser, CDN, ...), set the headers before rewriting. If the rewrite depends on the user (cookies, auth), keep it private or `Vary` accordingly:
 
 ```tsx

@@ -1,6 +1,6 @@
 import { isBrowser, isDev } from '@qwik.dev/core';
 import { preloadRouteBundles } from './client-navigate';
-import { fetchRouteLoaderData, getModuleRouteLoaders } from './route-loaders';
+import { fetchRouteLoaderData, getModuleRouteLoaders, resolveServerRewrite } from './route-loaders';
 import { getBasePathname, getRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, loadRoute, matchRouteTree } from './routing';
 import type { LoadedRoute, RouteModule } from './types';
@@ -34,10 +34,21 @@ export async function prefetchRoute(
   try {
     const { routes, cacheModules } = await getRouterConfig();
 
+    const isNavigating = priority === 1;
+    let routePathname = url.pathname;
+    let isRewritten = false;
+    if (matchRouteTree(routes, routePathname).notFound) {
+      const rewrittenTo = await resolveServerRewrite(url, { isPrefetch: !isNavigating });
+      if (rewrittenTo && rewrittenTo !== 'reload' && rewrittenTo !== routePathname) {
+        routePathname = rewrittenTo;
+        isRewritten = true;
+      }
+    }
+
     if (prefetchBundle) {
       // Preload JS bundles using the route NAME (not pathname) — the bundle graph
       // is keyed by route name (e.g. "products/[id]/") not actual path
-      const destRoute = matchRouteTree(routes, url.pathname);
+      const destRoute = matchRouteTree(routes, routePathname);
       const currentRoute = matchRouteTree(routes, (currentUrl ?? location).pathname);
       const newLayoutKeys = getNewLayoutKeys(
         getLayoutKeys(currentRoute.loaders),
@@ -46,18 +57,17 @@ export async function prefetchRoute(
       preloadRouteBundles('/' + destRoute.routeParts.join('/'), priority, newLayoutKeys);
     }
 
-    const isNavigating = priority === 1;
     const shouldPrefetchData = !!prefetchData && !!manifestHash;
     if (!isNavigating && !shouldPrefetchData) {
       return;
     }
 
-    const loadedRoute = await loadRoute(routes, cacheModules, url.pathname);
+    const loadedRoute = await loadRoute(routes, cacheModules, routePathname);
     if (!loadedRoute || !shouldPrefetchData) {
       return;
     }
 
-    prefetchLoaderData(loadedRoute, url, manifestHash);
+    prefetchLoaderData(loadedRoute, url, manifestHash, isRewritten);
   } catch {
     // Silently ignore prefetch errors
   }
@@ -69,7 +79,12 @@ export async function prefetchRoute(
  * handles freshness. Immutable loaders are skipped: they download lazily on first actual read and
  * are then browser-cached for the life of the deploy.
  */
-export const prefetchLoaderData = (loadedRoute: LoadedRoute, url: URL, manifestHash: string) => {
+export const prefetchLoaderData = (
+  loadedRoute: LoadedRoute,
+  url: URL,
+  manifestHash: string,
+  isRewritten = false
+) => {
   if (!loadedRoute.$loaders$?.length || !loadedRoute.$loaderPaths$) {
     return;
   }
@@ -83,7 +98,7 @@ export const prefetchLoaderData = (loadedRoute: LoadedRoute, url: URL, manifestH
     if (immutableIds.has(hash)) {
       continue;
     }
-    let loaderPath = loadedRoute.$loaderPaths$[hash];
+    let loaderPath = isRewritten ? url.pathname : loadedRoute.$loaderPaths$[hash];
     if (!loaderPath) {
       continue;
     }
@@ -93,6 +108,7 @@ export const prefetchLoaderData = (loadedRoute: LoadedRoute, url: URL, manifestH
     fetchRouteLoaderData(hash, loaderPath, manifestHash, {
       pageUrl: url,
       basePath,
+      isPrefetch: true,
     }).catch(() => {});
   }
 };

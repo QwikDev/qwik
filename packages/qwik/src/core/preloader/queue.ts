@@ -170,7 +170,7 @@ const processAdjustmentFrame = () => {
   }
 
   let previousPriority = bundle.$priority$;
-  if (previousPriority && isStale(bundle) && frame.$hintOrder$ >= navigationHint) {
+  if (isStale(bundle) && previousPriority && frame.$hintOrder$ >= navigationHint) {
     if (frame.$hintOrder$ === navigationHint) {
       adjustmentStack.pop();
       return false;
@@ -327,6 +327,9 @@ const retryFailedPreload = (bundle: BundleImport) => {
 
 /** Replay a buffered hint after its dependencies become available. */
 export const replayBundle = (bundle: BundleImport) => {
+  if (isStale(bundle)) {
+    return;
+  }
   enqueueAdjustment(bundle, bundle.$priority$, bundle.$hintOrder$, bundle.$isPageToRender$, true);
   if (isBrowser) {
     scheduleAdjustments();
@@ -343,10 +346,10 @@ export const preload = (
   isPageToRender?: boolean,
   fromPreviousPage?: boolean
 ) => {
+  if (item === null) {
+    navigationHint = ++hintCount;
+  }
   if (!item?.length) {
-    if (item === null) {
-      navigationHint = ++hintCount;
-    }
     return;
   }
   const order = fromPreviousPage && navigationHint ? navigationHint : ++hintCount;

@@ -300,6 +300,17 @@ describe('speculative preloads', () => {
     expect(linkNames(document)).toEqual(['fresh.js']);
   });
 
+  test('graph replay preserves a fresh hint and its imports at the new priority', async () => {
+    const { document, preload, deliverGraph } = await preloadBeforeGraph();
+    preload('old.js', 0.9);
+    vi.runAllTimers();
+    preload(null);
+    preload('old.js', 0.5);
+    preload('other.js', 0.8);
+    await deliverGraph(['old.js', 2, 'dep.js', 'other.js']);
+    expect(linkNames(document)).toEqual(['other.js', 'old.js', 'dep.js']);
+  });
+
   test('reading old QRLs during navigation does not revive queued speculation', async () => {
     const { document, preload } = await preloadWithGraph(['old.js', 'back.js']);
     preload('old.js', 0.8);

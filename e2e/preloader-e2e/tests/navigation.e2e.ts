@@ -771,12 +771,16 @@ for (const click of ['modifier', 'same-page hash']) {
     const { gate, linksBeforeTheClick } = await openWithOldPageWorkQueued(page);
     const link = treeLink(page, FROM.off);
     if (click === 'same-page hash') {
+      gate.mode = 'pass';
       await link.evaluate((a) => {
         a.setAttribute('href', '#section');
         a.setAttribute('data-q-route', location.pathname);
       });
     }
     await link.click({ modifiers: click === 'modifier' ? ['ControlOrMeta'] : [] });
+    if (click === 'same-page hash') {
+      await expect(page).toHaveURL(/#section$/);
+    }
     await waitForNetworkIdle(page, () => releaseAll(gate));
     expect(new URL(page.url()).pathname).toBe(FROM.off.path);
     const links = (await preloaderLinks(page)).slice(linksBeforeTheClick);

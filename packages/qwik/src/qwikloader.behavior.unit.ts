@@ -187,6 +187,27 @@ function createMockEvent(target: any, type = 'click', overrides: Partial<any> = 
   };
 }
 
+/** Delivers an event from an element through window and document, in DOM phase order. */
+function dispatchFromElement(doc: any, win: any, ev: any) {
+  const deliver = (target: ReturnType<typeof createEventTarget>, capture: boolean) => {
+    if (ev.cancelBubble) {
+      return;
+    }
+    const listeners = target.listeners.get(ev.type) ?? [];
+    for (let i = 0; i < listeners.length; i++) {
+      if (listeners[i].options.capture === capture) {
+        listeners[i].handler(ev);
+      }
+    }
+  };
+  deliver(win, true);
+  deliver(doc, true);
+  if (ev.bubbles) {
+    deliver(doc, false);
+    deliver(win, false);
+  }
+}
+
 async function flushQueuedTasks() {
   for (let i = 0; i < 6; i++) {
     await Promise.resolve();
@@ -239,14 +260,14 @@ describe('qwikloader behavior', () => {
       capture: true,
       passive: true,
     });
-    expect(getSingleListener(doc, 'scroll').options).toEqual({
-      capture: true,
-      passive: false,
-    });
-    expect(getSingleListener(win, 'resize').options).toEqual({
-      capture: true,
-      passive: true,
-    });
+    const bothPhases = (passive: boolean) => [
+      { capture: true, passive },
+      { capture: false, passive },
+    ];
+    const options = (target: any, eventName: string) =>
+      getListeners(target, eventName).map((listener) => listener.options);
+    expect(options(doc, 'scroll')).toEqual(bothPhases(false));
+    expect(options(win, 'resize')).toEqual(bothPhases(true));
     expect(getSingleListener(doc, 'readystatechange').options).toEqual({
       capture: false,
       passive: false,
@@ -254,17 +275,11 @@ describe('qwikloader behavior', () => {
 
     win._qwikEv.push('w:keyup');
 
-    expect(getSingleListener(win, 'keyup').options).toEqual({
-      capture: true,
-      passive: false,
-    });
+    expect(options(win, 'keyup')).toEqual(bothPhases(false));
 
     win._qwikEv.push('dp:scroll');
 
-    expect(getListeners(doc, 'scroll')[1].options).toEqual({
-      capture: true,
-      passive: true,
-    });
+    expect(options(doc, 'scroll').slice(2)).toEqual(bothPhases(true));
   });
 
   test('#8901 escapes colons in document event selectors', () => {
@@ -327,6 +342,22 @@ describe('qwikloader behavior', () => {
     await getSingleListener(doc, 'click').handler(createMockEvent(child));
 
     expect(logs).toEqual(['root capture', 'parent capture']);
+  });
+
+  test('runs passive handlers after a non-passive handler stops propagation: a passive touchstart on a canvas still runs when its parent stops touchstart', () => {
+    const { doc, win } = createLoaderEnvironment(['e:touchstart', 'ep:touchstart']);
+    const logs: string[] = [];
+    const parent = createMockElement(
+      null,
+      { 'stoppropagation:touchstart': true },
+      () => logs.push('parent'),
+      'e:touchstart'
+    );
+    const canvas = createMockElement(parent, {}, () => logs.push('canvas'), 'ep:touchstart');
+
+    dispatchFromElement(doc, win, createMockEvent(canvas, 'touchstart'));
+
+    expect(logs).toEqual(['parent', 'canvas']);
   });
 
   test('stops propagation for async bubbling handlers when stoppropagation attribute is set', async () => {
@@ -1010,7 +1041,7 @@ describe('qwikloader behavior', () => {
 
     (globalThis as any).__qwikLoaderStopLogs = logs;
     try {
-      getSingleListener(doc, 'qcinit').handler(createMockEvent(doc, 'qcinit'));
+      doc.dispatchEvent(createMockEvent(doc, 'qcinit', { bubbles: false }));
       getSingleListener(doc, 'click').handler(createMockEvent(button));
       await vi.waitFor(() => {
         expect(logs).toEqual(['click']);
@@ -1164,4 +1195,187 @@ describe('qwikloader behavior', () => {
       await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
     }
   );
+
+  describe('document and window handlers', () => {
+    const setup = (events: string[]) => {
+      const { doc, win } = createLoaderEnvironment(events);
+      const logs: string[] = [];
+      const documentListener = createMockElement(null, {}, () => logs.push('document'), 'd:click');
+      const windowListener = createMockElement(null, {}, () => logs.push('window'), 'w:click');
+      doc.querySelectorAll.mockImplementation((selector: string) =>
+        selector === '[q-d\\:click]'
+          ? [documentListener]
+          : selector === '[q-w\\:click]'
+            ? [windowListener]
+            : []
+      );
+      return { doc, win, logs };
+    };
+
+    test('run after element handlers, whatever order they were registered in: a click on a button runs its onClick$, then document:onClick$, then window:onClick$', () => {
+      const { doc, win, logs } = setup(['w:click', 'd:click', 'e:click']);
+      const button = createMockElement(null, {}, () => logs.push('button'));
+
+      dispatchFromElement(doc, win, createMockEvent(button));
+
+      expect(logs).toEqual(['button', 'document', 'window']);
+    });
+
+    test('see the default an element handler prevented: a sync$ preventDefault on a link is visible to document:onClick$', () => {
+      const { doc, win } = setup(['d:click', 'e:click']);
+      let seen: boolean | undefined;
+      const link = createMockElement(null, {}, (ev) => ev.preventDefault());
+      const documentListener = createMockElement(
+        null,
+        {},
+        (ev) => (seen = ev.defaultPrevented),
+        'd:click'
+      );
+      doc.querySelectorAll.mockReturnValue([documentListener]);
+
+      dispatchFromElement(doc, win, createMockEvent(link));
+
+      expect(seen).toBe(true);
+    });
+
+    test.each([
+      ['stoppropagation:click', { 'stoppropagation:click': true }, undefined],
+      ['stopPropagation()', {}, (ev: any) => ev.stopPropagation()],
+    ])(
+      "don't run when an element stops propagation: a click on a button with %s skips document:onClick$ and window:onClick$",
+      (_, attrs, stop) => {
+        const { doc, win, logs } = setup(['d:click', 'w:click', 'e:click']);
+        const button = createMockElement(null, attrs, (ev) => {
+          logs.push('button');
+          stop?.(ev);
+        });
+
+        dispatchFromElement(doc, win, createMockEvent(button));
+
+        expect(logs).toEqual(['button']);
+      }
+    );
+
+    test("don't reach elements that an element handler rendered for the same event: a click that opens a popover doesn't reach the popover's document:onClick$", () => {
+      const { doc, win, logs } = setup(['e:click', 'd:click']);
+      const popover = createMockElement(null, {}, () => logs.push('popover'), 'd:click');
+      const button = createMockElement(null, {}, () => {
+        logs.push('button');
+        doc.querySelectorAll.mockReturnValue([popover]);
+      });
+
+      dispatchFromElement(doc, win, createMockEvent(button));
+
+      expect(logs).toEqual(['button', 'document']);
+    });
+
+    test("skip an event that was already under way when they were registered: a click whose capture phase ran before d:click was registered doesn't reach document:onClick$", () => {
+      const { doc, logs } = setup(['d:click']);
+      const bubble = getListeners(doc, 'click').find((listener) => !listener.options.capture)!;
+
+      expect(() => bubble.handler(createMockEvent(createMockElement(null, {})))).not.toThrow();
+      expect(logs).toEqual([]);
+    });
+
+    test('run first with capture: a document:onClick$ on an element with capture:click runs before the button and despite stoppropagation:click', () => {
+      const { doc, win } = createLoaderEnvironment(['e:click', 'd:click']);
+      const logs: string[] = [];
+      const capturing = createMockElement(
+        null,
+        { 'capture:click': true },
+        () => logs.push('document capture'),
+        'd:click'
+      );
+      doc.querySelectorAll.mockReturnValue([capturing]);
+      const button = createMockElement(null, { 'stoppropagation:click': true }, () =>
+        logs.push('button')
+      );
+
+      dispatchFromElement(doc, win, createMockEvent(button));
+
+      expect(logs).toEqual(['document capture', 'button']);
+    });
+
+    test('run once when their capture: attribute changes during the event: a document:onClick$ that drops capture:click runs once', () => {
+      const { doc, win } = createLoaderEnvironment(['e:click', 'd:click']);
+      let runs = 0;
+      const toggling = createMockElement(
+        null,
+        { 'capture:click': true },
+        () => {
+          runs++;
+          toggling.removeAttribute('capture:click');
+        },
+        'd:click'
+      );
+      doc.querySelectorAll.mockReturnValue([toggling]);
+
+      dispatchFromElement(doc, win, createMockEvent(createMockElement(null, {})));
+
+      expect(runs).toBe(1);
+    });
+
+    test('a capture: document handler that stops propagation keeps element handlers from running: a click on a button skips its onClick$', () => {
+      const { doc, win } = createLoaderEnvironment(['e:click', 'd:click']);
+      const logs: string[] = [];
+      const capturing = createMockElement(
+        null,
+        { 'capture:click': true, 'stoppropagation:click': true },
+        () => logs.push('document capture'),
+        'd:click'
+      );
+      doc.querySelectorAll.mockReturnValue([capturing]);
+      const button = createMockElement(null, {}, () => logs.push('button'));
+
+      dispatchFromElement(doc, win, createMockEvent(button));
+
+      expect(logs).toEqual(['document capture']);
+    });
+
+    test('leave element handlers alone when a listener outside Qwik stopped the event first: a click stopped by a native document listener still runs the button onClick$', () => {
+      const { doc } = createLoaderEnvironment(['e:click']);
+      const logs: string[] = [];
+      const button = createMockElement(null, {}, () => logs.push('button'));
+
+      getSingleListener(doc, 'click').handler(
+        createMockEvent(button, 'click', { cancelBubble: true })
+      );
+
+      expect(logs).toEqual(['button']);
+    });
+
+    test('run passive handlers once, after element handlers, without preventing default: document:onClick$ with passive:click and preventdefault:click', () => {
+      const { doc, win } = createLoaderEnvironment(['e:click', 'dp:click']);
+      const logs: string[] = [];
+      const passive = createMockElement(
+        null,
+        { 'preventdefault:click': true },
+        () => logs.push('passive document'),
+        'dp:click'
+      );
+      doc.querySelectorAll.mockReturnValue([passive]);
+      const button = createMockElement(null, {}, () => logs.push('button'));
+      const event = createMockEvent(button);
+
+      dispatchFromElement(doc, win, event);
+
+      expect(logs).toEqual(['button', 'passive document']);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    test("still run for events that don't bubble: focus on an input runs document:onFocus$ and window:onFocus$", () => {
+      const { doc, win } = createLoaderEnvironment(['d:focus', 'w:focus']);
+      const logs: string[] = [];
+      const documentListener = createMockElement(null, {}, () => logs.push('document'), 'd:focus');
+      const windowListener = createMockElement(null, {}, () => logs.push('window'), 'w:focus');
+      doc.querySelectorAll.mockImplementation((selector: string) =>
+        selector === '[q-d\\:focus]' ? [documentListener] : [windowListener]
+      );
+      const input = createMockElement(null, {});
+
+      dispatchFromElement(doc, win, createMockEvent(input, 'focus', { bubbles: false }));
+
+      expect(logs).toEqual(['window', 'document']);
+    });
+  });
 });

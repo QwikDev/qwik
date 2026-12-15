@@ -93,23 +93,48 @@ test.describe('events', () => {
     await expect(countPropagation).toHaveText('countPropagationStopped: 1');
   });
 
+  test('runs document and window handlers after element handlers, unless propagation was stopped or they capture: clicking a button with stoppropagation:click, then a plain one', async ({
+    page,
+  }) => {
+    const log = page.locator('#handler-order-log');
+
+    await page.locator('#handler-order-stopped').click();
+    await expect(log).toHaveText('document capture, stopped');
+    await page.locator('#handler-order-button').click();
+
+    await expect(log).toHaveText(
+      'document capture, stopped, document capture, button, document, window'
+    );
+  });
+
+  test("a popover doesn't get the click that opened it: opening it a second time keeps it open", async ({
+    page,
+  }) => {
+    for (let i = 0; i < 2; i++) {
+      await page.locator('#popover-open').click();
+      await expect(page.locator('#popover')).toBeVisible();
+      await page.locator('#popover-close').click();
+      await expect(page.locator('#popover')).toHaveCount(0);
+    }
+  });
+
   test('issue 3948 - useOn window conditional render', async ({ page }) => {
     const always = page.locator('#issue-3948-always');
     const toggle = page.locator('#issue-3948-toggle');
     const html = page.locator('html');
     await expect(always).toHaveText('always count: 0');
 
-    await html.click();
+    await html.dispatchEvent('click');
     await expect(always).toHaveText('always count: 1');
     await toggle.click();
     const conditional = page.locator('#issue-3948-conditional');
     await expect(conditional).toHaveText('conditional count: 0');
 
-    await html.click();
+    await html.dispatchEvent('click');
     await expect(always).toHaveText('always count: 3');
     await expect(conditional).toHaveText('conditional count: 1');
 
-    await html.click();
+    await html.dispatchEvent('click');
     await expect(always).toHaveText('always count: 4');
     await expect(conditional).toHaveText('conditional count: 2');
   });

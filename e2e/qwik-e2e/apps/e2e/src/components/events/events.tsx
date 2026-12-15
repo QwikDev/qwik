@@ -1,4 +1,16 @@
-import { $, component$, useOnWindow, useSignal, useStore } from '@qwik.dev/core';
+import {
+  $,
+  component$,
+  createContextId,
+  useContext,
+  useContextProvider,
+  useOnDocument,
+  useOnWindow,
+  useSignal,
+  useStore,
+  sync$,
+  type Signal,
+} from '@qwik.dev/core';
 
 export const Events = component$(() => {
   const rerenderCount = useSignal(0);
@@ -190,6 +202,8 @@ const EventsParent = component$(() => {
       <UseOnWindowConditionalRenderIssue3948 />
       <UndefinedEventHandler />
       <ExecuteAllEventHandlers />
+      <DocumentAndWindowHandlerOrder />
+      <PopoverOpenedByClick />
     </>
   );
 });
@@ -274,5 +288,93 @@ const ExecuteAllEventHandlers = component$(() => {
     >
       {store1.count} / {store2.count}
     </button>
+  );
+});
+
+// sync$ handlers run at once, so the log shows the order qwikloader runs them in.
+const DocumentAndWindowHandlerOrder = component$(() => (
+  <div
+    id="handler-order"
+    document:onClick$={sync$((ev: Event) => {
+      const log = document.getElementById('handler-order-log')!;
+      if ((ev.target as Element).closest('#handler-order')) {
+        log.textContent += (log.textContent ? ', ' : '') + 'document';
+      }
+    })}
+    window:onClick$={sync$((ev: Event) => {
+      const log = document.getElementById('handler-order-log')!;
+      if ((ev.target as Element).closest('#handler-order')) {
+        log.textContent += (log.textContent ? ', ' : '') + 'window';
+      }
+    })}
+  >
+    <div
+      capture:click
+      document:onClick$={sync$((ev: Event) => {
+        const log = document.getElementById('handler-order-log')!;
+        if ((ev.target as Element).closest('#handler-order')) {
+          log.textContent += (log.textContent ? ', ' : '') + 'document capture';
+        }
+      })}
+    />
+    <button
+      id="handler-order-button"
+      onClick$={sync$((ev: Event) => {
+        const log = document.getElementById('handler-order-log')!;
+        if ((ev.target as Element).closest('#handler-order')) {
+          log.textContent += (log.textContent ? ', ' : '') + 'button';
+        }
+      })}
+    >
+      Log handler order
+    </button>
+    <button
+      id="handler-order-stopped"
+      stoppropagation:click
+      onClick$={sync$((ev: Event) => {
+        const log = document.getElementById('handler-order-log')!;
+        if ((ev.target as Element).closest('#handler-order')) {
+          log.textContent += (log.textContent ? ', ' : '') + 'stopped';
+        }
+      })}
+    >
+      Stop propagation
+    </button>
+    <p id="handler-order-log"></p>
+  </div>
+));
+
+const PopoverContext = createContextId<Signal<boolean>>('popover-open');
+
+const Popover = component$(() => {
+  const open = useContext(PopoverContext);
+  const ref = useSignal<Element>();
+  useOnDocument(
+    'click',
+    $((ev) => {
+      if (!ref.value?.contains(ev.target as Node)) {
+        open.value = false;
+      }
+    })
+  );
+  return (
+    <div id="popover" ref={ref}>
+      <button id="popover-close" onClick$={() => (open.value = false)}>
+        Close
+      </button>
+    </div>
+  );
+});
+
+const PopoverOpenedByClick = component$(() => {
+  const open = useSignal(false);
+  useContextProvider(PopoverContext, open);
+  return (
+    <div>
+      <button id="popover-open" onClick$={() => (open.value = true)}>
+        Open popover
+      </button>
+      {open.value && <Popover />}
+    </div>
   );
 });

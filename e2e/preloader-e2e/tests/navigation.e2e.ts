@@ -78,10 +78,8 @@ const FROM_OFF_ROUTE = 'navigation/from/off/';
 
 const TO_TREE_MODULE = 'src/routes/navigation/to-tree/index.tsx';
 
-const TO_TREE_SOURCES = [
-  'src/routes/navigation/to-tree/',
-  'src/components/fixtures/navigation/nav-tree',
-];
+const TREE_COMPONENT = 'src/components/fixtures/navigation/nav-tree';
+const TO_TREE_SOURCES = ['src/routes/navigation/to-tree/', TREE_COMPONENT];
 
 const LAYOUT_COMPONENT_SOURCES = [FILLER, 'src/components/sidebar/', 'src/routes/layout.tsx_'];
 const SHELL_LAYOUT_SOURCES = [
@@ -549,16 +547,144 @@ test.describe('Link kept on screen across a navigation', () => {
 });
 
 test.describe('layout that renders from the URL', () => {
+  const holdPageB = async (page: Page, phase: 'module' | 'render') => {
+    const started = await startAndKeepOngoing(
+      page,
+      BY_URL_A,
+      () => page.getByTestId('link-by-url-b').click(),
+      (url) =>
+        phase === 'module'
+          ? chunkHoldsModule(url, 'src/routes/navigation/by-url/b/index.tsx')
+          : chunkHoldsSegmentsFrom(url, BY_URL_B.pageSources)
+    );
+    await expect(page).toHaveURL(BY_URL_B.path);
+    await expectResult(page, BY_URL_A);
+    await expect(fixtureRoot(page, BY_URL_B)).toBeHidden();
+    return started;
+  };
+
   test('the new page shows in 1 round trip', async ({ page }) => {
     const { roundTrips } = await navigateFrom(
       page,
       BY_URL_A,
-      () => page.locator('[data-testid=link-by-url-b]').click(),
+      () => page.getByTestId('link-by-url-b').click(),
       isShown(page, BY_URL_B)
     );
     await attachRoundTrips('round-trips.txt', roundTrips);
     expectOneRoundTrip(roundTrips);
+    await expect(page.getByTestId('url-banner')).toHaveText('on page b');
+    await expect(page).toHaveTitle('by url, page b');
   });
+
+  for (const [phase, target] of [
+    ['module', BY_URL_A],
+    ['render', BY_URL_B],
+  ] as const) {
+    test(`the shared form posts to ${target.path} while B waits for its ${phase}`, async ({
+      page,
+    }) => {
+      const { gate, ongoing } = await holdPageB(page, phase);
+      await releaseAll(gate);
+      const form = page.locator('form');
+      await form.evaluate((element) => {
+        element.addEventListener('submitcompleted', (event) => {
+          element.dataset.completedPath = (event as CustomEvent).detail.value.path;
+        });
+      });
+      const posted = page.waitForRequest(
+        (request) =>
+          request.method() === 'POST' && new URL(request.url()).searchParams.has('qaction')
+      );
+      await page.getByRole('button', { name: 'Save this page' }).click();
+      expect(new URL((await posted).url()).pathname).toBe(target.path);
+      if (phase === 'module') {
+        await expect(form).toHaveAttribute('data-completed-path', target.path);
+        await expectResult(page, BY_URL_A);
+        expect(pathOf(page)).toBe(target.path);
+      }
+
+      await releaseEverything(page, gate, ongoing);
+      await expectResult(page, target);
+      expect(pathOf(page)).toBe(target.path);
+      await expect(form).toHaveAttribute('data-completed-path', target.path);
+      await expect(page.getByTestId('saved-path')).toHaveText(target.path);
+      await expect(fixtureRoot(page, phase === 'module' ? BY_URL_B : BY_URL_A)).toBeHidden();
+    });
+  }
+
+  test('the layout form posts to page A while Back and the module for B are pending', async ({
+    page,
+  }) => {
+    const { gate, ongoing } = await holdPageB(page, 'module');
+    const check = await keepOngoing(
+      page,
+      (url) => new URL(url).pathname === BY_URL_A.path + 'q-route.json'
+    );
+    await collectUntilQuiet(page, gate, () => page.goBack());
+    expect(check.routes).toHaveLength(1);
+    await expectResult(page, BY_URL_A);
+    await releaseAll(gate);
+
+    const posted = page.waitForRequest((request) => request.method() === 'POST');
+    await page.getByRole('button', { name: 'Save this page' }).click();
+    expect(new URL((await posted).url()).pathname).toBe(BY_URL_A.path);
+    await check.release();
+    await releaseEverything(page, gate, ongoing);
+    await expect(page.getByTestId('saved-path')).toHaveText(BY_URL_A.path);
+    expect(pathOf(page)).toBe(BY_URL_A.path);
+  });
+
+  test('page B never shows if its route module arrives before the form answers', async ({
+    page,
+  }) => {
+    const { gate, ongoing } = await holdPageB(page, 'module');
+    const post = await keepOngoing(page, (url) => new URL(url).searchParams.has('qaction'));
+    await collectUntilQuiet(page, gate, () =>
+      page.getByRole('button', { name: 'Save this page' }).click()
+    );
+    expect(post.routes).toHaveLength(1);
+    await collectUntilQuiet(page, gate, ongoing.release);
+    await expectResult(page, BY_URL_A);
+    await expect(page).toHaveTitle('by url, page a');
+    await expect(page.locator('html')).toHaveAttribute('q:route', '/navigation/by-url/a');
+    await expect(page.getByTestId('url-banner')).toHaveText('elsewhere');
+    expect(pathOf(page)).toBe(BY_URL_A.path);
+
+    await releaseEverything(page, gate, post);
+    await expect(page.getByTestId('saved-path')).toHaveText(BY_URL_A.path);
+    expect(await shownFixtures(page)).not.toContain(BY_URL_B.id);
+  });
+
+  for (const timing of ['before', 'after']) {
+    test(`the layout shows page B when Back fails ${timing} its code arrives`, async ({ page }) => {
+      const { gate, ongoing } = await holdPageB(page, 'render');
+      const banner = page.getByTestId('url-banner');
+      const check = await keepOngoing(
+        page,
+        (url) => new URL(url).pathname === BY_URL_A.path + 'q-route.json'
+      );
+      await collectUntilQuiet(page, gate, () => page.goBack());
+      expect(check.routes).toHaveLength(1);
+      const failBack = () => check.routes[0].abort();
+      const [first, second] =
+        timing === 'before' ? [failBack, ongoing.release] : [ongoing.release, failBack];
+      await collectUntilQuiet(page, gate, first);
+      if (timing === 'after') {
+        await expectResult(page, BY_URL_B);
+        await expect(banner).toHaveText('on page b');
+      } else {
+        await expectResult(page, BY_URL_A);
+        await expect(banner).toHaveText('elsewhere');
+      }
+      await releaseAll(gate);
+      await second();
+
+      await expectResult(page, BY_URL_B);
+      await expect(page).toHaveURL(BY_URL_B.path);
+      await expect(page.locator('html')).toHaveAttribute('q:route', '/navigation/by-url/b');
+      await expect(banner).toHaveText('on page b');
+    });
+  }
 });
 
 const navigateToTreeWithNav = async (page: Page) => {
@@ -869,8 +995,7 @@ const recordShownFixtures = (page: Page) =>
     new MutationObserver(() => {
       document.querySelectorAll('[data-fixture]').forEach((fixture) => {
         const id = fixture.getAttribute('data-fixture')!;
-        const result = fixture.querySelector('[data-testid=result][data-done]');
-        if (result?.checkVisibility() && !shown.includes(id)) {
+        if (fixture.checkVisibility() && !shown.includes(id)) {
           shown.push(id);
         }
       });
@@ -1031,6 +1156,43 @@ test.describe("a second Link click while the first page's chunks are ongoing", (
     expect(docsLayoutChunks.length).toBeGreaterThan(0);
     expect(requestedMoreThanOnce(docsLayoutChunks)).toEqual([]);
   });
+});
+
+test.describe('Back while the tree page renders', () => {
+  for (const offline of [false, true]) {
+    const title = offline
+      ? 'keeps the committed tree page when Back fails'
+      : 'returns from the committed tree page when Back succeeds';
+    test(title, async ({ page }) => {
+      const { gate, ongoing } = await startAndKeepOngoing(
+        page,
+        FROM.off,
+        () => treeLink(page, FROM.off).click(),
+        (url) => chunkComesFrom(url, [TREE_COMPONENT])
+      );
+      const check = await keepOngoing(
+        page,
+        (url) => new URL(url).pathname === FROM.off.path + 'q-route.json'
+      );
+      await collectUntilQuiet(page, gate, () => page.goBack());
+      expect(check.routes).toHaveLength(1);
+      await collectUntilQuiet(page, gate, ongoing.release);
+      await expectResult(page, TO_TREE);
+      await expect(page).toHaveTitle('tree page');
+      if (offline) {
+        await releaseAll(gate);
+        await check.routes[0].abort();
+        await expect(page).toHaveURL(TO_TREE.path);
+        await expectResult(page, TO_TREE);
+      } else {
+        await releaseEverything(page, gate, check);
+        expect(pathOf(page)).toBe(FROM.off.path);
+        await expect(fixtureRoot(page, TO_TREE)).toBeHidden();
+        await smallLink(page, FROM.off).click();
+        await expectResult(page, TO_SMALL);
+      }
+    });
+  }
 });
 
 test.describe('the same Link clicked twice', () => {

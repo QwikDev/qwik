@@ -36,7 +36,52 @@ export const dispatchRouterPopstate = (document: Document, href: string) => {
 export const isPlainPrimaryClick = (event: MouseEvent) =>
   event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
-// TODO Dedupe handler code from here and QwikRouterProvider?
+export const getHistoryIndex = (): number | undefined => {
+  const index = history.state?._qRouterIndex;
+  return Number.isSafeInteger(index) ? index : undefined;
+};
+
+export const patchHistory = (
+  currentScrollState: () => ScrollState,
+  onChange?: (path: string) => void
+) => {
+  if (window._qRouterHistoryPatch) {
+    return;
+  }
+  window._qRouterHistoryPatch = true;
+  const { pushState, replaceState } = history;
+
+  const prepareState = (state: any, offset: number) => {
+    if (state === null || typeof state === 'undefined') {
+      state = {};
+    } else if (state?.constructor !== Object) {
+      state = { _data: state };
+
+      if (isDev) {
+        console.warn(
+          'In a Qwik SPA context, `history.state` is used to store scroll state. ' +
+            'Direct calls to `pushState()` and `replaceState()` must supply an actual Object type. ' +
+            'We need to be able to automatically attach the scroll state to your state object. ' +
+            'A new state object has been created, your data has been moved to: `history.state._data`'
+        );
+      }
+    }
+
+    state._qRouterIndex = (getHistoryIndex() ?? 0) + offset;
+    state._qRouterScroll ||= currentScrollState();
+    return state;
+  };
+
+  history.pushState = (state, title, url) => {
+    pushState.call(history, prepareState(state, 1), title, url);
+    onChange?.(location.pathname + location.search);
+  };
+  history.replaceState = (state, title, url) => {
+    replaceState.call(history, prepareState(state, 0), title, url);
+    onChange?.(location.pathname + location.search);
+  };
+};
+
 // TODO Navigation API; check for support & simplify.
 
 // SPA init script:
@@ -75,6 +120,8 @@ export default event$((_: Event, el: Element) => {
       history.replaceState(state, '');
     };
 
+    patchHistory(currentScrollState, hasPathChanged);
+
     // After a missed history move the entry holds its own scroll, not this document's.
     if (renderedPath === currentPath) {
       saveScrollState();
@@ -89,13 +136,12 @@ export default event$((_: Event, el: Element) => {
       window._qRouterScrollEnabled = false;
       clearTimeout(window._qRouterScrollDebounce);
 
-      if (hasPathChanged(location.pathname + location.search)) {
-        if (window._qRouterInitNavigate) {
-          window._qRouterInitNavigate(location.href, { type: 'popstate' });
-        } else {
-          dispatchRouterPopstate(document, location.href);
-        }
+      if (window._qRouterInitNavigate) {
+        window._qRouterInitNavigate(location.href, { type: 'popstate' });
+      } else if (hasPathChanged(location.pathname + location.search)) {
+        dispatchRouterPopstate(document, location.href);
       } else {
+        window._qRouterIndex = getHistoryIndex();
         if (history.scrollRestoration === 'manual') {
           const scrollState = (history.state as ScrollHistoryState)?._qRouterScroll;
           checkAndScroll(scrollState);
@@ -103,47 +149,6 @@ export default event$((_: Event, el: Element) => {
         }
       }
     };
-
-    if (!window._qRouterHistoryPatch) {
-      window._qRouterHistoryPatch = true;
-      const pushState = history.pushState;
-      const replaceState = history.replaceState;
-
-      const prepareState = (state: any) => {
-        if (state === null || typeof state === 'undefined') {
-          state = {};
-        } else if (state?.constructor !== Object) {
-          state = { _data: state };
-
-          if (isDev) {
-            console.warn(
-              'In a Qwik SPA context, `history.state` is used to store scroll state. ' +
-                'Direct calls to `pushState()` and `replaceState()` must supply an actual Object type. ' +
-                'We need to be able to automatically attach the scroll state to your state object. ' +
-                'A new state object has been created, your data has been moved to: `history.state._data`'
-            );
-          }
-        }
-
-        state._qRouterScroll = state._qRouterScroll || currentScrollState();
-        return state;
-      };
-
-      history.pushState = (state, title, url) => {
-        state = prepareState(state);
-        const result = pushState.call(history, state, title, url);
-        // Keep the init tracker in sync with the router's own history moves.
-        hasPathChanged(location.pathname + location.search);
-        return result;
-      };
-
-      history.replaceState = (state, title, url) => {
-        state = prepareState(state);
-        const result = replaceState.call(history, state, title, url);
-        hasPathChanged(location.pathname + location.search);
-        return result;
-      };
-    }
 
     // We need this handler in init because Firefox destroys states w/ anchor tags.
     window._qRouterInitAnchors = (event: MouseEvent) => {
@@ -164,27 +169,27 @@ export default event$((_: Event, el: Element) => {
           event.preventDefault();
 
           // Check href because empty hashes don't register.
-          if (dest.href !== prev.href) {
-            history.pushState(null, '', dest);
+          const hasHash = dest.href.includes('#');
+          if (hasHash && window._qRouterInitNavigate) {
+            window._qRouterInitNavigate(dest.href);
+            return;
           }
 
-          if (!dest.hash) {
-            if (dest.href.endsWith('#')) {
-              window.scrollTo(0, 0);
-            } else {
-              // Simulate same-page (no hash) anchor reload.
-              // history.scrollRestoration = 'manual' makes these not scroll.
-              window._qRouterScrollEnabled = false;
-              clearTimeout(window._qRouterScrollDebounce);
-              saveScrollState({ ...currentScrollState(), x: 0, y: 0 });
-              location.reload();
-            }
+          if (dest.href !== prev.href) {
+            history.pushState(null, '', dest);
+            window._qRouterIndex = getHistoryIndex();
+          }
+
+          if (!hasHash) {
+            // Manual scroll restoration would preserve the old position.
+            window._qRouterScrollEnabled = false;
+            clearTimeout(window._qRouterScrollDebounce);
+            saveScrollState({ ...currentScrollState(), x: 0, y: 0 });
+            location.reload();
+          } else if (!dest.hash) {
+            window.scrollTo(0, 0);
           } else {
-            const elmId = dest.hash.slice(1);
-            const elm = document.getElementById(elmId);
-            if (elm) {
-              elm.scrollIntoView();
-            }
+            document.getElementById(dest.hash.slice(1))?.scrollIntoView();
           }
         }
       }

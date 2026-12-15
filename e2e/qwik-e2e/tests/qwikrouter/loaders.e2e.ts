@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const streamLoader = async (url: string, marker: string) => {
   const id = crypto.randomUUID();
@@ -319,7 +320,9 @@ test.describe('loaders', () => {
       expect(await page.evaluate(() => (window as any).__prodLoaderMarker)).toBe(true);
     });
 
-    test('fetches a destination loader once on first SPA navigation', async ({ page }) => {
+    test('fetches a destination loader once on first SPA navigation without a hover', async ({
+      page,
+    }) => {
       const loaderRequests: string[] = [];
       page.on('request', (request) => {
         const pathname = new URL(request.url()).pathname;
@@ -329,24 +332,26 @@ test.describe('loaders', () => {
       });
 
       await page.goto('/qwikrouter-test.prod/issue8966/a/');
-      await page.locator('#issue8966-b').click();
+      await waitForQwikloader(page);
+      await page.locator('#issue8966-b').dispatchEvent('click');
       await page.waitForURL('**/issue8966/b/');
+      await expect(page.locator('#issue8966-c')).toBeVisible();
       await page.waitForLoadState('networkidle');
 
       expect(loaderRequests).toHaveLength(1);
     });
 
-    test('fetches goto loader data only from the loader signal', async ({ page }) => {
+    test('fetches goto loader data once', async ({ page }) => {
       await page.goto('/qwikrouter-test.prod/issue8966/a/');
       await page.evaluate(() => {
         const originalFetch = window.fetch;
-        (window as any).__issue8966LoaderFetchSignals = [];
+        (window as any).__issue8966LoaderFetches = [];
         window.fetch = (...args) => {
-          const [input, init] = args;
+          const [input] = args;
           const url =
             typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
           if (url.includes('/issue8966/b/q-loader-')) {
-            (window as any).__issue8966LoaderFetchSignals.push(!!init?.signal);
+            (window as any).__issue8966LoaderFetches.push(url);
           }
           return originalFetch(...args);
         };
@@ -356,9 +361,7 @@ test.describe('loaders', () => {
       await page.waitForURL('**/issue8966/b/');
       await page.waitForLoadState('networkidle');
 
-      expect(await page.evaluate(() => (window as any).__issue8966LoaderFetchSignals)).toEqual([
-        true,
-      ]);
+      expect(await page.evaluate(() => (window as any).__issue8966LoaderFetches)).toHaveLength(1);
     });
 
     test('releases route loader tasks across SPA navigations', async ({ page }) => {

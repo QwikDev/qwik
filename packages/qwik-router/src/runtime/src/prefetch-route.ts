@@ -1,9 +1,102 @@
 import { isBrowser, isDev } from '@qwik.dev/core';
+import { ensureSlash } from '../../utils/pathname';
 import { preloadRouteBundles } from './client-navigate';
-import { fetchRouteLoaderData, getModuleRouteLoaders } from './route-loaders';
-import { getBasePathname, getRouterConfig } from './router-config';
+import {
+  fetchRouteLoaderData,
+  getModuleRouteLoaders,
+  hasSameListedSearch,
+  isNoStoreLoader,
+  type LoaderPrefetches,
+  withListedSearch,
+  wrapWithAbort,
+} from './route-loaders';
+import { findRouterConfig, getBasePathname, getRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, loadRoute, matchRouteTree } from './routing';
-import type { LoadedRoute, RouteModule } from './types';
+import type { LoadedRoute, RouteData, RouteModule } from './types';
+import { isSamePath, isSamePathname, toSafeRedirectUrl } from './utils';
+
+type RouteCheck = { p?: string; r?: string; e?: Error } | 'reload';
+const routeChecks = new Map<string, Promise<RouteCheck>>();
+const loaderPrefetches = new Map<string, LoaderPrefetches>();
+
+export const clearRoutePrefetches = () => {
+  routeChecks.clear();
+  loaderPrefetches.clear();
+};
+
+const loaderPrefetchKey = (url: URL, hash: string) =>
+  `${hash}\n${getBasePathname()}\n${url.origin}${url.pathname}${url.search}`;
+
+function take<T>(pending: Map<string, T>, key: string) {
+  const request = pending.get(key);
+  pending.delete(key);
+  return request;
+}
+
+/** A click owns these requests even if the modules arrive later. */
+export function fetchRouteData(url: URL, manifestHash: string | undefined, signal?: AbortSignal) {
+  const hash = manifestHash || 'dev';
+  // With the origin, a pathname that starts with // cannot name another host.
+  const path = `${url.origin}${ensureSlash(url.pathname)}q-route.json${url.search}`;
+  const claimed = signal && take(loaderPrefetches, loaderPrefetchKey(url, hash));
+  let check = signal ? take(routeChecks, path) : routeChecks.get(path);
+  if (!check) {
+    check = fetch(path, {
+      signal,
+      redirect: 'manual',
+      headers: { accept: 'application/json' },
+    }).then(
+      (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
+      (e) => ({ e })
+    );
+    if (!signal) {
+      routeChecks.set(path, check);
+      check.then(() => {
+        if (routeChecks.get(path) === check) {
+          routeChecks.delete(path);
+        }
+      });
+      preloadTarget(url, check);
+    }
+  } else if (signal) {
+    check = wrapWithAbort(check, signal).catch((e) => ({ e }));
+  }
+  return {
+    check,
+    // A click can overtake a hover while route modules load.
+    load: (route: LoadedRoute, pageUrl = url, previous?: URL) =>
+      !signal && isSamePath(url, location)
+        ? undefined
+        : prefetchLoaderData(route, pageUrl, hash, previous, claimed, signal),
+  };
+}
+
+const preloadBundles = (routes: RouteData, url: URL, priority: number, currentUrl?: URL) => {
+  const dest = matchRouteTree(routes, url.pathname);
+  const current = matchRouteTree(routes, (currentUrl ?? location).pathname);
+  const layouts = getNewLayoutKeys(getLayoutKeys(current.loaders), getLayoutKeys(dest.loaders));
+  preloadRouteBundles('/' + dest.routeParts.join('/'), priority, layouts);
+};
+
+async function preloadTarget(url: URL, request: Promise<RouteCheck | undefined>) {
+  try {
+    const answer = await request;
+    const target = answer && answer !== 'reload' && (answer.r || answer.p);
+    if (!target) {
+      return;
+    }
+    const dest = toSafeRedirectUrl(target, url);
+    if (dest.origin !== location.origin || isSamePathname(url, dest)) {
+      return;
+    }
+    const routes = findRouterConfig()?.routes;
+    if (routes) {
+      preloadBundles(routes, dest, 1);
+    }
+  } catch {
+    // Invalid targets are handled on navigation.
+  }
+}
 
 /**
  * Prefetch a route's JS bundles and optionally its loader data.
@@ -35,64 +128,75 @@ export async function prefetchRoute(
     const { routes, cacheModules } = await getRouterConfig();
 
     if (prefetchBundle) {
-      // Preload JS bundles using the route NAME (not pathname) — the bundle graph
-      // is keyed by route name (e.g. "products/[id]/") not actual path
-      const destRoute = matchRouteTree(routes, url.pathname);
-      const currentRoute = matchRouteTree(routes, (currentUrl ?? location).pathname);
-      const newLayoutKeys = getNewLayoutKeys(
-        getLayoutKeys(currentRoute.loaders),
-        getLayoutKeys(destRoute.loaders)
-      );
-      preloadRouteBundles('/' + destRoute.routeParts.join('/'), priority, newLayoutKeys);
+      preloadBundles(routes, url, priority, currentUrl);
     }
 
-    const isNavigating = priority === 1;
-    const shouldPrefetchData = !!prefetchData && !!manifestHash;
-    if (!isNavigating && !shouldPrefetchData) {
-      return;
+    const requests = prefetchData && manifestHash ? fetchRouteData(url, manifestHash) : undefined;
+    if (requests || priority === 1) {
+      const loadedRoute = await loadRoute(routes, cacheModules, url.pathname);
+      requests?.load(loadedRoute);
     }
-
-    const loadedRoute = await loadRoute(routes, cacheModules, url.pathname);
-    if (!loadedRoute || !shouldPrefetchData) {
-      return;
-    }
-
-    prefetchLoaderData(loadedRoute, url, manifestHash);
   } catch {
     // Silently ignore prefetch errors
   }
 }
 
-/**
- * Prefetch a route's loader data in parallel (fire-and-forget). The per-nav fetch map dedupes
- * repeat hovers and shares the promise with the navigation's own fetch; the browser HTTP cache
- * handles freshness. Immutable loaders are skipped: they download lazily on first actual read and
- * are then browser-cached for the life of the deploy.
- */
-export const prefetchLoaderData = (loadedRoute: LoadedRoute, url: URL, manifestHash: string) => {
-  if (!loadedRoute.$loaders$?.length || !loadedRoute.$loaderPaths$) {
+/** Only a click hands its in-flight requests to the loader signals. */
+export const prefetchLoaderData = (
+  loadedRoute: LoadedRoute,
+  url: URL,
+  manifestHash: string,
+  currentUrl?: URL,
+  claimed?: LoaderPrefetches,
+  signal?: AbortSignal
+) => {
+  const loaderPaths = loadedRoute.$loaderPaths$;
+  if (!loaderPaths) {
     return;
   }
-  const immutableIds = new Set(
-    getModuleRouteLoaders(loadedRoute.$mods$ as RouteModule[])
-      .filter((loader) => loader.__cacheControl === 'immutable')
-      .map((loader) => loader.__id)
-  );
+  // Another hover may start while the click loads the route modules.
+  const key = loaderPrefetchKey(url, manifestHash);
+  const pending = currentUrl ? take(loaderPrefetches, key) : loaderPrefetches.get(key);
+  const prefetches: LoaderPrefetches = claimed ?? pending ?? new Map();
   const basePath = getBasePathname();
-  for (const hash of loadedRoute.$loaders$) {
-    if (immutableIds.has(hash)) {
+  for (const loader of getModuleRouteLoaders(loadedRoute.$mods$ as RouteModule[])) {
+    // The route table names a loader by its QRL hash, the request by its id.
+    const loaderPath = loaderPaths[loader.__id] || loaderPaths[loader.__qrl.getHash()];
+    if (
+      !loaderPath ||
+      prefetches.has(loader) ||
+      loader.__cacheControl === 'immutable' ||
+      (!currentUrl && !loader.__blockSSR && isNoStoreLoader(loader.__id)) ||
+      (currentUrl && hasSameListedSearch(currentUrl, url, loader.__search))
+    ) {
       continue;
     }
-    let loaderPath = loadedRoute.$loaderPaths$[hash];
-    if (!loaderPath) {
+    const prefetch =
+      pending?.get(loader) ??
+      fetchRouteLoaderData(loader.__id, loaderPath, manifestHash, {
+        pageUrl: withListedSearch(url, loader.__search),
+        basePath,
+        signal,
+      });
+    prefetches.set(loader, prefetch);
+    if (currentUrl) {
+      prefetch.catch(() => {});
       continue;
     }
-    if (basePath !== '/' && !loaderPath.startsWith(basePath)) {
-      loaderPath = basePath + loaderPath.slice(1);
+    loaderPrefetches.set(key, prefetches);
+    const release = () => {
+      if (loaderPrefetches.get(key) !== prefetches) {
+        return;
+      }
+      prefetches.delete(loader);
+      if (!prefetches.size) {
+        loaderPrefetches.delete(key);
+      }
+    };
+    prefetch.then(release, release);
+    if (loader.__blockSSR) {
+      preloadTarget(url, prefetch);
     }
-    fetchRouteLoaderData(hash, loaderPath, manifestHash, {
-      pageUrl: url,
-      basePath,
-    }).catch(() => {});
   }
+  return prefetches;
 };

@@ -73,44 +73,39 @@ stored in `sharedMap['@routeLoaderValues']`.
 
 ### Client Fetch
 
-On the client, each loader becomes an **AsyncSignal** — a reactive primitive that
-lazily computes its value. The compute function for a loader signal:
+The router keeps one `ComputedSignal` per active loader ID in `router.loaderSignals`.
+`RouteStateContext` exposes the same map to components. Each page keeps its own
+`Map<string, Promise<LoaderResponse>>` in `page.loaders`. Components and the
+document head can read a loader without starting another request.
 
-1. Reads its request (route path and page URL) for the current navigation, untracked,
-   from client-only state that `prepareRouteLoaders` sets. Navigation re-runs it with
-   `invalidate()`.
-2. If a pre-loaded value was injected (via `setLoaderSignalValue`), returns it.
-3. If `routePath` is undefined (loader not on current route), returns the previous
-   value (stale-by-default contract).
-4. Otherwise, fetches `{basePath}{routePath}/q-loader-{id}.{manifestHash}.json`.
+The signal uses its injected SSR value or a prepared request when available.
+A refresh reads the page URL and route path without tracking them and fetches
+`{basePath}{routePath}/q-loader-{id}.{manifestHash}.json`.
 
 ### Route Loader Context
 
-`RouteLoaderCtx` is a reactive store shared across the app:
+`RouteLoaderCtx` shares `loaderPaths` and the manifest hash used for loader
+requests. On the client, `router.pending` lets loaders check for a pending
+destination, `goto()` follows redirects and `onValue()` refreshes the head.
 
-```ts
-{
-  loaderPaths: Record<string, string | undefined>,  // loader ID → route path
-  goto?: RouteNavigate,  // for loader-initiated redirects (client-only)
-  manifestHash?: string,  // for q-loader fetch URLs
-}
-```
+`prepareRouteLoaders()` starts the destination's blocking requests while the
+visible page can still refresh its own data. A newer navigation cancels the
+preparation and takes precedence over late redirects from the visible page.
 
-On SPA navigation, `prepareRouteLoaders()` records the new route's loader paths,
-invalidates the loaders it refetches, and aborts the ones the new route does not use.
-Once the new page has rendered, `commitRouteLoaders()` disposes those unused loader
-signals and drops them from `loaderState` and `loaderPaths`, so a later visit starts
-with a fresh signal. If the navigation fails, `restoreRouteLoaders()` returns to the
-last committed state.
+Once the destination's data and head are ready, `commitPageLoaders()` updates
+shared loaders and creates signals for new loaders. Shared layouts keep the
+signals their tasks and handlers already hold. After the render,
+`finalizePageLoaders()` disposes loaders that left the route. Until then the
+outgoing components can still find their signals without starting another fetch.
 
 ### `ensureRouteLoaderSignals`
 
-Scans route modules for loader exports, creates AsyncSignals for any not yet in
-`loaderState`, returns the list. Called both at SSR init and on each SPA navigation.
+Scans route modules for loader exports, creates signals for any missing from
+`loaderSignals`, and returns the list.
 
 ### `setLoaderSignalValue`
 
-Injects a pre-computed value into an AsyncSignal without fetching. `useQwikRouter`
+Injects a pre-computed value into a loader signal without fetching. `useQwikRouter`
 uses it during SSR to seed loader signals with the values the middleware computed.
 
 ## 3. SSR — Server-Side Rendering
@@ -121,90 +116,59 @@ Called once at the root component during SSR. Sets up all reactive state:
 
 1. Reads `env = useQwikRouterEnv()` — the `QwikRouterEnvData` from server data,
    containing `loadedRoute`, `loaderValues`, `response`, `params`, `routeLoaderCtx`.
-2. Creates stores: `routeLocation`, `loaderState`, `documentHead`, `content`,
-   `contentInternal`, `actionState`, `actionDataSignal`, `httpStatus`, `navContext`.
-3. Calls `ensureRouteLoaderSignals` to create AsyncSignals, then
+2. Creates the loader signal map and reactive state for `routeLocation`, `documentHead`, `content`,
+   `contentInternal`, `actionState`, `httpStatus`.
+3. Calls `ensureRouteLoaderSignals` to create loader signals, then
    `setLoaderSignalValue` for each pre-computed loader value.
 4. Provides all contexts (`RouteStateContext`, `RouteLocationContext`,
    `DocumentHeadContext`, etc.).
 
-### Task Structure
+### Route Loading & State Setup
 
-`useQwikRouter` registers three `useTask$` hooks:
+On the server, `useQwikRouter` initializes the route from `env.loadedRoute` and
+`env.response`, starts loaders and resolves the document head.
 
-#### Nav Task — Route Loading & State Setup
+On the client, `router.current` holds the last committed `Page`. It keeps the
+public URL, rewrite target, loader requests, and response used to resolve the
+head. The server's route modules are not serialized. After resume the router
+can load them using the rewrite target or the public pathname.
 
-```ts
-useTask$(async ({ track }) => { ... }, { deferUpdates: isServer })
-```
+`router.pending` tracks a navigation across redirects. The visible page keeps
+its requests and actions until the pending navigation commits. `loadNavigation`
+loads the modules, checks the server's answer and prepares the destination's
+loaders. It handles blocking errors and redirects before creating the next `Page`.
+The router resolves the head against the prepared page and checks that the
+navigation is still current before it commits.
 
-Tracks `routeInternal` (destination signal) and `actionState`.
-
-**Server path:**
-
-- Uses `env.loadedRoute` and `env.response` directly (no fetch needed).
-- Populates `routeLocation`, `contentInternal`, `httpStatus`.
-- Leaves head resolution to the head task, which runs after this one on the server.
-
-**Client path:**
-
-- Calls `loadRoute(...)` to load route modules for the new URL.
-- If an action is pending, calls `submitAction(...)` and processes the result.
-- Calls `prepareRouteLoaders`, which runs `ensureRouteLoaderSignals`, invalidates the
-  loaders to refetch, and aborts the ones the new route does not use.
-- **Triggers** loader signals without awaiting: `loaderState[id].untrackedPending`.
-  This starts the fetch but doesn't block navigation.
-- Updates `routeLocation`, `contentInternal.untrackedValue`, `actionDataSignal`.
-- Sets `navContext.value` — a `noSerialize`'d object with navigation metadata:
-  `{ routeName, navType, prevUrl, replaceState, shouldForce*, navCount }`.
-
-> **Why `contentInternal.untrackedValue`?** Subscribers (RouterOutlet, head
-> task) must be fired later by `contentInternal.trigger()` inside the view
-> transition's update callback. Using `.value` would fire subscribers before
-> `startViewTransition` captures the old DOM, breaking view transitions.
-
-#### Head Task — Head Resolution
-
-```ts
-useTask$(({ track }) => { ... }, { deferUpdates: isServer })
-```
-
-Tracks `contentInternal`, `actionDataSignal`, and whatever `resolveHead` reads, such
-as loader signals. Runs on the server and the client.
-
-1. **Head resolution** via `track(() => resolveHead(...))`. A loader signal with no
-   value yet throws a promise, and the task re-runs once it resolves. On the client,
-   other errors are logged and the current head stays.
-2. Writes resolved head to `documentHead` store.
-
-#### Navigation Task — Navigation Commit
-
-```ts
-useTask$(({ track }) => { ... }, { deferUpdates: false })
-```
-
-Tracks `navContext`. Client-only.
+### Navigation Commit
 
 1. **Scroll setup:** finds scroller element, sets up `__q_scroll_restore__` callback.
 2. **SPA init:** calls `initializeSPA(goto, scrollEl)` (one-time setup).
 3. **View transition (opt-in):** when `viewTransition` is enabled, calls
    `startViewTransition({ update: navigate, types })`; otherwise `navigate()` runs
-   directly. Inside the update callback: `clientNavigate(...)` pushes/replaces history
-   unless `goto` already did, `contentInternal.trigger()` fires subscribers (rendering
-   new content and re-running the head task), `_waitUntilRendered(container)` waits
-   for the render cycle, then `commitRouteLoaders` drops the loaders the new route
-   does not use.
-4. **Post-transition:** sets `q:route` attribute, saves scroll state, enables
-   scroll tracking, forces any deferred store effects, sets `isNavigating = false`,
-   resolves `navResolver`.
+   directly. The update callback finishes any remaining history changes.
+   It sets `router.current` and gives the loader signals their prepared requests.
+   This releases any redirecting loader waiting on navigation preparation.
+   The router waits for blocking signals to reflect the new values before
+   updating the head, outlet, location and action. After the render, it sets
+   `q:route` and releases the previous page's unused loaders.
+4. After the transition, the router saves scroll state and enables scroll tracking.
+   Once the remaining loaders settle, it resolves the navigation promise and
+   clears `isNavigating` unless a form submitted during that wait is still running.
+
+An interrupted preparation leaves the committed page in place. If a route
+check fails, the router restores the history entry for that page. Once a
+navigation starts rendering, its destination already owns the route.
 
 ### Head Resolution — `resolveHead`
 
 Iterates content modules (layouts → page), collecting `routeConfig` / `head` exports.
 Object configs are merged immediately; function configs are collected and called in
 inner-before-outer order. Each function receives a `ResolveSyncValue` that reads
-loader signals and action data. Reading an AsyncSignal with no value yet throws a
-promise, and the head task re-runs once it resolves.
+loader signals and action data. While preparing the next page, the head reads
+the destination's requests. Reading a pending value throws
+a promise. The router retries head resolution when it settles. If head resolution
+fails on the client, the router logs the error and keeps the previous head.
 
 ### Server Data Assembly
 
@@ -229,27 +193,30 @@ promise, and the head task re-runs once it resolves.
 
 `routeActionQrl(actionQrl, ...validators)` creates an `ActionInternal` with a stable
 `__id` hash. When used in a component, it returns an `ActionStore` with a `.submit()`
-method.
+method. A server-rendered action restores its form data and result on the
+submitting page.
 
 ### Client-Side Action Flow
 
-1. `action.submit(input)` sets `currentAction.value = { data, id, resolve }`.
-2. This triggers the nav task (which tracks `actionState`).
-3. Nav task calls `submitAction(action, pathname)`:
-   - POST to `{pathname}/?qaction={id}` with `Accept: application/json`.
-   - Body is FormData or JSON.
-4. Response body: `{ result, loaderHashes? }`.
-5. If hashes are present: `signal.invalidate(true)` for those loaders.
-6. If hashes are absent: invalidate all current route loaders.
-7. Resolves the `action.submit()` promise with `result`, which updates `actionDataSignal` and triggers any
-   subscribers.
+1. `action.submit(input)` passes the submission to `runAction` on `router.current`.
+2. If the next page is still preparing its data, the action cancels the
+   navigation. The current page keeps its modules and loaders.
+3. `submitAction(action, page.url)` posts FormData or JSON to the public URL
+   with `qaction={id}` and `Accept: application/json`. Even after a rewrite,
+   the action needs no new route check.
+4. The POST settles the caller's promise even if a navigation or another
+   submission has since taken over. Only the current submission may redirect
+   or update the page.
+5. The page stores the accepted response. `refreshPageLoaders` forces a refresh
+   for the returned `loaderHashes`, or all page loaders if the field is absent.
+   The router recomputes the head with the action result.
 
 ### Server-Side Action Execution
 
 **JSON path** (`actionHandler`): For `Accept: application/json` requests:
 
 1. Find action by ID, parse body, run validators, call QRL.
-2. If `action.__invalidate` is set: return specific hashes in `h` for client refetch.
+2. If `action.__invalidate` is set, return the hashes in `loaderHashes` for client refetch.
 3. Otherwise, return no loader values. The client invalidates all current route loaders unless
    `__STRICT_LOADERS__` is enabled, in which case the response includes an empty hash list.
 
@@ -277,21 +244,30 @@ task runs on the client. Sets up:
 - Scroll debounce → saves scroll position to history state every 200ms.
 - Visibility change → commits scroll state on tab hide (for BFCache).
 
-Once `window._qRouterSPA` is set (by `initializeSPA` in the navigation task), these
+Once `window._qRouterSPA` is set (by `initializeSPA` in `commitNavigation`), these
 early handlers are removed and replaced by the full router handlers.
 
 ### `goto` — The Navigate Function
 
-`goto(path, opt)` is provided as `RouteNavigateContext`:
+`goto(path, opt)` is provided as `RouteNavigateContext`. During preparation,
+duplicate clicks and hash links use `router.pending.target.route`.
+`routeLocation` changes after the new page's blocking signals settle.
 
-1. **Prevent check:** If `usePreventNavigate$` callbacks are registered, await them.
-   If any returns true, abort.
-2. **Number:** `history.go(n)`.
-3. **Cross-origin:** `location.href = dest.href`.
-4. **Same path (no force):** Update URL in history, restore scroll, update
-   `routeLocation.url`.
-5. **Different path:** Save scroll, push history, set `routeInternal.value` (triggers
-   nav task), prefetch route bundles. Returns a Promise resolved after commit.
+1. **Same-page navigation** preserves the guard on a repeated click for a pending
+   destination. A hash change preserves a pending redirect's guard. If Back is
+   waiting for a guard, returning to the visible page with Forward or a hash link
+   supersedes that guard. Hash changes update history and scroll immediately, and
+   update `routeLocation.url` and the head only for the visible page. Redirects
+   and forced reloads continue below.
+2. **Navigation guards** run before a page change or reload. The router awaits
+   any registered `usePreventNavigate$` callbacks.
+   A navigation waiting for its redirect to pass this check enters `redirecting`.
+   If a newer attempt supersedes the check and is blocked, the router abandons
+   the redirect and restores the visible page. Ordinary loads can still finish.
+3. **Numeric navigation** calls `history.go(n)`.
+4. **Cross-origin navigation** assigns `location.href = dest.href`.
+5. **Page navigation** sets `router.pending`, saves scroll, pushes history
+   and prefetches route bundles. Its promise resolves after commit.
 
 ### View Transitions
 
@@ -306,69 +282,48 @@ early handlers are removed and replaced by the full router handlers.
 
 ```
 goto(url)
-  │
-  ├─ Save scroll state
-  ├─ Push history (clientNavigate)
-  ├─ Set routeInternal.value ──────► Nav Task
-  └─ Return promise                    │
-                                       ├─ loadRoute(url)
-                                       ├─ submitAction (if action pending)
-                                       ├─ prepareRouteLoaders
-                                       │    ├─ ensureRouteLoaderSignals
-                                       │    ├─ invalidate() loaders to refetch
-                                       │    └─ abort() loaders not on the new route
-                                       ├─ Trigger loader signals (no await!)
-                                       ├─ Update routeLocation, content, httpStatus
-                                       └─ Set navContext.value ──────► Navigation Task
-                                                                          │
-                                         ┌────────────────────────────────┘
-                                         │
-                                         ├─ Setup scroll restore
-                                         ├─ initializeSPA (one-time)
-                                         ├─ startViewTransition
-                                         │    └─ update callback:
-                                         │         ├─ clientNavigate (unless goto already did)
-                                         │         ├─ contentInternal.trigger() ──────► Head Task
-                                         │         ├─ _waitUntilRendered()
-                                         │         └─ commitRouteLoaders
-                                         └─ finally:
-                                              ├─ Set q:route attribute
-                                              ├─ Save scroll, enable scroll tracking
-                                              ├─ Force deferred store effects
-                                              ├─ routeLocation.isNavigating = false
-                                              └─ Resolve goto() promise
-
-Head Task (also re-runs when action data or a loader signal it reads changes)
-  ├─ track(() => resolveHead(...))
-  │    └─ If loader throws promise → retry when resolved
-  └─ Update documentHead
+  ├─ Check navigation guards
+  ├─ Start route check, save scroll and update history for links
+  ├─ loadNavigation
+  │    ├─ Load modules and check the server response
+  │    ├─ prepareRouteLoaders
+  │    ├─ Handle blocking request failures and redirects
+  │    └─ Resolve the destination's head and recheck navigation ownership
+  └─ commitNavigation
+       ├─ Set up scroll restoration and initialize SPA handlers
+       ├─ Commit inside the optional view transition
+       │    ├─ Update history if needed
+       │    ├─ Set the current page and wait for blocking loader signals
+       │    ├─ Update the head, outlet and location
+       │    └─ Wait for rendering and release unused loaders
+       └─ Restore scroll, run deferred effects and settle navigation
 ```
 
 ### Stale-by-Default Contract
 
-The router starts loader fetches during navigation but does **not await** them.
-`prepareRouteLoaders` refetches a loader by calling `invalidate()` on its signal, which
-keeps the previous value, so components see previous loader values until new data
-arrives. A loader with no value yet, such as one the previous route did not use, throws
-its computation promise when read: the component that reads it waits for the data, and
-the navigation waits in `_waitUntilRendered()` until that render finishes. The router
-never calls `ComputedSignal.clear()`, and the public `LoaderSignal` type does not expose
-it, so there is no public way to show a loading state instead of a loader's stale value
-during navigation.
+The router can render while non-blocking loaders are still fetching.
+When a signal refreshes, `invalidate()` keeps its previous value readable
+until the new data arrives. Reading a signal with no value yet throws its
+computation promise. The component waits for the data and the router waits
+in `_waitUntilRendered()` until that render finishes.
+
+A `<Pending>` fallback can appear before the render finishes. If another
+navigation keeps that loader and its request inputs, it takes over the
+in-flight request from the rendering page.
 
 ## 6. Context IDs
 
-All provided by `useQwikRouter` at the root:
+`useQwikRouter` provides the root contexts.
 
-| ID      | Name                          | Type                                   |
-| ------- | ----------------------------- | -------------------------------------- |
-| `qr-s`  | `RouteStateContext`           | `Record<string, AsyncSignal<unknown>>` |
-| `qr-lc` | `RouteLoaderCtxContext`       | `RouteLoaderCtx` store                 |
-| `qr-l`  | `RouteLocationContext`        | `RouteLocation` store                  |
-| `qr-n`  | `RouteNavigateContext`        | `goto` function                        |
-| `qr-a`  | `RouteActionContext`          | `Signal<RouteActionValue>`             |
-| `qr-h`  | `DocumentHeadContext`         | `ResolvedDocumentHead` store           |
-| `qr-c`  | `ContentContext`              | `ContentState` (headings, menu)        |
-| `qr-ic` | `ContentInternalContext`      | `Signal<ContentStateInternal>`         |
-| `qr-hs` | `HttpStatusContext`           | `Signal<HttpStatus>`                   |
-| `qr-p`  | `RoutePreventNavigateContext` | `registerPreventNav` function          |
+| ID      | Name                       | Type                            |
+| ------- | -------------------------- | ------------------------------- |
+| `qr-s`  | `RouteStateContext`        | `RouteLoaderState`              |
+| `qr-lc` | `RouteLoaderCtxContext`    | `RouteLoaderCtx` store          |
+| `qr-l`  | `RouteLocationContext`     | `RouteLocation` store           |
+| `qr-n`  | `RouteNavigateContext`     | `goto` function                 |
+| `qr-a`  | `RouteActionContext`       | `Signal<RouteActionValue>`      |
+| `qr-h`  | `DocumentHeadContext`      | `ResolvedDocumentHead` store    |
+| `qr-c`  | `ContentContext`           | `ContentState` (headings, menu) |
+| `qr-ic` | `ContentInternalContext`   | `Signal<ContentStateInternal>`  |
+| `qr-hs` | `HttpStatusContext`        | `Signal<HttpStatus>`            |
+| `qr-ar` | `RouteActionRunnerContext` | `goto` function                 |

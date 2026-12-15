@@ -87,7 +87,7 @@ The build process will generate:
     - Route-specific `q-data.json` files
   - **Manifest files**:
     - `manifest.json` – For PWA support
-    - `q-manifest.json` – Used during development, **can be omitted from production**
+    - `q-manifest.json` – Used during development. The Node, Bun, Deno and Cloud Run starters also read it at startup to know which files to cache for a year, so keep it in production when you use one of them.
 
 - `server/` directory:
   - Contains server entrypoints like `entry.fastify.js` or `entry.express.js` depending on the adapter used.

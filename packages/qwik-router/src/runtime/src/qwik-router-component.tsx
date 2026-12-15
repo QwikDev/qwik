@@ -210,7 +210,7 @@ type RouterState = {
   historyIndex?: number;
   pending?: Navigation;
   actionController?: AbortController;
-  guard?: { controller: AbortController; preparation?: NavigationPreparation };
+  guard?: { controller: AbortController; preparation?: NavigationPreparation; popstate: boolean };
 };
 
 type LoadedPage = Page & { route: LoadedRoute };
@@ -225,6 +225,9 @@ const loadModules = (pathname: string, signal: AbortSignal) =>
   );
 
 const getRouterContainer = () => _getDomContainer(document.documentElement);
+
+const checkGuards = (url: URL | number, signal: AbortSignal) =>
+  wrapWithAbort(Promise.all([...(preventNav.$cbs$ ?? [])].map((cb) => cb(url))), signal);
 
 const getServerHttpStatus = (
   notFound: boolean | undefined,
@@ -502,6 +505,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         replaceState = false,
         scroll = true,
       } = typeof opt === 'object' ? opt : { forceReload: opt };
+      const popstate = type === 'popstate';
       const active = router.pending;
       const target =
         active && active.phase !== 'preparing' && active.phase !== 'settling'
@@ -509,13 +513,27 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           : undefined;
       const current = router.current;
       const lastDest = target?.dest ?? current.url;
-      const lastIndex = target ? target.historyIndex : router.historyIndex;
       const dest =
         path === undefined
           ? lastDest
           : typeof path === 'number'
             ? path
             : toUrl(path, routeLocation.url);
+
+      // A history step only takes over if popstate fires.
+      if (typeof dest === 'number' && router.guard) {
+        const guard = router.guard;
+        const { signal } = guard.controller;
+        const prevents = await checkGuards(dest, signal).catch((error) => {
+          if (!signal.aborted) {
+            throw error;
+          }
+        });
+        if (isBrowser && router.guard === guard && prevents && !prevents.some(Boolean)) {
+          history.go(dest);
+        }
+        return;
+      }
 
       const samePage =
         !forceReload &&
@@ -525,7 +543,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const stay =
         samePage && (active?.phase !== 'preparing' || active.target.route.dest.href === dest.href);
       const changed = stay && dest.href !== lastDest.href;
-      const keepsGuard = stay && active && (!changed || active.phase === 'redirecting');
+      // Restoring a failed entry must not cancel a newer link.
+      const keepsGuard =
+        stay &&
+        (active?.phase === 'redirecting' ||
+          (!changed && (popstate ? !router.guard?.popstate : active)));
       if (!keepsGuard) {
         cancelGuard(preparation.prepared);
       }
@@ -538,7 +560,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           }
           (target ?? router).historyIndex = getHistoryIndex();
           restoreScroll(type, dest, new URL(location.href), getScroller(), getScrollHistory());
-          if (type === 'popstate') {
+          if (popstate) {
             window._qRouterScrollEnabled = true;
           }
         }
@@ -566,29 +588,24 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         const signal = controller.signal;
         if (preventNav.$cbs$ && needsGuard) {
           // A redirect shares its navigation's preparation.
-          const guard = { controller, preparation: pending ? undefined : preparation };
+          const guard = { controller, preparation: pending ? undefined : preparation, popstate };
           router.guard = guard;
           const interrupt = () => controller.abort();
+          preventNav.$onChange$ = interrupt;
           window.addEventListener('beforeunload', interrupt);
           let prevents;
+          let guardError: Error | undefined;
           try {
-            prevents = await wrapWithAbort(
-              Promise.all([...preventNav.$cbs$].map((cb) => cb(url))),
-              signal
-            );
+            prevents = await checkGuards(url, signal);
           } catch (error) {
             if (!signal.aborted) {
-              router.guard = undefined;
-              if (router.pending?.phase === 'redirecting') {
-                noAnswer(router.pending, error as Error);
-              }
-              if (!pending) {
-                throw error;
-              }
-              return;
+              guardError = error as Error;
             }
           } finally {
             window.removeEventListener('beforeunload', interrupt);
+            if (preventNav.$onChange$ === interrupt) {
+              preventNav.$onChange$ = undefined;
+            }
           }
           if (router.guard !== guard) {
             return pending?.finished;
@@ -596,9 +613,20 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           router.guard = undefined;
           if (!prevents || prevents.some(Boolean)) {
             if (router.pending?.phase === 'redirecting') {
-              noAnswer(router.pending);
-            } else if (type === 'popstate') {
-              restoreHistory(lastDest, lastIndex);
+              noAnswer(router.pending, guardError);
+            } else if (popstate) {
+              if (guardError) {
+                routeLocation.error = guardError;
+              }
+              // The earlier navigation may have failed while Back waited.
+              const route = pendingTarget(router.pending)?.route;
+              restoreHistory(
+                route?.dest ?? router.current.url,
+                route?.historyIndex ?? router.historyIndex
+              );
+            }
+            if (!prevents && !signal.aborted && !pending && !popstate) {
+              throw guardError;
             }
             return preparation.resolvePrepared(router.pending?.prepared);
           }
@@ -725,10 +753,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       if (route.type === 'popstate' || pending.phase === 'redirecting') {
         // A newer history traversal may have displaced the redirect.
         restoreHistory(dest, router.historyIndex);
-      } else if (route.historyEntry === 'pushed') {
-        history.back();
-      } else if (route.historyEntry === 'replaced') {
-        history.replaceState(null, '', dest);
+      } else if (route.historyEntry && route.historyIndex === getHistoryIndex()) {
+        if (route.historyEntry === 'pushed') {
+          history.back();
+        } else {
+          history.replaceState(null, '', dest);
+        }
       }
       window._qRouterScrollEnabled = true;
       routeLocation.error = error;
@@ -1078,7 +1108,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (navigation.historyEntry || (navType === 'popstate' && replaceState)) {
           const currentPath = location.pathname + location.search + location.hash;
           const nextPath = toPath(trackUrl);
-          if (currentPath !== nextPath) {
+          if (currentPath !== nextPath && navigation.historyIndex === getHistoryIndex()) {
             // Replace the original entry only after a successful redirect.
             history.replaceState(history.state, '', nextPath);
           }
@@ -1087,7 +1117,10 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         nav.phase = 'settling';
         router.current = page;
-        router.historyIndex = getHistoryIndex();
+        router.historyIndex =
+          navigation.historyEntry || navType === 'popstate'
+            ? navigation.historyIndex
+            : getHistoryIndex();
         const route = page.route;
         const modules = route.$mods$ as ContentModule[];
         commitPageLoaders(router, routeLoaderCtx, page);

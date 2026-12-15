@@ -16,6 +16,7 @@ export const pendingTarget = <T>(nav?: { phase: Navigation['phase']; target: T }
 export const preventNav: {
   $cbs$?: Set<QRL<PreventNavigateCallback>> | undefined;
   $handler$?: (event: BeforeUnloadEvent) => void;
+  $onChange$?: () => void;
 } = {};
 
 // We need to use an object so we can write into it from qrls.
@@ -44,14 +45,18 @@ export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {
     }
   };
 
-  (preventNav.$cbs$ ||= new Set()).add(fn$);
+  const callbacks = (preventNav.$cbs$ ||= new Set());
+  if (!callbacks.has(fn$)) {
+    callbacks.add(fn$);
+    preventNav.$onChange$?.();
+  }
   // we need the QRLs to be synchronous if possible, for the beforeunload event
   fn$.resolve();
   window.addEventListener('beforeunload', preventNav.$handler$);
 
   return () => {
-    if (preventNav.$cbs$) {
-      preventNav.$cbs$.delete(fn$);
+    if (preventNav.$cbs$?.delete(fn$)) {
+      preventNav.$onChange$?.();
       if (!preventNav.$cbs$.size) {
         preventNav.$cbs$ = undefined;
         // unregister the event listener if no more callbacks, to make older Firefox happy

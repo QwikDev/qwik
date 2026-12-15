@@ -861,6 +861,51 @@ test.describe('loader lifecycle', () => {
       }
     });
 
+    test('cancels a navigation when its confirmation disappears and asks the new page on retry', async ({
+      page,
+    }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const held = await holdLoader(page, loaderRequests('navigation-static-child'));
+      try {
+        await page.locator('#navigate-static').click();
+        await held.requested;
+        await page.evaluate((dest) => {
+          const probe = (window as any).__loaderProbe;
+          probe.attempts = [];
+          probe.guard = (from: string, url?: URL) => {
+            if (url?.pathname !== dest) {
+              return false;
+            }
+            probe.attempts.push(from);
+            if (from === 'parent') {
+              return new Promise<boolean>((resolve) => (probe.leaveParent = resolve));
+            }
+            return true;
+          };
+          void (window as any).__navigateLoaderTest(dest).then(() => (probe.finished = true));
+        }, base + '42/');
+        await page.waitForFunction(() => !!(window as any).__loaderProbe.leaveParent);
+      } finally {
+        held.release();
+      }
+      await completed(page, 'child/');
+      await expect(page.locator('#loader-static-child')).toHaveCount(0);
+      await page.waitForFunction(() => (window as any).__loaderProbe.finished);
+      await expect(page).toHaveURL(base + 'child/');
+      await page.evaluate(() => (window as any).__loaderProbe.leaveParent(false));
+      await expect(page.locator('#loader-parent')).toBeVisible();
+      await expect(page).toHaveURL(base + 'child/');
+      const attempts = () => page.evaluate(() => (window as any).__loaderProbe.attempts);
+      expect(await attempts()).toEqual(['parent']);
+
+      await page.locator('#navigate-dynamic').click();
+      await completed(page, '42/');
+      expect(await attempts()).toEqual(['parent', 'child']);
+      await expect(page).toHaveURL(base + 'child/');
+      await expect(page.locator('#loader-parent')).toBeVisible();
+    });
+
     test('keeps current action results when an earlier loader response arrives', async ({
       page,
     }) => {

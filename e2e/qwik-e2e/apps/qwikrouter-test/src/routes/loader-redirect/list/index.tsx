@@ -131,7 +131,11 @@ export default component$(() => {
       </Form>
       <output id="save-result">{save.value?.saved ? 'Saved' : ''}</output>
       <output id="loader-redirect-pending">{list.pending ? 'pending' : 'ready'}</output>
-      <output id="loader-redirect-navigation" data-url={location.url.search + location.url.hash}>
+      <output
+        id="loader-redirect-navigation"
+        data-url={location.url.search + location.url.hash}
+        data-error={location.error?.message}
+      >
         {location.isNavigating ? 'navigating' : 'idle'}
       </output>
       <Pending fallback$={() => <p id="loader-redirect-loading">Loading</p>} delay={0}>

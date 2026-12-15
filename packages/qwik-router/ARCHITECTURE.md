@@ -260,7 +260,12 @@ duplicate clicks and hash links use `router.pending.target.route`.
    update `routeLocation.url` and the head only for the visible page. Redirects
    and forced reloads continue below.
 2. **Navigation guards** run before a page change or reload. The router awaits
-   any registered `usePreventNavigate$` callbacks.
+   any registered `usePreventNavigate$` callbacks. Adding or removing a guard
+   cancels the pending attempt and the router ignores late answers. A retry
+   asks the guards on the new page. If a guard blocks Back or Forward or throws
+   during either, the router restores the previous history position and reports
+   any thrown error through `useLocation().error`. Restoring history after a
+   failed route check leaves a newer confirmation pending.
    A navigation waiting for its redirect to pass this check enters `redirecting`.
    If a newer attempt supersedes the check and is blocked, the router abandons
    the redirect and restores the visible page. Ordinary loads can still finish.

@@ -529,6 +529,28 @@ test.describe('nav', () => {
       }
     });
 
+    test('can retry Forward after usePreventNavigate$ blocks it', async ({ page }) => {
+      const base = '/qwikrouter-test/prevent-navigate/';
+      await page.goto(base);
+      await waitForPreventNavigateReady(page);
+      await page.locator('#pn-link-5').click();
+      await expect(page.locator('#pn-main')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('#pn-link-5')).toBeVisible();
+
+      const toggleDirty = page.locator('#pn-button');
+      await toggleDirty.click();
+      await expect(toggleDirty).toHaveText('is dirty');
+      await page.goForward();
+      await expect(page.locator('#pn-confirm-text')).toContainText(base + '5/');
+      await expect(page).toHaveURL(base);
+      await page.locator('#pn-confirm-no').click();
+      await toggleDirty.click();
+      await expect(toggleDirty).toHaveText('is clean');
+      await page.goForward();
+      await expect(page.locator('#pn-main')).toBeVisible();
+    });
+
     test('preventNavigate', async ({ page, browserName }) => {
       test.slow(
         browserName === 'firefox',

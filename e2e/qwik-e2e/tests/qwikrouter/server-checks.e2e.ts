@@ -1145,7 +1145,10 @@ test.describe('no answer', () => {
     page,
   }) => {
     await openPage(page);
-    await page.route(routeCheckOf(base + 'product/'), (route) => route.abort(), { times: 1 });
+    const first = page.waitForRequest(loaderRequests('server-checks-product'));
+    await page.route(routeCheckOf(base + 'product/'), (route) => first.then(() => route.abort()), {
+      times: 1,
+    });
     const sent = recordLoaderRequests(page, 'product');
 
     await page.locator('#server-checks-product-link').click();

@@ -752,9 +752,13 @@ test.describe('loader lifecycle', () => {
       const original = await snapshot(page);
       await page.locator('#block-loader-navigation').click();
       await expect(page.locator('#block-loader-navigation')).toHaveText('blocked');
-      await page.route(loaderRequests('navigation-static-child'), (route) =>
-        route.fulfill({ status: 302, headers: { location: base + '42/' } })
-      );
+      await page.evaluate((target) => {
+        const original = window.fetch.bind(window);
+        window.fetch = (input, init) =>
+          String(input).includes('q-loader-navigation-static-child.')
+            ? Promise.resolve(Response.redirect(target))
+            : original(input, init);
+      }, base + '42/');
       await page.locator('#navigate-static').click();
       await expect(page.locator('#blocked-loader-navigation')).toHaveText('1');
       await completed(page, 'child/');

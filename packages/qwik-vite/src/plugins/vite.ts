@@ -178,6 +178,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     getClientOutDir: () => clientOutDir,
     getClientPublicOutDir: () => clientPublicOutDir,
     registerBundleGraphAdder: (adder: BundleGraphAdder) => bundleGraphAdders.add(adder),
+    _enableBundleGraphSlices: () => qwikPlugin.enableBundleGraphSlices(),
     registerEagerModules: (isEager: (id: string) => boolean) => {
       qwikPlugin.eagerModuleTests.add(isEager);
     },
@@ -1406,6 +1407,13 @@ export interface QwikVitePluginApi {
   onSegment: (callback: SegmentCallback) => void;
   /** @internal */
   _oldDevSsrServer: () => boolean | undefined;
+  /**
+   * Splits the client's bundle graph into slices, which SSR links by the route and layout keys in
+   * `serverData.preloadGraph`.
+   *
+   * @internal
+   */
+  _enableBundleGraphSlices: () => void;
 }
 
 /**

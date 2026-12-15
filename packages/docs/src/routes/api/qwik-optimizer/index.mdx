@@ -1627,6 +1627,21 @@ _(Optional)_ The bundle graph fileName
 </td></tr>
 <tr><td>
 
+bundleGraphSlices?
+
+</td><td>
+
+</td><td>
+
+\{ base: string; files: Record&lt;string, string&gt;; baseRoots: string[]; }
+
+</td><td>
+
+_(Optional)_ The bundle graph's slices, when the router asked for them: the base slice, the slice of each route or layout key, and what the base slice starts from
+
+</td></tr>
+<tr><td>
+
 bundles
 
 </td><td>
@@ -2967,6 +2982,7 @@ export type ServerQwikManifest = Pick<
   | "injections"
   | "bundleGraph"
   | "bundleGraphAsset"
+  | "bundleGraphSlices"
   | "mapping"
   | "preloader"
   | "qwikLoader"

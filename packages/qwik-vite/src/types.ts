@@ -25,6 +25,11 @@ export interface QwikManifest {
   bundleGraph?: QwikBundleGraph;
   /** The bundle graph fileName */
   bundleGraphAsset?: string;
+  /**
+   * The bundle graph's slices, when the router asked for them: the base slice, the slice of each
+   * route or layout key, and what the base slice starts from
+   */
+  bundleGraphSlices?: { base: string; files: Record<string, string>; baseRoots: string[] };
   /** The preloader bundle fileName */
   preloader?: string;
   /** The Qwik loader bundle fileName */
@@ -57,6 +62,7 @@ export type ServerQwikManifest = Pick<
   | 'injections'
   | 'bundleGraph'
   | 'bundleGraphAsset'
+  | 'bundleGraphSlices'
   | 'mapping'
   | 'preloader'
   | 'qwikLoader'

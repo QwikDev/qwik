@@ -1195,6 +1195,128 @@ describe('transform: globalThis.__QWIK_MANIFEST__ replacement', () => {
     expect(serverManifest.bundleGraph).toEqual(bundleGraph);
   });
 
+  describe('bundle graph slices', () => {
+    const ROUTES = {
+      'about/': { dynamicImports: ['about.js'] },
+      Layout: { dynamicImports: ['layout.js'] },
+    };
+
+    const buildClient = async (
+      enableSlices: boolean,
+      routes: Record<string, { imports?: string[]; dynamicImports?: string[] }> = ROUTES
+    ) => {
+      const client = await mockPlugin();
+      await client.normalizeOptions({ target: 'client', buildMode: 'production' });
+      if (enableSlices) {
+        client.enableBundleGraphSlices();
+      }
+      const assets = new Map<string, string>();
+      const ctx = {
+        resolve: async (id: string) => ({ id: `/resolved/${id}` }),
+        emitFile: (file: { name?: string; fileName?: string; source: string }) => {
+          const fileName = file.fileName || `assets/${file.name}`;
+          assets.set(fileName, file.source);
+          return fileName;
+        },
+        getFileName: (ref: string) => ref,
+        getModuleInfo: () => null,
+        meta: { rollupVersion: '' },
+      };
+      const chunk = (name: string, isEntry = false, facadeModuleId: string | null = null) => ({
+        type: 'chunk',
+        fileName: `build/${name}.js`,
+        name,
+        facadeModuleId,
+        code: '',
+        exports: [],
+        imports: [],
+        dynamicImports: [],
+        moduleIds: [],
+        modules: {},
+        isEntry,
+        isDynamicEntry: false,
+      });
+      const bundle = {
+        'build/root.js': chunk('root', true, resolve(process.cwd(), 'src/root.tsx')),
+        // Rollup also marks the segment chunks the optimizer emits as entries
+        'build/segment.js': chunk(
+          'segment',
+          true,
+          resolve(process.cwd(), 'src/app.tsx_App_component_abc123.js')
+        ),
+        'build/about.js': chunk('about'),
+        'build/layout.js': chunk('layout'),
+      };
+      await client.buildStart(ctx as any);
+      await client.generateManifest(ctx as any, bundle as any, new Set([() => routes]));
+      const manifest = JSON.parse(assets.get('q-manifest.json')!) as QwikManifest;
+      const sliceOf = (key: string) => {
+        const fileName = manifest.bundleGraphSlices!.files[key];
+        return fileName && JSON.parse(assets.get(fileName)!);
+      };
+      return { assets, manifest, sliceOf };
+    };
+
+    test("starts the base slice from the build's input only: root.js is a base root, and a segment chunk Rollup also marks as an entry isn't", async () => {
+      const { manifest } = await buildClient(true);
+
+      expect(manifest.bundleGraphSlices?.baseRoots).toEqual(['root.js']);
+    });
+
+    test('emits the one graph and no slices when no plugin turns them on: a build without the router gives bundle-graph.json alone', async () => {
+      const { assets, manifest } = await buildClient(false);
+
+      expect(manifest.bundleGraphSlices).toBeUndefined();
+      expect([...assets.keys()].filter((name) => name.endsWith('.json')).sort()).toEqual([
+        'assets/bundle-graph.json',
+        'q-manifest.json',
+      ]);
+    });
+
+    test("emits a base slice and one slice per route and layout, and lists them in the manifest: 'about/' and 'Layout' give three files in assets/bundle-graph/", async () => {
+      const { assets, manifest, sliceOf } = await buildClient(true);
+      const { base, files } = manifest.bundleGraphSlices!;
+
+      expect(Object.keys(files).sort()).toEqual(['Layout', 'about/']);
+      expect([...assets.keys()].filter((name) => name.includes('/bundle-graph/')).sort()).toEqual(
+        [base, files['about/'], files.Layout].sort()
+      );
+      expect(base).toMatch(/^assets\/bundle-graph\/[\w-]+\.json$/);
+      expect(sliceOf('about/')).toEqual(['about.js', 'about/', -1, 0]);
+    });
+
+    test('names a slice file by its content, so any route path fits a file name: a 200-character Japanese route gets a short name', async () => {
+      const longRoute = `docs/${'日本語'.repeat(66)}/`;
+      const { manifest, sliceOf } = await buildClient(true, {
+        [longRoute]: { dynamicImports: ['about.js'] },
+      });
+
+      expect(manifest.bundleGraphSlices!.files[longRoute]).toMatch(
+        /^assets\/bundle-graph\/[\w-]{1,20}\.json$/
+      );
+      expect(sliceOf(longRoute)).toEqual(['about.js', longRoute, -1, 0]);
+    });
+
+    test("gives routes that differ only by case their own files: 'About/' and 'about/' don't clash on a case-insensitive filesystem", async () => {
+      const { manifest } = await buildClient(true, {
+        'About/': { dynamicImports: ['about.js'] },
+        'about/': { dynamicImports: ['about.js'] },
+      });
+      const { files } = manifest.bundleGraphSlices!;
+
+      expect(files['About/'].toLowerCase()).not.toBe(files['about/'].toLowerCase());
+    });
+
+    test("changes a slice's URL when only the graph changes: about/ importing layout.js too gets a new file", async () => {
+      const before = (await buildClient(true)).manifest.bundleGraphSlices!.files['about/'];
+      const after = (
+        await buildClient(true, { 'about/': { dynamicImports: ['about.js', 'layout.js'] } })
+      ).manifest.bundleGraphSlices!.files['about/'];
+
+      expect(after).not.toBe(before);
+    });
+  });
+
   test('generates a fresh sourcemap after manifest replacement', async () => {
     const plugin = await mockPlugin();
     await plugin.normalizeOptions({

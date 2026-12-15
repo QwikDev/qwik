@@ -19,6 +19,6 @@ export const rel =
     ? 'modulePreload'
     : 'preload';
 
-export const isJSRegex = /\.[mc]?js$/;
+export { isJSRegex } from '../shared/utils/graph-slices';
 
 export const yieldInterval = 10;

@@ -1,3 +1,9 @@
+import {
+  getReachableNames,
+  indexBundleGraph,
+  isJSRegex,
+  serializeGraphPart,
+} from '../../../qwik/src/core/shared/utils/graph-slices';
 import type { QwikBundle, QwikBundleGraph, QwikManifest } from '../types';
 
 const QRL_IMPORTS_MARKER = -1;
@@ -308,4 +314,28 @@ export function condenseImportGraph(graph: Record<string, QwikBundle>): Condense
   }
 
   return { componentOf, components, successors };
+}
+
+/** The part of a bundle graph its roots reach, in the same format and self-contained. */
+export function sliceBundleGraph(bundleGraph: QwikBundleGraph, roots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  return serializeGraphPart(bundleGraph, entries, getReachableNames(bundleGraph, entries, roots));
+}
+
+/**
+ * Splits a bundle graph into a base slice with what `baseRoots` reach, and one slice per route or
+ * layout key. Every page loads the base slice, so the others name its entries without repeating
+ * them. A name no slice holds is only in the whole graph.
+ */
+export function createBundleGraphSlices(bundleGraph: QwikBundleGraph, baseRoots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  const baseNames = getReachableNames(bundleGraph, entries, baseRoots);
+  const byKey: Record<string, QwikBundleGraph> = {};
+  for (const name of entries.keys()) {
+    if (!isJSRegex.test(name)) {
+      const keyNames = getReachableNames(bundleGraph, entries, [name]);
+      byKey[name] = serializeGraphPart(bundleGraph, entries, keyNames, baseNames);
+    }
+  }
+  return { base: serializeGraphPart(bundleGraph, entries, baseNames), byKey };
 }

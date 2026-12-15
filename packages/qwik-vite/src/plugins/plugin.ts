@@ -17,6 +17,7 @@ import type {
   Optimizer,
   OptimizerOptions,
   OptimizerSystem,
+  QwikBundleGraph,
   QwikManifest,
   SegmentAnalysis,
   ServerQwikManifest,
@@ -26,7 +27,11 @@ import type {
   TransformModulesOptions,
   TransformOutput,
 } from '../types';
-import { convertManifestToBundleGraph, type BundleGraphAdder } from './bundle-graph';
+import {
+  convertManifestToBundleGraph,
+  createBundleGraphSlices,
+  type BundleGraphAdder,
+} from './bundle-graph';
 import { createLinter, type QwikLinter } from './eslint-plugin';
 import {
   createServerOnlyImportError,
@@ -135,6 +140,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const parentIds = new Map<string, string>();
   const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
   const eagerModuleTests = new Set<(id: string) => boolean>();
+  let shouldSliceBundleGraph = false;
 
   let internalOptimizer: Optimizer | null = null;
   let linter: QwikLinter | undefined = undefined;
@@ -1392,6 +1398,7 @@ export const isDev = ${JSON.stringify(isDev)};
         core: manifest.core,
         eagerBundles: manifest.eagerBundles,
         bundleGraphAsset: manifest.bundleGraphAsset,
+        bundleGraphSlices: manifest.bundleGraphSlices,
         injections: manifest.injections,
         mapping: manifest.mapping,
         bundleGraph: manifest.bundleGraph,
@@ -1494,6 +1501,56 @@ export const isDev = ${JSON.stringify(isDev)};
     };
   };
 
+  const withoutExtension = (id: string) => id.replace(/\.[^./\\]+$/, '');
+
+  /** Whether a chunk comes from the build's own input, not a segment Rollup also counts as entry. */
+  const isBuildInput = (facadeModuleId: string | null | undefined) => {
+    if (!facadeModuleId) {
+      return false;
+    }
+    const path = getPath();
+    const inputs = Object.values(opts.input ?? {}).map((input) =>
+      withoutExtension(normalizePath(path.resolve(opts.rootDir, input)))
+    );
+    return inputs.includes(withoutExtension(normalizePath(facadeModuleId)));
+  };
+
+  /** Emits the graph's slices next to it, and returns their files and the base slice's roots. */
+  function emitBundleGraphSlices(
+    ctx: Rolldown.PluginContext,
+    manifest: QwikManifest,
+    bundleGraph: QwikBundleGraph,
+    bundleGraphPath: string,
+    entryBundles: string[]
+  ) {
+    const baseRoots = [manifest.core, ...(manifest.eagerBundles ?? []), ...entryBundles].filter(
+      (root): root is string => !!root
+    );
+    const folder = `${bundleGraphPath.slice(0, bundleGraphPath.lastIndexOf('/') + 1)}bundle-graph/`;
+    const sourceByFile = new Map<string, string>();
+    // Named by content: a route path may not fit a file name, and a changed slice gets a new URL
+    const emitSlice = (slice: QwikBundleGraph) => {
+      const source = JSON.stringify(slice);
+      const hash = hashCode(source);
+      let fileName = `${folder}${hash}.json`;
+      for (let n = 1; sourceByFile.has(fileName) && sourceByFile.get(fileName) !== source; n++) {
+        fileName = `${folder}${hash}-${n}.json`;
+      }
+      if (!sourceByFile.has(fileName)) {
+        sourceByFile.set(fileName, source);
+        ctx.emitFile({ type: 'asset', fileName, source });
+      }
+      return fileName;
+    };
+    const { base, byKey } = createBundleGraphSlices(bundleGraph, baseRoots);
+    const files: Record<string, string> = {};
+    for (const [key, slice] of Object.entries(byKey)) {
+      files[key] = emitSlice(slice);
+    }
+    // SSR leaves the base slice's entries out of the graph it inlines
+    return { base: emitSlice(base), files, baseRoots };
+  }
+
   async function generateManifest(
     ctx: Rolldown.PluginContext,
     rollupBundle: Rolldown.OutputBundle,
@@ -1535,6 +1592,18 @@ export const isDev = ${JSON.stringify(isDev)};
       name: 'bundle-graph.json',
       size: bundleGraph.length,
     };
+    if (shouldSliceBundleGraph) {
+      const entryBundles = Object.values(rollupBundle)
+        .filter((output) => output.type === 'chunk' && isBuildInput(output.facadeModuleId))
+        .map((output) => outputAnalyzer.canonPath(output.fileName));
+      manifest.bundleGraphSlices = emitBundleGraphSlices(
+        ctx,
+        manifest,
+        bundleGraph,
+        bgPath,
+        entryBundles
+      );
+    }
 
     const manifestStr = JSON.stringify(manifest, null, '\t');
     ctx.emitFile({
@@ -1573,6 +1642,9 @@ export const isDev = ${JSON.stringify(isDev)};
     resolveId,
     segmentCallbacks,
     eagerModuleTests,
+    enableBundleGraphSlices: () => {
+      shouldSliceBundleGraph = true;
+    },
     transform,
     validateSource,
     setSourceMapSupport,

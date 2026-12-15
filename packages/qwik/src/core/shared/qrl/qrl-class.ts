@@ -156,7 +156,8 @@ export class LazyRef<TYPE = unknown> {
 
     /** Preload the chunk at a lower priority when we create the QRL. */
     if (isBrowser && $chunk$) {
-      requestPreload($chunk$, 0.8);
+      // Removing the initial page can deserialize its QRLs during navigation.
+      requestPreload($chunk$, 0.8, false, !!this.$container$);
     }
   }
 

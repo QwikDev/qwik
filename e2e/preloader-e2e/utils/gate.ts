@@ -21,13 +21,15 @@ export type RoundTrip = {
 
 export type PreloaderLink = { href: string; speculative: boolean };
 
+type Preload = typeof import('@qwik.dev/core/internal')._requestPreload;
+
 type PreloaderWindow = Window & {
   __preloaderLinks?: PreloaderLink[];
   __speculativeInFlight?: number;
   __maxSpeculativeInFlight?: number;
   __preloadHints?: PreloadHint[];
   /** Qwik's own hint queue (preloader/bridge.ts), not a test hook. */
-  qPreloadQueue?: [item: string | string[], priority?: number, isPageToRender?: boolean][];
+  qPreloadQueue?: Parameters<Preload>[];
 };
 
 export type PreloadHint = {
@@ -40,24 +42,23 @@ export const recordPreloadHints = (page: Page) =>
   page.addInitScript(() => {
     const win = window as PreloaderWindow;
     const hints: PreloadHint[] = (win.__preloadHints = []);
-    let preload:
-      | ((item: string | string[], priority?: number, isPageToRender?: boolean) => void)
-      | undefined;
+    let preload: Preload | undefined;
+    const record = ([item, priority, isPageToRender]: Parameters<Preload>) => {
+      if (item !== null) {
+        hints.push({ item, priority, isPageToRender });
+      }
+    };
     Object.defineProperty(win, 'qPreload', {
       configurable: true,
       get: () =>
         preload &&
-        ((item: string | string[], priority?: number, isPageToRender?: boolean) => {
-          hints.push({ item, priority, isPageToRender });
-          preload!(item, priority, isPageToRender);
+        ((...args: Parameters<Preload>) => {
+          record(args);
+          preload!(...args);
         }),
       set: (value) => {
         // The preloader drains the hints queued before it loaded without calling the getter
-        if (win.qPreloadQueue) {
-          for (const [item, priority, isPageToRender] of win.qPreloadQueue) {
-            hints.push({ item, priority, isPageToRender });
-          }
-        }
+        win.qPreloadQueue?.forEach(record);
         preload = value;
       },
     });
@@ -74,7 +75,7 @@ export const chunksHintedAtHighestPriority = (page: Page) =>
       ...(win.__preloadHints ?? []),
       ...(win.qPreloadQueue ?? []).map(([item, priority]) => ({ item, priority })),
     ];
-    return hints.filter((hint) => hint.priority === 1).flatMap((hint) => hint.item);
+    return hints.filter((hint) => hint.priority === 1).flatMap((hint) => hint.item ?? []);
   });
 
 export const recordSpeculativePreloads = (page: Page, preloaderFile = getManifest().preloader!) =>

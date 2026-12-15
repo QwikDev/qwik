@@ -54,6 +54,7 @@ import {
   _getContextContainer,
   _getDomContainer,
   _hasStoreEffects,
+  _requestPreload,
   _waitOn,
   _waitUntilRendered,
   forceStoreEffects,
@@ -62,7 +63,7 @@ import {
   type ClientContainer,
   type ValueOrPromise,
 } from '@qwik.dev/core/internal';
-import { clientNavigate } from './client-navigate';
+import { clientNavigate, LEFT_PAGE_PRIORITY } from './client-navigate';
 import { Q_ROUTE } from './constants';
 import { prefetchRoute } from './prefetch-route';
 import {
@@ -133,8 +134,6 @@ import {
   startViewTransition,
   type ViewTransition,
 } from './view-transition';
-
-const LEFT_PAGE_PRIORITY = 0.6;
 
 declare const window: ClientSPAWindow;
 
@@ -636,6 +635,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const { type, dest, forceReload, replaceState } = navigation;
       let historyUpdated = false;
       if (isBrowser) {
+        _requestPreload(null);
         getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
       }
       if (isBrowser && type === 'link' && !forceReload) {

@@ -286,6 +286,58 @@ describe('speculative preloads', () => {
     expect(linkNames(document)).toEqual(['a.js', 'b.js', 'c.js']);
   });
 
+  test('navigation drops pending speculation but keeps urgent and new page hints', async () => {
+    const { document, preload, deliverGraph } = await preloadBeforeGraph();
+    preload('old.js', 0.9);
+    preload('urgent.js', 1);
+    preload(null);
+    preload('next/', 1, true);
+    preload('fresh.js', 0.5);
+    await deliverGraph(['old.js', 'urgent.js', 'next/', 'fresh.js']);
+    expect(linkNames(document)).toEqual(['urgent.js']);
+    loadLinks(document);
+    vi.runAllTimers();
+    expect(linkNames(document)).toEqual(['fresh.js']);
+  });
+
+  test('reading old QRLs during navigation does not revive queued speculation', async () => {
+    const { document, preload } = await preloadWithGraph(['old.js', 'back.js']);
+    preload('old.js', 0.8);
+    preload(null);
+    preload('old.js', 0.8, false, true);
+    preload('back.js', 0.6, true, true);
+    vi.runAllTimers();
+    expect(linkNames(document)).toEqual(['back.js']);
+  });
+
+  test('a weaker hint during navigation keeps the queued chunk and its imports', async () => {
+    const { document, preload } = await preloadWithGraph(['old.js', 2, 'dep.js', 'next.js']);
+    preload('old.js', 0.9);
+    preload(null);
+    preload('next.js', 1, true);
+    vi.runAllTimers();
+    expect(linkNames(document)).toEqual(['next.js']);
+    preload('old.js', 0.5);
+    vi.runAllTimers();
+    loadLinks(document);
+    vi.runAllTimers();
+    expect(linkNames(document).sort()).toEqual(['dep.js', 'old.js']);
+  });
+
+  test('the new page can hint a discarded chunk again at a lower priority', async () => {
+    const { document, preload } = await preloadWithGraph(['old.js', 'next.js']);
+    preload('old.js', 0.9);
+    preload(null);
+    preload('next.js', 1, true);
+    vi.runAllTimers();
+    loadLinks(document);
+    vi.runAllTimers();
+    expect(linkNames(document)).toEqual([]);
+    preload('old.js', 0.5);
+    vi.runAllTimers();
+    expect(linkNames(document)).toEqual(['old.js']);
+  });
+
   test('holds speculative preloads while a highest priority bundle is loading', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {

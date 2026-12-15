@@ -34,8 +34,12 @@ type AdjustmentFrame = {
 
 const adjustmentStack: AdjustmentFrame[] = [];
 let hintCount = 0;
+let navigationHint = 0;
 
 const isHighestPriority = (bundle: BundleImport) => bundle.$priority$ >= 0.99;
+
+const isStale = (bundle: BundleImport) =>
+  bundle.$hintOrder$ < navigationHint && !isHighestPriority(bundle);
 
 // Read live: a speculative preload may since have been requested at priority 1
 const isHighestPriorityInFlight = () => {
@@ -85,7 +89,11 @@ function trigger() {
         !isHighestPriorityInFlight())
     ) {
       queue.shift();
-      preloadOne(bundle);
+      if (isStale(bundle)) {
+        bundle.$state$ = BundleImportState_None;
+      } else {
+        preloadOne(bundle);
+      }
       if (performance.now() >= deadline) {
         shouldYield = true;
         break;
@@ -161,7 +169,14 @@ const processAdjustmentFrame = () => {
     return true;
   }
 
-  const previousPriority = bundle.$priority$;
+  let previousPriority = bundle.$priority$;
+  if (previousPriority && isStale(bundle) && frame.$hintOrder$ >= navigationHint) {
+    if (frame.$hintOrder$ === navigationHint) {
+      adjustmentStack.pop();
+      return false;
+    }
+    previousPriority = 0;
+  }
   const rank = getRank(bundle, frame);
   const isStronger = frame.$priority$ > previousPriority;
   const isBetterRanked = frame.$priority$ === previousPriority && rank < bundle.$rank$;
@@ -320,27 +335,27 @@ export const replayBundle = (bundle: BundleImport) => {
   }
 };
 
-export const handleBundle = (name: string, priority: number, isPageToRender?: boolean) => {
-  const bundle = getBundle(name);
-  if (bundle) {
-    enqueueAdjustment(bundle, priority, hintCount, isPageToRender);
-  }
-};
-
 const PAGE_PRIORITY = 0.6;
 
-export const preload = (item: string | string[], priority?: number, isPageToRender?: boolean) => {
+export const preload = (
+  item: string | string[] | null,
+  priority?: number,
+  isPageToRender?: boolean,
+  fromPreviousPage?: boolean
+) => {
   if (!item?.length) {
+    if (item === null) {
+      navigationHint = ++hintCount;
+    }
     return;
   }
-  const hintPriority = priority || PAGE_PRIORITY;
-  hintCount++;
-  if (Array.isArray(item)) {
-    for (let i = 0; i < item.length; i++) {
-      handleBundle(item[i], hintPriority, isPageToRender);
+  const order = fromPreviousPage && navigationHint ? navigationHint : ++hintCount;
+  const names = Array.isArray(item) ? item : [item];
+  for (let i = 0; i < names.length; i++) {
+    const bundle = getBundle(names[i]);
+    if (bundle) {
+      enqueueAdjustment(bundle, priority || PAGE_PRIORITY, order, isPageToRender);
     }
-  } else {
-    handleBundle(item, hintPriority, isPageToRender);
   }
   if (isBrowser) {
     scheduleAdjustments();

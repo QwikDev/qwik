@@ -729,7 +729,7 @@ test.describe('hover on a Link with prefetch off', () => {
 
 const SPECULATIVE_PRIORITY = 0.9;
 
-const navigateToTreeWithOldPageWorkQueued = async (page: Page) => {
+const openWithOldPageWorkQueued = async (page: Page) => {
   const oldPageChunks = OLD_PAGE_SOURCES.flatMap(chunkUrlsFrom);
   await page.addInitScript(
     ([bundles, priority]) => {
@@ -752,7 +752,11 @@ const navigateToTreeWithOldPageWorkQueued = async (page: Page) => {
   const preloaded = new Set(links.map((link) => link.href));
   const hintedButNotYetPreloaded = oldPageChunks.filter((url) => !preloaded.has(url));
   expect(hintedButNotYetPreloaded.length).toBeGreaterThan(0);
-  const linksBeforeTheClick = links.length;
+  return { gate, linksBeforeTheClick: links.length };
+};
+
+const navigateToTreeWithOldPageWorkQueued = async (page: Page) => {
+  const { gate, linksBeforeTheClick } = await openWithOldPageWorkQueued(page);
   await countRoundTrips(
     page,
     gate,
@@ -761,6 +765,26 @@ const navigateToTreeWithOldPageWorkQueued = async (page: Page) => {
   );
   return { gate, linksBeforeTheClick };
 };
+
+for (const click of ['modifier', 'same-page hash']) {
+  test(`a ${click} Link click keeps the current page's queued speculation`, async ({ page }) => {
+    const { gate, linksBeforeTheClick } = await openWithOldPageWorkQueued(page);
+    const link = treeLink(page, FROM.off);
+    if (click === 'same-page hash') {
+      await link.evaluate((a) => {
+        a.setAttribute('href', '#section');
+        a.setAttribute('data-q-route', location.pathname);
+      });
+    }
+    await link.click({ modifiers: click === 'modifier' ? ['ControlOrMeta'] : [] });
+    await waitForNetworkIdle(page, () => releaseAll(gate));
+    expect(new URL(page.url()).pathname).toBe(FROM.off.path);
+    const links = (await preloaderLinks(page)).slice(linksBeforeTheClick);
+    expect(
+      links.some((link) => link.speculative && chunkComesFrom(link.href, OLD_PAGE_SOURCES))
+    ).toBe(true);
+  });
+}
 
 test.describe('after a navigation', () => {
   test('the preloader keeps preloading speculatively', async ({ page }, testInfo) => {
@@ -778,10 +802,6 @@ test.describe('after a navigation', () => {
       .slice(linksBeforeTheClick)
       .filter((link) => link.speculative && chunkComesFrom(link.href, OLD_PAGE_SOURCES))
       .map((link) => link.href);
-    test.fail(
-      true,
-      "on main, the preloader keeps sending the old page's queue after a SPA navigation"
-    );
     expect(oldPagePreloads).toEqual([]);
   });
 });

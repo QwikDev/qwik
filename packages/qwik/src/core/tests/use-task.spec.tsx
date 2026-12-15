@@ -1391,4 +1391,78 @@ describe.each([
       vi.useRealTimers();
     }
   });
+
+  it('should hold back the component updates until its blocking task ends: the second click too', async () => {
+    (globalThis as any).finishTask = [] as (() => void)[];
+    const Counter = component$(() => {
+      const count = useSignal(0);
+      const double = useSignal(0);
+      useTask$(async ({ track }) => {
+        const n = track(count);
+        if (n > 0) {
+          await new Promise<void>((resolve) => (globalThis as any).finishTask.push(resolve));
+        }
+        double.value = n * 2;
+      });
+      return (
+        <button onClick$={() => count.value++}>
+          {count.value} x 2 = {double.value}
+        </button>
+      );
+    });
+
+    const { document, container } = await render(<Counter />, { debug });
+    const button = document.querySelector('button')!;
+    const click = () => trigger(document.body, 'button', 'click', {}, { waitForIdle: false });
+    const finishTask = () => (globalThis as any).finishTask.shift()();
+
+    await click();
+    await delay(10);
+    expect(button.textContent).toBe('0 x 2 = 0');
+    finishTask();
+    await waitForDrain(container);
+    expect(button.textContent).toBe('1 x 2 = 2');
+
+    await click();
+    await delay(10);
+    expect(button.textContent).toBe('1 x 2 = 2');
+    finishTask();
+    await waitForDrain(container);
+    expect(button.textContent).toBe('2 x 2 = 4');
+  });
+
+  it('should hold back updates when another signal queued the binding first', async () => {
+    (globalThis as any).finishTask = [] as (() => void)[];
+    const Counter = component$(() => {
+      const count = useSignal(0);
+      const other = useSignal(0);
+      const double = useSignal(0);
+      useTask$(async ({ track }) => {
+        const n = track(count);
+        if (n > 0) {
+          await new Promise<void>((resolve) => (globalThis as any).finishTask.push(resolve));
+        }
+        double.value = n * 2;
+      });
+      return (
+        <button
+          onClick$={() => {
+            other.value++;
+            count.value++;
+          }}
+        >
+          {count.value} {other.value} = {double.value}
+        </button>
+      );
+    });
+
+    const { document, container } = await render(<Counter />, { debug });
+    const button = document.querySelector('button')!;
+    await trigger(document.body, 'button', 'click', {}, { waitForIdle: false });
+    await delay(10);
+    expect(button.textContent).toBe('0 0 = 0');
+    (globalThis as any).finishTask.shift()();
+    await waitForDrain(container);
+    expect(button.textContent).toBe('1 1 = 2');
+  });
 });

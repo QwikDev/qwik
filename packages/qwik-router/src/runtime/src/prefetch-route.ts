@@ -46,7 +46,10 @@ export function fetchRouteData(url: URL, manifestHash: string | undefined, signa
       redirect: 'manual',
       headers: { accept: 'application/json' },
     }).then(
-      (response) => (response.ok ? response.json().catch(() => 'reload') : 'reload'),
+      (response) =>
+        response.ok
+          ? response.json().catch((e) => (e?.name === 'SyntaxError' ? 'reload' : { e }))
+          : 'reload',
       (e) => ({ e })
     );
     if (!signal) {

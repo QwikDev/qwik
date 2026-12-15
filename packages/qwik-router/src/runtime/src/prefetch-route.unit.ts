@@ -58,6 +58,15 @@ describe('fetchRouteData', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([new TypeError('offline'), new DOMException('cancelled', 'AbortError')])(
+    'reports $name while reading the route check body',
+    async (error) => {
+      const body = new ReadableStream({ start: (controller) => controller.error(error) });
+      vi.stubGlobal('fetch', async () => new Response(body));
+      expect(await fetchRouteCheck(url, new AbortController().signal)).toEqual({ e: error });
+    }
+  );
+
   it.each(['success', 'failure'])('asks again when a hover ends in %s', async (outcome) => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ p: '/orders/' }));
     const error = new Error('offline');

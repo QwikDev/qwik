@@ -330,9 +330,9 @@ A handler, a task and a component's diff run only once the logic they can reach 
   of `rootOf`, which keeps a big server-written store's first click cheap. Add a new type to
   `PLAIN_DATA_TYPES` only when its value can't hold code or a reference by itself.
 - This is safe because only a render can hand on logic with no code: the search after every
-  `component$` render, before its diff, covers what the component holds and the computeds it made
-  (`computedsMadeBy`, noted in `ownedByRenderingComponent`). An inline component runs no search,
-  and a computed a timer makes is not covered.
+  render, before its diff, covers what the component holds and the computeds it made
+  (`computedsMadeBy`, noted in `ownedByRenderingComponent`). A computed a timer makes is not
+  covered.
 - Only computeds and serializer signals are read synchronously; the wait covers the computed loads
   a run's own restores start, gathered by `collectComputedLoads` (`shared/serdes/loading-holder.ts`).
   Waiting on every load in flight instead held a Link click behind another click's chunk. Keep

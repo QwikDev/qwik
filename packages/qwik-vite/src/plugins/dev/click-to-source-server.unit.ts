@@ -116,8 +116,12 @@ describe('getClickToSourceServer', () => {
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body).toBe('opening in editor');
-    expect(launchEditor).toHaveBeenCalledWith(`${path.resolve(rootFile)}:2:33`);
+    expect(res.body).toBe('editor launch requested');
+    expect(launchEditor).toHaveBeenCalledWith(
+      `${path.resolve(rootFile)}:2:33`,
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test('opens repeated clicks on the same component without Vite transform caching', async () => {
@@ -166,7 +170,69 @@ describe('getClickToSourceServer', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(launchEditor).toHaveBeenCalledWith(path.resolve(rootFile));
+    expect(launchEditor).toHaveBeenCalledWith(
+      path.resolve(rootFile),
+      undefined,
+      expect.any(Function)
+    );
+  });
+
+  test('disambiguates filenames ending with a numeric colon suffix for launch-editor parsing', async () => {
+    const posixRoot = '/app';
+    const posixSrc = '/app/src';
+    const colonFile = '/app/src/notes:12';
+    const launchEditor = vi.fn();
+    const mockedSys = {
+      os: 'linux',
+      dynamicImport: async (id: string) => {
+        if (id === 'node:path') {
+          return path.posix;
+        }
+        if (id === 'node:fs') {
+          return {
+            existsSync: (p: string) => p === colonFile,
+            statSync: () => ({ isFile: () => true }),
+            realpathSync: (p: string) => p,
+          };
+        }
+        return import(id);
+      },
+    } as any;
+    const handler = getClickToSourceServer(
+      { config: { root: posixRoot, base: '/' } } as any,
+      mockedSys,
+      posixRoot,
+      posixSrc,
+      { launchEditor, throttleMs: 0 }
+    );
+
+    const noLocRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/notes:12?editor', headers: sameOriginHeaders } as any,
+      noLocRes as any,
+      vi.fn()
+    );
+    expect(noLocRes.statusCode).toBe(200);
+    expect(launchEditor).toHaveBeenNthCalledWith(
+      1,
+      '/app/src/notes:12:1:1',
+      undefined,
+      expect.any(Function)
+    );
+
+    const lineOnlyRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/notes:12?editor:5', headers: sameOriginHeaders } as any,
+      lineOnlyRes as any,
+      vi.fn()
+    );
+    expect(lineOnlyRes.statusCode).toBe(200);
+    expect(launchEditor).toHaveBeenNthCalledWith(
+      2,
+      '/app/src/notes:12:5:1',
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test('strips custom Vite base and decodes percent-encoded filenames', async () => {
@@ -192,7 +258,11 @@ describe('getClickToSourceServer', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(launchEditor).toHaveBeenCalledWith(`${path.resolve(spaceFile)}:1:5`);
+    expect(launchEditor).toHaveBeenCalledWith(
+      `${path.resolve(spaceFile)}:1:5`,
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test('resolves /@fs/ workspace files allowed by server.fs.allow', async () => {
@@ -220,7 +290,11 @@ describe('getClickToSourceServer', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(launchEditor).toHaveBeenCalledWith(`${path.resolve(workspaceFile)}:1:10`);
+    expect(launchEditor).toHaveBeenCalledWith(
+      `${path.resolve(workspaceFile)}:1:10`,
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test('rejects non-POST requests with 405 without serving source code', async () => {
@@ -303,7 +377,11 @@ describe('getClickToSourceServer', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(launchEditor).toHaveBeenCalledWith(`${path.resolve(rootFile)}:1:1`);
+    expect(launchEditor).toHaveBeenCalledWith(
+      `${path.resolve(rootFile)}:1:1`,
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test.each([
@@ -404,10 +482,10 @@ describe('getClickToSourceServer', () => {
     expect(launchEditor).not.toHaveBeenCalled();
   });
 
-  test('throttles duplicate launchEditor calls within throttleMs and allows opening again afterward', async () => {
+  test('throttles duplicate launches per target while allowing different targets immediately', async () => {
     vi.useFakeTimers();
     try {
-      const { rootDir, srcDir, rootFile } = createFixture();
+      const { rootDir, srcDir, rootFile, spaceFile } = createFixture();
       const launchEditor = vi.fn();
       const handler = getClickToSourceServer(
         { config: { root: rootDir, base: '/' } } as any,
@@ -417,26 +495,60 @@ describe('getClickToSourceServer', () => {
         { launchEditor, throttleMs: 500 }
       );
 
+      const firstRes = createRes();
       await handler(
         { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
-        createRes() as any,
+        firstRes as any,
         vi.fn()
       );
+      expect(firstRes.statusCode).toBe(200);
+      expect(firstRes.body).toBe('editor launch requested');
+
+      // Duplicate click on the same target within throttleMs is suppressed with a distinct status.
+      const dupRes = createRes();
       await handler(
         { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
-        createRes() as any,
+        dupRes as any,
         vi.fn()
       );
+      expect(dupRes.statusCode).toBe(204);
+      expect(dupRes.body).toBeUndefined();
       expect(launchEditor).toHaveBeenCalledTimes(1);
 
-      vi.advanceTimersByTime(500);
+      // Clicking a different target (different file or different location) within throttleMs still launches.
+      const otherFileRes = createRes();
       await handler(
-        { method: 'POST', url: '/src/root.tsx?editor:2:3', headers: sameOriginHeaders } as any,
-        createRes() as any,
+        {
+          method: 'POST',
+          url: '/src/my%20component.tsx?editor:1:1',
+          headers: sameOriginHeaders,
+        } as any,
+        otherFileRes as any,
         vi.fn()
       );
+      expect(otherFileRes.statusCode).toBe(200);
       expect(launchEditor).toHaveBeenCalledTimes(2);
-      expect(launchEditor).toHaveBeenLastCalledWith(`${path.resolve(rootFile)}:2:3`);
+      expect(launchEditor).toHaveBeenLastCalledWith(
+        `${path.resolve(spaceFile)}:1:1`,
+        undefined,
+        expect.any(Function)
+      );
+
+      // After throttleMs elapses, the original target can be opened again.
+      vi.advanceTimersByTime(500);
+      const retryRes = createRes();
+      await handler(
+        { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
+        retryRes as any,
+        vi.fn()
+      );
+      expect(retryRes.statusCode).toBe(200);
+      expect(launchEditor).toHaveBeenCalledTimes(3);
+      expect(launchEditor).toHaveBeenLastCalledWith(
+        `${path.resolve(rootFile)}:1:1`,
+        undefined,
+        expect.any(Function)
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -465,6 +577,7 @@ describe('getClickToSourceServer', () => {
       vi.fn()
     );
     expect(firstRes.statusCode).toBe(500);
+    expect(firstRes.body).toBe('failed to launch editor');
 
     // Immediate retry succeeds because the failed attempt cleared the throttle.
     const secondRes = createRes();
@@ -475,7 +588,55 @@ describe('getClickToSourceServer', () => {
     );
     expect(secondRes.statusCode).toBe(200);
     expect(launchEditor).toHaveBeenCalledTimes(2);
-    expect(launchEditor).toHaveBeenLastCalledWith(`${path.resolve(rootFile)}:1:1`);
+    expect(launchEditor).toHaveBeenLastCalledWith(
+      `${path.resolve(rootFile)}:1:1`,
+      undefined,
+      expect.any(Function)
+    );
+  });
+
+  test('returns 500 and clears throttle when launchEditor reports immediate failure via error callback', async () => {
+    const { rootDir, srcDir, rootFile } = createFixture();
+    const launchEditor = vi
+      .fn()
+      .mockImplementationOnce(
+        (file: string, _editor?: string, onError?: (f: string, msg?: string | null) => void) => {
+          // Simulates launch-editor invoking onErrorCallback(fileName, null) when no editor is detected.
+          onError?.(file, null);
+        }
+      )
+      .mockImplementationOnce(() => {});
+    const handler = getClickToSourceServer(
+      { config: { root: rootDir, base: '/' } } as any,
+      sys,
+      rootDir,
+      srcDir,
+      { launchEditor, throttleMs: 500 }
+    );
+
+    const firstRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
+      firstRes as any,
+      vi.fn()
+    );
+    expect(firstRes.statusCode).toBe(500);
+    expect(firstRes.body).toBe('failed to launch editor');
+
+    const secondRes = createRes();
+    await handler(
+      { method: 'POST', url: '/src/root.tsx?editor:1:1', headers: sameOriginHeaders } as any,
+      secondRes as any,
+      vi.fn()
+    );
+    expect(secondRes.statusCode).toBe(200);
+    expect(secondRes.body).toBe('editor launch requested');
+    expect(launchEditor).toHaveBeenCalledTimes(2);
+    expect(launchEditor).toHaveBeenLastCalledWith(
+      `${path.resolve(rootFile)}:1:1`,
+      undefined,
+      expect.any(Function)
+    );
   });
 
   test('rejects path traversal and files outside allowed roots with 403', async () => {
@@ -569,7 +730,7 @@ describe('getClickToSourceServer', () => {
       });
       expect(res.status).toBe(200);
       expect(res.headers.get('cache-control')).toBe('no-store');
-      expect(await res.text()).toBe('opening in editor');
+      expect(await res.text()).toBe('editor launch requested');
       expect(mockedLaunchEditor).toHaveBeenCalledTimes(1);
       expect(mockedLaunchEditor).toHaveBeenCalledWith(
         `${path.resolve(rootFile)}:1:29`,

@@ -5,7 +5,11 @@ import { isWin } from '../vite-utils';
 const EDITOR_QUERY_RE = /^(.*)\?editor(?::(\d+)(?::(\d+))?)?$/;
 
 export interface ClickToSourceServerOptions {
-  launchEditor?: (file: string) => void;
+  launchEditor?: (
+    file: string,
+    specifiedEditor?: string,
+    onErrorCallback?: (fileName: string, errorMessage?: string | null) => void
+  ) => void;
   throttleMs?: number;
 }
 
@@ -175,7 +179,7 @@ export const getClickToSourceServer = (
   srcDir: string | null | undefined,
   options?: ClickToSourceServerOptions
 ): Connect.NextHandleFunction => {
-  let doNotEdit = false;
+  const throttledTargets = new Map<string, ReturnType<typeof setTimeout>>();
   const throttleMs = options?.throttleMs ?? 500;
   const caseInsensitive = isWin(sys.os);
 
@@ -280,42 +284,70 @@ export const getClickToSourceServer = (
         }
       }
 
-      const location = line ? (col ? `:${line}:${col}` : `:${line}`) : '';
+      const hasNumericColonSuffix = /:\d+$/.test(resolvedFile);
+      const location =
+        line || hasNumericColonSuffix
+          ? col || hasNumericColonSuffix
+            ? `:${line ?? '1'}:${col ?? '1'}`
+            : `:${line}`
+          : '';
       const target = `${resolvedFile}${location}`;
+      const throttleKey = normalizeForContainment(target, caseInsensitive);
 
-      if (!doNotEdit) {
-        let throttleTimer: ReturnType<typeof setTimeout> | undefined;
-        if (throttleMs > 0) {
-          doNotEdit = true;
-          throttleTimer = setTimeout(() => (doNotEdit = false), throttleMs);
+      if (throttledTargets.has(throttleKey)) {
+        res.statusCode = 204;
+        res.end();
+        return;
+      }
+
+      const clearThrottle = () => {
+        const timer = throttledTargets.get(throttleKey);
+        if (timer) {
+          clearTimeout(timer);
+          throttledTargets.delete(throttleKey);
         }
-        try {
-          console.warn(`Opening in editor: ${target}`);
-          if (options?.launchEditor) {
-            options.launchEditor(target);
-          } else {
-            const launchEditor = (await import('launch-editor')).default;
-            launchEditor(target, undefined, (_file: string, errorMessage?: string) => {
-              if (errorMessage) {
-                console.error(`Failed to open editor: ${errorMessage}`);
-              }
-            });
-          }
-        } catch (e: any) {
-          if (throttleTimer) {
-            clearTimeout(throttleTimer);
-          }
-          doNotEdit = false;
-          console.error(`Failed to open editor: ${e?.message ?? e}`);
-          res.statusCode = 500;
-          res.end();
-          return;
-        }
+      };
+
+      if (throttleMs > 0) {
+        const timer = setTimeout(() => {
+          throttledTargets.delete(throttleKey);
+        }, throttleMs);
+        timer.unref?.();
+        throttledTargets.set(throttleKey, timer);
+      }
+
+      let launchFailed = false;
+      const onLaunchError = (_file: string, errorMessage?: string | null) => {
+        launchFailed = true;
+        clearThrottle();
+        console.error(
+          `Failed to open editor: ${errorMessage || 'could not detect or launch an editor'}`
+        );
+      };
+
+      try {
+        console.warn(`Opening in editor: ${target}`);
+        const launchEditor = options?.launchEditor ?? (await import('launch-editor')).default;
+        launchEditor(target, undefined, onLaunchError);
+      } catch (e: any) {
+        clearThrottle();
+        console.error(`Failed to open editor: ${e?.message ?? e}`);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'text/plain');
+        res.end('failed to launch editor');
+        return;
+      }
+
+      if (launchFailed) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'text/plain');
+        res.end('failed to launch editor');
+        return;
       }
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/plain');
-      res.end('opening in editor');
+      res.end('editor launch requested');
     } catch (e: any) {
       console.error(`Failed to open editor: ${e?.message ?? e}`);
       res.statusCode = 500;

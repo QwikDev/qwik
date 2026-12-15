@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { createDocument } from '@qwik.dev/core/testing';
 import { describe, expect, test, vi } from 'vitest';
+import { getClickToSourceServer } from './click-to-source-server';
 
 const scriptSource = readFileSync(new URL('./click-to-component.js', import.meta.url), 'utf-8');
 
@@ -294,7 +297,7 @@ describe('click-to-component client script', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  test('encodes #, ?, and bare % in paths without double-encoding existing percent escapes', () => {
+  test('encodes spaces, #, ?, and literal % sequences so percent-escaped filenames survive decoding', () => {
     const { dispatch, fetchSpy, createInspectTarget } = mountClickToComponent();
 
     dispatch('click', {
@@ -302,10 +305,83 @@ describe('click-to-component client script', () => {
       altKey: true,
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith('/src/100%25 %231%3Fv=2 my%20comp.tsx?editor:8:2', {
+    expect(fetchSpy).toHaveBeenCalledWith('/src/100%25%20%231%3Fv=2%20my%2520comp.tsx?editor:8:2', {
       method: 'POST',
       cache: 'no-cache',
     });
+  });
+
+  test('round-trips both my%20component.tsx and my component.tsx with getClickToSourceServer', async () => {
+    const workDir = mkdtempSync(path.join(os.tmpdir(), 'qwik-click-roundtrip-'));
+    try {
+      const rootDir = path.join(workDir, 'app');
+      const srcDir = path.join(rootDir, 'src');
+      mkdirSync(srcDir, { recursive: true });
+      const spaceFile = path.join(srcDir, 'my component.tsx');
+      const literalPercentFile = path.join(srcDir, 'my%20component.tsx');
+      writeFileSync(spaceFile, 'export const Space = () => <div />;\n');
+      writeFileSync(literalPercentFile, 'export const Percent = () => <div />;\n');
+
+      const launchEditor = vi.fn();
+      const handler = getClickToSourceServer(
+        { config: { root: rootDir, base: '/dev%20tools/' } } as any,
+        { os: process.platform, dynamicImport: (id: string) => import(id) } as any,
+        rootDir,
+        srcDir,
+        { launchEditor, throttleMs: 0 }
+      );
+
+      const { dispatch, fetchSpy, createInspectTarget } = mountClickToComponent({
+        base: '/dev%20tools',
+      });
+      dispatch('click', {
+        target: createInspectTarget('/src/my%20component.tsx:2:4'),
+        altKey: true,
+      });
+      dispatch('click', {
+        target: createInspectTarget('/src/my component.tsx:3:5'),
+        altKey: true,
+      });
+
+      const urls = fetchSpy.mock.calls.map(([url]) => url as string);
+      expect(urls).toEqual([
+        '/dev%20tools/src/my%2520component.tsx?editor:2:4',
+        '/dev%20tools/src/my%20component.tsx?editor:3:5',
+      ]);
+
+      for (const url of urls) {
+        const res = {
+          statusCode: 200,
+          setHeader: vi.fn(),
+          end: vi.fn(),
+        };
+        await handler(
+          {
+            method: 'POST',
+            url,
+            headers: { host: 'localhost:5173', origin: 'http://localhost:5173' },
+          } as any,
+          res as any,
+          vi.fn()
+        );
+        expect(res.statusCode).toBe(200);
+      }
+
+      expect(launchEditor).toHaveBeenNthCalledWith(
+        1,
+        `${path.resolve(literalPercentFile)}:2:4`,
+        undefined,
+        expect.any(Function)
+      );
+      expect(launchEditor).toHaveBeenNthCalledWith(
+        2,
+        `${path.resolve(spaceFile)}:3:5`,
+        undefined,
+        expect.any(Function)
+      );
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 
   test('keeps non-modifier pressedKeys intact when clicking an element without data-qwik-inspector', () => {

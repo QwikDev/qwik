@@ -108,8 +108,7 @@ if (typeof document !== 'undefined') {
                 : rawPath.startsWith('/')
                   ? rawPath
                   : `/${rawPath}`;
-              const encodedPath = normalizedPath
-                .replace(/%(?![0-9a-fA-F]{2})/g, '%25')
+              const encodedPath = encodeURI(normalizedPath)
                 .replace(/#/g, '%23')
                 .replace(/\?/g, '%3F');
               fetch(`${base}${encodedPath}?editor${location || ''}`, {

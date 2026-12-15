@@ -3,7 +3,7 @@
  *
  * Their text is written by anyone, so the model gets no tools: it only returns labels as JSON, and
  * this script checks them against allowlists before applying them. The triage workflow runs it with
- * a Qwik Triage app token (Issues write, Pull requests read) as GH_TOKEN, and ANTHROPIC_API_KEY.
+ * a Qwik Triage app token (Issues write, Pull requests write) as GH_TOKEN, and ANTHROPIC_API_KEY.
  *
  * Usage: node scripts/triage.ts [--prs] [--number <n>] [--dry-run] [--limit <n>]
  */

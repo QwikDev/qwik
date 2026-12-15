@@ -80,12 +80,14 @@ problem, most important first. Maintainers keep trackers by hand: nothing adds t
 
 Open one, or change what it lists, only when the user asks.
 
-- Title: the problem, in plain words. Labels: `tracker`, its areas, and the priority of its most
-  urgent open issue.
+- Title: `Tracking(<what>): <the problem, in plain words>`, such as `Tracking(preloader): …`.
+- Labels: `tracker`, its areas, the priority of its most urgent open issue, and `v2 GA` when an open
+  issue on it carries that label.
 - First paragraph: what it lists, and the rule that decides whether an issue belongs.
 - Then `From most to least important:` and a numbered list, one issue per line: `1. #<n>`. GitHub
   shows its title and state. Before the reference, write the issue's `v2 GA`, `P1` or `P2` label
   when it has one: `1. [v2 GA] [P1] #<n>`.
+- A long list may be split into groups under bold names, each numbered from 1.
 - Add each issue as a sub-issue too, unless it already has a parent.
 - Start each listed issue's description with a line of its own: `tracked in #<tracker>`.
 
@@ -93,6 +95,6 @@ An issue goes on a tracker only when it fits that rule. When in doubt, leave it 
 no issue gets one first.
 
 When an issue you open or triage fits, propose its line and rank to the user, and add it on their
-yes. Keep a closed issue's line, and keep the labels on a line in step with the issue's. Delete the
-line of one that doesn't belong, without renumbering, with its `tracked in` line, and note where it
-went: `#<n> moved to #<m>: <why>`.
+yes. Keep a closed issue's line, and keep the labels on its line and on the tracker in step with the
+issues'. Delete the line of one that doesn't belong, without renumbering, with its `tracked in`
+line, and note where it went: `#<n> moved to #<m>: <why>`.

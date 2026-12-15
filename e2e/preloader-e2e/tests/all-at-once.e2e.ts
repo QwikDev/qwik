@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chunkComesFrom, chunkHoldsSegmentsFrom } from '../utils/app';
 import { expectRoundTrips } from '../utils/click-tests';
-import { CLICKABLE_ON_ALL_AT_ONCE, ROUND_TRIPS_ON_MAIN, type Fixture } from '../utils/fixtures';
+import { CLICKABLE_ON_ALL_AT_ONCE, ROUND_TRIP_PINS, type Fixture } from '../utils/fixtures';
 import {
   countRoundTrips,
   createGate,
@@ -63,7 +63,7 @@ test.describe('all at once', () => {
       report.push(
         `${fixture.id}\n${formatRoundTrips(roundTrips, { segmentsFrom: fixture.sources })}`
       );
-      expectRoundTrips(roundTrips, ROUND_TRIPS_ON_MAIN[fixture.id], `${fixture.id}: `);
+      expectRoundTrips(roundTrips, ROUND_TRIP_PINS[fixture.id], `${fixture.id}: `);
       await expectExpectedText(page, fixture);
     });
     await testInfo.attach('cold-clicks.txt', {

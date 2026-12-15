@@ -97,7 +97,7 @@ describe('_run', () => {
         flags: 0,
       },
     };
-    mockQrl = vi.fn();
+    mockQrl = Object.assign(vi.fn(), { resolved: true });
 
     vi.mocked(domContainer.getDomContainer).mockReturnValue(mockContainer);
     vi.mocked(useCore.newInvokeContextFromDOM).mockReturnValue(mockContext);
@@ -148,7 +148,7 @@ describe('_run', () => {
   });
 
   it('should get QRL from first capture', () => {
-    const mockQrlFromCaptures = vi.fn();
+    const mockQrlFromCaptures = Object.assign(vi.fn(), { resolved: true });
     vi.mocked(qrlClass.deserializeCaptureDeltas).mockReturnValue([mockQrlFromCaptures]);
 
     _run.call('captures', mockEvent, mockElement);
@@ -279,7 +279,7 @@ describe('runEventHandlerQRL', () => {
       $container$: mockContainer,
       $hostElement$: mockHostElement,
     };
-    mockQrl = vi.fn();
+    mockQrl = Object.assign(vi.fn(), { resolved: true });
 
     vi.mocked(domContainer.getDomContainer).mockReturnValue(mockContainer);
     vi.mocked(useCore.newInvokeContextFromDOM).mockReturnValue(mockContext);

@@ -3,9 +3,12 @@ import { StoreFlags } from '../../reactive-primitives/types';
 import { QError, qError } from '../error/error';
 import type { DeserializeContainer } from '../types';
 import { allocate } from './allocate';
-import { _constants, TypeIds } from './constants';
+import { _constants, Constants, isPlainDataType, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import { inflateRestored } from './inflate';
+import { ItemKind, type StateCursor } from './state-scan';
+import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
+import type { VNodeRefId } from '../../client/vnode-utils';
 
 /**
  * Codes of the binary state stream.
@@ -138,7 +141,7 @@ interface BinaryStateChunk {
   $end$: number;
 }
 
-export class BinaryStateReader {
+export class BinaryStateReader implements StateCursor {
   /** The state scripts received so far; together their units are one stream. */
   private $chunks$: BinaryStateChunk[] = [];
   /** The chunk that holds the current position: its text, offset correction and unit range. */
@@ -723,8 +726,10 @@ export class BinaryStateReader {
         // The root owns the value so that every reference resolves to one object.
         this.$pos$ = end;
         this.$skip$();
+        noteLeadToCode();
         return this.$getRoot$(container, sharedRoot);
       }
+      const leads = leadsToCodeSoFar();
       let value: unknown;
       if (code === BinaryCode.ArrayEnd) {
         const array: unknown[] = (value = Array(this.$openArray$()));
@@ -733,10 +738,15 @@ export class BinaryStateReader {
         }
         this.$restoreItems$(container, array);
       } else {
-        value = this.$restoreTyped$(container, code - BinaryCode.Type0, rootIndex);
+        const typeId = code - BinaryCode.Type0;
+        value = this.$restoreTyped$(container, typeId, rootIndex);
+        if (!isPlainDataType(typeId)) {
+          noteLeadToCode();
+        }
       }
-      if (isNested && this.$restoredByOffset$) {
-        this.$restoredByOffset$.set(end, value);
+      if (isNested) {
+        noteInlineValue(value, leads);
+        this.$restoredByOffset$?.set(end, value);
       }
       return value;
     }
@@ -757,6 +767,7 @@ export class BinaryStateReader {
       return -this.$uint$(code - BinaryCode.NegInt1 + 1);
     }
     if (code < BinaryCode.Shared1) {
+      noteLeadToCode();
       return this.$getRoot$(container, this.$uint$(code - BinaryCode.Root1 + 1));
     }
     throw qError(QError.serializeErrorNotImplemented, [code]);
@@ -868,5 +879,127 @@ export class BinaryStateReader {
     inflateRestored(container, store, TypeIds.Store, values);
     this.$seek$(start);
     return store;
+  }
+
+  $id$ = 0;
+  $type$ = TypeIds.Plain;
+  $count$ = 0;
+  $qrlText$ = '';
+  $host$: VNodeRefId | null = null;
+  private $scanResume$ = 0;
+  private $scanUnitsRead$ = 0;
+  private $isAtRoot$ = false;
+
+  $open$(rootId: number): boolean {
+    this.$scanResume$ = this.$pos$;
+    this.$scanUnitsRead$ = this.$unitsRead$;
+    this.$unitsRead$ = 0;
+    this.$seek$(this.$rootEnds$[rootId]);
+    this.$isAtRoot$ = true;
+    return true;
+  }
+
+  $close$(): void {
+    this.$unitsRead$ = this.$scanUnitsRead$;
+    this.$seek$(this.$scanResume$);
+  }
+
+  $skipItem$(): void {
+    this.$isAtRoot$ = false;
+    this.$skip$();
+  }
+
+  $next$(): ItemKind {
+    const end = this.$pos$;
+    const code = this.$unit$(end);
+    const isNested = !this.$isAtRoot$;
+    this.$isAtRoot$ = false;
+    if (code >= BinaryCode.ArrayEnd && code < BinaryCode.Num0) {
+      const sharedRoot = isNested ? this.$sharedRoot$(end) : -1;
+      if (sharedRoot !== -1) {
+        this.$skip$();
+        this.$id$ = sharedRoot;
+        return ItemKind.Root;
+      }
+      this.$pos$--;
+      if (code === BinaryCode.ArrayEnd) {
+        this.$count$ = this.$openArray$();
+        return ItemKind.Array;
+      }
+      return this.$nextTyped$(code - BinaryCode.Type0);
+    }
+    if (code >= BinaryCode.Root1 && code < BinaryCode.Shared1) {
+      this.$pos$--;
+      this.$id$ = this.$uint$(code - BinaryCode.Root1 + 1);
+      return ItemKind.Root;
+    }
+    this.$skip$();
+    return code === Constants.Colon ? ItemKind.Colon : ItemKind.Other;
+  }
+
+  private $nextTyped$(typeId: TypeIds): ItemKind {
+    const payloadCode = this.$unit$(this.$pos$);
+    if (payloadCode === BinaryCode.ArrayEnd && !isVNodeRef(typeId)) {
+      this.$pos$--;
+      this.$count$ = this.$openArray$();
+      this.$type$ = typeId;
+      return ItemKind.Typed;
+    }
+    if (isVNodeRef(typeId)) {
+      this.$host$ = this.$restore$(null!, -1, false) as VNodeRefId;
+      return ItemKind.Host;
+    }
+    if (
+      typeId === TypeIds.QRL &&
+      payloadCode >= BinaryCode.Str1 &&
+      payloadCode < BinaryCode.ArrayEnd
+    ) {
+      this.$pos$--;
+      this.$qrlText$ = this.$string$(payloadCode);
+      return ItemKind.Qrl;
+    }
+    if (typeId === TypeIds.ForwardRef) {
+      const ref = this.$restore$(null!, -1, false);
+      const rootId = typeof ref === 'number' ? Number(this.$forwardRefs$?.[ref]) : NaN;
+      if (rootId >= 0) {
+        this.$id$ = rootId;
+        return ItemKind.Root;
+      }
+      return ItemKind.Other;
+    }
+    this.$skip$();
+    return ItemKind.Other;
+  }
+
+  private $peekRoot$<T>(rootId: number, read: (code: number) => T): T {
+    const resume = this.$pos$;
+    const unitsRead = this.$unitsRead$;
+    try {
+      this.$seek$(this.$rootEnds$[rootId]);
+      return read(this.$unit$(this.$pos$));
+    } finally {
+      this.$unitsRead$ = unitsRead;
+      this.$seek$(resume);
+    }
+  }
+
+  $rootString$(rootId: number): string | null {
+    return this.$peekRoot$(rootId, (code) => {
+      if (code < BinaryCode.Str1 || code >= BinaryCode.ArrayEnd) {
+        return null;
+      }
+      this.$pos$--;
+      return this.$string$(code);
+    });
+  }
+
+  $rootHost$(rootId: number): unknown {
+    return this.$peekRoot$(rootId, (code) => {
+      if (!isVNodeRef(code - BinaryCode.Type0)) {
+        return null;
+      }
+      this.$pos$--;
+      return this.$restore$(null!, -1, false);
+    });
   }
 }

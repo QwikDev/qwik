@@ -1,9 +1,59 @@
 import { expect, test } from '@playwright/test';
 
+const streamLoader = async (url: string, marker: string) => {
+  const id = crypto.randomUUID();
+  const response = await fetch(`${url}?release=${id}`);
+  expect(response.ok).toBe(true);
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let before = '';
+  let html = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    html += value;
+    if (!before && html.includes(marker)) {
+      before = html;
+      const release = await fetch(new URL(`/__ooos-release/streamed-loader/${id}`, url), {
+        method: 'POST',
+      });
+      expect(release.ok).toBe(true);
+    }
+  }
+  expect(before).toContain(marker);
+  expect(before).not.toContain('streamed value');
+  expect(html).toContain('streamed value');
+  return { before, html };
+};
+
 test.describe('loaders', () => {
   test.describe('mpa', () => {
     test.use({ javaScriptEnabled: false });
     tests();
+
+    const streamed = '/qwikrouter-test/loaders/non-blocking-streamed/';
+
+    test('under <Pending> the fallback and following text arrive before the loader answers', async ({
+      baseURL,
+    }) => {
+      const { before } = await streamLoader(
+        `${baseURL}${streamed}under-pending/`,
+        'text after the loader'
+      );
+      expect(before).toContain('streamed fallback');
+    });
+
+    test('outside <Pending> the stream pauses at the loader until its value arrives', async ({
+      baseURL,
+    }) => {
+      const { before, html } = await streamLoader(
+        `${baseURL}${streamed}outside-pending/`,
+        'text before the loader'
+      );
+      expect(before).not.toContain('text after the loader');
+      expect(html.indexOf('text after the loader')).toBeGreaterThan(html.indexOf('streamed value'));
+    });
   });
 
   test.describe('spa', () => {

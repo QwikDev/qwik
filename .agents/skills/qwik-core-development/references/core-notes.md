@@ -355,6 +355,10 @@ Keep these invariants so both keep passing:
 - `src/web-worker/worker.shared.js` may import only what `QWIK_WORKER_CORE_CODE` in
   `packages/qwik-vite/src/plugins/worker-core.ts` re-exports; a new import there fails only in the
   `worker.e2e.ts` and adapters `worker.spec.ts` suites.
+- Code shared by core and `packages/qwik-vite` (bundled into `@qwik.dev/core/optimizer`) lives
+  under `src/core/shared/` or a `util` path: the `forbid-core` plugin in
+  `scripts/submodule-optimizer.ts` rejects any other `src/core/` import. Unit tests pass either
+  way; only `pnpm build.core.dev` catches it.
 - Keep `_captures` exported from core and both optimizers accepting `_captures[N]`: libraries
   already published against v2 betas read it from their own copy.
 - The server only calls functions registered by hash (`_regSymbol`), so that registry is the

@@ -83,6 +83,12 @@ export const Repl = component$((props: ReplProps) => {
   // Initialize the REPL instance
   useVisibleTask$(
     async () => {
+      const [entry] = performance.getEntriesByType('navigation');
+      // Only a page load gets the COOP/COEP headers the bundler needs; reload once.
+      if (!crossOriginIsolated && entry && new URL(entry.name).pathname !== location.pathname) {
+        location.reload();
+        return;
+      }
       (store as any).instance = noSerialize(new ReplInstance(store, input));
 
       const v = await resolveReplVersion(input.version);

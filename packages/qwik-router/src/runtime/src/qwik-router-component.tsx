@@ -30,7 +30,7 @@
  * update without navigation, the head is resolved in a separate Task that tracks the relevant
  * signals.
  */
-import { ensureSlash } from '../../utils/pathname';
+import { ensureSlash, toFetchPath } from '../../utils/pathname';
 import {
   $,
   component$,
@@ -78,7 +78,7 @@ import {
   RouteStateContext,
 } from './contexts';
 import { createDocumentHead, resolveHead } from './head';
-import { refreshLinkPrefetchObserver } from './link-prefetch';
+import { markCurrentPage, refreshLinkPrefetchObserver } from './link-prefetch';
 import { getRouterConfig } from './router-config';
 import { internalState, preventNav, REFRESH_HEAD, RUN_PENDING_ACTION } from './navigation-state';
 import { loadRoute } from './routing';
@@ -211,12 +211,12 @@ const ensureRouteInternal = (
 
 /**
  * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
- * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
- * `undefined` when the URL is not rewritten.
+ * server where it routes to. Returns the target pathname, `'reload'` if the server redirects or the
+ * URL is an endpoint, or `undefined` when the URL is not rewritten.
  */
 const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
   try {
-    const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
+    const response = await fetch(`${toFetchPath(url.pathname)}q-route.json${url.search}`, {
       redirect: 'manual',
       headers: { accept: 'application/json' },
     });
@@ -224,8 +224,8 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
       return 'reload';
     }
     if (response.ok) {
-      const { p } = await response.json();
-      return typeof p === 'string' ? p : undefined;
+      const { p, e } = await response.json();
+      return e ? 'reload' : typeof p === 'string' ? p : undefined;
     }
   } catch {
     // Fall back to rendering what the client matched.
@@ -508,6 +508,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         const url = new URL(window.location.href);
         current.dest = url;
         routeLocation.url = url;
+        window._qRouterUrl = url.href;
       }
 
       const lastDest = current.dest;
@@ -603,6 +604,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           const newUrl = new URL(dest.href);
           ensureRouteInternal(routeInternal, routeLocation).dest = newUrl;
           routeLocation.url = newUrl;
+          if (isBrowser) {
+            window._qRouterUrl = newUrl.href;
+          }
           const contentModules = contentInternal.untrackedValue;
           if (contentModules) {
             updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);
@@ -729,6 +733,32 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
       };
 
+      // A download or a 204 keeps this page, so leave it usable at its own URL.
+      const loadInBrowser = () => {
+        // Undo the loader state prepared for the other page before unload handlers read it.
+        const preparedNavCount = getClientRouteLoaders(routeLoaderCtx).navCount;
+        if (preparedNavCount !== undefined) {
+          restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
+        }
+        // As written: the server we hand it to may treat a trailing slash differently.
+        const href = new URL(navigation.dest, location.href).href;
+        if (navigation.historyUpdated) {
+          history.replaceState(history.state, '', prevUrl);
+        }
+        if (href === location.href) {
+          // Going back or refreshing at a #hash URL would only scroll.
+          location.reload();
+        } else if (navigation.historyUpdated || navigation.type === 'popstate') {
+          location.replace(href);
+        } else {
+          location.assign(href);
+        }
+        routeInternal.untrackedValue = { type: navType, dest: prevUrl };
+        routeLocation.isNavigating = false;
+        window._qRouterScrollEnabled = true;
+        navResolver.r?.();
+      };
+
       // ensure correct trailing slash
       if (trackUrl.pathname.endsWith('/')) {
         if (globalThis.__NO_TRAILING_SLASH__) {
@@ -755,12 +785,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           abandonAction();
           return;
         }
-        const preparedNavCount = getClientRouteLoaders(routeLoaderCtx).navCount;
-        if (preparedNavCount !== undefined) {
-          restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
-        }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
-        window.location.href = trackUrl.href;
+        loadInBrowser();
         return;
       }
       // Bail if a second nav() was fired while we were loading route modules.
@@ -789,7 +815,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (resolved === 'reload') {
           // With an action, skip the reload so the submission is not dropped; the action still runs.
           if (!action) {
-            window.location.href = trackUrl.href;
+            loadInBrowser();
             return;
           }
         } else if (resolved && resolved !== trackUrl.pathname) {
@@ -803,13 +829,17 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
               return;
             }
             console.error(`Could not load rewritten route ${resolved}, reloading:`, e);
-            window.location.href = trackUrl.href;
+            loadInBrowser();
             return;
           }
           if (internalState.navCount !== navCountBefore) {
             abandonAction();
             return;
           }
+        } else if (loadedRoute.$notFound$ && !action) {
+          // Only the server knows what else it serves here, such as static files or another app.
+          loadInBrowser();
+          return;
         }
       }
 
@@ -1090,7 +1120,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         const headUpdated = updateHead(nav.contentModules, nav.actionData, nav.navCount);
         contentInternal.trigger();
-        return (navigatePromise = Promise.all([_waitUntilRendered(container), headUpdated]).then(
+        const rendered = _waitUntilRendered(container).then(() => {
+          if (nav.navCount === internalState.navCount) {
+            window._qRouterUrl = trackUrl.href;
+          }
+        });
+        return (navigatePromise = Promise.all([rendered, headUpdated]).then(
           () => {
             if (nav.navCount === internalState.navCount) {
               commitRouteLoaders(loaderState, routeLoaderCtx, nav.navCount);
@@ -1157,6 +1192,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           if (nav.navCount !== internalState.navCount) {
             return;
           }
+          // A reused page's links only point at their new pages now.
+          markCurrentPage();
           routeLocation.isNavigating = false;
           navResolver.r?.();
         });
@@ -1377,6 +1414,10 @@ export interface ClientSPAWindow extends Window {
   _qRouterInitNavigate?: Navigate;
   /** @internal */
   _qRouterInitAnchors?: (event: MouseEvent) => void;
+  /** @internal */
+  _qRouterLinks?: boolean;
+  /** @internal The URL of the page shown, which the history entry may have moved past. */
+  _qRouterUrl?: string;
   /** @internal */
   _qRouterInitVisibility?: () => void;
   /** @internal */

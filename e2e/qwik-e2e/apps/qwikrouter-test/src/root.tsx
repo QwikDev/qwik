@@ -6,10 +6,11 @@ import { LogConsole } from '../../../log-console';
 import './global.css';
 
 export default component$(function Root() {
-  // Opt into view transitions via the initial URL so e2e can exercise both paths.
+  // Opt into view transitions and plain link interception via the initial URL for e2e.
   const url = useServerData<string>('url');
   const viewTransition = !!url && new URL(url).searchParams.has('viewtransition');
   useQwikRouter({ viewTransition });
+  const interceptLinks = !!url && new URL(url).searchParams.has('interceptlinks');
 
   return (
     <SomeProvider>
@@ -19,7 +20,7 @@ export default component$(function Root() {
       </head>
       <body>
         <LogConsole />
-        <RouterOutlet />
+        <RouterOutlet interceptLinks={interceptLinks} />
       </body>
     </SomeProvider>
   );

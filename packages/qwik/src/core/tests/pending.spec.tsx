@@ -854,6 +854,73 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     expect(html).toContain('qO(1)');
   });
 
+  const renderShellWhileSegmentIsBuffered = async (renderShared: () => JSXOutput) => {
+    let resolveSegment!: (value: JSXOutput) => void;
+    const segmentContent = new Promise<JSXOutput>((resolve) => {
+      resolveSegment = resolve;
+    });
+    let resolveSegmentTail!: (value: JSXOutput) => void;
+    const segmentTail = new Promise<JSXOutput>((resolve) => {
+      resolveSegmentTail = resolve;
+    });
+    let resolveShellTail!: (value: JSXOutput) => void;
+    const shellTail = new Promise<JSXOutput>((resolve) => {
+      resolveShellTail = resolve;
+    });
+    const Segment = component$(() => <>{segmentContent}</>);
+    const SegmentTail = component$(() => <>{segmentTail}</>);
+    const ShellTail = component$(() => <>{shellTail}</>);
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(
+      <main>
+        <Pending fallback$={() => <p>Waiting buffered segment</p>}>
+          <Segment />
+        </Pending>
+        <ShellTail />
+      </main>,
+      chunks
+    );
+
+    await vi.waitFor(() => expect(chunks.join('')).toContain('Waiting buffered segment'));
+    resolveSegment(
+      <>
+        {renderShared()}
+        <p>Segment after shared</p>
+        <SegmentTail />
+      </>
+    );
+    await delay(10);
+    resolveShellTail(renderShared());
+    await delay(10);
+    resolveSegmentTail(<span>Segment done</span>);
+    await renderPromise;
+
+    const segmentChunk = chunks.findIndex((chunk) => chunk.includes('qO(1)'));
+    return chunks.slice(0, segmentChunk).join('');
+  };
+
+  it('should register click for shell content while a segment with a click handler is buffered', async () => {
+    const Shared = component$(() => <button onClick$={() => {}}>Shared click</button>);
+
+    const shellHtml = await renderShellWhileSegmentIsBuffered(() => <Shared />);
+
+    expect(shellHtml).toContain('Shared click');
+    expect(shellHtml).toContain('"e:click"');
+  });
+
+  it('should write the scoped style for shell content while a segment with that style is buffered', async () => {
+    const Shared = component$(() => {
+      useStylesScoped$(OOOS_SCOPED_STYLE);
+      return <strong class="ooos-scoped">Shared style</strong>;
+    });
+
+    const shellHtml = await renderShellWhileSegmentIsBuffered(() => <Shared />);
+
+    expect(shellHtml).toContain('Shared style');
+    expect(shellHtml).toMatch(/<style q:style="[^"]+"/);
+  });
+
   it('should emit the out-of-order executor only once for multiple segments', async () => {
     let resolveFirst!: (value: JSXOutput) => void;
     let resolveSecond!: (value: JSXOutput) => void;

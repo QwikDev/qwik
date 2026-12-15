@@ -51,6 +51,7 @@ export const codeToText = (code: number, ...parts: any[]): string => {
       'Missing streaming object references for a late patch', // 40
       'Invalid serialized BigInt payload', // 41
       'Invalid serialized {{0}} payload', // 42
+      'A page translation replaced text that can not be updated', // 43
     ];
     let text = MAP[code] ?? '';
     if (parts.length) {
@@ -112,6 +113,7 @@ export const enum QError {
   missingStreamingObjectRefs = 40,
   invalidBigIntPayload = 41,
   invalidSerializedPayload = 42,
+  translatedTextLost = 43,
 }
 
 export const qError = (code: number, errorMessageArgs: any[] = []): Error => {

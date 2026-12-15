@@ -40,6 +40,7 @@ export default defineConfig({
         'show',
         'pendingBoundary',
         'catchBoundary',
+        'pageTranslation',
         // QWIK_BINARY_STATE=1 runs the suites on the binary state format.
         ...(process.env.QWIK_BINARY_STATE ? (['binaryState'] as const) : []),
       ],

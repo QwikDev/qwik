@@ -611,7 +611,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             return pending?.finished;
           }
           router.guard = undefined;
-          if (!prevents || prevents.some(Boolean)) {
+          if (signal.aborted || !prevents || prevents.some(Boolean)) {
             if (router.pending?.phase === 'redirecting') {
               noAnswer(router.pending, guardError);
             } else if (popstate) {
@@ -800,6 +800,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         noAnswer(pending);
         routeLocation.isNavigating = true;
       }
+      // Let the interrupted Back guard restore history.
+      router.guard?.controller.abort();
       const navCount = internalState.navCount;
       const isCurrent = () =>
         navCount === internalState.navCount && action === actionState.untrackedValue;

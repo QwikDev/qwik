@@ -749,22 +749,33 @@ test.describe('route loader redirects', () => {
     await expect(navigation).toHaveText('idle');
   });
 
-  const startGuardedRedirect = async (page: Page, mode = 'link') => {
-    await page.goto(base);
+  const startGuardedNavigation = async (page: Page, mode = 'link') => {
+    await page.goto(mode === 'Back' ? base + 'list/?sort=new' : base);
     await waitForQwikloader(page);
+    if (mode === 'Back') {
+      await page.locator('#loader-redirect-home-link').click();
+    }
     await page.locator('#loader-redirect-object-link').click();
     await expect(page.locator('#loader-redirect-value')).toHaveText('3 items, sorted by old');
     await page.locator('#loader-redirect-defer').click();
     await expect(page.locator('#loader-redirect-defer')).toHaveText('deferred');
-    await page.route(routeCheckOf(base + 'list/') + '?sort=other', (route) =>
-      route.fulfill({ json: { r: '?sort=new' } })
-    );
-    await page.locator('#loader-redirect-other-' + mode).click();
+    if (mode === 'Back') {
+      await page.evaluate(() => history.go(-2));
+    } else if (mode === 'direct') {
+      const link = page.getByRole('link', { name: 'New sort' });
+      await link.click();
+      await expect(link).toHaveAttribute('data-navigating', '');
+    } else {
+      await page.route(routeCheckOf(base + 'list/') + '?sort=other', (route) =>
+        route.fulfill({ json: { r: '?sort=new' } })
+      );
+      await page.locator('#loader-redirect-other-' + mode).click();
+    }
     await expect(page.locator('#loader-redirect-release-guard')).toBeEnabled();
   };
 
   test('keeps a redirect guard when nav(1) has no Forward entry', async ({ page }) => {
-    await startGuardedRedirect(page);
+    await startGuardedNavigation(page);
     await page.locator('#loader-redirect-settle').click();
     await expect(page.locator('#loader-redirect-completed')).toHaveText('1');
     const link = page.locator('#loader-redirect-other-link');
@@ -776,14 +787,16 @@ test.describe('route loader redirects', () => {
     await expect(page).toHaveURL(base + 'list/?sort=old');
   });
 
-  for (const mode of ['link', 'replace']) {
-    test(`saving cancels a deferred redirect after a ${mode} navigation`, async ({ page }) => {
-      await startGuardedRedirect(page, mode);
+  for (const mode of ['link', 'replace', 'direct', 'Back']) {
+    const target = mode === 'direct' || mode === 'Back' ? mode : `redirect after a ${mode}`;
+    test(`saving cancels a deferred ${target} navigation`, async ({ page }) => {
+      await startGuardedNavigation(page, mode);
       const navigation = page.locator('#loader-redirect-navigation');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.locator('#save-result')).toHaveText('Saved');
       await expect(page).toHaveURL(base + 'list/?sort=old');
       await expect(navigation).toHaveText('idle');
+      await expect(page.locator('a[data-navigating]')).toHaveCount(0);
 
       const allow = page.getByRole('button', { name: 'Allow deferred navigation' });
       await allow.click();
@@ -792,12 +805,16 @@ test.describe('route loader redirects', () => {
       await expect(navigation).toHaveAttribute('data-url', '?sort=old');
       await expect(page).toHaveURL(base + 'list/?sort=old');
       await expect(page.locator('#loader-redirect-value')).toHaveText('3 items, sorted by old');
+      if (mode === 'Back') {
+        await page.goBack();
+        await expect(page.locator('#loader-redirect-home')).toBeVisible();
+      }
     });
   }
 
   for (const change of ['a hash link', 'a native hash change']) {
     test(`rejects a pending redirect after ${change}`, async ({ page }) => {
-      await startGuardedRedirect(page);
+      await startGuardedNavigation(page);
       const link = page.locator('#loader-redirect-other-link');
       const navigation = page.locator('#loader-redirect-navigation');
       await expect(link).toHaveAttribute('data-navigating', '');
@@ -894,7 +911,7 @@ test.describe('route loader redirects', () => {
   });
 
   test('finishes a pending redirect after a cancelled beforeunload', async ({ page }) => {
-    await startGuardedRedirect(page);
+    await startGuardedNavigation(page);
     const link = page.locator('#loader-redirect-other-link');
     await expect(link).toHaveAttribute('data-navigating', '');
     await page.evaluate(() => {
@@ -913,7 +930,7 @@ test.describe('route loader redirects', () => {
   });
 
   test('stays on the current list when a route redirect guard throws', async ({ page }) => {
-    await startGuardedRedirect(page);
+    await startGuardedNavigation(page);
     await page.locator('#loader-redirect-fail-guard').click();
     await expect(page.locator('#loader-redirect-navigation')).toHaveText('idle');
     await expect(page).toHaveURL(base + 'list/?sort=old');
@@ -922,7 +939,7 @@ test.describe('route loader redirects', () => {
 
   for (const attempt of ['the Home link', 'Back to Home']) {
     test(`finishes a pending redirect when a guard blocks ${attempt}`, async ({ page }) => {
-      await startGuardedRedirect(page);
+      await startGuardedNavigation(page);
       const link = page.locator('#loader-redirect-other-link');
       await expect(link).toHaveAttribute('data-navigating', '');
       await page.locator('#loader-redirect-block').click();
@@ -948,7 +965,7 @@ test.describe('route loader redirects', () => {
   }
 
   test('Back skips a pending redirect replaced by an allowed click on Home', async ({ page }) => {
-    await startGuardedRedirect(page);
+    await startGuardedNavigation(page);
     await page.locator('#loader-redirect-home-link').click();
     await expect(page.locator('#loader-redirect-home')).toBeVisible();
     await page.goBack();

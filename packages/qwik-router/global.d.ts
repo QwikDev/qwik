@@ -25,6 +25,8 @@ declare var __NO_TRAILING_SLASH__: boolean;
 /** The app's base pathname, define-replaced at app build time. */
 declare var __QWIK_ROUTER_BASE_PATHNAME__: string | undefined;
 
+declare var __QWIK_ROUTER_SKIP_ROUTE_CHECK__: boolean | string[];
+
 /** Maximum number of SSR-rendered pages to keep in the in-memory cache. */
 declare var __SSR_CACHE_SIZE__: number;
 

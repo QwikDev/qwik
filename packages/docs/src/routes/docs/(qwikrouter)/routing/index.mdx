@@ -338,6 +338,20 @@ guard in its middleware always runs then.
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).
 
+### Skipping server route checks
+
+By default, SPA navigation and data prefetch ask the server for `q-route.json`. If a page
+doesn't depend on a server guard, redirect or rewrite, you can skip that request in `vite.config.ts`.
+
+```ts
+qwikRouter({ spa: { skipRouteCheck: ['/about', '/docs/*'] } })
+```
+
+Paths are relative to the app's base. This skips checks for `/about`, `/docs` and every page
+under `/docs`. Trailing slashes, query strings and fragments don't affect matching.
+Set `skipRouteCheck: true` to skip checks for every route. SSR, loaders and actions still run
+their own middleware.
+
 ### Scroll Restoration
 
 Qwik provides best-in-class scroll restoration for SPA's that closely mimics the native browser experience.

@@ -328,6 +328,23 @@ _(Optional)_
 </td></tr>
 <tr><td>
 
+spa?
+
+</td><td>
+
+</td><td>
+
+\{ skipRouteCheck?: boolean \| string[]; }
+
+</td><td>
+
+_(Optional)_ Set `skipRouteCheck` to skip `q-route.json` during SPA navigation and prefetch. Defaults to `false`. Use `true` for all routes or list paths relative to the app base. Trailing slashes are optional. `/docs/*` matches `/docs` and its descendants.
+
+Skipped checks bypass guards, redirects and rewrites provided by that request. SSR is unaffected.
+
+</td></tr>
+<tr><td>
+
 ssrCacheSize?
 
 </td><td>

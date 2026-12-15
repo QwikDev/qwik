@@ -35,6 +35,22 @@ describe('fetchRouteData', () => {
     fetchRouteData(url, manifestHash, signal).check;
   const url = new URL('https://site.test/orders/');
 
+  it.each([
+    ['/app/about/?x=1#top', true],
+    ['/app/docs', true],
+    ['/app/docs/a/b', true],
+    ['/app/docs2/', false],
+    ['/app/about/team/', false],
+    ['/alt/docs/', false],
+  ] as const)('skipRouteCheck for %s under /app/ is %s', async (path, skipped) => {
+    _setRouterConfig({ routes: {}, basePathname: '/app/' });
+    vi.stubGlobal('__QWIK_ROUTER_SKIP_ROUTE_CHECK__', ['/about', '/docs/*']);
+    const fetch = vi.fn(async () => Response.json({}));
+    vi.stubGlobal('fetch', fetch);
+    await fetchRouteCheck(new URL(path, url));
+    expect(fetch).toHaveBeenCalledTimes(skipped ? 0 : 1);
+  });
+
   it('shares the pending check with only the first click', async () => {
     const fetch = vi.fn(async () => Response.json({ p: '/orders/' }));
     vi.stubGlobal('fetch', fetch);
@@ -119,6 +135,16 @@ describe('prefetchLoaderData', () => {
       signal,
       data
     );
+
+  it('still shares the loader between hover and click when all route checks are skipped', async () => {
+    vi.stubGlobal('__QWIK_ROUTER_SKIP_ROUTE_CHECK__', true);
+    vi.stubGlobal('location', current);
+    const pending = fetchRouteData(next, manifestHash).load(route)?.get(loader);
+    const clicked = fetchRouteData(next, manifestHash, new AbortController().signal);
+    expect(clicked.load(route, next, current)?.get(loader)).toBe(pending);
+    expect(await pending).toMatchObject({ raw: '{}' });
+    expect(requests).toEqual([`/next/${getLoaderName('orders', manifestHash)}`]);
+  });
 
   it('checks again while sharing a loader still pending after the hover check', async () => {
     let finish!: (response: Response) => void;

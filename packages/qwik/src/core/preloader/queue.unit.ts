@@ -1752,6 +1752,53 @@ describe('a second start, after one before the page loaded', () => {
     expect(linkPaths(document).sort()).toEqual(['/b/b-import.js', '/b/b.js']);
   });
 
+  test('speculative preloads wait for the current container after an earlier graph fetch fails', async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    let rejectOldGraph!: (reason: Error) => void;
+    const oldGraph = new Promise<Response>((_, reject) => {
+      rejectOldGraph = reject;
+    });
+    const currentGraph = deferredGraphResponseOf(['entry.js', 2, 'dependency.js']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    loadBundleGraph('/old/', oldGraph, { P: 2 });
+    loadBundleGraph('/current/', currentGraph.response, { P: 2 });
+    preload('entry.js', 0.8);
+    rejectOldGraph(new Error('old graph request failed'));
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document)).toEqual([]);
+
+    currentGraph.arrive();
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/current/dependency.js', '/current/entry.js']);
+  });
+
+  test('a queued graph replay cannot release preloads after another container starts', async () => {
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const oldGraph = deferredGraphResponseOf(['first/', 'entry.js']);
+    const currentGraph = deferredGraphResponseOf(['entry.js', 2, 'dependency.js']);
+    let now = 0;
+
+    loadBundleGraph('/old/', oldGraph.response, { P: 2 });
+    preload('first/', 0.8);
+    preload('entry.js', 0.8);
+    vi.mocked(performance.now).mockImplementation(() => (now += 11));
+    oldGraph.arrive();
+    await flushPromises();
+
+    loadBundleGraph('/current/', currentGraph.response, { P: 2 });
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document)).toEqual([]);
+
+    currentGraph.arrive();
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/current/dependency.js', '/current/entry.js']);
+  });
+
   test("a container that starts again after another one reuses its bundle graph: loadBundleGraph('/a/', graphA), ('/b/', graphB), then ('/a/', graphA) reads graphA's response once, and preload('a.js', 1) links /a/a.js and /a/a-import.js", async () => {
     const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
     const graphA = graphResponseOf(['a.js', 2, 'a-import.js']);

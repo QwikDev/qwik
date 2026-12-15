@@ -349,9 +349,11 @@ const PopoverContext = createContextId<Signal<boolean>>('popover-open');
 const Popover = component$(() => {
   const open = useContext(PopoverContext);
   const ref = useSignal<Element>();
+  const clicksSeen = useSignal(0);
   useOnDocument(
     'click',
     $((ev) => {
+      clicksSeen.value++;
       if (!ref.value?.contains(ev.target as Node)) {
         open.value = false;
       }
@@ -359,6 +361,7 @@ const Popover = component$(() => {
   );
   return (
     <div id="popover" ref={ref}>
+      <span id="popover-clicks-seen">{clicksSeen.value}</span>
       <button id="popover-close" onClick$={() => (open.value = false)}>
         Close
       </button>

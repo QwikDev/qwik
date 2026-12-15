@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('events', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/e2e/events');
+    await waitForQwikloader(page);
     page.on('pageerror', (err) => expect(err).toEqual(undefined));
     page.on('console', (msg) => {
       // console.log(msg.type(), msg.text());
@@ -112,7 +114,9 @@ test.describe('events', () => {
   }) => {
     for (let i = 0; i < 2; i++) {
       await page.locator('#popover-open').click();
-      await expect(page.locator('#popover')).toBeVisible();
+      // A click inside the popover runs after any late check of the opening click.
+      await page.locator('#popover-clicks-seen').click();
+      await expect(page.locator('#popover-clicks-seen')).toHaveText('1');
       await page.locator('#popover-close').click();
       await expect(page.locator('#popover')).toHaveCount(0);
     }

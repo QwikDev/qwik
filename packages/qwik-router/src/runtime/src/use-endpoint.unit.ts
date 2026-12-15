@@ -2,6 +2,7 @@ import { _serialize } from '@qwik.dev/core/internal/serializer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLoaderName } from '../../middleware/request-handler/request-path';
 import { FULLPATH_HEADER, ROUTE_PATH_HEADER, fetchRouteLoaderData } from './route-loaders';
+import { fetchRouteData } from './prefetch-route';
 import { submitAction } from './use-endpoint';
 import { loadRoute } from './routing';
 import type { RouteData } from './types';
@@ -17,6 +18,31 @@ describe('submitAction', () => {
       status,
       headers: { 'Content-Type': 'application/json' },
     });
+
+  it('detaches checks started before and during the POST', async () => {
+    const url = new URL('https://qwik.dev/orders/');
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (finish = resolve));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ p: '/before/' }))
+      .mockResolvedValueOnce(await makeJsonResponse({ result: {} }))
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(Response.json({ p: '/after/' }));
+    vi.stubGlobal('fetch', fetch);
+
+    const before = fetchRouteData(url, 'test').check;
+    const action = submitAction({ id: 'save', data: {} } as any, url);
+    const during = fetchRouteData(url, 'test').check;
+    await action;
+    const after = fetchRouteData(url, 'test', new AbortController().signal).check;
+    finish(Response.json({ p: '/during/' }));
+    expect(await Promise.all([before, during, after])).toEqual([
+      { p: '/before/' },
+      { p: '/during/' },
+      { p: '/after/' },
+    ]);
+  });
 
   it('returns HTTP redirects without navigating from the transport', async () => {
     const response = new Response(null);

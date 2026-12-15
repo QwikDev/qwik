@@ -541,6 +541,16 @@ const HAND_WRITTEN = [
     href: '/computeds/second-navigation/',
     label: 'a second navigation while a click waits for a computed',
   },
+  {
+    group: 'other',
+    href: '/computeds/shared-store/',
+    label: 'row tasks sharing a store',
+  },
+  {
+    group: 'other',
+    href: '/computeds/big-store/',
+    label: 'typing with a big store',
+  },
   { group: 'other', href: '/user-import/', label: 'user import' },
   { group: 'other', href: '/shared-helper/', label: 'shared helper' },
   { group: 'other', href: '/slot/', label: 'slot' },

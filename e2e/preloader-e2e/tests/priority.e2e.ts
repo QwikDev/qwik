@@ -4,6 +4,7 @@ import {
   chunkHasVisibleTask,
   getCoreBundle,
   getManifest,
+  isBundleGraphUrl,
   ORIGIN,
 } from '../utils/app';
 import { fixtureById, PRIORITY, VISIBLE_BELOW } from '../utils/fixtures';
@@ -26,7 +27,6 @@ const PNG = Buffer.from(
 
 const coreUrl = () => `${ORIGIN}/build/${getCoreBundle()}`;
 const preloaderUrl = () => `${ORIGIN}/build/${getManifest().preloader}`;
-const bundleGraphUrl = () => `${ORIGIN}/${getManifest().bundleGraphAsset}`;
 
 const ignoresLowPriorityOnAddedModulepreloads = (browser: Browser) =>
   Number(browser.version().split('.')[0]) < 158;
@@ -105,7 +105,7 @@ test.describe('before any user event', () => {
     expect(whileLoading.filter((link) => link.fetchPriority !== 'low')).toEqual([]);
   });
 
-  test('fetches the bundle graph once: its low preload is reused when the preloader starts', async ({
+  test('fetches each bundle graph file once: its low preload is reused when the preloader starts', async ({
     page,
   }) => {
     const requests: string[] = [];
@@ -113,7 +113,9 @@ test.describe('before any user event', () => {
     await page.goto(PRIORITY.path);
     await page.waitForFunction(() => typeof (globalThis as any).qPreload === 'function');
     await expectResult(page, PRIORITY);
-    expect(requests.filter((url) => url === bundleGraphUrl())).toHaveLength(1);
+    const graphRequests = requests.filter(isBundleGraphUrl);
+    expect(graphRequests.length).toBeGreaterThan(0);
+    expect(new Set(graphRequests).size).toBe(graphRequests.length);
   });
 
   test("core and the preloader's files go out at Low: on /priority/ each of them is Low and the hero image is High", async ({
@@ -127,7 +129,9 @@ test.describe('before any user event', () => {
     expect(priorityOf(HERO_IMAGE)).toBe('High');
     expect(priorityOf(coreUrl())).toBe('Low');
     expect(priorityOf(preloaderUrl())).toBe('Low');
-    expect(priorityOf(bundleGraphUrl())).toBe('Low');
+    const graphRequests = whileLoading.filter((request) => isBundleGraphUrl(request.url));
+    expect(graphRequests.length).toBeGreaterThan(0);
+    expect(graphRequests.filter((request) => request.priority !== 'Low')).toEqual([]);
   });
 
   test("a visible task's chunk goes out at Low while the page loads: on /priority/ the task's chunk is Low", async ({

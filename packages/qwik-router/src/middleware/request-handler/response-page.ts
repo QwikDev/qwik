@@ -1,5 +1,6 @@
 import { Q_ROUTE } from '../../runtime/src/constants';
-import type { QwikRouterEnvData } from '../../runtime/src/types';
+import type { LoadedRoute, QwikRouterEnvData } from '../../runtime/src/types';
+import { getRouteGraphKey } from '../../utils/pathname';
 import { getRouteLoaderCtx, getRouteLoaderValues } from '../../runtime/src/route-loaders';
 import {
   getRequestMode,
@@ -34,6 +35,14 @@ export function getServerDataUrl(
   return url.href;
 }
 
+/** The bundle graph keys of the route and its layouts, whose slices the page links. */
+export function getPreloadGraphKeys(loadedRoute: LoadedRoute | undefined) {
+  if (!loadedRoute || loadedRoute.$notFound$) {
+    return undefined;
+  }
+  return [getRouteGraphKey(loadedRoute.$routeName$), ...(loadedRoute.$layoutKeys$ ?? [])];
+}
+
 export function getQwikRouterServerData(requestEv: RequestEvent, trustForwardedHeaders: boolean) {
   const { params, request, status, locale, originalUrl } = requestEv;
   const requestHeaders: Record<string, string> = {};
@@ -54,6 +63,9 @@ export function getQwikRouterServerData(requestEv: RequestEvent, trustForwardedH
     renderMode: getRequestMode(requestEv),
     locale: locale(),
     nonce,
+    preloadGraph: getPreloadGraphKeys(getRequestRoute(requestEv)),
+    // Each rendered Link adds its route's keys, so the page can fetch their slices early
+    preloadLinkedGraph: new Set<string>(),
     containerAttributes: {
       [Q_ROUTE]: routeName,
     },

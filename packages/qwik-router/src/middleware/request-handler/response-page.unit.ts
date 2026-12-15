@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getServerDataUrl } from './response-page';
+import { getPreloadGraphKeys, getServerDataUrl } from './response-page';
+import type { LoadedRoute } from '../../runtime/src/types';
 
 describe('getServerDataUrl', () => {
   const originalUrl = new URL('http://localhost:3000/path/?q=1');
@@ -29,5 +30,27 @@ describe('getServerDataUrl', () => {
     expect(getServerDataUrl(originalUrl, new Headers(), true)).toBe(
       'http://localhost:3000/path/?q=1'
     );
+  });
+});
+
+describe('getPreloadGraphKeys', () => {
+  const loadedRoute = (routeName: string, layoutKeys: string[], notFound = false) =>
+    ({ $routeName$: routeName, $layoutKeys$: layoutKeys, $notFound$: notFound }) as LoadedRoute;
+
+  it("names the route and its layouts: /about under Layout gives ['about/', 'Layout']", () => {
+    expect(getPreloadGraphKeys(loadedRoute('/about', ['Layout']))).toEqual(['about/', 'Layout']);
+  });
+
+  it("names the home route by its slash: / under Layout gives ['/', 'Layout']", () => {
+    expect(getPreloadGraphKeys(loadedRoute('/', ['Layout']))).toEqual(['/', 'Layout']);
+  });
+
+  it("names a catch-all route with its trailing slash: /docs/[...slug] gives 'docs/[...slug]/'", () => {
+    expect(getPreloadGraphKeys(loadedRoute('/docs/[...slug]', []))).toEqual(['docs/[...slug]/']);
+  });
+
+  it('names nothing for a page no route matched, so SSR links the whole graph', () => {
+    expect(getPreloadGraphKeys(loadedRoute('/missing', ['Layout'], true))).toBeUndefined();
+    expect(getPreloadGraphKeys(undefined)).toBeUndefined();
   });
 });

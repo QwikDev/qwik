@@ -6,9 +6,10 @@ import {
   resetLinkPrefetchState,
 } from './link-prefetch';
 
-const { prefetchRouteMock, preloadRouteBundlesMock } = vi.hoisted(() => ({
+const { prefetchRouteMock, preloadRouteBundlesMock, discoverRouteGraphMock } = vi.hoisted(() => ({
   prefetchRouteMock: vi.fn(),
   preloadRouteBundlesMock: vi.fn(),
+  discoverRouteGraphMock: vi.fn(),
 }));
 
 vi.mock('./prefetch-route', () => ({
@@ -17,6 +18,7 @@ vi.mock('./prefetch-route', () => ({
 
 vi.mock('./client-navigate', () => ({
   preloadRouteBundles: preloadRouteBundlesMock,
+  discoverRouteGraph: discoverRouteGraphMock,
 }));
 
 class MockIntersectionObserver {
@@ -48,10 +50,12 @@ class MockIntersectionObserver {
   }
 }
 
-const createAnchor = (href: string, mode: string, routeName?: string) => {
+const createAnchor = (href: string, mode: string | null, routeName?: string) => {
   const anchor = document.createElement('a') as HTMLAnchorElement;
   anchor.setAttribute('q:link', '');
-  anchor.setAttribute('data-q-prefetch', mode);
+  if (mode !== null) {
+    anchor.setAttribute('data-q-prefetch', mode);
+  }
   if (routeName) {
     anchor.setAttribute('data-q-route', routeName);
   }
@@ -87,6 +91,7 @@ describe('link prefetch observer', () => {
     resetLinkPrefetchState();
     prefetchRouteMock.mockClear();
     preloadRouteBundlesMock.mockClear();
+    discoverRouteGraphMock.mockClear();
   });
 
   afterEach(() => {
@@ -146,6 +151,30 @@ describe('link prefetch observer', () => {
       'GuideLayout',
     ]);
     expect(preloadRouteBundlesMock).toHaveBeenCalledWith('/next', 0.5, undefined);
+    cleanup();
+  });
+
+  it("a visible link with bundle prefetch off still fetches its route's graph: a link to /docs/intro under DocsLayout discovers both and preloads no bundle", () => {
+    const anchor = createAnchor('http://localhost/docs/intro/', null, '/docs/intro');
+    anchor.setAttribute('data-q-layouts', 'DocsLayout');
+
+    const cleanup = createObserver();
+    MockIntersectionObserver.instances[0].trigger(anchor);
+
+    expect(discoverRouteGraphMock).toHaveBeenCalledWith('/docs/intro', ['DocsLayout']);
+    expect(preloadRouteBundlesMock).not.toHaveBeenCalled();
+    expect(prefetchRouteMock).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("a link that prefetches bundles doesn't also discover its graph: a 'b' link calls preloadRouteBundles alone", () => {
+    const anchor = createAnchor('http://localhost/next/', 'b', '/next');
+
+    const cleanup = createObserver();
+    MockIntersectionObserver.instances[0].trigger(anchor);
+
+    expect(preloadRouteBundlesMock).toHaveBeenCalledTimes(1);
+    expect(discoverRouteGraphMock).not.toHaveBeenCalled();
     cleanup();
   });
 

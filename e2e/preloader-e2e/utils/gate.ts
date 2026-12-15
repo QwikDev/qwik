@@ -66,6 +66,10 @@ export const recordPreloadHints = (page: Page) =>
 export const preloadHints = (page: Page) =>
   page.evaluate(() => (window as PreloaderWindow).__preloadHints ?? []);
 
+/** Hints that preload bundles: a hint at priority 0 only fetches the route's bundle graph */
+export const bundleHints = async (page: Page) =>
+  (await preloadHints(page)).filter(({ priority }) => priority !== 0);
+
 /** Chunks hinted at the highest priority so far, also those waiting for the preloader to load. */
 export const chunksHintedAtHighestPriority = (page: Page) =>
   page.evaluate(() => {

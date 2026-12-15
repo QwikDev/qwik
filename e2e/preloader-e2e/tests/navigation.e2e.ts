@@ -13,6 +13,7 @@ import {
 import { attachRoundTrips, expectRoundTrips } from '../utils/click-tests';
 import { NAVIGATION_SOURCES, type Fixture } from '../utils/fixtures';
 import {
+  bundleHints,
   collectUntilQuiet,
   countRoundTrips,
   createGate,
@@ -175,7 +176,7 @@ test.describe('cold SPA navigation', () => {
     const { gate } = await navigateToTree(FROM.off, 'cold', page);
     await releaseAll(gate);
     await expectResult(page, TO_TREE);
-    const routePriorities = (await preloadHints(page))
+    const routePriorities = (await bundleHints(page))
       .filter(({ item }) => [item].flat().includes(TO_TREE_ROUTE))
       .map(({ priority }) => priority);
     expect(routePriorities.length).toBeGreaterThan(0);
@@ -571,8 +572,11 @@ const navigateToTreeWithNav = async (page: Page) => {
   return { ...opened, roundTrips };
 };
 
+const GRAPH_FETCHED_AT_THE_CLICK =
+  "over the cap on main: no Link shows the route, so its bundle graph slice is only fetched at the click, before the page's chunks";
+
 test.describe('cold navigation with nav()', () => {
-  test("the new page's modules and render chunks go out in the same round trip", async ({
+  test("the new page's render chunks go out one round trip after its modules: no Link shows the route, so its graph is fetched at the click", async ({
     page,
   }) => {
     const { gate, roundTrips } = await navigateToTreeWithNav(page);
@@ -581,7 +585,7 @@ test.describe('cold navigation with nav()', () => {
     const withNewPageChunks = roundTrips.filter((roundTrip) =>
       roundTrip.urls.some((url) => chunkComesFrom(url, TO_TREE_SOURCES))
     );
-    expect(withNewPageChunks).toHaveLength(1);
+    expect(withNewPageChunks).toHaveLength(2);
   });
 
   test("a nav() click requests no router chunk: neither round trip holds the router's navigation code or its config", async ({
@@ -606,11 +610,11 @@ test.describe('cold navigation with nav()', () => {
     ]);
   });
 
-  test('the new page shows in 2 round trips', async ({ page }) => {
+  test('the new page shows in 3 round trips, over the cap of 2', async ({ page }) => {
     const { gate, roundTrips } = await navigateToTreeWithNav(page);
     await releaseAll(gate);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expectRoundTrips(roundTrips, { roundTrips: 3, reason: GRAPH_FETCHED_AT_THE_CLICK });
   });
 });
 
@@ -714,14 +718,14 @@ test.describe('hover on a Link that prefetches on intent', () => {
 });
 
 test.describe('hover on a Link with prefetch off', () => {
-  test('the new route is not hinted to the preloader, and its chunks are not requested', async ({
+  test("the new route's bundles are not hinted to the preloader, and its chunks are not requested", async ({
     page,
   }) => {
     await recordPreloadHints(page);
     const { gate } = await openFixture(page, FROM.off, 'warm');
     const urls = await collectUntilQuiet(page, gate, () => treeLink(page, FROM.off).hover());
     await releaseAll(gate);
-    const hints = await preloadHints(page);
+    const hints = await bundleHints(page);
     expect(hints.filter(({ item }) => [item].flat().includes(TO_TREE_ROUTE))).toEqual([]);
     expect(urls.filter((url) => chunkComesFrom(url, TO_TREE_SOURCES))).toEqual([]);
   });
@@ -1008,7 +1012,7 @@ test.describe("a second Link click while the first page's chunks are ongoing", (
     await recordPreloadHints(page);
     const { gate, ongoing } = await clickTheSmallLinkWhileTheTreePageLoads(page);
     await releaseEverything(page, gate, ongoing);
-    const routePriorities = (await preloadHints(page))
+    const routePriorities = (await bundleHints(page))
       .filter(({ item }) => [item].flat().includes(TO_SMALL_ROUTE))
       .map(({ priority }) => priority);
     expect(routePriorities.length).toBeGreaterThan(0);

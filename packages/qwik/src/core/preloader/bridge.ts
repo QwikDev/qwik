@@ -1,3 +1,4 @@
+/** A priority of 0 preloads nothing: it only fetches the graph slices that hold the names. */
 type Preload = (item: string | string[], priority?: number, isPageToRender?: boolean) => void;
 
 export type PreloaderGlobal = typeof globalThis & {

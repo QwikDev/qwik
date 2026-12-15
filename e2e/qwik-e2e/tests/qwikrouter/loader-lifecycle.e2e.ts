@@ -1,7 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Page,
+  type Request as PlaywrightRequest,
+  type Route,
+} from '@playwright/test';
 import type { QwikManifest } from '@qwik.dev/core/optimizer';
 import { rm } from 'node:fs/promises';
-import { waitForQwikloader } from '../e2e-helpers';
+import { ignoreAbort, loaderRequests, routeCheckOf, waitForQwikloader } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/loader-navigation/';
 type Snapshot = {
@@ -22,6 +28,9 @@ async function completed(page: Page, path: string) {
   await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
 }
 
+const loaderPagePath = (request: PlaywrightRequest) =>
+  request.headers()['x-qwik-fullpath'] || new URL('.', request.url()).pathname;
+
 async function holdLoader(page: Page, pattern: string, pagePath?: string) {
   const bodies: string[] = [];
   let release!: () => void;
@@ -31,13 +40,8 @@ async function holdLoader(page: Page, pattern: string, pagePath?: string) {
   const requested = new Promise<void>((resolve) => (started = resolve));
   const finished = new Promise<void>((resolve) => (delivered = resolve));
   await page.route(pattern, async (route) => {
-    if (pagePath) {
-      const request = route.request();
-      const path = request.headers()['x-qwik-fullpath'] || new URL('.', request.url()).pathname;
-      if (path !== pagePath) {
-        await route.continue();
-        return;
-      }
+    if (pagePath && loaderPagePath(route.request()) !== pagePath) {
+      return route.continue();
     }
     const response = await route.fetch();
     bodies.push(await response.text());
@@ -47,6 +51,56 @@ async function holdLoader(page: Page, pattern: string, pagePath?: string) {
     delivered();
   });
   return { requested, release, finished, bodies };
+}
+
+async function holdChildData(page: Page) {
+  const held = await holdLoader(page, loaderRequests('navigation-dynamic-child'));
+  const parent = await page.evaluateHandle(() => {
+    (window as any).__loaderProbe.reads = [];
+    return (window as any).__sharedLoader;
+  });
+  const [shared] = await Promise.all([
+    page.waitForResponse(loaderRequests('lifecycle-layout')),
+    held.requested,
+    page.locator('#navigate-dynamic').click(),
+  ]);
+  const body = await shared.text();
+  await expect(page.locator('#loader-navigation-status')).toHaveText('navigating');
+  await expect(page.locator('#dynamic-loader-value')).toHaveCount(0);
+  return {
+    release: held.release,
+    finished: held.finished,
+    firstRead: async () => {
+      const read = await page.evaluate(() => (window as any).__loaderProbe.firstChildRead);
+      expect(read).toEqual({
+        routePath: base + '42/',
+        pathname: base + '42/',
+        token: expect.any(String),
+      });
+      expect(body).toContain(read.token);
+      expect(held.bodies).toHaveLength(1);
+      expect(held.bodies[0]).toContain(await page.locator('#dynamic-loader-token').innerText());
+      return read.token as string;
+    },
+    sameLayoutSignal: () => parent.evaluate((signal) => (window as any).__sharedLoader === signal),
+    showDetails: async () => {
+      await page.locator('#show-loader-details').click();
+      await expect(page.locator('#loader-details')).toBeVisible();
+    },
+    checkLayoutReads: async (token: string) => {
+      const reads = await page.evaluate(() => (window as any).__loaderProbe.reads);
+      expect(reads.length).toBeGreaterThanOrEqual(2);
+      for (const read of reads) {
+        expect.soft(read).toEqual({ pathname: base, token });
+      }
+    },
+    refreshOriginal: () =>
+      parent.evaluate(async (signal) => {
+        signal.invalidate(true);
+        await signal.promise();
+        return signal.value.token;
+      }),
+  };
 }
 
 async function holdActions(page: Page) {
@@ -75,15 +129,22 @@ async function holdActions(page: Page) {
   return { requested, releases, getCallCount: () => calls };
 }
 
-async function ignoreAbort(page: Page, needle: string) {
-  await page.evaluate((needle) => {
-    const fetch = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
-      return fetch(input, url.includes(needle) ? { ...init, signal: undefined } : init);
-    };
-  }, needle);
-}
+// WebKit's ephemeral contexts omit the network disk cache.
+const cacheTest = test.extend({
+  page: async ({ browser, launchOptions, baseURL }, use, testInfo) => {
+    const profileDir = testInfo.outputPath('http-cache-profile');
+    const context = await browser.browserType().launchPersistentContext(profileDir, {
+      ...launchOptions,
+      baseURL,
+    });
+    try {
+      await use(await context.newPage());
+    } finally {
+      await context.close();
+      await rm(profileDir, { recursive: true, force: true });
+    }
+  },
+});
 
 test.describe('loader lifecycle', () => {
   const errors = new WeakMap<Page, string[]>();
@@ -96,48 +157,75 @@ test.describe('loader lifecycle', () => {
     expect(errors.get(page)).toEqual([]);
   });
 
-  test('shares prefetched data and refreshes recreated loaders after an action', async ({
-    page,
-  }) => {
+  const openLoaderCache = async (page: Page) => {
     await page.goto('/qwikrouter-test.prod/loader-cache/');
+    await waitForQwikloader(page);
     const link = page.locator('#prefetch-cache-loaders');
     const cachedId = (await link.getAttribute('data-cached-id'))!;
     const immutableId = (await link.getAttribute('data-immutable-id'))!;
+    const loaderIds = [cachedId, immutableId].sort();
     const fetched: string[] = [];
     page.on('request', (request) => {
-      if ([cachedId, immutableId].some((id) => request.url().includes(`q-loader-${id}.`))) {
-        fetched.push(request.url());
+      const id = loaderIds.find((id) => request.url().includes(`q-loader-${id}.`));
+      if (id) {
+        fetched.push(id);
       }
     });
-    const prefetch = page.waitForResponse((response) =>
-      response.url().includes(`q-loader-${cachedId}.`)
-    );
-    await page.locator('#prefetch-cache-loaders').hover();
-    expect((await prefetch).ok()).toBe(true);
-    expect(fetched.filter((url) => url.includes(`q-loader-${immutableId}.`))).toHaveLength(0);
-    await page.locator('#prefetch-cache-loaders').click();
+    return { link, cachedId, immutableId, loaderIds, fetched };
+  };
+
+  cacheTest('uses prefetched data when the hover finishes before the click', async ({ page }) => {
+    const { link, cachedId, immutableId, fetched } = await openLoaderCache(page);
+    const prefetch = page.waitForResponse(loaderRequests(cachedId));
+    await link.hover();
+    const prefetched = await (await prefetch).text();
+    expect(fetched).toEqual([cachedId]);
+    await link.click();
     await expect(page.locator('#cached-loader-token')).not.toBeEmpty();
     await expect(page.locator('#immutable-loader-token')).not.toBeEmpty();
     await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
-    expect(fetched.filter((url) => url.includes(`q-loader-${cachedId}.`))).toHaveLength(1);
-    const original = await snapshot(page);
-    await page.locator('#navigate-parent').click();
-    await expect(page.locator('#cached-loader-token')).toHaveCount(0);
-    await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
-    expect((await snapshot(page)).signals[immutableId]).toBeUndefined();
-    await page.locator('#prefetch-cache-loaders').click();
-    await expect(page.locator('#cached-loader-token')).not.toBeEmpty();
-    await expect(page.locator('#immutable-loader-token')).not.toBeEmpty();
-    await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
-    const recreated = await snapshot(page);
-    expect(recreated.signals[immutableId]).not.toBe(original.signals[immutableId]);
-    const cached = await page.locator('#cached-loader-token').textContent();
-    const immutable = await page.locator('#immutable-loader-token').textContent();
-    await page.locator('#loader-refresh-action').click();
-    await expect(page.locator('#loader-action-result')).toHaveText('done');
-    await expect(page.locator('#cached-loader-token')).not.toHaveText(cached!);
-    await expect(page.locator('#immutable-loader-token')).not.toHaveText(immutable!);
+    expect(prefetched).toContain(await page.locator('#cached-loader-token').innerText());
+    expect(fetched.filter((id) => id === immutableId)).toHaveLength(1);
   });
+
+  cacheTest(
+    'reuses HTTP responses after disposing loader signals and refreshes once per action',
+    async ({ page }) => {
+      const { link, immutableId, loaderIds, fetched } = await openLoaderCache(page);
+      const cached = page.locator('#cached-loader-token');
+      const immutable = page.locator('#immutable-loader-token');
+      const status = page.locator('#loader-navigation-status');
+      // Dispatch clicks directly to avoid racing navigation with intent prefetch.
+      await link.dispatchEvent('click');
+      await expect(cached).not.toBeEmpty();
+      await expect(immutable).not.toBeEmpty();
+      await expect(status).toHaveText('idle');
+      const firstCached = await cached.innerText();
+      const firstImmutable = await immutable.innerText();
+      const original = await snapshot(page);
+      await page.locator('#navigate-parent').click();
+      await expect(cached).toHaveCount(0);
+      await expect(status).toHaveText('idle');
+      expect((await snapshot(page)).signals).toEqual({});
+      await link.dispatchEvent('click');
+      await expect(cached).toHaveText(firstCached);
+      await expect(immutable).toHaveText(firstImmutable);
+      await expect(status).toHaveText('idle');
+      const recreated = await snapshot(page);
+      expect(recreated.signals[immutableId]).not.toBe(original.signals[immutableId]);
+      for (let i = 0; i < 2; i++) {
+        const previousCached = await cached.innerText();
+        const previousImmutable = await immutable.innerText();
+        fetched.length = 0;
+        await page.locator('#loader-refresh-action').click();
+        await expect(page.locator('#loader-action-result')).toHaveText('done');
+        await expect(cached).not.toHaveText(previousCached);
+        await expect(immutable).not.toHaveText(previousImmutable);
+        await expect(status).toHaveText('idle');
+        expect(fetched.sort()).toEqual(loaderIds);
+      }
+    }
+  );
 
   test('cleans up after an interrupted view transition', async ({ page }) => {
     await page.goto(base + '?viewtransition');
@@ -332,8 +420,11 @@ test.describe('loader lifecycle', () => {
     test('completes both navigation promises when a pending route is superseded', async ({
       page,
     }) => {
+      await waitForQwikloader(page);
       await snapshot(page);
-      const held = await holdLoader(page, '**/42/q-loader-navigation-dynamic-child.*');
+      const first = await holdLoader(page, '**/42/q-loader-navigation-dynamic-child.*');
+      const second = await holdLoader(page, '**/43/q-loader-navigation-dynamic-child.*');
+      const completedNavigations = () => page.evaluate(() => (window as any).__navDone);
       try {
         await page.evaluate(() => {
           (window as any).__navDone = [];
@@ -341,42 +432,76 @@ test.describe('loader lifecycle', () => {
             .__navigateLoaderTest('/qwikrouter-test/loader-navigation/42/')
             .then(() => (window as any).__navDone.push('first'));
         });
-        await held.requested;
+        await first.requested;
         await page.evaluate(() => {
           void (window as any)
             .__navigateLoaderTest('/qwikrouter-test/loader-navigation/43/')
             .then(() => (window as any).__navDone.push('second'));
         });
-        held.release();
+        await second.requested;
+        await expect.poll(completedNavigations).toEqual(['first']);
+
+        first.release();
+        second.release();
         await expect(page).toHaveTitle('child 43 - Qwik');
-        await expect
-          .poll(() => page.evaluate(() => (window as any).__navDone.slice().sort()))
-          .toEqual(['first', 'second']);
+        await expect.poll(completedNavigations).toEqual(['first', 'second']);
       } finally {
-        held.release();
+        first.release();
+        second.release();
       }
     });
 
-    test('hash change during rendering still commits the loader registry', async ({ page }) => {
-      await snapshot(page);
-      const held = await holdLoader(page, '**/42/q-loader-navigation-dynamic-child.*');
-      try {
-        await page.locator('#navigate-dynamic').click();
-        await held.requested;
-        await page.evaluate(() => {
-          void (window as any).__navigateLoaderTest(
-            '/qwikrouter-test/loader-navigation/42/#anchor'
+    for (const hash of ['', '#anchor']) {
+      const change = hash ? 'a hash change' : 'a repeated navigation';
+      test(`${change} waits for the pending page without restarting its loader`, async ({
+        page,
+      }) => {
+        await waitForQwikloader(page);
+        await snapshot(page);
+        const held = await holdLoader(page, '**/42/q-loader-navigation-dynamic-child.*');
+        try {
+          await page.locator('#navigate-dynamic').click();
+          await held.requested;
+          const destination = base + '42/' + hash;
+          const repeated = await page.evaluateHandle(
+            (url) => ({
+              title: (window as any).__navigateLoaderTest(url).then(() => document.title),
+            }),
+            destination
           );
-        });
-        held.release();
-        await expect(page).toHaveTitle('child 42 - Qwik');
-        await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
-        await expect(page).toHaveURL(base + '42/#anchor');
-        const current = await snapshot(page);
-        expect(current.signals['navigation-parent']).toBeUndefined();
-      } finally {
-        held.release();
-      }
+          await expect(page).toHaveURL(destination);
+          held.release();
+          await completed(page, '42/');
+          expect(await repeated.evaluate((result) => result.title)).toBe('child 42 - Qwik');
+          expect(held.bodies).toHaveLength(1);
+          await expect(page).toHaveURL(destination);
+          const current = await snapshot(page);
+          expect(current.signals['navigation-parent']).toBeUndefined();
+          await page.goBack();
+          await expect(page).toHaveURL(base);
+        } finally {
+          held.release();
+        }
+      });
+    }
+
+    test('restores the original URL when a route check fails after a hash change', async ({
+      page,
+    }) => {
+      await snapshot(page);
+      const child = base + '42/';
+      await page.route(routeCheckOf(child), async (route) => {
+        await page.waitForURL(child + '#anchor');
+        await route.abort();
+      });
+      const check = page.waitForRequest(routeCheckOf(child));
+      await page.evaluate((url) => {
+        void (window as any).__navigateLoaderTest(url, { replaceState: true });
+      }, child);
+      await check;
+      await expect(page.locator('#loader-navigation-status')).toHaveText('navigating');
+      await page.evaluate((url) => (window as any).__navigateLoaderTest(url), child + '#anchor');
+      await expect(page).toHaveURL(base);
     });
 
     test('a new page can render before superseded route modules arrive', async ({ page }) => {
@@ -539,11 +664,34 @@ test.describe('loader lifecycle', () => {
       });
     }
 
-    test('preserves shared identity and recreates only departed signals', async ({ page }) => {
+    test('keeps the layout loader when only an ignored search parameter changes', async ({
+      page,
+    }) => {
+      await waitForQwikloader(page);
       const first = await snapshot(page);
+      const token = await page.locator('#shared-loader-token').innerText();
+      const meta = page.locator('meta[name="lifecycle-token"]');
+      const previous = await meta.getAttribute('content');
+      const url = base + '?view=details';
+      await page.evaluate((url) => (window as any).__navigateLoaderTest(url), url);
+      await expect(page).toHaveURL(url);
+      const current = await snapshot(page);
+      expect(current.signals).toEqual(first.signals);
+      await expect(meta).not.toHaveAttribute('content', previous!);
+      await expect(page.locator('#shared-loader-token')).toHaveText(token);
+    });
+
+    test('keeps layout state and retires only loaders that leave the page', async ({ page }) => {
+      await waitForQwikloader(page);
+      const first = await snapshot(page);
+      await page.locator('#remove-loader-consumer').click();
+      const consumer = page.locator('#extra-loader-consumer');
+      await expect(consumer).toHaveCount(0);
       await page.locator('#save-parent-loader').click();
+      await page.waitForFunction(() => (window as any).__savedParentLoader);
       await page.locator('#navigate-dynamic').click();
       await completed(page, '42/');
+      await expect(consumer).toHaveCount(0);
       const child = await snapshot(page);
       const expected = Object.keys(first.signals).filter((id) => id !== 'navigation-parent');
       expect(Object.keys(child.signals).sort()).toEqual(
@@ -560,14 +708,58 @@ test.describe('loader lifecycle', () => {
         await signal.promise();
       });
       await snapshot(page);
-      expect(requests.filter((url) => url.includes('q-loader-navigation-parent.'))).toEqual([]);
+      expect(requests.filter((url) => url.includes('/q-loader-'))).toEqual([]);
 
       await page.locator('#navigate-parent').click();
       await completed(page, '');
+      await expect(consumer).toHaveCount(0);
       const returned = await snapshot(page);
       expect(Object.keys(returned.signals).sort()).toEqual(Object.keys(first.signals).sort());
       expect(returned.signals['navigation-parent']).not.toBe(first.signals['navigation-parent']);
       expect(returned.signals['lifecycle-layout']).toBe(first.signals['lifecycle-layout']);
+    });
+
+    test('keeps the original loaders when a blocking loader redirects to an offline page', async ({
+      page,
+    }) => {
+      await waitForQwikloader(page);
+      const original = await snapshot(page);
+      const check = routeCheckOf(base + 'child/');
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(check, async (route) => {
+        await gate;
+        await route.abort();
+      });
+      try {
+        const redirected = page.waitForRequest(check);
+        await page.locator('#navigate-old-redirect').click();
+        await redirected;
+        const current = await snapshot(page);
+        expect(current.signals).toEqual(original.signals);
+        expect(current.paths).toEqual(original.paths);
+      } finally {
+        release();
+      }
+      await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(page).toHaveURL(base);
+      await expect(page.locator('#shared-loader-path')).toHaveText(base);
+      expect((await snapshot(page)).signals).toEqual(original.signals);
+    });
+
+    test('finishes navigation when a guard prevents a loader redirect', async ({ page }) => {
+      await waitForQwikloader(page);
+      const original = await snapshot(page);
+      await page.locator('#block-loader-navigation').click();
+      await expect(page.locator('#block-loader-navigation')).toHaveText('blocked');
+      await page.route(loaderRequests('navigation-static-child'), (route) =>
+        route.fulfill({ status: 302, headers: { location: base + '42/' } })
+      );
+      await page.locator('#navigate-static').click();
+      await expect(page.locator('#blocked-loader-navigation')).toHaveText('1');
+      await completed(page, 'child/');
+      await expect(page).toHaveURL(base);
+      expect((await snapshot(page)).signals).toEqual(original.signals);
     });
 
     test('redirects before a resumed shared loader has a client value', async ({ page }) => {
@@ -609,6 +801,23 @@ test.describe('loader lifecycle', () => {
       });
     }
 
+    test('refreshes a shared loader read only by a retained layout task', async ({ page }) => {
+      await waitForQwikloader(page);
+      const task = page.locator('#extra-loader-consumer');
+      const initial = await task.innerText();
+      await page.locator('#hide-loader-value').click();
+      await expect(page.locator('#shared-loader-token')).toHaveCount(0);
+      await page.locator('#navigate-static').click();
+      await completed(page, 'child/');
+      await expect(page.locator('#shared-loader-token')).toHaveCount(0);
+      await expect(task).not.toHaveText(initial);
+      const current = await task.innerText();
+      const refresh = page.waitForRequest(loaderRequests('lifecycle-layout'));
+      await page.locator('#refresh-shared-loader').click();
+      expect(loaderPagePath(await refresh)).toBe(base + 'child/');
+      await expect(task).not.toHaveText(current);
+    });
+
     test('keeps a shared request alive when one consumer disappears', async ({ page }) => {
       const token = await page.locator('#shared-loader-token').textContent();
       const before = await snapshot(page);
@@ -629,43 +838,6 @@ test.describe('loader lifecycle', () => {
         );
       } finally {
         held.release();
-      }
-    });
-
-    test('reuses HTTP responses after disposing loader signals', async ({
-      page,
-      browser,
-      launchOptions,
-    }, testInfo) => {
-      const profileDir = testInfo.outputPath('http-cache-profile');
-      // WebKit's ephemeral contexts omit the network disk cache.
-      const context = await browser.browserType().launchPersistentContext(profileDir, {
-        ...launchOptions,
-        baseURL: new URL(page.url()).origin,
-      });
-      try {
-        const cachePage = await context.newPage();
-        cachePage.on('pageerror', (error) => errors.get(page)!.push(error.message));
-        await cachePage.goto('/qwikrouter-test.prod/loader-cache/');
-        await waitForQwikloader(cachePage);
-        const link = cachePage.locator('#prefetch-cache-loaders');
-        // Dispatch clicks directly to avoid racing navigation with intent prefetch.
-        await link.dispatchEvent('click');
-        await expect(cachePage.locator('#cached-loader-token')).not.toBeEmpty();
-        await expect(cachePage.locator('#immutable-loader-token')).not.toBeEmpty();
-        await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
-        const cached = await cachePage.locator('#cached-loader-token').textContent();
-        const immutable = await cachePage.locator('#immutable-loader-token').textContent();
-        await cachePage.locator('#navigate-parent').click();
-        await expect(cachePage.locator('#cached-loader-token')).toHaveCount(0);
-        await expect(cachePage.locator('#loader-navigation-status')).toHaveText('idle');
-        expect((await snapshot(cachePage)).signals).toEqual({});
-        await link.dispatchEvent('click');
-        await expect(cachePage.locator('#cached-loader-token')).toHaveText(cached!);
-        await expect(cachePage.locator('#immutable-loader-token')).toHaveText(immutable!);
-      } finally {
-        await context.close();
-        await rm(profileDir, { recursive: true, force: true });
       }
     });
 
@@ -702,12 +874,252 @@ test.describe('loader lifecycle', () => {
         await page.locator('#navigate-dynamic').click();
         await held.requested;
         const staleToken = held.bodies[0].match(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/)![0];
+        const posted = page.waitForRequest('**/*qaction=*');
         await page.locator('#loader-refresh-action').click();
+        expect(new URL((await posted).url()).pathname).toBe(base + '43/');
         held.release();
+        await held.finished;
         await expect(page.locator('#loader-action-result')).toHaveText('done');
-        await expect(page.locator('#dynamic-loader-value')).toHaveText('child 42');
+        await expect(page.locator('#dynamic-loader-value')).toHaveText('child 43');
         await expect(page.locator('#dynamic-loader-token')).not.toHaveText(staleToken);
         await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      } finally {
+        held.release();
+      }
+    });
+
+    test('keeps the parent interactive until the child data is ready', async ({ page }) => {
+      await waitForQwikloader(page);
+      const original = await snapshot(page);
+      const token = await page.locator('#shared-loader-token').innerText();
+      const layout = page.locator('#shared-loader-path, #shared-loader-token');
+      const taskToken = page.locator('#extra-loader-consumer');
+      const details = page.locator('#loader-details');
+      const requests: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/q-loader-lifecycle-layout.')) {
+          requests.push(loaderPagePath(request));
+        }
+      });
+      const child = await holdChildData(page);
+      try {
+        const [refresh] = await Promise.all([
+          page.waitForResponse(loaderRequests('navigation-parent')),
+          page.locator('#refresh-parent-loader').click(),
+        ]);
+        expect(loaderPagePath(refresh.request())).toBe(base);
+        await expect(page).toHaveTitle('parent - Qwik');
+        await child.showDetails();
+        await expect(details).toHaveText(token);
+        await expect(taskToken).toHaveText(token);
+        expect(await layout.allTextContents()).toEqual([base, token]);
+        await child.checkLayoutReads(token);
+        const shared = page.waitForRequest(loaderRequests('lifecycle-layout'));
+        await page.locator('#refresh-shared-loader').click();
+        expect(loaderPagePath(await shared)).toBe(base);
+        await expect(page.locator('#shared-loader-path')).toHaveText(base);
+        const visible = await snapshot(page);
+        expect(visible.signals).toEqual(original.signals);
+        expect(visible.paths).toEqual(original.paths);
+      } finally {
+        child.release();
+      }
+      await completed(page, '42/');
+      const first = await child.firstRead();
+      expect(first).not.toBe(token);
+      await expect(layout).toHaveText([base + '42/', first]);
+      await expect(details).toHaveText(first);
+      await expect(taskToken).toHaveText(first);
+      await expect(page).toHaveTitle('child 42 - Qwik');
+      const current = await snapshot(page);
+      expect(await child.sameLayoutSignal()).toBe(true);
+      expect(current.signals['lifecycle-layout']).toBe(original.signals['lifecycle-layout']);
+      expect(requests).toEqual([base + '42/', base]);
+      requests.length = 0;
+      const childToken = page.locator('#refresh-shared-from-child');
+      await expect(childToken).toHaveText(first);
+      for (const button of [page.locator('#refresh-shared-loader'), childToken]) {
+        const previous = await childToken.innerText();
+        await button.click();
+        await expect(childToken).not.toHaveText(previous);
+        const refreshed = await childToken.innerText();
+        await expect(layout).toHaveText([base + '42/', refreshed]);
+        await expect(taskToken).toHaveText(refreshed);
+        expect(requests).toEqual([base + '42/']);
+        requests.length = 0;
+      }
+      const previous = await childToken.innerText();
+      await page.locator('#navigate-next-dynamic').click();
+      await completed(page, '43/');
+      await expect(page).toHaveTitle('child 43 - Qwik');
+      await expect(childToken).not.toHaveText(previous);
+      const next = await childToken.innerText();
+      await expect(layout).toHaveText([base + '43/', next]);
+      await expect(taskToken).toHaveText(next);
+      expect((await snapshot(page)).signals).toEqual(current.signals);
+      expect(await child.sameLayoutSignal()).toBe(true);
+      expect(requests).toEqual([base + '43/']);
+      requests.length = 0;
+      const refreshed = await child.refreshOriginal();
+      expect(refreshed).not.toBe(next);
+      await expect(layout).toHaveText([base + '43/', refreshed]);
+      await expect(taskToken).toHaveText(refreshed);
+      await expect(childToken).toHaveText(refreshed);
+      expect(requests).toEqual([base + '43/']);
+
+      // Revisit with the child component already loaded.
+      await page.evaluate((url) => (window as any).__navigateLoaderTest(url), base);
+      const parent = await child.refreshOriginal();
+      const read = await page.evaluate(async (url) => {
+        const probe = (window as any).__loaderProbe;
+        delete probe.firstChildRead;
+        await (window as any).__navigateLoaderTest(url);
+        return probe.firstChildRead;
+      }, base + '42/');
+      const tokenAfterReturn = await childToken.innerText();
+      expect(tokenAfterReturn).not.toBe(parent);
+      expect(read).toEqual({
+        routePath: base + '42/',
+        pathname: base + '42/',
+        token: tokenAfterReturn,
+      });
+    });
+
+    test('ignores a late parent refresh redirect while loading child data', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const visited: string[] = [];
+      page.on('framenavigated', (frame) => visited.push(new URL(frame.url()).pathname));
+      let hold!: (route: Route) => void;
+      const requested = new Promise<Route>((resolve) => (hold = resolve));
+      await page.route(loaderRequests('lifecycle-layout'), (route) =>
+        loaderPagePath(route.request()) === base ? hold(route) : route.continue()
+      );
+      await page.locator('#refresh-shared-loader').click();
+      const refresh = await requested;
+      const child = await holdChildData(page);
+      try {
+        const url = refresh
+          .request()
+          .url()
+          .replace('q-loader-lifecycle-layout.', 'redirect/q-loader-navigation-dynamic-child.');
+        await refresh.fulfill({ response: await refresh.fetch({ url }) });
+        expect((await refresh.request().response())?.headers()['x-qwik-redirect']).toBe('1');
+        await page.evaluate(() => (window as any).__sharedLoader.promise());
+        expect(new URL(page.url()).pathname).toBe(base + '42/');
+      } finally {
+        child.release();
+      }
+      await completed(page, '42/');
+      await expect(page).toHaveURL(base + '42/');
+      await expect(page.locator('#shared-loader-token')).toHaveText(await child.firstRead());
+      expect(visited).not.toContain(base + 'child/');
+    });
+
+    test('keeps the parent when a later route check fails before child data arrives', async ({
+      page,
+    }) => {
+      await waitForQwikloader(page);
+      const { signals, paths } = await snapshot(page);
+      const token = await page.locator('#shared-loader-token').innerText();
+      const layout = page.locator('#shared-loader-path, #shared-loader-token');
+      const check = routeCheckOf(base + 'child/');
+      await page.route(check, (route) => route.abort());
+      await ignoreAbort(page, 'q-loader-navigation-dynamic-child.');
+      const child = await holdChildData(page);
+      try {
+        const request = page.waitForRequest(check);
+        await page.evaluate((url) => (window as any).__navigateLoaderTest(url), base + 'child/');
+        expect(await (await request).response()).toBeNull();
+        await expect(page).toHaveURL(base);
+        expect(await page.evaluate(() => (window as any).__readLoaderState())).toEqual({
+          signals,
+          paths,
+        });
+        expect(await layout.allTextContents()).toEqual([base, token]);
+        await child.showDetails();
+        await child.checkLayoutReads(token);
+      } finally {
+        child.release();
+      }
+      await child.finished;
+      await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(page).toHaveURL(base);
+      await expect(layout).toHaveText([base, token]);
+      await expect(page.locator('#refresh-shared-from-child')).toHaveCount(0);
+      expect((await snapshot(page)).signals).toEqual(signals);
+      expect(
+        await page.evaluate(() => (window as any).__loaderProbe.firstChildRead)
+      ).toBeUndefined();
+    });
+
+    test('keeps the parent loader when a submission fails while loading child data', async ({
+      page,
+    }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const token = await page.locator('#shared-loader-token').innerText();
+      const layout = page.locator('#shared-loader-path, #shared-loader-token');
+      const requests: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/q-loader-') && loaderPagePath(request) === base) {
+          requests.push(request.url());
+        }
+      });
+      await page.route('**/*qaction=*', (route) => route.abort());
+      await page.evaluate(() => {
+        (window as any).__onActionFailed = () => ((window as any).__actionFailed = true);
+      });
+      const child = await holdChildData(page);
+      try {
+        expect(await layout.allTextContents()).toEqual([base, token]);
+        await child.showDetails();
+        const submitted = page.waitForRequest('**/*qaction=*');
+        await page.locator('#loader-refresh-action').click();
+        const post = await submitted;
+        expect(post.method()).toBe('POST');
+        expect(new URL(post.url()).pathname).toBe(base);
+        await page.waitForFunction(() => (window as any).__actionFailed);
+        expect(await layout.allTextContents()).toEqual([base, token]);
+        await child.checkLayoutReads(token);
+      } finally {
+        child.release();
+      }
+      await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(page).toHaveURL(base);
+      await expect(page).toHaveTitle('parent - Qwik');
+      await expect(layout).toHaveText([base, token]);
+      await expect(page.locator('#loader-details')).toHaveText(token);
+      await snapshot(page);
+      expect(await child.sameLayoutSignal()).toBe(true);
+      expect(requests).toEqual([]);
+      const refresh = page.waitForRequest(loaderRequests('lifecycle-layout'));
+      await page.locator('#refresh-shared-loader').click();
+      expect(loaderPagePath(await refresh)).toBe(base);
+      await expect(page.locator('#shared-loader-token')).not.toHaveText(token);
+      await expect(layout).toHaveText([base, /\S/]);
+      expect(requests).toHaveLength(1);
+    });
+
+    test('refreshes the shared loader for the visible page when Back fails', async ({ page }) => {
+      await waitForQwikloader(page);
+      const original = await snapshot(page);
+      const held = await holdLoader(page, loaderRequests('navigation-dynamic-child'));
+      try {
+        await page.locator('#navigate-dynamic').click();
+        await held.requested;
+        expect((await snapshot(page)).signals).toEqual(original.signals);
+        await page.route(routeCheckOf(base), (route) => route.abort());
+
+        await page.goBack();
+        await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+        await expect(page).toHaveURL(base);
+
+        const refresh = page.waitForRequest(loaderRequests('lifecycle-layout'));
+        await page.locator('#refresh-shared-loader').click();
+        expect(loaderPagePath(await refresh)).toBe(base);
+        await expect(page.locator('#shared-loader-path')).toHaveText(base);
+        expect((await snapshot(page)).signals).toEqual(original.signals);
       } finally {
         held.release();
       }
@@ -718,8 +1130,10 @@ test.describe('loader lifecycle', () => {
       await completed(page, '42/');
       await page.locator('#navigate-next-dynamic').click();
       await completed(page, '43/');
+      await expect(page).toHaveTitle('child 43 - Qwik');
       await page.goBack();
       await expect(page.locator('#dynamic-loader-value')).toHaveText('child 42');
+      await expect(page).toHaveTitle('child 42 - Qwik');
       await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
       await page.goBack();
       await expect(page).toHaveTitle('parent - Qwik');
@@ -731,7 +1145,7 @@ test.describe('loader lifecycle', () => {
       expect((await snapshot(page)).signals['navigation-parent']).toBeUndefined();
     });
 
-    test('restores committed loaders before falling back after a module failure', async ({
+    test('keeps the original loaders before falling back after a module failure', async ({
       page,
     }) => {
       const original = await snapshot(page);
@@ -770,7 +1184,7 @@ test.describe('loader lifecycle', () => {
         const restored = await restoredState;
         expect(failedModule).toBe(true);
         expect(restored.signals).toEqual(original.signals);
-        expect(restored.paths).toEqual(Object.keys(original.signals).sort());
+        expect(restored.paths).toEqual(original.paths);
         child.release();
         await expect(page).toHaveTitle('child 42 - Qwik');
         await expect(page.locator('#dynamic-loader-value')).toHaveText('child 42');

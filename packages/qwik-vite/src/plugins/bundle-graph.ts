@@ -14,17 +14,8 @@ export type BundleGraphAdder = (
   manifest: QwikManifest
 ) => Record<string, { imports?: string[]; dynamicImports?: string[] }>;
 
-const getSymbolHash = (symbolName: string) => {
-  const index = symbolName.lastIndexOf('_');
-  if (index > -1) {
-    return symbolName.slice(index + 1);
-  }
-  return symbolName;
-};
-
 /**
- * This creates a compact array of dependencies for each bundle. It also contains the symbols. The
- * format is:
+ * This creates a compact array of dependencies for each bundle. The format is:
  *
  * ```
  *   [...(bundleName: string, kind?: -2 | -3 | -4, ...directImports: index[], ...qrlImports: [-1, ...index[]] | [])]
@@ -33,8 +24,7 @@ const getSymbolHash = (symbolName: string) => {
  * (index is the position of the dependency in the bundleGraph array; kind is -2 for a chunk that
  * holds a handler, -3 for one that holds other QRLs, -4 for one that only holds components)
  *
- * This format allows any string to denote a set of dependencies, which is useful for symbols and
- * SPA paths.
+ * This format allows any string to denote a set of dependencies, which is useful for SPA paths.
  */
 export function convertManifestToBundleGraph(
   manifest: QwikManifest,
@@ -44,15 +34,8 @@ export function convertManifestToBundleGraph(
   if (!manifest.bundles) {
     return [];
   }
-  // All known chunks and symbols
+  // All known chunks; the client hints chunks by name, never by symbol
   const graph = { ...manifest.bundles };
-  for (const [symbol, bundleName] of Object.entries(manifest.mapping)) {
-    const hash = getSymbolHash(symbol);
-    if (hash) {
-      // Hinting a symbol preloads its bundle through this qrl edge
-      graph[hash] = { qrlImports: [bundleName] } as QwikBundle;
-    }
-  }
   // Routes etc
   if (bundleGraphAdders) {
     const combined = { ...manifest, bundles: graph };
@@ -89,6 +72,10 @@ export function convertManifestToBundleGraph(
   notUsed.delete(manifest.core!);
   for (const eagerBundle of manifest.eagerBundles ?? []) {
     notUsed.delete(eagerBundle);
+  }
+  // A QRL's chunk can be hinted even when nothing imports it
+  for (const symbolBundle of Object.values(manifest.mapping ?? {})) {
+    notUsed.delete(symbolBundle);
   }
   for (const bundleName of Object.keys(graph)) {
     for (const dep of graph[bundleName].imports!) {

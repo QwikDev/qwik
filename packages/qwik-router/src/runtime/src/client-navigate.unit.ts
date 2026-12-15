@@ -1,5 +1,24 @@
-import { assert, test } from 'vitest';
-import { clientNavigate, newScrollState } from './client-navigate';
+import { assert, describe, expect, test } from 'vitest';
+import { clientNavigate, newScrollState, recordRouteGraph } from './client-navigate';
+
+describe('recordRouteGraph', () => {
+  test("records a linked route's graph keys: /docs/intro under DocsLayout adds 'DocsLayout' and 'docs/intro/'", () => {
+    const keys = new Set<string>();
+
+    recordRouteGraph(keys, '/docs/intro', ['DocsLayout']);
+
+    expect([...keys]).toEqual(['DocsLayout', 'docs/intro/']);
+  });
+
+  test('records each key once: two links to /docs/intro add it once', () => {
+    const keys = new Set<string>();
+
+    recordRouteGraph(keys, '/docs/intro');
+    recordRouteGraph(keys, '/docs/intro');
+
+    expect([...keys]).toEqual(['docs/intro/']);
+  });
+});
 
 test('initialize and push empty scroll history state on navigate', () => {
   const [win, urlOf] = createTestWindow('http://qwik.dev/');

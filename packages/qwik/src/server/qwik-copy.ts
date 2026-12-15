@@ -73,6 +73,11 @@ export {
 } from '../core/shared/vnode-data-types';
 export { getPreloadOrder, preload } from '../core/preloader/queue';
 export { initPreloader } from '../core/preloader/bundle-graph';
+export {
+  getReachableNames,
+  indexBundleGraph,
+  serializeGraphPart,
+} from '../core/shared/utils/graph-slices';
 export { qTest } from '../core/shared/utils/qdev';
 export { SsrNodeFlags } from '../core/shared/types';
 export { isPromise, retryOnPromise } from '../core/shared/utils/promises';

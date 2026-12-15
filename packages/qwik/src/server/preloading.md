@@ -110,9 +110,11 @@ This is made at build time. Only qrl edges (a module or segment importing its ow
 
 Plugins can add entries to it. The Qwik Router adds every route with its layouts and page. Insights adds to each route the symbols that real visits used there, so a hint for the route preloads them too. Insights also decides which segments share a bundle. Neither changes the order: the bundles they add are sorted by priority and kind like the rest.
 
+With the Qwik Router, the build also splits the graph into slices under `assets/bundle-graph/`, each named by a hash of its content: a base slice with what core, the eager bundles and the client entries reach, and one per route or layout. The manifest maps each route and layout key to its slice. Every page loads the base slice, so the other slices only name its entries: such a name is followed by `-5` instead of its imports. Apart from that, a slice lists everything its entries import, so slices merge without fixing up positions. A page links the base slice and the slices of its route and layouts, so its graph doesn't grow with the number of routes. It also inlines, keyed by its build base, what the routes its Links point at add, unless that is too large, so a click doesn't wait for a graph request. The first hint for a name these don't hold, such as code behind a user `import()` or a route linked from a page reached by SPA navigation, fetches the whole graph once; if that fails, such hints are preloaded without their imports. A route key the build has no slice for makes SSR link the whole graph instead. The server keeps the whole graph.
+
 ### Following a hint
 
-A hint names bundles, symbols or routes. The preloader gives each of them the hint's priority, then does the same for everything they import, static or through a QRL, however far. A bundle already at a priority at least as high is left alone, which also stops the walk on import cycles.
+A hint names bundles or routes. The preloader gives each of them the hint's priority, then does the same for everything they import, static or through a QRL, however far. A bundle already at a priority at least as high is left alone, which also stops the walk on import cycles.
 
 ### SSR
 

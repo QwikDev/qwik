@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createDocument } from '@qwik.dev/core/testing';
+import { ENTRY_ELSEWHERE_MARKER } from '../shared/utils/graph-slices';
 
 const importAndResetState = async () => {
   const { initPreloader } = await import('./bundle-graph');
@@ -446,7 +447,7 @@ describe('highest priority preloads', () => {
           '/build/',
           Promise.resolve({
             text: async () =>
-              JSON.stringify(['a.js', -5, 3, 'b.js', -5, 6, 'c.js', 8, 'static-child.js']),
+              JSON.stringify(['a.js', -1, 3, 'b.js', -1, 6, 'c.js', 8, 'static-child.js']),
           } as Response)
         );
 
@@ -1931,5 +1932,273 @@ describe('bundle graph slices', () => {
     await vi.runAllTimersAsync();
 
     expect(linkPaths(document)).toEqual([]);
+  });
+});
+
+describe('the whole bundle graph, for what the page slices lack', () => {
+  const WHOLE_GRAPH = '/assets/bundle-graph.json';
+
+  const blogSlice = ['blog/', -1, 3, 'blog.js', 5, 'blog-import.js'];
+  const wholeGraph = [
+    'base.js',
+    2,
+    'base-import.js',
+    ...['blog/', -1, 6, 'blog.js', 8, 'blog-import.js'],
+    ...['lazy.js', 11, 'lazy-import.js'],
+  ];
+
+  const serveWholeGraph = (
+    graph: (string | number)[] | 'network failure' | 'not found' = wholeGraph
+  ) => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url !== WHOLE_GRAPH || graph === 'network failure') {
+        throw new TypeError('Failed to fetch');
+      }
+      return graph === 'not found'
+        ? ({ ok: false, status: 404, text: async () => 'Not found' } as Response)
+        : ({ ok: true, text: async () => JSON.stringify(graph) } as Response);
+    });
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+
+  /** What `l()` gets from a page that loaded slices: a response or an inline graph for each */
+  const pageSlices = (...slices: ((string | number)[] | 0 | string)[]) =>
+    Promise.all(
+      slices.map((slice) =>
+        Array.isArray(slice) || slice === 0
+          ? slice
+          : ({ ok: true, text: async () => slice } as Response)
+      )
+    ) as any;
+
+  const startWithBase = async () => {
+    const preloader = await importPreloaderInBrowser();
+    preloader.loadBundleGraph(
+      '/build/',
+      pageSlices(JSON.stringify(['base.js', 2, 'base-import.js'])),
+      { P: 2, G: WHOLE_GRAPH }
+    );
+    await vi.runAllTimersAsync();
+    return preloader;
+  };
+
+  test("fetches the whole graph for a route the slices don't know, then preloads it: preload('blog/', 0.8) fetches bundle-graph.json and links blog.js and its import", async () => {
+    const fetch = serveWholeGraph();
+    const { document, preload } = await startWithBase();
+
+    preload('blog/', 0.8);
+    await vi.runAllTimersAsync();
+
+    expect(fetch.mock.calls).toEqual([[WHOLE_GRAPH]]);
+    expect(linkPaths(document).sort()).toEqual(['/build/blog-import.js', '/build/blog.js']);
+  });
+
+  test("preloads code behind a user import() with its imports: preload('lazy.js', 1) links lazy.js and lazy-import.js", async () => {
+    serveWholeGraph();
+    const { document, preload } = await startWithBase();
+
+    preload('lazy.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/lazy-import.js', '/build/lazy.js']);
+  });
+
+  test("fetches the whole graph once however many names miss: preload('blog/'), preload('lazy.js') and preload('other/') make one request", async () => {
+    const fetch = serveWholeGraph();
+    const { preload } = await startWithBase();
+
+    preload('blog/', 0.8);
+    preload('lazy.js', 1);
+    await vi.runAllTimersAsync();
+    preload('other/', 0.8);
+    await vi.runAllTimersAsync();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("fetches nothing for a name the slices know: preload('base.js', 1) makes no request", async () => {
+    const fetch = serveWholeGraph();
+    const { preload } = await startWithBase();
+
+    preload('base.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('preloads each hint alone once the whole graph fails: bundle-graph.json gives a 404, and a.js, b.js and c.js at priority 1 are all linked', async () => {
+    serveWholeGraph('not found');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { document, preload } = await startWithBase();
+
+    preload('a.js', 1);
+    await vi.runAllTimersAsync();
+    preload('b.js', 1);
+    preload('c.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/a.js', '/build/b.js', '/build/c.js']);
+  });
+
+  test("never asks again while the network fails: a route hinted while the page's slices load, then hints for a.js and blog/ over a second, make one request", async () => {
+    const fetch = serveWholeGraph('network failure');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const slices = deferredGraphResponseOf(['base.js']);
+
+    preload('blog/', 0.8);
+    loadBundleGraph('/build/', slices.response, { P: 2, G: WHOLE_GRAPH });
+    preload('a.js', 1);
+    slices.arrive();
+    await vi.advanceTimersByTimeAsync(500);
+    preload('blog/', 0.8);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("waits for the page's slices before fetching the whole graph: preload('blog/', 0.8) while they load fetches nothing until they arrive, then once", async () => {
+    const fetch = serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    const slices = deferredGraphResponseOf(['base.js']);
+
+    preload('blog/', 0.8);
+    loadBundleGraph('/build/', slices.response, { P: 4, G: WHOLE_GRAPH });
+    await vi.runAllTimersAsync();
+    expect(fetch).not.toHaveBeenCalled();
+
+    slices.arrive();
+    await vi.runAllTimersAsync();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(linkPaths(document).sort()).toEqual(['/build/blog-import.js', '/build/blog.js']);
+  });
+
+  test("fetches nothing for a route hinted before the page's slices that they hold: preload('blog/', 0.8), then blog/ arrives inline", async () => {
+    const fetch = serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    preload('blog/', 0.8);
+    loadBundleGraph('/build/', pageSlices(JSON.stringify(['base.js']), blogSlice), {
+      P: 4,
+      G: WHOLE_GRAPH,
+    });
+    await vi.runAllTimersAsync();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(linkPaths(document).sort()).toEqual(['/build/blog-import.js', '/build/blog.js']);
+  });
+
+  test("loads the graph a page inlines with its slices: l('/build/', [base, inline blog/ graph]) knows blog.js and its import", async () => {
+    const fetch = serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph('/build/', pageSlices(JSON.stringify(['base.js']), blogSlice), {
+      P: 2,
+      G: WHOLE_GRAPH,
+    });
+    preload('blog/', 1);
+    await vi.runAllTimersAsync();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(linkPaths(document).sort()).toEqual(['/build/blog-import.js', '/build/blog.js']);
+  });
+
+  test("loads the slices that arrived when another failed: l('/build/', [base, 0]) knows base.js and its import", async () => {
+    serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph('/build/', pageSlices(JSON.stringify(['base.js', 2, 'base-import.js']), 0), {
+      P: 2,
+      G: WHOLE_GRAPH,
+    });
+    preload('base.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/base-import.js', '/build/base.js']);
+  });
+
+  test("loads the other slices when one isn't JSON: l('/build/', [base, an HTML page]) knows base.js and its import", async () => {
+    serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph(
+      '/build/',
+      pageSlices(JSON.stringify(['base.js', 2, 'base-import.js']), '<!doctype html>'),
+      { P: 2, G: WHOLE_GRAPH }
+    );
+    preload('base.js', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document).sort()).toEqual(['/build/base-import.js', '/build/base.js']);
+  });
+
+  /** Blog/'s slice, naming base.js only as an entry of the base slice */
+  const blogSliceOnBase = ['base.js', ENTRY_ELSEWHERE_MARKER, 'blog/', -1, 5, 'blog.js', 0];
+
+  test("a slice names the base slice's entries without repeating them: preload('blog/', 1) links blog.js, base.js and base.js's import", async () => {
+    const fetch = serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph(
+      '/build/',
+      pageSlices(JSON.stringify(['base.js', 2, 'base-import.js']), blogSliceOnBase),
+      { P: 2, G: WHOLE_GRAPH }
+    );
+    preload('blog/', 1);
+    await vi.runAllTimersAsync();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(linkPaths(document).sort()).toEqual([
+      '/build/base-import.js',
+      '/build/base.js',
+      '/build/blog.js',
+    ]);
+  });
+
+  test("fetches the whole graph for a dependency no slice holds: with the base slice failed, preload('blog/', 1) still links base.js's import", async () => {
+    serveWholeGraph();
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+
+    loadBundleGraph('/build/', pageSlices(0, blogSliceOnBase), { P: 2, G: WHOLE_GRAPH });
+    await vi.runAllTimersAsync();
+    preload('blog/', 1);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document)).toContain('/build/base-import.js');
+  });
+
+  test('holds speculative preloads while the whole graph loads, but not highest-priority ones: with it pending, base.js at 1 links at once and other.js at 0.8 waits', async () => {
+    let arriveWholeGraph!: () => void;
+    const fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          arriveWholeGraph = () =>
+            resolve({
+              ok: true,
+              text: async () => JSON.stringify(['other.js', 'blog/', -1, 4, 'blog.js']),
+            } as Response);
+        })
+    );
+    vi.stubGlobal('fetch', fetch);
+    const { document, loadBundleGraph, preload } = await importPreloaderInBrowser();
+    loadBundleGraph('/build/', pageSlices(JSON.stringify(['base.js', 'other.js'])), {
+      P: 2,
+      G: WHOLE_GRAPH,
+    });
+    await vi.runAllTimersAsync();
+
+    preload('blog/', 0.8);
+    preload('other.js', 0.8);
+    preload('base.js', 1);
+    await vi.runAllTimersAsync();
+    expect(linkPaths(document)).toEqual(['/build/base.js']);
+
+    arriveWholeGraph();
+    document.head.querySelector('link')!.onload!({} as Event);
+    await vi.runAllTimersAsync();
+
+    expect(linkPaths(document)).toContain('/build/other.js');
   });
 });

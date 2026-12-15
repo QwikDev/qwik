@@ -4,6 +4,23 @@ import type { PathParams } from '../runtime/src/types';
 export const ensureSlash = (pathname: string) =>
   pathname.endsWith('/') ? pathname : pathname + '/';
 
+/**
+ * The bundle graph's key for a route name, at build and at runtime: `/Products/[id]` and
+ * `Products/[id]` give `products/[id]/`
+ */
+export const getRouteGraphKey = (routeName: string) => {
+  let key = routeName;
+  try {
+    // The build's route names are percent-encoded, the runtime's aren't
+    key = decodeURIComponent(routeName);
+  } catch {
+    // A lone `%` is part of the name
+  }
+  // Routes match case-insensitively
+  key = ensureSlash(key.toLowerCase());
+  return key.length > 1 && key.startsWith('/') ? key.slice(1) : key;
+};
+
 export function normalizePathname(pathname: string | undefined | null, basePathname: string) {
   if (typeof pathname === 'string') {
     pathname = pathname.trim();

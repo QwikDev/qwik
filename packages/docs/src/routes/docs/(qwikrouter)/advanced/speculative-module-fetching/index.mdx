@@ -68,6 +68,8 @@ Qwik Router also injects all routes with their dependencies into this bundlegrap
 
 When a container resumes, it will fetch the bundlegraph file (probably from the cache) and use it to prefetch modules needed for event handlers and routes.
 
+With Qwik Router, a page doesn't fetch the whole bundlegraph file at first, since it grows with the number of routes. The build also splits it into slices under `assets/bundle-graph/`: one with what every page needs, and one for each route and layout. A page fetches the slices of its route and layouts, and its HTML inlines the part of the graph that the routes its `<Link>`s point to add. The first time the page needs a bundle or a route that none of these cover, for example after navigating to a page with links of its own, it fetches the whole bundlegraph file once.
+
 Static imports are preloaded with high priority, and dynamic imports are preloaded with low priority. The browser will decide when to download the modules.
 
 The preloading happens with the `_preload` function, which is an internal Qwik API. It works by traversing the bundlegraph and adding `<link rel="modulepreload">` tags for each bundle that is likely to be requested next.

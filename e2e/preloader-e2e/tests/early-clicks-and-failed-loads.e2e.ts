@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
+import { expect, test, type Browser, type Page, type Request, type Route } from '@playwright/test';
 import {
   bundleFile,
   chunkComesFrom,
@@ -6,6 +6,7 @@ import {
   chunkHoldsSegmentsFrom,
   getCoreBundle,
   getManifest,
+  isBundleGraphUrl,
   labelRequest,
   ORIGIN,
 } from '../utils/app';
@@ -65,13 +66,20 @@ const DOCS_LAYOUT_SOURCES = [
 
 const coreUrl = () => `${ORIGIN}/build/${getCoreBundle()}`;
 const preloaderUrl = () => `${ORIGIN}/build/${getManifest().preloader}`;
-const bundleGraphUrl = () => `${ORIGIN}/${getManifest().bundleGraphAsset}`;
+/** A request the test holds: one URL, or every URL a test matches, such as the graph's slices */
+type HeldRequest = string | ((url: string) => boolean);
+
+const isHeldBy = (held: HeldRequest, url: string) =>
+  typeof held === 'string' ? held === url : held(url);
+
+const isEveryRequestHeld = (heldRequests: HeldRequest[], routes: Route[]) =>
+  heldRequests.every((held) => routes.some((route) => isHeldBy(held, route.request().url())));
 
 const QUIET_MS = 500;
 
 const clickWhileLoading = async (
   page: Page,
-  heldUrls: string[],
+  heldUrls: HeldRequest[],
   trigger: () => Promise<unknown>,
   result: Fixture,
   {
@@ -83,12 +91,13 @@ const clickWhileLoading = async (
 ) => {
   await recordSpeculativePreloads(page);
   const gate = await createGate(page);
-  gate.holdWhilePassing = (url) => heldUrls.includes(url);
+  const isHeld = (url: string) => heldUrls.some((held) => isHeldBy(held, url));
+  gate.holdWhilePassing = isHeld;
   const loading = new Set<Request>();
   let lastActivity = Date.now();
   const onRequest = (request: Request) => {
     lastActivity = Date.now();
-    if (!heldUrls.includes(request.url())) {
+    if (!isHeld(request.url())) {
       loading.add(request);
     }
   };
@@ -103,7 +112,7 @@ const clickWhileLoading = async (
     waitUntil: 'commit',
   });
   await waitForQwikloader(page);
-  await expect.poll(() => gate.held.length).toBe(heldUrls.length);
+  await expect.poll(() => isEveryRequestHeld(heldUrls, gate.held)).toBe(true);
   if (onceTheRestHasLoaded) {
     await expect.poll(() => !loading.size && Date.now() - lastActivity > QUIET_MS).toBe(true);
   }
@@ -132,9 +141,11 @@ const clickTrigger = (page: Page, fixture: Fixture) => () =>
 
 const clickConditional = (page: Page) => clickTrigger(page, CONDITIONAL_ALL);
 
-const roundTripsAfterStartup = (roundTrips: RoundTrip[], startupUrls: string[]) =>
+const roundTripsAfterStartup = (roundTrips: RoundTrip[], startupUrls: HeldRequest[]) =>
   roundTrips.slice(
-    roundTrips.findIndex(({ urls }) => urls.some((url) => startupUrls.includes(url))) + 1
+    roundTrips.findIndex(({ urls }) =>
+      urls.some((url) => startupUrls.some((held) => isHeldBy(held, url)))
+    ) + 1
   );
 
 test.describe('click before core loaded', () => {
@@ -216,7 +227,7 @@ test.describe('click before core loaded', () => {
   });
 });
 
-const preloadsAfterAnEarlyClick = async (page: Page, heldUrls: string[]) => {
+const preloadsAfterAnEarlyClick = async (page: Page, heldUrls: HeldRequest[]) => {
   const { gate, startupPiece, roundTrips } = await clickWhileLoading(
     page,
     heldUrls,
@@ -246,21 +257,21 @@ const STILL_LOADING = [
     arrivesWithTheClick: 'preloader arrives',
     neverArrives: 'preloader never arrives',
     arrivesLast: 'preloader arrives last',
-    heldUrls: () => [preloaderUrl()],
+    heldUrls: (): HeldRequest[] => [preloaderUrl()],
   },
   {
     stillLoading: 'bundle graph still loading',
     arrivesWithTheClick: 'bundle graph arrives',
     neverArrives: 'bundle graph never arrives',
     arrivesLast: 'bundle graph arrives last',
-    heldUrls: () => [bundleGraphUrl()],
+    heldUrls: () => [isBundleGraphUrl],
   },
   {
     stillLoading: 'both still loading',
     arrivesWithTheClick: 'both arrive',
     neverArrives: 'neither arrives',
     arrivesLast: 'both arrive after the click',
-    heldUrls: () => [preloaderUrl(), bundleGraphUrl()],
+    heldUrls: () => [preloaderUrl(), isBundleGraphUrl],
   },
 ];
 
@@ -306,10 +317,10 @@ test.describe('click before the preloader and bundle graph are loaded', () => {
         CONDITIONAL_ALL,
         { onceTheRestHasLoaded: true }
       );
-      const stillHeld = startupPiece.length;
+      const wasEveryRequestStillHeld = isEveryRequestHeld(heldUrls(), startupPiece);
       await releaseAll(gate, startupPiece);
       await attachRoundTrips('round-trips.txt', roundTrips);
-      expect(stillHeld).toBe(heldUrls().length);
+      expect(wasEveryRequestStillHeld).toBe(true);
       expectRoundTrips(roundTrips, { roundTrips: 11, reason: FOUND_ONE_BY_ONE });
     });
   }
@@ -471,7 +482,7 @@ test.describe('click before the page has finished loading', () => {
     expect(preloader).toBe('undefined');
   });
 
-  test('an early start loads nothing twice: an early click, then load, makes one request for the preloader and one for the bundle graph', async ({
+  test('an early start loads nothing twice: an early click, then load, makes one request for the preloader and one for each bundle graph file', async ({
     page,
   }) => {
     const requested: string[] = [];
@@ -486,7 +497,9 @@ test.describe('click before the page has finished loading', () => {
       await page.waitForFunction(() => document.readyState === 'complete');
     });
     expect(requested.filter((url) => url === preloaderUrl())).toHaveLength(1);
-    expect(requested.filter((url) => url === bundleGraphUrl())).toHaveLength(1);
+    const graphRequests = requested.filter(isBundleGraphUrl);
+    expect(graphRequests.length).toBeGreaterThan(0);
+    expect(new Set(graphRequests).size).toBe(graphRequests.length);
   });
 
   test("handlers in view are still preloaded first after an early start: an early click, then load: the in-view button's handler goes out before the off-screen one", async ({
@@ -540,7 +553,7 @@ test.describe('click before the page has finished loading', () => {
   });
 });
 
-const everyStartupPiece = () => [preloaderUrl(), coreUrl(), bundleGraphUrl()];
+const everyStartupPiece = (): HeldRequest[] => [preloaderUrl(), coreUrl(), isBundleGraphUrl];
 
 test.describe('early click that needs the bundle graph', () => {
   for (const fixture of [fixtureById('tree/render'), fixtureById('tree-context/render')]) {
@@ -587,7 +600,7 @@ test.describe('early navigation into another layout', () => {
   }) => {
     const { gate, startupPiece } = await clickWhileLoading(
       page,
-      [bundleGraphUrl()],
+      [isBundleGraphUrl],
       () => page.locator('[data-fixture="navigation/shell"] [data-testid=link-docs-a]').click(),
       SHELL_DOCS_A,
       { from: SHELL_HOME, withSpeculativePreloads: true }
@@ -610,7 +623,7 @@ test.describe('early click on a handler with static imports', () => {
   }) => {
     const { gate, startupPiece, roundTrips } = await clickWhileLoading(
       page,
-      [bundleGraphUrl()],
+      [isBundleGraphUrl],
       clickTrigger(page, SHARED_HELPER),
       SHARED_HELPER,
       { onceTheRestHasLoaded: true }
@@ -686,7 +699,10 @@ test.describe('navigation click before the preloader loaded', () => {
 });
 
 const failTheBundleGraph = (page: Page) =>
-  page.route(/-bundle-graph\.json$/, (route) => route.fulfill({ status: 404, body: '' }));
+  page.route(
+    (url) => isBundleGraphUrl(url.href),
+    (route) => route.fulfill({ status: 404, body: '' })
+  );
 
 test.describe('bundle graph fails to load', () => {
   test('clicks still show their result', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { isBrowser } from '@qwik.dev/core';
 import { _requestPreload as preload } from '@qwik.dev/core/internal';
-import { ensureSlash } from '../../utils/pathname';
+import { getRouteGraphKey } from '../../utils/pathname';
 import type { NavigationType, ScrollState } from './types';
 import { isSamePath, toPath } from './utils';
 
@@ -41,14 +41,24 @@ export const newScrollState = (): ScrollState => {
   };
 };
 
+/** Adds the bundle graph keys of a linked route and its new layouts, which SSR lists. */
+export const recordRouteGraph = (
+  graphKeys: Set<string>,
+  routeName: string,
+  newLayoutKeys: string[] = []
+) => {
+  for (const layoutKey of newLayoutKeys) {
+    graphKeys.add(layoutKey);
+  }
+  graphKeys.add(getRouteGraphKey(routeName));
+};
+
 export const preloadRouteBundles = (
   routeName: string,
   priority: number = 0.8,
   newLayoutKeys: string[] = []
 ) => {
   if (isBrowser) {
-    routeName = ensureSlash(routeName);
-    routeName = routeName.length > 1 && routeName.startsWith('/') ? routeName.slice(1) : routeName;
-    preload([...newLayoutKeys, routeName], priority, true);
+    preload([...newLayoutKeys, getRouteGraphKey(routeName)], priority, true);
   }
 };

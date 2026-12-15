@@ -45,6 +45,7 @@ export function convertManifestToBundleGraph(
   // All known chunks; the client hints chunks by name, never by symbol
   const graph = { ...manifest.bundles };
   // Routes etc
+  const addedNames = new Set<string>();
   if (bundleGraphAdders) {
     const combined = { ...manifest, bundles: graph };
     for (const adder of bundleGraphAdders) {
@@ -52,6 +53,7 @@ export function convertManifestToBundleGraph(
       if (result) {
         // Adder edges are followed like qrl edges
         for (const [name, node] of Object.entries(result)) {
+          addedNames.add(name);
           graph[name] = { ...node, qrlImports: node.dynamicImports } as QwikBundle;
         }
       }
@@ -101,6 +103,10 @@ export function convertManifestToBundleGraph(
   // A QRL's chunk can be hinted even when nothing imports it
   for (const symbolBundle of Object.values(manifest.mapping ?? {})) {
     notUsed.delete(symbolBundle);
+  }
+  // A route without bundles is still hinted
+  for (const addedName of addedNames) {
+    notUsed.delete(addedName);
   }
   for (const bundleName of Object.keys(graph)) {
     for (const dep of graph[bundleName].imports!) {

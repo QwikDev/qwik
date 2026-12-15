@@ -115,7 +115,8 @@ export async function qwikInsights(qwikInsightsOpts: {
               for (let i = 0; i < data.prefetch.length; i++) {
                 const item = data.prefetch[i];
                 if (item.symbols) {
-                  let route = item.route;
+                  // The router keys routes in lower case, as they match case-insensitively
+                  let route = item.route.toLowerCase();
                   if (route.startsWith('/')) {
                     route = route.slice(1);
                   }

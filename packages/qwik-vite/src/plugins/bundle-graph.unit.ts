@@ -376,6 +376,15 @@ describe('convertManifestToBundleGraph', () => {
       expect(withLayoutAndRoute()).toContain('DocsLayout');
     });
 
+    test("keeps an added entry with no bundles, so a hint for it is known: 'api/' with no imports stays", () => {
+      const graph = convertManifestToBundleGraph(
+        fakeManifest,
+        new Set([() => ({ 'api/': { dynamicImports: [] } })])
+      );
+
+      expect(graph).toContain('api/');
+    });
+
     test("follows an added layout entry's bundles like a route's", () => {
       const graph = withLayoutAndRoute();
 

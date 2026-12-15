@@ -1,5 +1,6 @@
 import { createMacroTask } from '../shared/platform/next-tick';
 import { config, isBrowser, isJSRegex, yieldInterval } from './constants';
+import { ENTRY_ELSEWHERE_MARKER } from '../shared/utils/graph-slices';
 import {
   bundles,
   nextTriggerMacroTask,
@@ -20,10 +21,18 @@ let isWatchingHandlers = false;
 let graphLoad = 0;
 let graphLoadBase: string | undefined;
 let graphLoadOfGraph = 0;
-let isGraphMerged = false;
 let pendingGraphSlices = 0;
-const graphRequests = new Set<ReturnType<typeof fetch>>();
-const parsedGraphs = new WeakMap<ReturnType<typeof fetch>, Promise<BundleGraph>>();
+/** Once the page's slices arrived, a name hinted before that they lack fetches the whole graph */
+let shouldCheckHints = true;
+/** The whole graph, when the page loaded only its slices of it */
+let wholeGraphUrl: string | undefined;
+let wholeGraphRequest: GraphResponse | undefined;
+let hasWholeGraph = false;
+type SerializedGraph = (string | number)[];
+/** A response, or the slices a page loads at once: responses, 0 for a failed one, inline graphs */
+type GraphResponse = Promise<Response | (Response | 0 | SerializedGraph)[]>;
+const graphRequests = new Set<GraphResponse>();
+const parsedGraphs = new WeakMap<GraphResponse, Promise<BundleGraph>>();
 
 const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
   return {
@@ -50,9 +59,12 @@ const addGraphEntries = (
     let idx: number | string;
     let kind = 0;
     let isStatic = true;
+    let isInBaseSlice = false;
     while (((idx = serialized[i]), typeof idx === 'number')) {
       if (idx >= 0) {
         deps.push({ $name$: serialized[idx] as string, $isStatic$: isStatic });
+      } else if (idx === ENTRY_ELSEWHERE_MARKER) {
+        isInBaseSlice = true;
       } else if (isStatic && !deps.length && idx < -1 && idx > -5) {
         kind = -idx - 1;
       } else {
@@ -60,7 +72,10 @@ const addGraphEntries = (
       }
       i++;
     }
-    graph.set(name, { $deps$: deps, $kind$: kind });
+    // The base slice holds that entry; this one only names it
+    if (!isInBaseSlice) {
+      graph.set(name, { $deps$: deps, $kind$: kind });
+    }
     if (deadline && performance.now() >= deadline) {
       break;
     }
@@ -74,27 +89,51 @@ export const parseBundleGraph = (serialized: (string | number)[]) => {
   return graph;
 };
 
-// Smaller graphs parse in well under a slice, so they skip the timers
-const SLICED_GRAPH_MIN_LENGTH = 2000;
+// Smaller graphs parse in well under a task, so they skip the timers
+const GRAPH_LENGTH_TO_SPLIT = 2000;
 
-/** Builds the graph in slices so a large one never blocks the main thread. */
-const parseBundleGraphInSlices = (serialized: (string | number)[]) =>
-  serialized.length < SLICED_GRAPH_MIN_LENGTH
-    ? parseBundleGraph(serialized)
-    : new Promise<BundleGraph>((resolve) => {
-        const graph: BundleGraph = new Map();
-        let i = 0;
-        const addSlice = () => {
-          i = addGraphEntries(graph, serialized, i, performance.now() + yieldInterval);
-          if (i < serialized.length) {
-            // Not the shared MessageChannel task: a long chain of those starves timers
-            setTimeout(addSlice);
-          } else {
-            resolve(graph);
-          }
-        };
-        addSlice();
-      });
+/** Builds one graph from serialized ones over several tasks, so it never blocks the main thread. */
+const parseGraphsInTasks = (serializedGraphs: (string | number)[][]) => {
+  const graph: BundleGraph = new Map();
+  let length = 0;
+  for (let i = 0; i < serializedGraphs.length; i++) {
+    length += serializedGraphs[i].length;
+  }
+  if (length < GRAPH_LENGTH_TO_SPLIT) {
+    for (let i = 0; i < serializedGraphs.length; i++) {
+      addGraphEntries(graph, serializedGraphs[i], 0);
+    }
+    return graph;
+  }
+  return new Promise<BundleGraph>((resolve) => {
+    let graphIndex = 0;
+    let i = 0;
+    const addEntriesForOneTask = () => {
+      const deadline = performance.now() + yieldInterval;
+      while (graphIndex < serializedGraphs.length) {
+        const serialized = serializedGraphs[graphIndex];
+        i = addGraphEntries(graph, serialized, i, deadline);
+        if (i < serialized.length) {
+          // Not the shared MessageChannel task: a long chain of those starves timers
+          setTimeout(addEntriesForOneTask);
+          return;
+        }
+        graphIndex++;
+        i = 0;
+      }
+      resolve(graph);
+    };
+    addEntriesForOneTask();
+  });
+};
+
+/** Fetches the whole graph, once, for a name the page's slices don't know. */
+const requestWholeGraph = () => {
+  if (wholeGraphUrl && !wholeGraphRequest) {
+    wholeGraphRequest = fetch(wholeGraphUrl);
+    loadBundleGraph(base!, wholeGraphRequest);
+  }
+};
 
 export const getBundle = (name: string) => {
   let bundle = bundles.get(name);
@@ -108,8 +147,11 @@ export const getBundle = (name: string) => {
         deps = entry.$deps$;
       }
     } else if (graph && !isWaitingForGraph) {
-      // A slice still loading may hold it; otherwise the graph doesn't know it
-      return;
+      // A whole graph doesn't know it; without one, it is preloaded alone
+      if (!wholeGraphUrl || hasWholeGraph) {
+        return;
+      }
+      requestWholeGraph();
     }
     bundle = makeBundle(name, deps, kind);
     bundles.set(name, bundle);
@@ -117,20 +159,14 @@ export const getBundle = (name: string) => {
   return bundle;
 };
 
-/** Adopts a load's first slice as the graph, and adds the later ones to it. */
+/** Adopts a load's first slice as the graph and adds later ones; only its own base reuses it. */
 const mergeGraphSlice = (slice: BundleGraph, load: number) => {
   if (graphLoadOfGraph !== load) {
     graph = slice;
     graphLoadOfGraph = load;
-    isGraphMerged = false;
     return;
   }
-  if (!isGraphMerged) {
-    // The first slice is cached for its request, so merge into a copy
-    graph = new Map(graph);
-    isGraphMerged = true;
-  }
-  for (const [name, entry] of slice) {
+  for (const [name, entry] of slice.entries()) {
     graph.set(name, entry);
   }
 };
@@ -138,10 +174,12 @@ const mergeGraphSlice = (slice: BundleGraph, load: number) => {
 /** Used in browser */
 export const loadBundleGraph = (
   basePath: string,
-  serializedResponse?: ReturnType<typeof fetch>,
+  serializedResponse?: GraphResponse,
   opts?: {
     /** Maximum number of simultaneous preload links */
     P?: number;
+    /** The whole graph, for what the page's slices lack */
+    G?: string;
   }
 ) => {
   if (opts) {
@@ -169,6 +207,13 @@ export const loadBundleGraph = (
       graphLoad++;
       pendingGraphSlices = 0;
       graphRequests.clear();
+      shouldCheckHints = true;
+      wholeGraphUrl = undefined;
+      wholeGraphRequest = undefined;
+      hasWholeGraph = false;
+    }
+    if (opts?.G) {
+      wholeGraphUrl = opts.G;
     }
     graphRequests.add(serializedResponse);
     const load = graphLoad;
@@ -176,13 +221,36 @@ export const loadBundleGraph = (
     isWaitingForGraph = true;
     const finishSlice = () => {
       isWaitingForGraph = --pendingGraphSlices > 0;
+      if (!isWaitingForGraph && shouldCheckHints) {
+        shouldCheckHints = false;
+        for (const bundle of bundles.values()) {
+          if (graph && !graph.has(bundle.$name$)) {
+            requestWholeGraph();
+            break;
+          }
+        }
+      }
       nextTriggerMacroTask();
     };
     let parsedGraph = parsedGraphs.get(serializedResponse);
     if (!parsedGraph) {
       parsedGraph = serializedResponse
-        .then((r) => r.text())
-        .then((text) => parseBundleGraphInSlices(JSON.parse(text)));
+        .then((r) => {
+          const slices = Array.isArray(r) ? r : [r];
+          const graphs: (SerializedGraph | Promise<SerializedGraph>)[] = [];
+          for (let i = 0; i < slices.length; i++) {
+            const slice = slices[i];
+            if (Array.isArray(slice)) {
+              graphs.push(slice);
+            } else if (slice) {
+              const parsed = slice.text().then((text) => JSON.parse(text));
+              // A slice that isn't JSON, such as an HTML fallback page, leaves the others
+              graphs.push(Array.isArray(r) ? parsed.catch(() => []) : parsed);
+            }
+          }
+          return Promise.all(graphs);
+        })
+        .then(parseGraphsInTasks);
       parsedGraphs.set(serializedResponse, parsedGraph);
     }
     parsedGraph
@@ -191,6 +259,7 @@ export const loadBundleGraph = (
           return;
         }
         mergeGraphSlice(graphOfRequest, load);
+        hasWholeGraph ||= serializedResponse === wholeGraphRequest;
         // Snapshot the slice's hints before dependency propagation adds new bundle records.
         const pendingBundles = Array.from(bundles.values()).filter((bundle) =>
           graphOfRequest.has(bundle.$name$)

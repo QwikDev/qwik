@@ -1,5 +1,13 @@
-import { $, component$, Slot, sync$, untrack, type QwikIntrinsicElements } from '@qwik.dev/core';
-import { preloadRouteBundles } from './client-navigate';
+import {
+  $,
+  component$,
+  Slot,
+  sync$,
+  untrack,
+  useServerData,
+  type QwikIntrinsicElements,
+} from '@qwik.dev/core';
+import { preloadRouteBundles, recordRouteGraph } from './client-navigate';
 import { prefetchRoute } from './prefetch-route';
 import { findRouterConfig } from './router-config';
 import { getLayoutKeys, getNewLayoutKeys, matchRouteTree } from './routing';
@@ -13,6 +21,8 @@ export const Link = component$<LinkProps>((props) => {
   const nav = useNavigate();
   const loc = useLocation();
   const head = useDocumentHead();
+  // Only set during SSR: the page lists the graph slices of the routes it links
+  const linkedGraphKeys = useServerData<Set<string>>('preloadLinkedGraph');
   const originalHref = props.href;
   const {
     onClick$,
@@ -60,7 +70,7 @@ export const Link = component$<LinkProps>((props) => {
       }
     });
   const newLayoutKeys =
-    shouldVisiblePrefetchBundles && routes && route && !route.notFound
+    routes && route && !route.notFound
       ? untrack(() =>
           getNewLayoutKeys(
             getLayoutKeys(matchRouteTree(routes, loc.url.pathname).loaders),
@@ -68,6 +78,9 @@ export const Link = component$<LinkProps>((props) => {
           )
         )
       : undefined;
+  if (linkedGraphKeys && route && !route.notFound) {
+    recordRouteGraph(linkedGraphKeys, '/' + route.routeParts.join('/'), newLayoutKeys);
+  }
 
   const shouldPrefetchBundles =
     !!clientNavPath &&
@@ -165,7 +178,9 @@ export const Link = component$<LinkProps>((props) => {
               : null
       }
       data-q-route={route && !route.notFound ? '/' + route.routeParts.join('/') : undefined}
-      data-q-layouts={newLayoutKeys?.length ? newLayoutKeys.join(' ') : undefined}
+      data-q-layouts={
+        shouldVisiblePrefetchBundles && newLayoutKeys?.length ? newLayoutKeys.join(' ') : undefined
+      }
       onClick$={[
         preventDefault,
         handlePreload, // needs to be in between preventDefault and onClick$ to ensure it starts asap.

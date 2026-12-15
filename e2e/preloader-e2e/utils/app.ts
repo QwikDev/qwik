@@ -44,10 +44,20 @@ const labelOrigin = (origin: string) =>
 
 export const bundleFile = (url: string) => new URL(url).pathname.replace(/^\/build\//, '');
 
+/** A request for the bundle graph: the whole graph, or one of its slices */
+export const isBundleGraphUrl = (url: string) => {
+  const { pathname } = new URL(url);
+  return pathname.endsWith('-bundle-graph.json') || pathname.includes('/bundle-graph/');
+};
+
 export const labelRequest = (url: string) => {
   const { pathname, search } = new URL(url);
   if (pathname.endsWith('-bundle-graph.json')) {
     return 'bundle-graph.json';
+  }
+  if (isBundleGraphUrl(url)) {
+    // Slices are named by content, which changes across builds
+    return 'bundle-graph slice';
   }
   if (!pathname.startsWith('/build/')) {
     return `${pathname}${search}`;

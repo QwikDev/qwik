@@ -1,7 +1,16 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const createContainer = (buildBase = '/') => {
+const createContainer = (
+  buildBase = '/',
+  graphSlices?: {
+    files?: Record<string, string>;
+    baseRoots?: string[];
+    preloadGraph?: string[];
+    preloadLinkedGraph?: string[];
+    bundleGraph?: (string | number)[];
+  }
+) => {
   const elements: { tagName: string; attrs: Record<string, string> }[] = [];
   let scriptContent = '';
   let scriptAttrs: Record<string, string> = {};
@@ -12,8 +21,23 @@ const createContainer = (buildBase = '/') => {
       manifest: {
         preloader: 'preloader.js',
         bundleGraphAsset: 'assets/bundle-graph.json',
-        bundleGraph: [],
+        bundleGraphSlices: graphSlices && {
+          base: 'assets/bundle-graph/base.json',
+          files: graphSlices.files ?? {
+            'about/': 'assets/bundle-graph/about.json',
+            Layout: 'assets/bundle-graph/layout.json',
+          },
+          baseRoots: graphSlices.baseRoots ?? [],
+        },
+        bundleGraph: graphSlices?.bundleGraph ?? [
+          ...(graphSlices?.preloadGraph ?? []),
+          ...(graphSlices?.preloadLinkedGraph ?? []),
+        ],
       },
+    },
+    $serverData$: {
+      preloadGraph: graphSlices?.preloadGraph,
+      preloadLinkedGraph: new Set(graphSlices?.preloadLinkedGraph),
     },
     serializationCtx: {
       $eventQrls$: new Set(),
@@ -119,7 +143,11 @@ const expectDeferredUntilAfterPaint = (
   expect(fetch).toHaveBeenCalledTimes(shouldFetch ? 1 : 0);
 };
 
-const runStartScript = (script: string, failingThenWorkingFetch?: ReturnType<typeof vi.fn>) => {
+const runStartScript = (
+  script: string,
+  failingThenWorkingFetch?: ReturnType<typeof vi.fn>,
+  linkedGraphs?: Record<string, (string | number)[]>
+) => {
   const graph = Promise.resolve({ ok: true });
   const fetch = failingThenWorkingFetch ?? vi.fn(() => graph);
   const l = vi.fn();
@@ -130,7 +158,12 @@ const runStartScript = (script: string, failingThenWorkingFetch?: ReturnType<typ
   const scheduled: (() => void)[] = [];
   const schedule = (callback: () => void) => scheduled.push(callback);
   let onLoad!: () => void;
-  const window: { qPreloadStart?: () => void; addEventListener: unknown } = {
+  const window: {
+    qPreloadStart?: () => void;
+    qPreloadGraph?: Record<string, (string | number)[]>;
+    addEventListener: unknown;
+  } = {
+    qPreloadGraph: linkedGraphs,
     addEventListener: (_eventName: string, callback: () => void) => (onLoad = callback),
   };
   // eslint-disable-next-line no-new-func
@@ -379,6 +412,207 @@ describe('preloader', () => {
       preloaderPre(container, {}, 'abc');
 
       expect(getScriptAttrs()).toEqual({ nonce: 'abc' });
+    });
+
+    describe('a build that split its bundle graph', () => {
+      const slices = { preloadGraph: ['about/', 'Layout'] };
+      const sliceUrls = [
+        '/assets/bundle-graph/base.json',
+        '/assets/bundle-graph/about.json',
+        '/assets/bundle-graph/layout.json',
+      ];
+      const WHOLE_GRAPH = '/assets/bundle-graph.json';
+
+      const fetchLinksOf = (elements: { attrs: Record<string, string> }[]) =>
+        elements.filter((element) => element.attrs.as === 'fetch');
+
+      it("links the page's slices, not the whole graph: preloadGraph ['about/', 'Layout'] links the base, about/ and Layout slices at low priority", async () => {
+        const { container, elements } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const fetchLinks = fetchLinksOf(elements);
+
+        expect(fetchLinks.map((element) => element.attrs.href)).toEqual(sliceUrls);
+        expect(fetchLinks.every((element) => element.attrs.fetchpriority === 'low')).toBe(true);
+      });
+
+      it("hands the preloader every slice and the whole graph's URL: qPreloadStart() fetches the three slices and calls l with {P:0, G:'/assets/bundle-graph.json'}", async () => {
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent());
+        page.start();
+        await page.finishImports();
+
+        expect(page.fetch.mock.calls.map(([url]) => url)).toEqual(sliceUrls);
+        expect(page.l.mock.calls).toEqual([['/', expect.any(Promise), { P: 0, G: WHOLE_GRAPH }]]);
+        expect(await page.l.mock.calls[0][1]).toHaveLength(4);
+      });
+
+      it("keeps the whole graph's URL after load: load calls l with {P:25, G}", async () => {
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent());
+        page.loadThenTwoFramesThenIdle();
+        await page.finishImports();
+
+        expect(page.l.mock.calls[0][2]).toEqual({ P: 25, G: WHOLE_GRAPH });
+      });
+
+      it('fetches the slices again at load after one fails early: the first fetch of a slice rejects, and load fetches all three again', async () => {
+        const failingThenWorkingFetch = vi
+          .fn()
+          .mockImplementationOnce(() => Promise.reject(new Error('offline')))
+          .mockImplementation(() => Promise.resolve({ ok: true }));
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent(), failingThenWorkingFetch);
+        page.start();
+        await page.finishImports();
+        page.loadThenTwoFramesThenIdle();
+        await page.finishImports();
+
+        expect(failingThenWorkingFetch).toHaveBeenCalledTimes(6);
+      });
+
+      it("hands the preloader the slices that arrived when one fails, even before the preloader loaded: about/'s slice gives a 404, and l still gets the base and Layout responses", async () => {
+        const fetch = vi.fn((url: string) =>
+          Promise.resolve({ ok: !url.endsWith('about.json'), url })
+        );
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent(), fetch);
+        page.start();
+        // The slices settle before the preloader's chunk arrives
+        await new Promise((resolve) => setTimeout(resolve));
+        await page.finishImports();
+        const responses = (await page.l.mock.calls[0][1]) as ({ url: string } | 0)[];
+
+        expect(responses.filter(Boolean).map((response) => response && response.url)).toEqual([
+          sliceUrls[0],
+          sliceUrls[2],
+        ]);
+      });
+
+      it("links the whole graph when the build made no slice for a page's key: a route key spelled differently links bundle-graph.json", async () => {
+        const { container, elements } = createContainer('/', {
+          preloadGraph: ['About/', 'Layout'],
+        });
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+
+        expect(fetchLinksOf(elements).map((element) => element.attrs.href)).toEqual([WHOLE_GRAPH]);
+      });
+
+      it('links the whole graph when the page names no slices: a build with slices and no preloadGraph links bundle-graph.json', async () => {
+        const { container, elements } = createContainer('/', {});
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+
+        expect(fetchLinksOf(elements).map((element) => element.attrs.href)).toEqual([WHOLE_GRAPH]);
+      });
+
+      /** Core.js in base; about/ under Layout; blog.js imports core.js */
+      const graphWithBlog = {
+        ...slices,
+        baseRoots: ['core.js'],
+        bundleGraph: [
+          'core.js',
+          'about.js',
+          0,
+          'about/',
+          -1,
+          1,
+          'blog.js',
+          0,
+          'blog/',
+          -1,
+          6,
+          'Layout',
+        ],
+      };
+
+      it("inlines the graph of the routes the page links, leaving out what base and the page's own slices hold: links to blog/ and Layout inline blog/ and blog.js, and name core.js only", async () => {
+        const { container, getScriptContent } = createContainer('/', {
+          ...graphWithBlog,
+          preloadLinkedGraph: ['blog/', 'Layout'],
+        });
+        const { preloaderPost } = await import('./preload-impl');
+
+        preloaderPost(container, { preloader: {} } as any);
+
+        expect(getScriptContent()).toBe(
+          '(window.qPreloadGraph=window.qPreloadGraph||{})["/"]=["core.js",-5,"blog.js",0,"blog/",-1,2]'
+        );
+      });
+
+      it("inlines nothing for links the graph doesn't know or the page already loads: links to missing/ and Layout write no graph", async () => {
+        const { container, getScriptContent } = createContainer('/', {
+          ...graphWithBlog,
+          preloadLinkedGraph: ['missing/', 'Layout'],
+        });
+        const { preloaderPost } = await import('./preload-impl');
+
+        preloaderPost(container, { preloader: {} } as any);
+
+        expect(getScriptContent()).toBe('');
+      });
+
+      it("inlines nothing when the linked routes' graph is too large, leaving them to the whole graph: 2,000 linked routes write no graph", async () => {
+        const linkedRoutes = Array.from({ length: 2000 }, (_, i) => `route-${i}/`);
+        const { container, getScriptContent } = createContainer('/', {
+          ...graphWithBlog,
+          bundleGraph: [...graphWithBlog.bundleGraph, ...linkedRoutes],
+          preloadLinkedGraph: linkedRoutes,
+        });
+        const { preloaderPost } = await import('./preload-impl');
+
+        preloaderPost(container, { preloader: {} } as any);
+
+        expect(getScriptContent()).toBe('');
+      });
+
+      it("hands the inline graph to the preloader with the page's slices: qPreloadStart() fetches the three slices and passes the inline graph after them", async () => {
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+        const inlineGraph = ['blog/', -1, 2, 'blog.js'];
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent(), undefined, { '/': inlineGraph });
+        page.start();
+        await page.finishImports();
+        const responses = (await page.l.mock.calls[0][1]) as unknown[];
+
+        expect(page.fetch.mock.calls.map(([url]) => url)).toEqual(sliceUrls);
+        expect(responses).toHaveLength(4);
+        expect(responses[3]).toBe(inlineGraph);
+      });
+
+      it("keeps another container's inline graph out: a graph inlined for '/other/' isn't handed to the '/' preloader", async () => {
+        const { container, getScriptContent } = createContainer('/', slices);
+        const { preloaderPre } = await import('./preload-impl');
+
+        preloaderPre(container, {});
+        const page = runStartScript(getScriptContent(), undefined, {
+          '/other/': ['blog/', -1, 2, 'blog.js'],
+        });
+        page.start();
+        await page.finishImports();
+        const responses = (await page.l.mock.calls[0][1]) as unknown[];
+
+        expect(responses.slice(0, 3)).toHaveLength(3);
+        expect(responses[3]).toBe(0);
+      });
     });
 
     it('the preloader turned off defines no start: preloader: false writes no script', async () => {

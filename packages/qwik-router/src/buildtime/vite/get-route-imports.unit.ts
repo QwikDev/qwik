@@ -14,6 +14,37 @@ describe('modifyBundleGraph', () => {
     expect(Object.keys(getRouteImports(routes, manifest))).toEqual(['docs/[...slug]/']);
   });
 
+  test("keys a route the way the runtime looks it up: 'docs/%E6%97%A5%E6%9C%AC%E8%AA%9E', 'About' and the home page under base '/app/' give 'docs/日本語/', 'about/' and 'app/'", () => {
+    const manifest = {
+      bundles: {
+        'docs.js': { origins: ['src/routes/docs/日本語/index.tsx'] },
+        'about.js': { origins: ['src/routes/About/index.tsx'] },
+        'home.js': { origins: ['src/routes/index.tsx'] },
+      },
+    } as unknown as QwikManifest;
+    const routes = [
+      {
+        routeName: 'docs/%E6%97%A5%E6%9C%AC%E8%AA%9E',
+        filePath: '/app/src/routes/docs/日本語/index.tsx',
+      },
+      { routeName: 'About', filePath: '/app/src/routes/About/index.tsx' },
+      { routeName: '/app/', filePath: '/app/src/routes/index.tsx' },
+    ] as BuiltRoute[];
+
+    expect(Object.keys(getRouteImports(routes, manifest))).toEqual([
+      'docs/日本語/',
+      'about/',
+      'app/',
+    ]);
+  });
+
+  test("keeps an entry for a route with no bundle of its own, so its hint is known: an endpoint-only 'api/' gets an empty entry", () => {
+    const manifest = { bundles: {} } as unknown as QwikManifest;
+    const routes = [{ routeName: 'api', filePath: '/app/src/routes/api/index.ts' }] as BuiltRoute[];
+
+    expect(getRouteImports(routes, manifest)).toEqual({ 'api/': { dynamicImports: [] } });
+  });
+
   test('lets the preloader follow the router config from the bundle that imports it', () => {
     const size = 0;
     const total = 0;
@@ -112,11 +143,6 @@ describe('modifyBundleGraph', () => {
             "fake-bundle1.js",
           ],
         },
-        "/subroute/": {
-          "dynamicImports": [
-            "fake-bundle-part-of-sub-route.js",
-          ],
-        },
         "Layout": {
           "dynamicImports": [
             "fake-bundle-part-of-layout.js",
@@ -129,6 +155,11 @@ describe('modifyBundleGraph', () => {
           ],
           "size": 0,
           "total": 0,
+        },
+        "subroute/": {
+          "dynamicImports": [
+            "fake-bundle-part-of-sub-route.js",
+          ],
         },
       }
     `);

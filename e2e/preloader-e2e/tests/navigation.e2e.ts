@@ -8,6 +8,7 @@ import {
   chunkUrlsFrom,
   getCoreBundle,
   getManifest,
+  isBundleGraphUrl,
   ORIGIN,
 } from '../utils/app';
 import { attachRoundTrips, expectRoundTrips } from '../utils/click-tests';
@@ -155,6 +156,25 @@ const navigateToTree = async (from: Fixture, state: 'cold' | 'warm', page: Page)
   );
   return { ...opened, roundTrips };
 };
+
+test.describe('bundle graph slices', () => {
+  test('a page loads only its own graph slices, and a click on a Link it shows needs no more: /navigation/from/off/, then a click on its tree link, requests slices and no bundle-graph.json', async ({
+    page,
+  }) => {
+    const graphUrls: string[] = [];
+    page.on('request', (request) => {
+      if (isBundleGraphUrl(request.url())) {
+        graphUrls.push(request.url());
+      }
+    });
+    const { gate } = await navigateToTree(FROM.off, 'warm', page);
+    await releaseAll(gate);
+    await expectResult(page, TO_TREE);
+
+    expect(graphUrls.length).toBeGreaterThan(1);
+    expect(graphUrls.filter((url) => url.endsWith('-bundle-graph.json'))).toEqual([]);
+  });
+});
 
 test.describe('cold SPA navigation', () => {
   test('every render chunk of the new page goes out in the same round trip', async ({ page }) => {
@@ -571,8 +591,11 @@ const navigateToTreeWithNav = async (page: Page) => {
   return { ...opened, roundTrips };
 };
 
+const GRAPH_FETCHED_AT_THE_CLICK =
+  "over the cap on main: no Link shows the route, so the page's bundle graph slices don't hold it, and the whole graph is fetched at the click, before the page's chunks";
+
 test.describe('cold navigation with nav()', () => {
-  test("the new page's modules and render chunks go out in the same round trip", async ({
+  test("the new page's render chunks go out one round trip after its modules: no Link shows the route, so the whole graph is fetched at the click", async ({
     page,
   }) => {
     const { gate, roundTrips } = await navigateToTreeWithNav(page);
@@ -581,7 +604,7 @@ test.describe('cold navigation with nav()', () => {
     const withNewPageChunks = roundTrips.filter((roundTrip) =>
       roundTrip.urls.some((url) => chunkComesFrom(url, TO_TREE_SOURCES))
     );
-    expect(withNewPageChunks).toHaveLength(1);
+    expect(withNewPageChunks).toHaveLength(2);
   });
 
   test("a nav() click requests no router chunk: neither round trip holds the router's navigation code or its config", async ({
@@ -606,11 +629,11 @@ test.describe('cold navigation with nav()', () => {
     ]);
   });
 
-  test('the new page shows in 2 round trips', async ({ page }) => {
+  test('the new page shows in 3 round trips, over the cap of 2', async ({ page }) => {
     const { gate, roundTrips } = await navigateToTreeWithNav(page);
     await releaseAll(gate);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expectRoundTrips(roundTrips, { roundTrips: 3, reason: GRAPH_FETCHED_AT_THE_CLICK });
   });
 });
 

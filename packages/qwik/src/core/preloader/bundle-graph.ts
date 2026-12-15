@@ -31,9 +31,13 @@ const makeBundle = (name: string, deps?: BundleDep[], kind = 0) => {
   };
 };
 
-export const parseBundleGraph = (serialized: (string | number)[]) => {
-  const graph: BundleGraph = new Map();
-  let i = 0;
+/** Adds entries from position `i` until the end or the deadline, and returns where it stopped. */
+const addGraphEntries = (
+  graph: BundleGraph,
+  serialized: (string | number)[],
+  i: number,
+  deadline?: number
+) => {
   while (i < serialized.length) {
     const name = serialized[i++] as string;
     const deps: BundleDep[] = [];
@@ -51,9 +55,40 @@ export const parseBundleGraph = (serialized: (string | number)[]) => {
       i++;
     }
     graph.set(name, { $deps$: deps, $kind$: kind });
+    if (deadline && performance.now() >= deadline) {
+      break;
+    }
   }
+  return i;
+};
+
+export const parseBundleGraph = (serialized: (string | number)[]) => {
+  const graph: BundleGraph = new Map();
+  addGraphEntries(graph, serialized, 0);
   return graph;
 };
+
+// Smaller graphs parse in well under a slice, so they skip the timers
+const SLICED_GRAPH_MIN_LENGTH = 2000;
+
+/** Builds the graph in slices so a large one never blocks the main thread. */
+const parseBundleGraphInSlices = (serialized: (string | number)[]) =>
+  serialized.length < SLICED_GRAPH_MIN_LENGTH
+    ? parseBundleGraph(serialized)
+    : new Promise<BundleGraph>((resolve) => {
+        const graph: BundleGraph = new Map();
+        let i = 0;
+        const addSlice = () => {
+          i = addGraphEntries(graph, serialized, i, performance.now() + yieldInterval);
+          if (i < serialized.length) {
+            // Not the shared MessageChannel task: a long chain of those starves timers
+            setTimeout(addSlice);
+          } else {
+            resolve(graph);
+          }
+        };
+        addSlice();
+      });
 
 export const getBundle = (name: string) => {
   let bundle = bundles.get(name);
@@ -111,7 +146,7 @@ export const loadBundleGraph = (
     if (!parsedGraph) {
       parsedGraph = serializedResponse
         .then((r) => r.text())
-        .then((text) => parseBundleGraph(JSON.parse(text)));
+        .then((text) => parseBundleGraphInSlices(JSON.parse(text)));
       parsedGraphs.set(serializedResponse, parsedGraph);
     }
     parsedGraph

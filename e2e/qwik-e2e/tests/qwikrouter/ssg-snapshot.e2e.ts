@@ -123,6 +123,11 @@ test.describe('router ssg snapshot', () => {
     expect(html, '404 page content should render').toContain('Sub Not Found');
   });
 
+  test("a prerendered page has its route check beside it: dist/q-route.json holds { p: '/' }", async () => {
+    const check = JSON.parse(await readFile(resolve(distDir, 'q-route.json'), 'utf-8'));
+    expect(check).toEqual({ p: '/' });
+  });
+
   test('preloader chunk brotli size stays within budget', async () => {
     const manifest = JSON.parse(await readFile(resolve(distDir, 'q-manifest.json'), 'utf-8'));
     const preloaderFile = manifest.preloader as string | undefined;

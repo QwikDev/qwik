@@ -46,16 +46,18 @@ async function run(
   return JSON.parse(code.match(/new Set\((\[[^\]]*\])\)/)![1]) as string[];
 }
 
-test('lists a written loader sidecar of a static route, but not its index.html', async () => {
+test('lists loader data and the route check for a static page, excluding index.html', async () => {
   const paths = await run(
     {
       'blog/index.html': '<html></html>',
       'blog/q-loader-WaXl02RHfZE.abc.json': '{"d":{}}',
+      'blog/q-route.json': '{"p":"/blog/"}',
     },
     ['/blog/']
   );
   expect(paths).toContain('/blog/');
   expect(paths).toContain('/blog/q-loader-WaXl02RHfZE.abc.json');
+  expect(paths).toContain('/blog/q-route.json');
   expect(paths).not.toContain('/blog/index.html');
 });
 
@@ -79,7 +81,11 @@ test('keeps the base pathname trailing slash for static pages', async () => {
   expect(paths).toEqual(['/app/']);
 });
 
-test('does not list a loader sidecar whose route is not static', async () => {
-  const paths = await run({ 'other/q-loader-X.abc.json': '{"d":{}}' }, []);
+test('excludes loader data and the route check for a non-static page', async () => {
+  const paths = await run(
+    { 'other/q-loader-X.abc.json': '{"d":{}}', 'other/q-route.json': '{"p":"/other/"}' },
+    []
+  );
   expect(paths).not.toContain('/other/q-loader-X.abc.json');
+  expect(paths).not.toContain('/other/q-route.json');
 });

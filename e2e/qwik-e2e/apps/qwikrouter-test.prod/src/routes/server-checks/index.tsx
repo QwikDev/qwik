@@ -8,6 +8,9 @@ export const useSwitchAccount = routeAction$((_data, { cookie }) => {
 export default component$(() => (
   <div>
     <h1 id="server-checks-home">Server checks</h1>
+    <Link href="/qwikrouter-test.prod/server-checks/nope/" prefetch={false}>
+      Missing page
+    </Link>
     <Link id="server-checks-password-link" href="/qwikrouter-test.prod/server-checks/password/">
       Change password
     </Link>

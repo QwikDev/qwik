@@ -12,6 +12,7 @@ import {
 } from '../e2e-helpers';
 
 const base = '/qwikrouter-test/server-checks/';
+const prodBase = '/qwikrouter-test.prod/server-checks/';
 
 const openPage = async (page: Page, url = base) => {
   await page.goto(url);
@@ -107,24 +108,35 @@ test.describe('a route check', () => {
     expect(await page.evaluate(() => (window as any).__kept)).toBe(true);
   });
 
-  test('loads a new document when the server redirects to another site', async ({ page }) => {
-    const target = 'https://example.test/';
+  test('loads the login document when middleware outside Qwik redirects with a 302', async ({
+    page,
+  }) => {
     await openPage(page);
-    await page.route(routeCheckOf(base + 'sign-in/'), (route) =>
-      route.fulfill({ json: { r: target } })
-    );
-    await page.route(target, (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<h1>Other site</h1>' })
-    );
+    const item = base + 'item/external/';
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith(item)) {
+        requests.push(path);
+      }
+    });
 
-    await page.locator('#server-checks-sign-in-link').click();
+    await page.getByRole('link', { name: 'Restricted item' }).click();
 
-    await expect(page).toHaveURL(target);
-    await expect(page.getByRole('heading', { name: 'Other site' })).toBeVisible();
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page).toHaveURL(base + 'login/');
+    expect(requests).toEqual([item + 'q-route.json', item]);
+  });
 
-    await page.goBack();
-    await expect(page).toHaveURL(base);
-    await expect(page.locator('#server-checks-home')).toBeVisible();
+  test("shows the app's 404 page without reloading when no route matches", async ({ page }) => {
+    await openPage(page, prodBase);
+    await page.evaluate(() => ((window as any).__kept = true));
+
+    await page.getByRole('link', { name: 'Missing page' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page).toHaveURL(prodBase + 'nope/');
+    expect(await page.evaluate(() => (window as any).__kept)).toBe(true);
   });
 
   test('ignores a late login redirect from Settings after opening Item 1', async ({ page }) => {
@@ -272,6 +284,51 @@ test.describe('a route check', () => {
   });
 });
 
+for (const source of ['middleware', 'a blocking loader']) {
+  const loader = source === 'a blocking loader';
+
+  test(`returns home on Back after ${source} redirects to another site`, async ({ page }) => {
+    const target = 'https://example.test/';
+    await openPage(page);
+    if (!loader) {
+      await page.route(routeCheckOf(base + 'sign-in/'), (route) =>
+        route.fulfill({ json: { r: target } })
+      );
+    }
+    await page.route(target, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Other site</h1>' })
+    );
+
+    await page.getByRole('link', { name: loader ? 'External order' : 'Sign in' }).click();
+
+    await expect(page).toHaveURL(target);
+    await expect(page.getByRole('heading', { name: 'Other site' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+  });
+
+  test(`keeps the home page with loc.error after 20 redirects in a loop from ${source}`, async ({
+    page,
+  }) => {
+    await openPage(page);
+    const checks = recordChecks(page);
+
+    await page.getByRole('link', { name: loader ? 'Order loop' : 'A redirect loop' }).click();
+
+    await expect(page.locator('#server-checks-error')).toHaveText('Too many redirects');
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    expect(checks).toHaveLength(21);
+    const seen = await seenPathnames(page);
+    const prefix = loader ? base + 'order/' : base;
+    expect(seen).not.toContain(prefix + 'x/');
+    expect(seen).not.toContain(prefix + 'y/');
+  });
+}
+
 test.describe('a guard in middleware', () => {
   test("runs on a click to a page with no loader: a signed-in user who clicks 'Sign in' lands on /dashboard/", async ({
     page,
@@ -309,26 +366,6 @@ test.describe('a guard in middleware', () => {
       }
     });
   }
-
-  test('stops a redirect loop with an error: a click on /x/, which redirects to /y/ and back, keeps the home page with loc.error set after 20 redirects', async ({
-    page,
-  }) => {
-    await openPage(page);
-    const checks = recordChecks(page);
-
-    await page.locator('#server-checks-loop-link').click();
-
-    await expect(page.locator('#server-checks-error')).toHaveText('Too many redirects');
-    await expect(page).toHaveURL(base);
-    await expect(page.locator('#server-checks-home')).toBeVisible();
-    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
-    // Long enough for a loop that still runs to ask again.
-    await page.waitForTimeout(300);
-    expect(checks).toHaveLength(21);
-    const seen = await seenPathnames(page);
-    expect(seen).not.toContain(base + 'x/');
-    expect(seen).not.toContain(base + 'y/');
-  });
 
   test('redirects Back to login without showing settings after signing out, even after 20 earlier redirects', async ({
     page,
@@ -643,24 +680,45 @@ test.describe('a blocking loader', () => {
     await expect(page.locator('#server-checks-order-id')).toHaveText('7');
   });
 
-  test('never shows the page it redirects from: a click on a deleted order shows /orders/ alone', async ({
+  test('redirects Back to login when the order needs a session and the user signed out', async ({
+    page,
+  }) => {
+    await signInAs(page, 'user');
+    await openPage(page, base + 'order/member/');
+    await page.getByRole('link', { name: 'Order 8' }).click();
+    await expect(page.locator('#server-checks-order-id')).toHaveText('8');
+    await page.context().clearCookies();
+    const requests = recordLoaderRequests(page, 'order');
+
+    await page.goBack();
+
+    await expect(page.locator('#server-checks-login')).toBeVisible();
+    await expect(page).toHaveURL(base + 'login/');
+    expect(requests).toHaveLength(1);
+  });
+
+  test('follows a chain without showing either order: moved redirects to deleted and then to orders', async ({
     page,
   }) => {
     await openPage(page);
     // Any loader request of the route runs this loader and carries its redirect.
     const release = await holdLoader(page);
     await recordShown(page, ['#server-checks-order']);
+    const requests = recordLoaderRequests(page, 'order');
     const requested = page.waitForRequest(loaderRequests('server-checks-order'));
 
-    await page.locator('#server-checks-deleted-order-link').click();
+    await page.getByRole('link', { name: 'Moved order' }).click();
     await requested;
     await whileHeld(page);
     release();
 
     await expect(page.locator('#server-checks-orders')).toBeVisible();
     await expect(page).toHaveURL(base + 'orders/');
+    expect(requests).toHaveLength(2);
     expect(await shown(page)).toEqual([]);
-    expect(await seenPathnames(page)).not.toContain(base + 'order/deleted/');
+    const seen = await seenPathnames(page);
+    expect(seen).not.toContain(base + 'order/moved/');
+    expect(seen).not.toContain(base + 'order/deleted/');
   });
 
   test('is fetched by the navigation when it is immutable: the home page stays while the glossary loader is held', async ({
@@ -734,7 +792,6 @@ test.describe('a non-blocking loader', () => {
 
 test.describe('prefetch', () => {
   // A dev build prefetches nothing, so these run on the production app.
-  const prodBase = '/qwikrouter-test.prod/server-checks/';
   const account = prodBase + 'account/';
 
   for (const kind of ['route redirect', 'rewrite', 'blocking loader redirect']) {
@@ -843,6 +900,7 @@ test.describe('prefetch', () => {
 
   test('reuses the cached route check on a second hover and a click within maxAge', async ({
     browser,
+    browserName,
     launchOptions,
     baseURL,
   }, testInfo) => {
@@ -873,6 +931,11 @@ test.describe('prefetch', () => {
       await page.locator('#server-checks-home').hover();
       await hover();
       expect(answeredAt).toHaveLength(2);
+      // WebKit's offline emulation also blocks cached responses.
+      if (browserName !== 'webkit') {
+        await page.waitForLoadState('networkidle');
+        await context.setOffline(true);
+      }
       await link.click();
 
       await expect(page.locator('#server-checks-password')).toBeVisible();
@@ -1084,7 +1147,7 @@ test.describe('no answer', () => {
     });
   }
 
-  test('keeps the home page usable when Back fails while the glossary loader is pending', async ({
+  test('keeps the page usable when Back gets no answer during a navigation: with the glossary loader held, a failed Back leaves the home page idle, and a click on Item 1 opens it', async ({
     page,
   }) => {
     await openPage(page);
@@ -1178,7 +1241,7 @@ test.describe('no answer', () => {
     expect(thrown).toEqual([]);
   });
 
-  test('reports a blocking loader that gets none: with the product loader dropped the home page stays with loc.error set, and the same click opens the product once it answers', async ({
+  test('keeps the current page when a blocking loader gets no answer: with the product loader dropped the home page stays with loc.error set, and the same click opens the product once it answers', async ({
     page,
   }) => {
     await openPage(page);

@@ -52,6 +52,9 @@ export default component$(() => (
     >
       Item 1
     </Link>
+    <Link href="/qwikrouter-test/server-checks/item/external/" prefetch={false}>
+      Restricted item
+    </Link>
     <Link
       id="server-checks-gone-link"
       href="/qwikrouter-test/server-checks/item/gone/"
@@ -76,7 +79,7 @@ export default component$(() => (
     <Link id="server-checks-chain-link" href="/qwikrouter-test/server-checks/a/" prefetch={false}>
       A chain of redirects
     </Link>
-    <Link id="server-checks-loop-link" href="/qwikrouter-test/server-checks/x/" prefetch={false}>
+    <Link href="/qwikrouter-test/server-checks/x/" prefetch={false}>
       A redirect loop
     </Link>
     <Link
@@ -100,12 +103,14 @@ export default component$(() => (
     >
       Product
     </Link>
-    <Link
-      id="server-checks-deleted-order-link"
-      href="/qwikrouter-test/server-checks/order/deleted/"
-      prefetch={false}
-    >
-      A deleted order
+    <Link href="/qwikrouter-test/server-checks/order/moved/" prefetch={false}>
+      Moved order
+    </Link>
+    <Link href="/qwikrouter-test/server-checks/order/x/" prefetch={false}>
+      Order loop
+    </Link>
+    <Link href="/qwikrouter-test/server-checks/order/external/" prefetch={false}>
+      External order
     </Link>
     <Link href="/qwikrouter-test/server-checks/order/private/#details" prefetch={false}>
       Private order

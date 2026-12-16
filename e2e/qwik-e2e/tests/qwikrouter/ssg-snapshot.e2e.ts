@@ -4,10 +4,11 @@ import { ssgAdapter } from '@qwik.dev/router/adapters/ssg/vite';
 import { qwikRouter } from '@qwik.dev/router/vite';
 import compress from 'brotli/compress.js';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, createBuilder, type InlineConfig, type PluginOption } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { waitForQwikloader } from '../e2e-helpers';
 
 // Brotli size budgets for production bundles. These are ceilings, not exact matches: any size
 // at or below the budget is fine. Bump the budget intentionally when a real feature justifies
@@ -123,9 +124,19 @@ test.describe('router ssg snapshot', () => {
     expect(html, '404 page content should render').toContain('Sub Not Found');
   });
 
-  test("a prerendered page has its route check beside it: dist/q-route.json holds { p: '/' }", async () => {
-    const check = JSON.parse(await readFile(resolve(distDir, 'q-route.json'), 'utf-8'));
-    expect(check).toEqual({ p: '/' });
+  test('a static site opens Home using its q-route.json without a page load', async ({ page }) => {
+    await page.route('https://snapshot.qwik.dev/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      return route.fulfill({ path: join(distDir, pathname === '/' ? 'index.html' : pathname) });
+    });
+    await page.goto('https://snapshot.qwik.dev/sub/404.html');
+    await waitForQwikloader(page);
+    await page.evaluate(() => ((window as any).__kept = true));
+    const check = page.waitForResponse('**/q-route.json');
+    await page.getByRole('link', { name: 'Home' }).click();
+    expect(await (await check).json()).toEqual({ p: '/' });
+    await expect(page.getByRole('heading', { name: 'SSG Snapshot Fixture' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__kept)).toBe(true);
   });
 
   test('preloader chunk brotli size stays within budget', async () => {

@@ -22,6 +22,7 @@ export const useSnapshotLoader = routeLoader$(
   },
   {
     id: 'ssg-snapshot-loader',
+    cacheControl: 'immutable',
   }
 );
 

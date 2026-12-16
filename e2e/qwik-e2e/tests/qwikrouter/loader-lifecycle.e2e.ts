@@ -529,6 +529,7 @@ test.describe('loader lifecycle', () => {
         await expect(page).toHaveTitle('static child - Qwik');
       } finally {
         release();
+        await page.unrouteAll({ behavior: 'wait' });
       }
     });
 

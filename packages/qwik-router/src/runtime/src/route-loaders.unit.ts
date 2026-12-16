@@ -9,6 +9,7 @@ import { _serialize } from '@qwik.dev/core/internal/serializer';
 import {
   commitPageLoaders,
   finalizePageLoaders,
+  InvalidLoaderResponse,
   prepareRouteLoaders,
   refreshPageLoaders,
   resumeLoaderPage,
@@ -582,11 +583,37 @@ describe('route loader execution', () => {
     expect(result).toMatchObject({ e: { message: 'Denied' } });
   });
 
-  it('keeps the page redirect when the layout returns inline fail() data', async () => {
-    const body = await _serialize({ d: { failed: true } });
-    const result = await pageRedirectBeforeLayout(new Response(body));
-    expect(result).toEqual({ r: 'http://test/page/' });
+  it('preserves a network error while reading the blocking loader body', async () => {
+    const error = new TypeError('Connection lost');
+    const body = new ReadableStream({ start: (controller) => controller.error(error) });
+    await expect(pageRedirectBeforeLayout(new Response(body))).rejects.toBe(error);
   });
+
+  it.each([
+    { r: true },
+    { r: ' ' },
+    { d: 1, r: '/login/' },
+    { d: 1, e: new Error() },
+    { e: new Error(), r: '/login/' },
+  ])('rejects a malformed loader response %j', async (data) => {
+    const response = new Response(await _serialize(data));
+    await expect(pageRedirectBeforeLayout(response)).rejects.toBeInstanceOf(InvalidLoaderResponse);
+  });
+
+  it('rejects loader data marked as a redirect', async () => {
+    const response = new Response(await _serialize({ d: 1 }), {
+      headers: { 'X-Qwik-Redirect': '1' },
+    });
+    await expect(pageRedirectBeforeLayout(response)).rejects.toBeInstanceOf(InvalidLoaderResponse);
+  });
+
+  it.each([{ d: undefined }, { d: { failed: true } }, { d: 1, meta: true }])(
+    'keeps the page redirect when the layout returns %j',
+    async (data) => {
+      const result = await pageRedirectBeforeLayout(new Response(await _serialize(data)));
+      expect(result).toEqual({ r: 'http://test/page/' });
+    }
+  );
 
   it.each([
     { delay: false, replacement: { d: 'ok' }, destination: 'http://test/page/' },

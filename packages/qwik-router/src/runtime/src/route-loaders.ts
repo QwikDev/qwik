@@ -243,6 +243,29 @@ const isRequestEvent = (value: unknown): value is RequestEvent =>
 const isLoaderInternal = (value: unknown): value is LoaderInternal =>
   typeof value === 'function' && (value as LoaderInternal).__brand === 'server_loader';
 
+export class InvalidLoaderResponse extends Error {}
+
+function isLoaderResponse(value: LoaderResponse | undefined): value is LoaderResponse {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  if ('d' in value) {
+    return !('r' in value || 'e' in value);
+  }
+  if ('e' in value) {
+    return !!value.e && !('r' in value);
+  }
+  return typeof value.r === 'string' && !!value.r.trim();
+}
+
+async function deserializeLoaderResponse(raw: string) {
+  const response = await _deserialize<LoaderResponse>(raw).catch(() => undefined);
+  if (!isLoaderResponse(response)) {
+    throw new InvalidLoaderResponse('Invalid loader response');
+  }
+  return response;
+}
+
 /**
  * Fetch a single loader's raw JSON response from the server.
  *
@@ -312,11 +335,9 @@ export const fetchRouteLoaderData = async (
   const raw = await response.text();
   opts?.signal?.throwIfAborted();
   if (response.headers.get(LOADER_REDIRECT_HEADER) === '1') {
-    const { r } = await _deserialize<LoaderResponse>(raw);
+    const { r } = await deserializeLoaderResponse(raw);
     opts?.signal?.throwIfAborted();
-    if (r) {
-      return { r };
-    }
+    return r ? { r } : undefined;
   }
   return { raw, eTag: response.headers.get('ETag') ?? undefined };
 };
@@ -349,15 +370,12 @@ async function fetchLoaderRequest(
     }));
   signal.throwIfAborted();
   if (!result) {
-    throw new Error(`Loader ${id} returned empty response`);
+    throw new InvalidLoaderResponse(`Loader ${id} returned empty response`);
   }
   if (result.raw === undefined) {
     return result;
   }
-  const response = await _deserialize<LoaderResponse>(result.raw);
-  if (!response) {
-    throw new Error(`Loader ${id} returned empty response`);
-  }
+  const response = await deserializeLoaderResponse(result.raw);
   return { ...response, raw: result.raw, eTag: result.eTag };
 }
 

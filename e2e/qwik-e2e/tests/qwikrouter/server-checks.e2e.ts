@@ -413,6 +413,52 @@ test.describe('a guard in middleware', () => {
 });
 
 test.describe('a blocking loader', () => {
+  for (const [answer, response] of [
+    ['404', { status: 404, json: { error: 'Loader not found' } }],
+    ['HTML', { contentType: 'text/html', body: '<html></html>' }],
+  ] as const) {
+    test(`loads the page from the server when the product loader returns ${answer}`, async ({
+      page,
+    }) => {
+      await openPage(page);
+      const { requested } = await holdRequest(page, loaderRequests('server-checks-product'));
+      const link = page.locator('#server-checks-product-link');
+      if (answer === '404') {
+        await link.evaluate((a) => a.setAttribute('href', 'product'));
+      }
+
+      await link.click();
+      const loader = await requested;
+      const productPage = page.waitForRequest(
+        (request) => request.isNavigationRequest() && request.url().endsWith('/product/')
+      );
+
+      await loader.fulfill(response);
+      await productPage;
+      await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+      await page.goBack();
+      await expect(page).toHaveURL(base);
+    });
+  }
+
+  test('keeps Order 7 in Forward history when Back loads the product with a trailing slash', async ({
+    page,
+  }) => {
+    await openPage(page, base + 'product/');
+    await page.evaluate((url) => history.replaceState(history.state, '', url), base + 'product');
+    await page.locator('#server-checks-order-link').click();
+    await expect(page.locator('#server-checks-order-id')).toHaveText('7');
+    const { requested } = await holdRequest(page, loaderRequests('server-checks-product'));
+
+    await page.goBack();
+    await (await requested).fulfill({ status: 404 });
+    await expect(page).toHaveURL(base + 'product/');
+    await expect(page.locator('#server-checks-product-name')).toHaveText('Lamp');
+
+    await page.goForward();
+    await expect(page.locator('#server-checks-order-id')).toHaveText('7');
+  });
+
   test('loads the 403 page from the server when the order loader denies access', async ({
     page,
   }) => {
@@ -725,8 +771,14 @@ test.describe('prefetch', () => {
       const html = page.locator('html');
       await expect(html).not.toHaveAttribute('data-child-module-executed', 'true');
 
+      if (kind === 'rewrite') {
+        await page.route(`**${account}q-loader-*`, (route) =>
+          route.continue({ url: route.request().url().replace(account, target) })
+        );
+      }
       await link.click();
       await expect(html).toHaveAttribute('data-child-module-executed', 'true');
+      await expect(page.locator('#prod-qrl-loader')).toHaveText('qrl loader');
     });
   }
 

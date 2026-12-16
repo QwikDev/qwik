@@ -99,6 +99,7 @@ import spaInit, { getHistoryIndex, isPlainPrimaryClick, patchHistory } from './s
 import {
   commitPageLoaders,
   finalizePageLoaders,
+  InvalidLoaderResponse,
   prepareRouteLoaders,
   refreshPageLoaders,
   type LoaderPage,
@@ -884,9 +885,10 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         trackUrl.pathname = ensureSlash(trackUrl.pathname);
       }
       const loadDocument = () => {
+        const { replaceState, type, historyEntry } = navigation;
         if (location.href === trackUrl.href) {
           location.reload();
-        } else if (navigation.replaceState) {
+        } else if (replaceState || type === 'popstate' || historyEntry) {
           location.replace(trackUrl.href);
         } else {
           location.href = trackUrl.href;
@@ -973,10 +975,13 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         try {
           response = await prepared.blocking;
         } catch (error) {
-          if (!signal.aborted) {
-            noAnswer(pending, error as Error);
+          if (signal.aborted) {
+            return;
           }
-          return;
+          if (error instanceof InvalidLoaderResponse) {
+            return loadDocument();
+          }
+          return noAnswer(pending, error as Error);
         }
         if (signal.aborted) {
           return;

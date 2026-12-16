@@ -330,10 +330,10 @@ export const onGet: RequestHandler = ({ cacheControl }) => {
 
 A click within 30 seconds of the prefetch does not wait for the server. The answer is kept whenever
 a plugin, a layout or the page calls `cacheControl()` for the route, and a kept answer is used even
-after the user signs out. When none of them calls it, the route is asked again on the click, so a
-guard in its middleware always runs then.
+after the user signs out. Without `cacheControl()`, the browser asks again on click unless you
+[skip the route check](#skipping-server-route-checks).
 
-<Note>A prefetch runs the route's plugins and middleware before the user clicks, so keep `onRequest` and `onGet` free of side effects. Set `prefetchData="off"` on a link to a page whose middleware changes something, such as a sign-out. A prefetch never runs an [endpoint](/docs/endpoints/), and a click on a `<Link>` to one loads it from the server like a plain `<a>`.</Note>
+<Note>Prefetching `q-route.json` runs the route's plugins and middleware before the user clicks, so keep `onRequest` and `onGet` free of side effects. Set `prefetchData="off"` on a link to a page whose middleware changes something, such as a sign-out. A prefetch never runs an [endpoint](/docs/endpoints/), and a click on a `<Link>` to one loads it from the server like a plain `<a>`.</Note>
 
 For the full list of strategies, examples, and deprecated `prefetch` behavior, see
 [`<Link>` prefetch in the API reference](/docs/(qwikrouter)/api/index.mdx#prefetch).
@@ -344,13 +344,24 @@ By default, SPA navigation and data prefetch ask the server for `q-route.json`. 
 doesn't depend on a server guard, redirect or rewrite, you can skip that request in `vite.config.ts`.
 
 ```ts
-qwikRouter({ spa: { skipRouteCheck: ['/about', '/docs/*'] } })
+qwikRouter({ spa: { skippableServerChecks: ['/about', '/docs/*'] } })
 ```
 
 Paths are relative to the app's base. This skips checks for `/about`, `/docs` and every page
 under `/docs`. Trailing slashes, query strings and fragments don't affect matching.
-Set `skipRouteCheck: true` to skip checks for every route. SSR, loaders and actions still run
-their own middleware.
+Use `skippableServerChecks: ['/*']` to skip checks for every route in the app.
+
+Matching routes skip `q-route.json` even if the page or a layout exports `onRequest`, `onGet`
+or a blocking loader. Keep checks enabled when navigation depends on a guard, redirect or rewrite
+from a page, layout, server plugin or middleware outside Qwik.
+
+For example, suppose `/docs/private` has no loaders and its `onGet` redirects signed-out visitors
+to `/login`. With the configuration above, opening the URL directly still redirects, but clicking
+a `<Link>` can show the page without running `onGet`. To keep the redirect, replace `/docs/*`
+with the paths of the public pages.
+
+The option only skips the route check. SSR, loader and action requests still run their own
+middleware.
 
 ### Scroll Restoration
 

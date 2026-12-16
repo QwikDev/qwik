@@ -347,8 +347,8 @@ function qwikRouterPlugin(
           'globalThis.__QWIK_ROUTER_BASE_PATHNAME__': JSON.stringify(
             resolveBasePathname(userOpts, _viteConfig.base || '/')
           ),
-          'globalThis.__QWIK_ROUTER_SKIP_ROUTE_CHECK__': JSON.stringify(
-            userOpts?.spa?.skipRouteCheck ?? false
+          'globalThis.__QWIK_ROUTER_SKIPPABLE_SERVER_CHECKS__': JSON.stringify(
+            userOpts?.spa?.skippableServerChecks ?? null
           ),
           'globalThis.__SSR_CACHE_SIZE__': JSON.stringify(
             viteEnv.command === 'serve' ? 0 : (userOpts?.ssrCacheSize ?? 50)

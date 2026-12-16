@@ -48,12 +48,9 @@ export function fetchRouteData(url: URL, manifestHash: string | undefined, signa
 }
 
 function fetchRouteCheck(url: URL, signal?: AbortSignal) {
-  const skip = globalThis.__QWIK_ROUTER_SKIP_ROUTE_CHECK__;
-  if (skip === true) {
-    return;
-  }
+  const skip = globalThis.__QWIK_ROUTER_SKIPPABLE_SERVER_CHECKS__;
   const pathname = ensureSlash(url.pathname);
-  if (skip) {
+  if (skip?.length) {
     const base = getBasePathname();
     const route = pathname.slice(base.length - 1);
     if (

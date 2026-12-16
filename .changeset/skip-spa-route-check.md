@@ -2,4 +2,4 @@
 '@qwik.dev/router': minor
 ---
 
-feat: use `spa.skipRouteCheck` in `qwikRouter()` to skip server route checks during SPA navigation and prefetch for selected paths or all routes.
+feat: use `spa.skippableServerChecks` to skip route checks during SPA navigation and data prefetch. List specific paths or use `['/*']` for all routes.

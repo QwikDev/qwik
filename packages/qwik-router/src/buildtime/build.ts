@@ -1,5 +1,5 @@
 import { addError, addWarning } from '../utils/format';
-import { createFileId, getPathnameFromDirPath, isErrorName } from '../utils/fs';
+import { createFileId, getPathnameFromDirPath, isErrorName, isPageExt } from '../utils/fs';
 import { ensureSlash } from '../utils/pathname';
 import { createRouteTester } from '../ssg/routes';
 import { resolveMenu } from './markdown/menu';
@@ -55,15 +55,14 @@ async function _updateRoutingContext(ctx: RoutingContext) {
     applyRewriteRoutes(routeTrie, ctx.opts.rewriteRoutes.filter(isRenameEntry));
   }
 
-  ctx.routeTrie = routeTrie;
-  ctx.serverPlugins = serverPlugins;
-
   // Derive flat arrays from the trie for backward compat
   const derived = deriveFromTrie(ctx.opts, routeTrie);
   const rules = ctx.opts.rewriteRoutes?.filter(isRewriteRule);
   if (rules?.length) {
     applyDeclaredRewrites(routeTrie, rules, derived.routes);
   }
+  ctx.routeTrie = routeTrie;
+  ctx.serverPlugins = serverPlugins;
   ctx.layouts = derived.layouts;
   ctx.routes = rewriteRoutes(ctx, derived.routes);
   ctx.entries = derived.entries;
@@ -445,7 +444,11 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
       throw new Error(`rewriteRoutes: "${source}" -> "${destination}": ${why}`);
     };
     const sourceSteps = splitPath(source).map(parseDirName);
-    const sourceParams = new Set(sourceSteps.map((step) => step.paramName));
+    const sourceNames = sourceSteps.flatMap((step) => step.paramName ?? []);
+    const sourceParams = new Set(sourceNames);
+    if (sourceParams.size < sourceNames.length) {
+      fail('a param name repeats in the source');
+    }
 
     // A static segment follows the route's own folder; elsewhere it is the value of the param there.
     const keys: string[] = [];
@@ -482,13 +485,14 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
     }
     const page = findPageFile(node);
     const route = page && routes.find((r) => r.filePath === page.filePath);
-    if (!route) {
+    if (!route || !isPageExt(route.ext)) {
       fail('the destination is not a page route');
     }
 
     // The source joins the routes that share its path, pathless groups included, so the matcher
     // finds one node per segment. A param keeps the name that route gives it, mapped to the rule's.
     const aliases: Record<string, string> = {};
+    const walked = new Set<string>();
     let current = root;
     for (const step of sourceSteps) {
       const key = step.key ?? fail('a source cannot have a (group)');
@@ -506,6 +510,13 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
         fail(`a route has a different param at "${step.paramName}"`);
       } else if (step.paramName && child._P !== step.paramName) {
         aliases[child._P!] = step.paramName;
+      }
+      // Params are keyed by trie names, so a repeat overwrites one.
+      if (child._P) {
+        if (walked.has(child._P)) {
+          fail(`the routes name two params "[${child._P}]" on this path; rename a route folder`);
+        }
+        walked.add(child._P);
       }
       current = child;
     }

@@ -111,7 +111,7 @@ function normalizeOptions(
     opts.strictLoaders = true;
   }
   if (opts.serverRewrites === undefined) {
-    opts.serverRewrites = false;
+    opts.serverRewrites = true;
   }
 
   return opts;

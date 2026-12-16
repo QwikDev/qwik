@@ -36,11 +36,19 @@ baseTest('a destination that is not a page is a build error', async () => {
   );
 });
 
-/** Builds a routes dir with an empty page at each of `pages`, then the trie with `rules`. */
+/**
+ * Builds a routes dir with an empty page at each of `pages` (or that file, for a `.ts` path), then
+ * the trie with `rules`.
+ */
 async function buildApp(pages: string[], rules: RewriteRule[]) {
   const appDir = mkdtempSync(join(tmpdir(), 'declared-rewrites-'));
   for (const page of pages) {
-    const file = join(appDir, 'src', 'routes', page, 'index.tsx');
+    const file = join(
+      appDir,
+      'src',
+      'routes',
+      page.endsWith('.ts') ? page : join(page, 'index.tsx')
+    );
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, 'export default () => null;\n');
   }
@@ -109,6 +117,24 @@ baseTest('a source that has a page inside a (group) is a build error', async () 
   await expect(
     buildApp(['(shop)/cart', 'checkout'], [{ source: '/cart/', destination: '/checkout/' }])
   ).rejects.toThrow('the source already has a page');
+});
+
+baseTest('a param name that repeats on the source path is a build error', async () => {
+  await expect(
+    buildApp(
+      ['t/[id]', 'pair/[slug]/[id]'],
+      [{ source: '/t/[slug]/[id]/', destination: '/pair/[slug]/[id]/' }]
+    )
+  ).rejects.toThrow('rename a route folder');
+  await expect(
+    buildApp(['pair/[x]/[y]'], [{ source: '/a/[x]/[x]/', destination: '/pair/[x]/b/' }])
+  ).rejects.toThrow('a param name repeats in the source');
+});
+
+baseTest('an endpoint destination is a build error', async () => {
+  await expect(
+    buildApp(['api/index.ts'], [{ source: '/data/', destination: '/api/' }])
+  ).rejects.toThrow('the destination is not a page route');
 });
 
 baseTest('a source under a (group) folder joins it, so its pages still match', async () => {

@@ -50,10 +50,10 @@ their internal routing behavior.
 
 A `rewrite()` happens on the server, so on a client navigation the router can't know which route a rewritten URL renders. If the URL alone decides the route, declare it instead (see [Declared rewrites](#declared-rewrites)): the client then needs no server call.
 
-For rewrites that depend on the request, enable `serverRewrites` in the Vite plugin. When the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router then asks the server where the URL finally routes to (`q-route.json`), and renders that route while keeping the original URL:
+For rewrites that depend on the request, when the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router asks the server where the URL finally routes to (`q-route.json`), and renders that route while keeping the original URL. If all your rewrites are declared, turn that off:
 
 ```ts title="vite.config.ts"
-qwikRouter({ serverRewrites: true });
+qwikRouter({ serverRewrites: false });
 ```
 
 A static route that matches the URL exactly is always rendered as-is, so don't keep a page on a URL that your middleware rewrites.
@@ -85,9 +85,12 @@ qwikRouter({
 });
 ```
 
-- `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path.
+- `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path, written decoded (`/café/`, not `/caf%C3%A9/`).
 - `destination` is a page route. A `[param]` takes the source's value. A literal segment where the route has a param sets that param: `/artist-page/chords/[name]/` serves `src/routes/artist-page/[view]/[name]/` with `view` set to `chords`.
-- The page's loader data is still requested under the visible URL, so your middleware runs for it as on a page load: it can still redirect. Loaders of shared layouts keep their own paths, so data the client already has is not fetched again.
+- The page's loader data is still requested under the visible URL, so the destination's middleware (plugins and its layouts) runs for it as on a page load: it can still redirect. Layouts on the source path are not part of the route, so a guard there doesn't run.
+- Loaders of shared layouts keep their own paths, so data the client already has is not fetched again. On a client navigation those are the destination's paths, so there `url` is not the visible URL.
+- Loaders and middleware get the visible URL as `url`. After a middleware `rewrite()`, `url` is the target and `originalUrl` the visible URL.
+- A declared URL is not prerendered by SSG: it needs the server.
 - A declared rewrite is final. Don't also `rewrite()` a declared URL to another page in middleware: the client renders the destination you declared.
 
 A rewrite that depends on the request (a cookie, the database) stays in middleware.

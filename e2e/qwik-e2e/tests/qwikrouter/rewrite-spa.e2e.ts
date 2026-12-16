@@ -231,6 +231,7 @@ test.describe('declared rewrites (vite `rewrites`)', () => {
     await expect(page.locator('#rewrite-spa-target')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${declared}$`));
     await expect(page.locator('#rewrite-spa-original')).toHaveText(declared);
+    await expect(page.locator('#rewrite-spa-served')).toHaveText(declared);
 
     await page.goBack();
     await expect(page.locator('#rewrite-spa-source')).toBeVisible();

@@ -809,7 +809,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         | PageModule
         | undefined;
       if (
-        !globalThis.__SERVER_REWRITES__ &&
+        (!globalThis.__SERVER_REWRITES__ || loadedRoute.$rewritten$) &&
         !action &&
         !loadedRoute.$notFound$ &&
         typeof lastModule?.default !== 'function'

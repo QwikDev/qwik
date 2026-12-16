@@ -94,6 +94,16 @@ const holdRequest = async (page: Page, pattern: string) => {
 const holdCheck = (page: Page, path: string) => holdRequest(page, routeCheckOf(path));
 
 test.describe('a route check', () => {
+  test('runs the server plugin when the page only exports a streamed loader', async ({ page }) => {
+    await openPage(page);
+    const checked = page.waitForResponse(routeCheckOf(base + 'streamed/'));
+
+    await page.getByRole('link', { name: 'Streamed page' }).click();
+
+    expect(await (await checked).headerValue('X-Qwik')).toBe('handled');
+    await expect(page.locator('#server-checks-streamed')).toHaveText('Streamed value');
+  });
+
   test('shows orders under the sign-in URL after a rewrite without reloading', async ({ page }) => {
     await openPage(page);
     await page.evaluate(() => ((window as any).__kept = true));
@@ -355,10 +365,14 @@ test.describe('a guard in middleware', () => {
         pages.map((name) => '#server-checks-' + name)
       );
 
+      const checks = recordChecks(page);
       await page.locator(`#server-checks-${link}-link`).click();
 
       await expect(page.locator('#server-checks-login')).toBeVisible();
       await expect(page).toHaveURL(base + 'login/');
+      expect(checks.map((url) => new URL(url).pathname)).toEqual(
+        [...pages, 'login'].map((name) => base + name + '/q-route.json')
+      );
       expect(await shown(page)).toEqual([]);
       const seen = await seenPathnames(page);
       for (const name of pages) {
@@ -1383,6 +1397,28 @@ test.describe('the page that stays', () => {
     await expect(page.locator('#server-checks-saved')).toHaveText('saved');
     await expect(page.locator('#server-checks-nav-result')).toHaveText('settled');
     await expect(page).toHaveURL(base);
+  });
+
+  test('keeps its forms working while a streamed loader is read outside <Pending>', async ({
+    page,
+  }) => {
+    await openPage(page);
+    const { requested } = await holdRequest(page, loaderRequests('server-checks-streamed'));
+    await page.getByRole('link', { name: 'Streamed page' }).click();
+    const loader = await requested;
+    try {
+      await expect(page.locator('#server-checks-home')).toBeVisible();
+      const posted = page.waitForRequest(
+        (request) => request.method() === 'POST' && request.url().includes('qaction='),
+        { timeout: 5000 }
+      );
+      await page.locator('#server-checks-save').click();
+      test.fail(true, 'The visible form stops submitting while the next page suspends.');
+      expect(new URL((await posted).url()).pathname).toBe(base);
+      await expect(page.locator('#server-checks-saved')).toHaveText('saved');
+    } finally {
+      await loader.continue();
+    }
   });
 
   test('posts its forms to its own URL: with the check of /sign-in/ held, a form on the home page is posted to the home page and shows its result', async ({

@@ -311,6 +311,18 @@ test.describe('loaders', () => {
       await expect(page.locator('#dynamic-session-user')).toHaveText('admin');
     });
 
+    test('checks the route on a direct click to a page with a blocking loader', async ({
+      page,
+    }) => {
+      await page.goto('/qwikrouter-test.prod/');
+      await waitForQwikloader(page);
+      const check = page.waitForRequest(routeCheckOf('/qwikrouter-test.prod/loaders/child/'));
+
+      await page.locator('#prod-loader-link').dispatchEvent('click');
+      await check;
+      await expect(page.locator('#prod-qrl-loader')).toHaveText('qrl loader');
+    });
+
     test('prefetches the route check and routeLoaderQrl before SPA navigation', async ({
       page,
     }) => {

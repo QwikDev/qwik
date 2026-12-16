@@ -45,6 +45,9 @@ export default component$(() => (
     </Link>
     <NavButton />
     <SaveForm />
+    <Link href="/qwikrouter-test/server-checks/streamed/" prefetch={false}>
+      Streamed page
+    </Link>
     <Link
       id="server-checks-item-link"
       href="/qwikrouter-test/server-checks/item/1/"

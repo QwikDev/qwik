@@ -48,7 +48,13 @@ their internal routing behavior.
 
 ## Rewrites and client navigation
 
-A `rewrite()` happens on the server, so on a client navigation the router can't know which route a rewritten URL renders. When the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router asks the server where the URL finally routes to (`q-route.json`), then renders that route while keeping the original URL.
+A `rewrite()` happens on the server, so on a client navigation the router can't know which route a rewritten URL renders. If the URL alone decides the route, declare it instead (see [Declared rewrites](#declared-rewrites)): the client then needs no server call.
+
+For rewrites that depend on the request, when the URL has no page of its own, only matches a dynamic (`[param]`) or wildcard route, or matches a route without a component, the router asks the server where the URL finally routes to (`q-route.json`), and renders that route while keeping the original URL. If all your rewrites are declared, turn that off:
+
+```ts title="vite.config.ts"
+qwikRouter({ serverRewrites: false });
+```
 
 A static route that matches the URL exactly is always rendered as-is, so don't keep a page on a URL that your middleware rewrites.
 
@@ -65,6 +71,29 @@ export const onRequest: RequestHandler = async ({ url, rewrite, cacheControl, he
   }
 };
 ```
+
+### Declared rewrites
+
+When the URL alone decides the route, declare the rewrite in the router's `rewriteRoutes` option instead. The build adds it to the route table that the server and the client share, so a navigation, back and forward included, renders the destination right away and never asks `q-route.json`. A Link to it preloads the destination's bundles like any other route.
+
+```ts title="vite.config.ts"
+qwikRouter({
+  rewriteRoutes: [
+    { source: '/artists/[name]/', destination: '/artist-page/lyrics/[name]/' },
+    { source: '/artists/[name]/chords/', destination: '/artist-page/chords/[name]/' },
+  ],
+});
+```
+
+- `source` is the URL in route syntax (static segments, `[param]`, `[...rest]`), relative to the base path, written decoded (`/café/`, not `/caf%C3%A9/`).
+- `destination` is a page route. A `[param]` takes the source's value. A literal segment where the route has a param sets that param: `/artist-page/chords/[name]/` serves `src/routes/artist-page/[view]/[name]/` with `view` set to `chords`.
+- The page's loader data is still requested under the visible URL, so the destination's middleware (plugins and its layouts) runs for it as on a page load: it can still redirect. Layouts on the source path are not part of the route, so a guard there doesn't run.
+- Loaders of shared layouts keep their own paths, so data the client already has is not fetched again. On a client navigation those are the destination's paths, so there `url` is not the visible URL.
+- Loaders and middleware get the visible URL as `url`. After a middleware `rewrite()`, `url` is the target and `originalUrl` the visible URL.
+- A declared URL is not prerendered by SSG: it needs the server.
+- If your middleware still rewrites a declared URL to another page, such as a 404 page, the page's loader request gets a 404, and the client then loads the URL in full, so that page shows under it. This needs a page loader on the destination, and happens at most once per URL within a few seconds, so a page served from a stale cache can't reload in a loop.
+
+A rewrite that depends on the request (a cookie, the database) stays in middleware.
 
 The `rewrite()` function, which was destructured in the RequestHandler function arguments, is invoked with a pathname string.
 

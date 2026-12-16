@@ -131,3 +131,50 @@ test.describe('rewrite to a different route', () => {
     held.release();
   });
 });
+
+test.describe('declared rewrites (vite `rewrites`)', () => {
+  const declared = '/qwikrouter-test/rewrite-spa/declared/';
+
+  test('a click, then back and forward, render the destination without asking the server', async ({
+    page,
+  }) => {
+    const lookups: string[] = [];
+    page.on('request', (r) => r.url().includes('q-route.json') && lookups.push(r.url()));
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.evaluate(() => ((window as any).__noReload = true));
+
+    await page.locator('[data-test-link="rewrite-spa-declared"]').click();
+    await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${declared}$`));
+    await expect(page.locator('#rewrite-spa-original')).toHaveText(declared);
+    await expect(page.locator('#rewrite-spa-served')).toHaveText(declared);
+
+    await page.goBack();
+    await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+    await page.goForward();
+    await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+
+    expect(lookups).toEqual([]);
+    expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+  });
+
+  test('a declared URL the middleware sends elsewhere loads that page under the same URL', async ({
+    page,
+  }) => {
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.evaluate(() => ((window as any).__noReload = true));
+
+    await page.locator('[data-test-link="rewrite-spa-declared-elsewhere"]').click();
+
+    await expect(page.locator('#rewrite-spa-elsewhere')).toBeVisible();
+    await expect(page).toHaveURL(/\/rewrite-spa\/declared-elsewhere\/$/);
+    expect(await page.evaluate(() => (window as any).__noReload)).toBeUndefined();
+  });
+
+  test('q-route.json answers with the destination, for a client built before the rule', async ({
+    request,
+  }) => {
+    const response = await request.get(`${declared}q-route.json`);
+    expect(await response.json()).toEqual({ p: target });
+  });
+});

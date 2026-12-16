@@ -776,9 +776,21 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         | PageModule
         | undefined;
       if (
-        loadedRoute.$notFound$ ||
-        typeof lastModule?.default !== 'function' ||
-        loadedRoute.$routeName$.includes('[')
+        (!globalThis.__SERVER_REWRITES__ || loadedRoute.$rewritten$) &&
+        !action &&
+        !loadedRoute.$notFound$ &&
+        typeof lastModule?.default !== 'function'
+      ) {
+        // A route without a component (an `onGet` that redirects) only answers a page load.
+        window.location.href = trackUrl.href;
+        return;
+      }
+      if (
+        globalThis.__SERVER_REWRITES__ &&
+        !loadedRoute.$rewritten$ &&
+        (loadedRoute.$notFound$ ||
+          typeof lastModule?.default !== 'function' ||
+          loadedRoute.$routeName$.includes('['))
       ) {
         // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
         const resolved = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
@@ -878,7 +890,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         navCountBefore,
         action ? (actionLoaderHashes ?? null) : undefined,
         action ?? navigation,
-        navigation.forceReload
+        navigation.forceReload,
+        !!loadedRoute.$rewritten$
       );
       // Trigger loader signals to fetch data for the new route. No await —
       // we want to render ASAP. Loaders update the page when they resolve.

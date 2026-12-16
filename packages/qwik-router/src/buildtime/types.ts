@@ -187,7 +187,8 @@ export interface PluginOptions {
    *
    * - `{ prefix, paths }` renames path segments, for every route that has them (translated URLs).
    * - `{ source, destination }` serves one URL pattern with a page route. Loader data is still
-   *   requested under the visible URL, so middleware runs for it as on a page load.
+   *   requested under the visible URL, so the destination's middleware (plugins and its layouts)
+   *   runs for it as on a page load. Layouts on the source path don't.
    */
   rewriteRoutes?: (RewriteRouteOption | RewriteRule)[];
   /** The serialization strategy for route loaders. Defaults to `auto`. */
@@ -218,9 +219,10 @@ export interface PluginOptions {
    * original URL. Costs one extra request for those navigations.
    *
    * Rewrites the URL alone decides don't need it: declare them in `rewriteRoutes`. When false, a
-   * navigation to a route without a component (an `onGet` that redirects) does a full page load.
+   * navigation to a page without a component (an `index.tsx` whose `onGet` redirects) does a full
+   * page load.
    *
-   * Defaults to `false`.
+   * Defaults to `true`.
    */
   serverRewrites?: boolean;
 }

@@ -124,7 +124,9 @@ const Paths = component$<{
           const summary = history?.rows.get(key);
           const recent = summary?.events.slice(-RECENT_MARKS) ?? [];
           const showSymbol = focus || development;
-          const shortName = development ? symbol.slice(symbol.lastIndexOf('_') + 1) : symbol;
+          const shortName = development
+            ? (symbol.match(/(?:^|_)([^_]+)_[A-Za-z0-9]+$/)?.[1] ?? symbol)
+            : symbol;
           const label = showSymbol
             ? context
               ? `${context} ${symbol}`
@@ -164,7 +166,7 @@ const Paths = component$<{
                       <span class="truncate text-xs opacity-80">{shortName}</span>
                     </>
                   ) : (
-                    <span class="truncate">{label}</span>
+                    <span class="truncate">{showSymbol ? shortName : label}</span>
                   )}
                 </button>
                 {development && (

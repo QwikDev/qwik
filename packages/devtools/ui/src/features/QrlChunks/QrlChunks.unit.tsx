@@ -39,7 +39,10 @@ describe('QRL Chunks', () => {
     );
     expect(screen.querySelector('.qrl-head')?.textContent).toContain('Dev module');
     expect(screen.querySelector('.qrl-path button')?.textContent).toContain('onClick$');
-    expect(screen.querySelector('.qrl-path button')?.textContent).toContain('mlxHwcjTuME');
+    expect(screen.querySelector('.qrl-path button span:last-child')?.textContent).toBe('click');
+    expect(screen.querySelector('.qrl-path button')?.getAttribute('title')).toContain(
+      'Cart_click_mlxHwcjTuME'
+    );
     expect(screen.querySelector('cart')).toBeFalsy();
     expect(screen.querySelector('.qrl-source')?.getAttribute('title')).toBe(source);
     expect(screen.querySelector('.qrl-chunk')?.getAttribute('title')).toBe(chunk);

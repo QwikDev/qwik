@@ -53,6 +53,7 @@ export const HistoryDrawer = component$<{
   const panel = useSignal<HTMLElement>();
   const downloadsOnly = useSignal(false);
   const page = useSignal(0);
+  const scrollArea = useSignal<HTMLDivElement>();
   const expanded = useSignal(selection.event);
   const { row } = selection;
   const summary = history?.rows.get(historyKey(row));
@@ -66,8 +67,14 @@ export const HistoryDrawer = component$<{
     const doc = element.ownerDocument;
     const previous = doc.activeElement as HTMLElement | null;
     element.focus({ preventScroll: true });
-    element.querySelector('header')?.scrollIntoView?.({ block: 'nearest' });
-    element.querySelector('.qrl-metrics')?.scrollIntoView?.({ block: 'nearest' });
+    const list = scrollArea.value;
+    const details = list?.querySelector('.qrl-metrics');
+    if (list && details) {
+      list.scrollTop += Math.max(
+        0,
+        details.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+      );
+    }
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && element.contains(event.target as Node)) {
         event.stopPropagation();
@@ -82,14 +89,22 @@ export const HistoryDrawer = component$<{
   });
 
   return (
-    <aside class="qrl-drawer text-sm" aria-label="QRL history" tabIndex={-1} ref={panel}>
+    <aside
+      class="qrl-drawer overscroll-contain text-sm"
+      aria-label="QRL history"
+      tabIndex={-1}
+      ref={panel}
+    >
       <header class="border-border flex items-center justify-between border-b px-4 py-3">
         <h2 class="font-semibold">QRL history</h2>
         <IconButton title="Close history" onClick$={onClose$}>
           <IconXMark class="h-5 w-5" />
         </IconButton>
       </header>
-      <div class="custom-scrollbar flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
+      <div
+        ref={scrollArea}
+        class="custom-scrollbar flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+      >
         <div class="break-words">
           <code class="block text-xs font-medium">{row.symbol}</code>
           <small class="text-muted-foreground">
@@ -164,34 +179,36 @@ export const HistoryDrawer = component$<{
             })}
           </ol>
         )}
-        {pages > 1 && (
-          <div class="qrl-pagination justify-between">
-            <button
-              type="button"
-              disabled={!current}
-              onClick$={() => {
-                expanded.value = undefined;
-                page.value = current - 1;
-              }}
-            >
-              Newer
-            </button>
-            <span>
-              {current + 1} / {pages}
-            </span>
-            <button
-              type="button"
-              disabled={current + 1 === pages}
-              onClick$={() => {
-                expanded.value = undefined;
-                page.value = current + 1;
-              }}
-            >
-              Older
-            </button>
-          </div>
-        )}
       </div>
+      {pages > 1 && (
+        <footer class="qrl-pagination border-border shrink-0 justify-between border-t px-4 py-3">
+          <button
+            type="button"
+            disabled={!current}
+            onClick$={() => {
+              expanded.value = undefined;
+              page.value = current - 1;
+              scrollArea.value!.scrollTop = 0;
+            }}
+          >
+            Newer
+          </button>
+          <span>
+            {current + 1} / {pages}
+          </span>
+          <button
+            type="button"
+            disabled={current + 1 === pages}
+            onClick$={() => {
+              expanded.value = undefined;
+              page.value = current + 1;
+              scrollArea.value!.scrollTop = 0;
+            }}
+          >
+            Older
+          </button>
+        </footer>
+      )}
     </aside>
   );
 });

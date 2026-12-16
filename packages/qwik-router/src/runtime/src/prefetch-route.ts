@@ -36,34 +36,9 @@ function take<T>(pending: Map<string, T>, key: string) {
 /** A click owns these requests even if the modules arrive later. */
 export function fetchRouteData(url: URL, manifestHash: string | undefined, signal?: AbortSignal) {
   const hash = manifestHash || 'dev';
-  const claimed = signal && take(loaderPrefetches, loaderPrefetchKey(url, hash));
-  return {
-    check: fetchRouteCheck(url, signal),
-    // A click can overtake a hover while route modules load.
-    load: (route: LoadedRoute, pageUrl = url, previous?: URL) =>
-      !signal && isSamePath(url, location)
-        ? undefined
-        : prefetchLoaderData(route, pageUrl, hash, previous, claimed, signal),
-  };
-}
-
-function fetchRouteCheck(url: URL, signal?: AbortSignal) {
-  const skip = globalThis.__QWIK_ROUTER_SKIPPABLE_SERVER_CHECKS__;
-  const pathname = ensureSlash(url.pathname);
-  if (skip?.length) {
-    const base = getBasePathname();
-    const route = pathname.slice(base.length - 1);
-    if (
-      pathname.startsWith(base) &&
-      skip.some((rule) =>
-        rule.endsWith('/*') ? route.startsWith(rule.slice(0, -1)) : route === ensureSlash(rule)
-      )
-    ) {
-      return;
-    }
-  }
   // With the origin, a pathname that starts with // cannot name another host.
-  const path = `${url.origin}${pathname}q-route.json${url.search}`;
+  const path = `${url.origin}${ensureSlash(url.pathname)}q-route.json${url.search}`;
+  const claimed = signal && take(loaderPrefetches, loaderPrefetchKey(url, hash));
   let check = signal ? take(routeChecks, path) : routeChecks.get(path);
   if (!check) {
     check = fetch(path, {
@@ -89,7 +64,14 @@ function fetchRouteCheck(url: URL, signal?: AbortSignal) {
   } else if (signal) {
     check = wrapWithAbort(check, signal).catch((e) => ({ e }));
   }
-  return check;
+  return {
+    check,
+    // A click can overtake a hover while route modules load.
+    load: (route: LoadedRoute, pageUrl = url, previous?: URL) =>
+      !signal && isSamePath(url, location)
+        ? undefined
+        : prefetchLoaderData(route, pageUrl, hash, previous, claimed, signal),
+  };
 }
 
 const preloadBundles = (routes: RouteData, url: URL, priority: number, currentUrl?: URL) => {

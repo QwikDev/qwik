@@ -34,17 +34,6 @@ export interface QwikRouterVitePluginOptions extends Omit<PluginOptions, 'basePa
   mdx?: MdxOptions;
   platform?: Record<string, unknown>;
   imageOptimization?: ImageOptimizationOptions;
-  /**
-   * List paths in `skippableServerChecks` to skip `q-route.json` during SPA navigation and data
-   * prefetch. By default, all routes are checked. Paths are relative to the app base and trailing
-   * slashes are optional. `/docs/*` matches `/docs` and its descendants. Use `['/*']` for all
-   * routes.
-   *
-   * Matching routes skip the check even if a page or layout exports middleware or a blocking
-   * loader. Keep checks enabled if navigation relies on a guard, redirect or rewrite from page,
-   * layout, plugin or external middleware. SSR, loader and action requests are unaffected.
-   */
-  spa?: { skippableServerChecks?: string[] };
   /** Whether to use static imports for route modules (layout and index files). Defaults to `false`. */
   staticImportRoutes?: boolean;
   /**

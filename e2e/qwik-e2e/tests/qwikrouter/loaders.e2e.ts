@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { isRouteCheck, loaderRequests, waitForQwikloader } from '../e2e-helpers';
+import { loaderRequests, routeCheckOf, waitForQwikloader } from '../e2e-helpers';
 
 const streamLoader = async (url: string, marker: string) => {
   const id = crypto.randomUUID();
@@ -311,23 +311,21 @@ test.describe('loaders', () => {
       await expect(page.locator('#dynamic-session-user')).toHaveText('admin');
     });
 
-    test('prefetches and loads routeLoaderQrl without a route check on opted-out paths', async ({
+    test('prefetches the route check and routeLoaderQrl before SPA navigation', async ({
       page,
     }) => {
       await page.goto('/qwikrouter-test.prod/');
       await waitForQwikloader(page);
       await page.evaluate(() => ((window as any).__prodLoaderMarker = true));
-      const requests: string[] = [];
-      page.on('request', (request) => requests.push(request.url()));
       const link = page.locator('#prod-loader-link');
+      const check = page.waitForRequest(routeCheckOf('/qwikrouter-test.prod/loaders/child/'));
       const loader = page.waitForRequest(loaderRequests());
       await link.hover();
-      await loader;
+      await Promise.all([check, loader]);
       await link.click();
 
       await expect(page.locator('#prod-qrl-loader')).toHaveText('qrl loader');
       expect(await page.evaluate(() => (window as any).__prodLoaderMarker)).toBe(true);
-      expect(requests.filter(isRouteCheck)).toEqual([]);
     });
 
     test('fetches a destination loader once on first SPA navigation without a hover', async ({

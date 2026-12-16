@@ -57,9 +57,6 @@ export interface QwikRouterVitePluginOptions extends Omit<PluginOptions, 'basePa
     mdxPlugins?: MdxPlugins;
     // (undocumented)
     platform?: Record<string, unknown>;
-    spa?: {
-        skippableServerChecks?: string[];
-    };
     ssrCacheSize?: number;
     staticImportRoutes?: boolean;
 }

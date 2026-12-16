@@ -189,10 +189,6 @@ export { router }
 
     plugins.push(
       qwikRouterVite.qwikRouter({
-        spa:
-          appName === 'qwikrouter-test.prod'
-            ? { skippableServerChecks: ['/loaders/*'] }
-            : undefined,
         rewriteRoutes: [
           {
             paths: {

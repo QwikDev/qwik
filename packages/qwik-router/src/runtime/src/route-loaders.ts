@@ -98,6 +98,8 @@ export type LoaderFetchResult = {
   raw?: string;
   r?: string;
   eTag?: string;
+  /** HTTP 404: the server has no page with this loader for the URL. */
+  n?: true;
 };
 
 /**
@@ -147,12 +149,15 @@ type LoaderRequest = {
   isAborted?: boolean;
   /** Keep redirect reads pending until navigation installs the next request. */
   redirect?: Promise<void>;
+  /** The page was matched through a declared rewrite (`rewriteRoutes` `{ source, destination }`). */
+  declared?: boolean;
 };
 
 type LoaderNavigation = {
   requests: Map<ComputedSignal<unknown>, LoaderRequest>;
   paths: Record<string, string | undefined>;
   pageUrl: string;
+  declared?: boolean;
 };
 
 type ClientRouteLoaders = {
@@ -181,7 +186,7 @@ export function getClientRouteLoaders(ctx: RouteLoaderCtx, pageUrl?: string): Cl
 function getLoaderRequest(ctx: RouteLoaderCtx, state: RouteLoaderState, id: string, hash: string) {
   return untrack(() => {
     const client = getClientRouteLoaders(ctx);
-    const { requests, paths, pageUrl } = client.current;
+    const { requests, paths, pageUrl, declared } = client.current;
     let request = requests.get(state[id]);
     if (!request) {
       const path = paths[id] || paths[hash];
@@ -190,6 +195,7 @@ function getLoaderRequest(ctx: RouteLoaderCtx, state: RouteLoaderState, id: stri
         pageUrl,
         active: client.navCount === undefined || !!path,
         hash,
+        declared,
       };
       requests.set(state[id], request);
     }
@@ -337,6 +343,9 @@ export const fetchRouteLoaderData = async (
         return { r: location };
       }
     }
+    if (response.status === 404) {
+      return { n: true };
+    }
     if (!response.ok) {
       return undefined;
     }
@@ -455,7 +464,12 @@ const createRouteLoaderSignal = (
         signal: abortSignal,
       });
       assertCurrentLoaderRequest(routeLoaderCtx, state[id], request, abortSignal);
-      if (!result) {
+      if (result?.n && request.declared && reloadDeclaredNotFound(pageUrl)) {
+        // The server has no page for this declared URL (its middleware sent it elsewhere, e.g. to a
+        // 404): load it, so that page shows under the URL.
+        return new Promise<never>(() => {});
+      }
+      if (!result || result.n) {
         throw new Error(`Loader ${id} returned empty response`);
       }
       let response: LoaderResponse;
@@ -774,7 +788,8 @@ export function prepareRouteLoaders(
   navCount: number,
   forceIds?: readonly string[] | null,
   navigationKey?: object,
-  forceReload?: boolean
+  forceReload?: boolean,
+  declared?: boolean
 ) {
   const client = getClientRouteLoaders(ctx, previousUrl.href);
   if (navigationKey && client.navigationKey === navigationKey) {
@@ -797,6 +812,7 @@ export function prepareRouteLoaders(
     requests: new Map(),
     paths: { ...paths },
     pageUrl: pageUrl.href,
+    declared,
   });
   const loaders = ensureRouteLoaderSignals(mods, state, ctx);
   const routeLoaders = new Map<string, LoaderInternal>();
@@ -826,7 +842,7 @@ export function prepareRouteLoaders(
         : !forceReload && hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
     current.requests.set(
       signal,
-      keepRequest ? old : { routePath, pageUrl: pageUrl.href, active: true, hash }
+      keepRequest ? old : { routePath, pageUrl: pageUrl.href, active: true, hash, declared }
     );
     ctx.loaderPaths[id] = routePath;
     const force = forceIds === null || forceIds?.some((value) => value === id || value === hash);
@@ -837,6 +853,37 @@ export function prepareRouteLoaders(
     }
   }
   return loaders;
+}
+
+const DECLARED_NOT_FOUND_KEY = 'qwik-router:declared-not-found';
+const DECLARED_NOT_FOUND_WINDOW = 10_000;
+
+/**
+ * Loads a declared URL whose loader the server answered with 404, at most once per URL in
+ * `DECLARED_NOT_FOUND_WINDOW`, so a page served from a stale cache can't reload in a loop. Returns
+ * false when it doesn't reload.
+ */
+export function reloadDeclaredNotFound(url: URL): boolean {
+  try {
+    const last = JSON.parse(sessionStorage.getItem(DECLARED_NOT_FOUND_KEY) || 'null');
+    if (last?.href === url.href && Date.now() - last.at < DECLARED_NOT_FOUND_WINDOW) {
+      return false;
+    }
+    sessionStorage.setItem(
+      DECLARED_NOT_FOUND_KEY,
+      JSON.stringify({ href: url.href, at: Date.now() })
+    );
+  } catch {
+    // No storage, no loop guard: don't reload.
+    return false;
+  }
+  if (location.pathname === url.pathname && location.search === url.search) {
+    // `location.href` with only a #hash changed would scroll instead of loading.
+    location.reload();
+  } else {
+    location.href = url.href;
+  }
+  return true;
 }
 
 function pruneRouteLoaders(state: RouteLoaderState, ctx: RouteLoaderCtx) {

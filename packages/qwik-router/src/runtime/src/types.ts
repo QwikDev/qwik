@@ -286,6 +286,20 @@ export type ModuleLoader = ContentModuleLoader | EndpointModuleLoader; //| Route
 export type MenuModuleLoader = () => Promise<MenuModule>;
 
 /**
+ * A declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`), on its source node.
+ *
+ * @public
+ */
+export interface DeclaredRewrite {
+  /** The destination's route name. */
+  n: string;
+  /** The params the destination sets with literal segments. */
+  p?: Record<string, string>;
+  /** Params the source shares with another route: that route's name for each, to the rule's. */
+  a?: Record<string, string>;
+}
+
+/**
  * A nested route trie structure. The root represents `/` and each level represents a URL segment.
  *
  * Keys starting with a single `_` are metadata; all other keys are child route segments. A static
@@ -313,6 +327,8 @@ export interface RouteData {
   _I?: ContentModuleLoader | ModuleLoader[];
   /** Rewrite/goto target path. Matcher re-walks trie from root using this path's keys. */
   _G?: string;
+  /** Declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`). */
+  _X?: DeclaredRewrite;
   /** The JS bundle names for this route (SSR only) */
   _B?: string[];
   /**
@@ -343,6 +359,7 @@ export interface RouteData {
     | ModuleLoader[]
     | ContentModuleLoader
     | MenuModuleLoader
+    | DeclaredRewrite
     | string[]
     | string
     | undefined;
@@ -456,6 +473,11 @@ export interface LoadedRoute {
   $routeBundleNames$?: string[] | undefined;
   /** Whether this route is a not-found (404) route */
   $notFound$?: boolean;
+  /**
+   * Matched through a declared rewrite: the destination's pathname. No need to ask the server where
+   * the URL goes.
+   */
+  $rewritten$?: string;
   /** The nearest _E (error.tsx) boundary's chain to render on a thrown ServerError (in its layouts). */
   $errorLoader$?: ModuleLoader[];
   /** Merged array of routeLoader$ hashes from all matched nodes (layouts + page) */

@@ -256,3 +256,9 @@ A late streamed state patch references an object whose original references are u
 **Invalid serialized BigInt payload**
 
 A serialized BigInt was not a plain decimal integer of at most 1000 digits. Larger BigInt values cannot be serialized; store them in another form, such as a string.
+
+## Q42
+
+**Invalid serialized payload**
+
+Serialized state contains a value with the wrong shape or a reference to an invalid effect. Regenerate the state with Qwik's serializer and ensure the client and server use compatible Qwik versions.

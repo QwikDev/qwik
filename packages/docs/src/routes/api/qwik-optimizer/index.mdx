@@ -53,6 +53,8 @@ _(Optional)_
 
 string
 
+<h2 id="experimentalfeatures-binarystate">binaryState</h2>
+
 <h2 id="experimentalfeatures-blockssr">blockSSR</h2>
 
 <h2 id="bundlegraphadder">BundleGraphAdder</h2>
@@ -371,6 +373,19 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+binaryState
+
+</td><td>
+
+`"binaryState"`
+
+</td><td>
+
+Serialize container state as a byte stream instead of JSON
+
+</td></tr>
+<tr><td>
 
 blockSSR
 
@@ -1627,6 +1642,36 @@ All code bundles, used to know the import graph. The key is the bundle fileName 
 </td></tr>
 <tr><td>
 
+core?
+
+</td><td>
+
+</td><td>
+
+string
+
+</td><td>
+
+_(Optional)_ The core bundle fileName
+
+</td></tr>
+<tr><td>
+
+eagerBundles?
+
+</td><td>
+
+</td><td>
+
+string[]
+
+</td><td>
+
+_(Optional)_ The bundle fileNames that plugins asked every page to link when its head opens
+
+</td></tr>
+<tr><td>
+
 injections?
 
 </td><td>
@@ -2452,6 +2497,21 @@ registerBundleGraphAdder
 </td><td>
 
 </td></tr>
+<tr><td>
+
+registerEagerModules
+
+</td><td>
+
+</td><td>
+
+(isEager: (id: string) =&gt; boolean) =&gt; void
+
+</td><td>
+
+Every page links, when its head opens, the chunks that hold a module `isEager` takes.
+
+</td></tr>
 </tbody></table>
 
 [Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik-vite/src/plugins/vite.ts)
@@ -2910,6 +2970,8 @@ export type ServerQwikManifest = Pick<
   | "mapping"
   | "preloader"
   | "qwikLoader"
+  | "core"
+  | "eagerBundles"
 >;
 ```
 

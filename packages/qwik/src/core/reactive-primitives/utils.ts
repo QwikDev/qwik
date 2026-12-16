@@ -136,6 +136,7 @@ const dispatchEffect = (
   const property = effectSubscription.property;
   if (isTask(consumer)) {
     consumer.$flags$ |= TaskFlags.DIRTY;
+    consumer.$interruptRun$?.();
     markVNodeDirty(container, consumer.$el$, ChoreBits.TASKS);
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
@@ -254,11 +255,7 @@ export const pullAll = (toPull: DerivedSignal[]) => {
   }
 };
 
-/**
- * Resolve the CHECK state: pull the derived sources and recompute only if one of them changed (it
- * promotes this signal to INVALID through its own effects). Async sources are skipped: they push
- * when they settle.
- */
+/** Resolve CHECK through the derived sources until one publishes a change. */
 export const pullSourcesIfCheck = (signal: DerivedSignal) => {
   if (!(signal.$flags$ & ComputedSignalFlags.CHECK)) {
     return;
@@ -271,8 +268,14 @@ export const pullSourcesIfCheck = (signal: DerivedSignal) => {
     const sourcesSnapshot = Array.from(sources);
     for (let i = 0; i < sourcesSnapshot.length; i++) {
       const source = sourcesSnapshot[i];
-      if (isDerivedSource(source) && !(source.$flags$ & AsyncSignalFlags.ASYNC_MODE)) {
-        source.$computeIfNeeded$();
+      if (isDerivedSource(source)) {
+        if (source.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+          if (source.$flags$ & ComputedSignalFlags.CHECK) {
+            source.$pull$();
+          }
+        } else {
+          source.$computeIfNeeded$();
+        }
       }
       if (signal.$flags$ & ComputedSignalFlags.INVALID) {
         break;

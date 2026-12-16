@@ -12,7 +12,6 @@ import {
   executeCleanup,
   executeComponentChore,
   executeCompute,
-  executeErrorWrap,
   executeInlineComponentChore,
   executeNodeDiff,
   executeNodeProps,
@@ -189,11 +188,6 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
         if (tryDescendDirtyChildren(container, cursorData, currentVNode, cursor)) {
           continue;
         }
-      } else if (currentVNode.dirty & ChoreBits.ERROR_WRAP) {
-        // Must run after CHILDREN so that all descendant chores (e.g. signal text
-        // NODE_DIFF updates) are flushed before we reparent children into the
-        // errored-host wrapper element.
-        executeErrorWrap(currentVNode, journal);
       }
     } catch (error) {
       container.handleError(error, currentVNode);

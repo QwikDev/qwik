@@ -48,12 +48,11 @@ in `$flags$`: clean, `CHECK` (a transitive source changed) and `INVALID` (a dire
 - Pull only the derived signals that have task/vnode (or pending/error) subscribers; everything
   else stays lazy until read. A node's non-derived effects run only when its value changed, so a
   `CHECK` node must never dispatch them during marking.
-- A `CHECK` node resolves itself by pulling its own sources from its `backRef` and recomputes only
-  when one of them promoted it to `INVALID`. Async-mode sources are skipped: they compute in a
-  microtask and push when they settle. An async node with effects is still pulled, but its pull
-  only resolves `CHECK`; the promotion goes through `$setInvalid$`, which schedules the job in a
-  microtask, so a write never starts an async job synchronously and one tick starts one job. A
-  test for this must not read the node (`promise()` or `.value` resolves `CHECK` by itself).
+- Resolve `CHECK` through the `VNODE` back references shared by automatic reads and `track()`.
+  Pull async sources in `CHECK` without running their computation inline. The pull may hint at
+  their code speculatively, since a source can recompute unchanged. When a direct source publishes
+  a change, `$setInvalid$` schedules the async job in a microtask so writes in one tick can coalesce.
+  A test of this scheduling must not read the node (`promise()` or `.value` resolves `CHECK` itself).
 - A derived signal must push from the place it writes its value (`super.value =` for computeds,
   `$computeIfNeeded$` for wrapped signals), since the CHECK walk calls `$computeIfNeeded$`
   directly. A wrapped signal computed from `NEEDS_COMPUTATION` notifies only when
@@ -63,8 +62,8 @@ in `$flags$`: clean, `CHECK` (a transitive source changed) and `INVALID` (a dire
   of them per store write is measurable in the perf app), so it cannot rely on a source's push.
 - A wrapped signal is cached only while it is subscribed to its sources: `clearEffectSubscription`
   must set `INVALID` on a wrapped consumer, or a re-tracked attribute silently stops updating.
-- Never serialize `CHECK` or `SOURCE_CHANGED`: a `CHECK` node serializes as needing computation
-  and a resumed node has no own `backRef`, so its CHECK walk degrades to a recompute.
+- Never serialize `CHECK` or `SOURCE_CHANGED`: a `CHECK` node serializes as needing computation.
+  If a later check has no source back references, mark the node `INVALID`.
 
 Regression coverage: `impl/signal.unit.tsx` (`diamond`), `impl/async-computed.unit.tsx`,
 `cleanup.unit.tsx`, `shared/serdes/serdes.unit.ts`, and `tests/render-regression.spec.tsx`.
@@ -175,6 +174,11 @@ the router). `core-hoisting.unit.ts` checks both. Their `.prod` files
 keep importing `isDev` from `@qwik.dev/core/build` and only get `$props$` mangled, because apps
 decide those (the qwik e2e server runs core.prod with `isDev` true); only core's chunks bake them in.
 
+Code that only one experimental flag needs, such as the binary state writer, lives in module
+functions reached through `__EXPERIMENTAL__.flag && …` checks, not in class methods: bundlers drop
+unused functions but keep every method of a class. To check, build the SSG snapshot app and search
+its default-build serializer chunk for a string unique to that code.
+
 For AsyncSignal fields, inspect the serdes tests that deserialize async signals and verify
 concurrency, timeout, stale value, and error/loading state behavior.
 
@@ -193,6 +197,23 @@ When touching these areas:
 - keep numeric/string encodings deterministic;
 - test root and nested/container cases when a feature can appear in both;
 - include streaming or out-of-order cases when state can arrive after initial event listeners.
+
+VNode data formats:
+
+- With `binaryState`, every `qwik/vnode` script (root, segment and `q:patch`) is a binary token
+  stream (prefix `}`); without it they are text. Both become the same flat record before
+  materializing, so change the server's attribute resolution and the client's `setVNodeAttr`
+  together, and test in both modes (`QWIK_BINARY_STATE=1`). Tests that inspect vnode scripts read
+  them with `getVNodeAttrValues`, not a regex over the text.
+- Root ids in the token stream are distances from earlier ids, so it can only be decoded in order:
+  the walk decodes each script into its own table. A segment writes its local root ids already
+  mapped to the container's; the text format maps them later, when the segment is written out.
+  Size and startup trade against each other here; measure both (page brotli and the resume
+  benchmark) before changing the layout.
+- Find an element's record through the document, not the element's container: projection can
+  materialize an element while it is detached, and a failed lookup there fails silently.
+- Each build must drop the other format's reader: guard with inlined `__EXPERIMENTAL__` expressions
+  and compare both core sizes the SSG snapshot test prints.
 
 Out-of-order (OOOS) invariants:
 
@@ -252,15 +273,21 @@ Out-of-order (OOOS) invariants:
 - Functions that read their own captures (the qwikloader calls them with the captures as `this`)
   get their QRLs in `shared/qrl/handler-qrls.ts`, bound with `.w(captures)`. Write every other QRL,
   like the control-flow components', inline at its `$()` site, so its segment owns the code.
-- Core has no chunk group: its chunks are ordinary bundles in the graph. An event attribute's QRLs
-  go into `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the
-  handler, and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links
-  apart. The bundle of each of core's handlers a page's events run through
-  (`$coreHandlerQrls$`), with its static imports, is linked as the page streams whatever
-  `ssrPreloads` is: every interaction needs core. Only `preloader: false` turns these links off. `ssrPreloads` (0 by default) only adds the first
-  bundles the client queue would fetch, ranked on the server with `getPreloadOrder` (same
-  probabilities, shared preloader state reset per call). The preloader e2e suite counts the round
-  trips that depend on this.
+- Core's chunk is the `qwik-core` group of the Vite plugin. It also holds every segment of core's
+  file that only re-exports a function (the `handler-qrls.ts` QRLs: `_run`, `_task`, `_val`,
+  `_chk`, `_res`, `_rsc`, `_hmr`), so those handlers load from it with no other request. A QRL
+  whose code sits at its `$()` site keeps its own segment. An event attribute's QRLs go into
+  `serializationCtx.$eventQrls$`, including `_run`, which the attribute lists next to the handler,
+  and `preloaderPost` hints their bundles to the preloader. Keep the two kinds of SSR links apart.
+  The manifest's `core` chunk and its `eagerBundles` (every chunk that holds a module a plugin's
+  `registerEagerModules` test takes, as the router does unless `noSPA` is set) are linked with
+  their static imports when the head opens, whatever `ssrPreloads` is. Find these chunks by the
+  modules they hold, never by chunk name: an app entry can share a group's name, and a group can
+  split. Only `preloader: false` turns these links
+  off. Register a chunk only when every page needs it at start-up, since every page fetches it.
+  `ssrPreloads` (0 by default) only adds the first bundles the client queue would fetch, ranked on
+  the server with `getPreloadOrder` (same probabilities, shared preloader state reset per call).
+  The preloader e2e suite counts the round trips that depend on this.
 - What every app needs to be interactive belongs in core's chunk; what only some apps use is its
   own segment. An `import()` inside core is a cut point the preloads don't follow, so don't split
   code every interaction needs behind one: measured on the preloader app, re-render code in its own
@@ -282,7 +309,7 @@ Use e2e only when unit/spec tests cannot cover the behavior, such as real browse
 streaming, navigation, or integration with fixture apps. For Qwik e2e, load
 `qwik-e2e-verification`.
 
-Never use `pnpm test.unit` for agent verification in this repo.
+Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.
 
 ## Catch (experimental `catchBoundary`)
 

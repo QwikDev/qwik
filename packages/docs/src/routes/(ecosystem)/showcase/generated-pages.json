@@ -942,5 +942,64 @@
       "ttiTime": 14670.339378955397
     },
     "version": "1.17.1"
+  },
+  {
+    "href": "https://bodenpartner24.de/",
+    "tags": "ecommerce",
+    "ts": 1795966178356,
+    "title": "Floer Vinylboden kaufen – Klick- & Klebe-Vinyl | Bodenpartner24",
+    "imgSrc": "/showcases/bodenpartner24_de_.jpeg",
+    "perf": {
+      "score": 0.99,
+      "clsScore": null,
+      "fcpDisplay": "1.1 s",
+      "fcpScore": 0.99,
+      "lcpDisplay": "2.1 s",
+      "lcpScore": 0.95,
+      "ttiDisplay": "2.2 s",
+      "ttiScore": 0.99,
+      "ttiTime": 2152.9053891169087
+    },
+    "version": "2.0.0-alpha.4-dev+374e0d6"
+  },
+  {
+    "href": "https://demo.shopsphere.io/anmelden",
+    "tags": "saas,ecommerce",
+    "ts": 1795966184032,
+    "title": "Kostenlos starten | Shopsphere",
+    "imgSrc": "/showcases/demo_shopsphere_io_anmelden.jpeg",
+    "perf": {
+      "score": 0.8,
+      "clsScore": null,
+      "fcpDisplay": "0.9 s",
+      "fcpScore": 1,
+      "lcpDisplay": "0.9 s",
+      "lcpScore": 1,
+      "ttiDisplay": "0.9 s",
+      "ttiScore": 1,
+      "ttiTime": 949.2447691709458
+    },
+    "version": "2.0.0-alpha.4-dev+374e0d6"
+  },
+  {
+    "href": "https://regional-bei-dir.de/",
+    "tags": "site,directory",
+    "ts": 1795966191527,
+    "title": "Hofläden, Wochenmärkte & Veranstaltungen in deiner Nähe | Regional-bei-dir.de",
+    "imgSrc": "/showcases/regional-bei-dir_de_.jpeg",
+    "perf": {
+      "score": 0.99,
+      "inpMs": 200,
+      "clsScore": 0.05,
+      "ttfbMs": 492,
+      "fcpDisplay": "0.9 s",
+      "fcpScore": 1,
+      "lcpDisplay": "1.8 s",
+      "lcpScore": 0.98,
+      "ttiDisplay": "7.2 s",
+      "ttiScore": 0.51,
+      "ttiTime": 7175.132453335418
+    },
+    "version": "1.20.3-dev+2fec922"
   }
 ]

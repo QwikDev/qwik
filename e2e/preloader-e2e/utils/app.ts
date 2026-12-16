@@ -14,7 +14,8 @@ type Manifest = {
   preloader?: string;
   bundleGraphAsset?: string;
   bundles: Record<string, { origins?: string[]; symbols?: string[]; imports?: string[] }>;
-  symbols: Record<string, { ctxName?: string; ctxKind?: string }>;
+  symbols: Record<string, { ctxName?: string; ctxKind?: string; displayName?: string }>;
+  mapping: Record<string, string>;
 };
 
 let manifest: Manifest | undefined;

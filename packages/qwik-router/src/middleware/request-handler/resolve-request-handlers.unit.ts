@@ -5,6 +5,7 @@ import {
   fixTrailingSlash,
   resolveRequestHandlers,
   streamServerFunctionResult,
+  renderQwikMiddleware,
 } from './resolve-request-handlers-core';
 import { RequestEvHttpStatusMessage, RequestEvSharedActionId } from './request-event-core';
 import { createRequestEvent } from './request-event-core';
@@ -56,6 +57,11 @@ function createMockServerRequestEvent(
 
 const justHiModule = { default: () => 'hi' };
 const mockRoute: LoadedRoute = { $routeName$: '/', $params$: {}, $mods$: [justHiModule] };
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
 function createMockRequestEvent(
   url = 'http://localhost:3000/test',
   trailingSlash = true,
@@ -67,6 +73,65 @@ function createMockRequestEvent(
 }
 
 describe('resolve-request-handler', () => {
+  describe('streamed SSR disconnect', () => {
+    const createStreamingRequest = () => {
+      const abortController = new AbortController();
+      const { readable, writable } = new TransformStream<Uint8Array>();
+      const request = new Request('http://localhost:3000/slow/', {
+        signal: abortController.signal,
+      });
+      const serverRequestEv = {
+        ...createMockServerRequestEvent(),
+        request,
+        getWritableStream: () => writable,
+      };
+      return {
+        abortController,
+        reader: readable.getReader(),
+        requestEv: createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn()),
+      };
+    };
+
+    it('finishes a render when the client disconnects after the first chunk', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('state after disconnect');
+        return { flushes: 2, size: 27, isStatic: false, timing: {} };
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).resolves.toBeUndefined();
+    });
+
+    it('preserves an application error after the client disconnects', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const renderError = new Error('render crashed');
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('ignored after disconnect');
+        throw renderError;
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).rejects.toBe(renderError);
+    });
+  });
+
   describe('getPathname', () => {
     it('should handle pathname with trailing slash', () => {
       globalThis.__NO_TRAILING_SLASH__ = false;

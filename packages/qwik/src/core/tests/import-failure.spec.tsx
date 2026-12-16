@@ -74,6 +74,7 @@ const resumedAsyncComputed = (computeQrl: QRL<any>, container: Container | null 
   );
 
 let qErrors: any[] = [];
+let qDevErrors: unknown[] = [];
 let unhandledRejections: unknown[] = [];
 const recordUnhandledRejection = (reason: unknown) => unhandledRejections.push(reason);
 let stopListening = () => {};
@@ -91,11 +92,14 @@ const renderAndListen = async (jsx: JSXOutput) => {
   setPlatform(getTestPlatform());
   const document = createDocument();
   const recordQError = (event: Event) => qErrors.push((event as CustomEvent).detail);
+  const recordQDevError = (event: Event) => qDevErrors.push((event as CustomEvent).detail.error);
   document.addEventListener('qerror', recordQError);
+  document.addEventListener('qdeverror', recordQDevError);
   const nodeCustomEvent = globalThis.CustomEvent;
   vi.stubGlobal('CustomEvent', document.createEvent('CustomEvent').constructor);
   stopListening = () => {
     document.removeEventListener('qerror', recordQError);
+    document.removeEventListener('qdeverror', recordQDevError);
     vi.stubGlobal('CustomEvent', nodeCustomEvent);
   };
   await render(document.body, jsx);
@@ -113,6 +117,7 @@ const reportedFailures = () =>
 
 beforeEach(() => {
   qErrors = [];
+  qDevErrors = [];
   unhandledRejections = [];
   process.on('unhandledRejection', recordUnhandledRejection);
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -188,6 +193,23 @@ describe('a chunk that fails to download', () => {
     expect(reportedFailures()).toEqual([
       { importError: 'async', symbol: 's_modal', element: 'wrap' },
     ]);
+  });
+
+  it("reaches dev mode only through qerror: a component's render chunk gives one qerror and no qdeverror", async () => {
+    const Modal = componentQrl(failingChunk('s_modal', () => <span id="modal">modal</span>).qrl);
+    const Page = shownOnClick(Modal);
+    const { container, root } = await renderAndListen(
+      <Catch fallback$={fallback()}>
+        <Page />
+      </Catch>
+    );
+    await trigger(root, '#show', 'click');
+    await settle(container);
+
+    expect(reportedFailures()).toEqual([
+      { importError: 'async', symbol: 's_modal', element: 'wrap' },
+    ]);
+    expect(qDevErrors).toEqual([]);
   });
 
   it('a computed read while rendering: the qerror names the computed', async () => {
@@ -370,6 +392,18 @@ describe('a chunk whose top-level code throws', () => {
     await settle(container);
 
     expect(root.querySelector('#fallback')?.textContent).toBe('caught: chunk boom');
+    expect(qErrors).toEqual([]);
+  });
+
+  it('reaches dev mode with no host: an async computed whose chunk throws gives one qdeverror', async () => {
+    const { container } = await renderAndListen(<div />);
+    const asyncComputed = resumedAsyncComputed(
+      chunkThrowing('s_throwingAsyncComputed', new Error('chunk boom')),
+      container
+    );
+    await asyncComputed.promise();
+
+    expect(qDevErrors.map((error) => (error as Error).message)).toEqual(['chunk boom']);
     expect(qErrors).toEqual([]);
   });
 

@@ -50,7 +50,7 @@ Only `$()` segments are part of this graph. A regular dynamic `import()` in your
 
 The prefetching is done by adding `<link rel="modulepreload">` elements to the document. SSR will determine the most likely bundles and add some `<link>` elements to the HTML.
 
-Then, a script is addded that loads the preloader as well as the module graph, and it is passed all the bundles discovered during the SSR render.
+Then, a script is added that loads the preloader as well as the module graph, and it is passed all the bundles discovered during the SSR render.
 
 The preloader will then add the remaining `<link>` elements to the document head, keeping only a few active at a time so that high priority bundles can be added at any time.
 

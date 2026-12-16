@@ -88,6 +88,10 @@ export function createStore<T extends object>(
   obj: T,
   flags: StoreFlags
 ): T {
+  // A store of a store would track every change twice.
+  if (isStore(obj)) {
+    return obj;
+  }
   return new Proxy(obj, new StoreHandler(flags, container || null)) as T;
 }
 
@@ -171,8 +175,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     let shouldWrapRecursively = false;
     if (flags & StoreFlags.RECURSIVE && isObject(value)) {
       try {
-        shouldWrapRecursively =
-          !Object.isFrozen(value) && !isStore(value) && !Object.isFrozen(target);
+        shouldWrapRecursively = !Object.isFrozen(value) && !Object.isFrozen(target);
       } catch {
         // ignore
       }
@@ -245,23 +248,6 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
       addStoreEffect(target, STORE_ALL_PROPS, this, effectSubscriber, ctx.$container$);
     }
     return Reflect.ownKeys(target);
-  }
-
-  getOwnPropertyDescriptor(
-    target: StoreTarget,
-    prop: string | symbol
-  ): PropertyDescriptor | undefined {
-    const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
-    if (Array.isArray(target) || typeof prop === 'symbol') {
-      return descriptor;
-    }
-    if (descriptor && !descriptor.configurable) {
-      return descriptor;
-    }
-    return {
-      enumerable: true,
-      configurable: true,
-    };
   }
 }
 brandClass(StoreHandler, Brand.StoreHandler);

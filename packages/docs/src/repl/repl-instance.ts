@@ -83,13 +83,10 @@ export class ReplInstance {
           buildId: 0,
           transformedModules: [],
           events: [],
+          vnodeTreeModule: '',
           isLoading: false,
         };
       });
-
-      if (this.dirtyBundle) {
-        setTimeout(() => this.ensureBuilt(), 50);
-      }
     }
   }
 
@@ -131,6 +128,10 @@ export class ReplInstance {
         })
         .finally(() => {
           this.buildPromise = null;
+          // Requests made during the build found it running and were dropped.
+          if (this.dirtyBundle && this.input.version) {
+            setTimeout(() => this.ensureBuilt(), 50);
+          }
           clearTimeout(showLoader);
           this.store.isLoading = false;
           console.log(

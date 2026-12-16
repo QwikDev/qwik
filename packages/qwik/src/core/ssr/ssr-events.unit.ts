@@ -14,7 +14,6 @@ describe('setEvent', () => {
     $addRoot$: () => 0,
     $eventQrls$: new Set(),
     $eventNames$: new Set(),
-    $coreHandlerQrls$: new Map(),
   } as unknown as SerializationContext;
 
   it('does not wrap a capture-free sibling of moved captures', () => {
@@ -102,57 +101,6 @@ describe('setEvent', () => {
     setEvent(context, 'q-e:qvisible', taskQrl().w([{}]), false);
 
     expect(symbols(context.$eventQrls$)).toEqual([taskQrl().$symbol$]);
-  });
-
-  describe("remembers each of core's handlers the page's events run through", () => {
-    const freshContext = () =>
-      ({
-        $symbolToChunkResolver$: () => 'runtime',
-        $addRoot$: () => 0,
-        $eventQrls$: new Set(),
-        $eventNames$: new Set(),
-        $coreHandlerQrls$: new Map(),
-      }) as unknown as SerializationContext;
-    const rememberedHashes = (ctx: SerializationContext) => [...ctx.$coreHandlerQrls$.keys()];
-
-    it('_run, for a handler with captures', () => {
-      const ctx = freshContext();
-
-      setEvent(ctx, 'q-e:click', createQRL('chunk', 'handler', () => {}).m(), true);
-
-      expect(rememberedHashes(ctx)).toEqual([runQrl().getHash()]);
-    });
-
-    it("_task, when the page's only handler is a visible task", () => {
-      const ctx = freshContext();
-
-      setEvent(ctx, 'q-e:qvisible', taskQrl().w([{}]), false);
-
-      expect(rememberedHashes(ctx)).toEqual([taskQrl().getHash()]);
-    });
-
-    it('none, for a handler without captures', () => {
-      const ctx = freshContext();
-
-      setEvent(
-        ctx,
-        'q-e:click',
-        createQRL('chunk', 'handler', () => {}),
-        true
-      );
-
-      expect(rememberedHashes(ctx)).toEqual([]);
-    });
-
-    it('each one once, in the order they appear', () => {
-      const ctx = freshContext();
-
-      setEvent(ctx, 'q-e:qvisible', taskQrl().w([{}]), false);
-      setEvent(ctx, 'q-e:click', createQRL('chunk', 'handler', () => {}).m(), true);
-      setEvent(ctx, 'q-e:qvisible', taskQrl().w([{}]), false);
-
-      expect(rememberedHashes(ctx)).toEqual([taskQrl().getHash(), runQrl().getHash()]);
-    });
   });
 
   it("preloads the optimizer's bind:value handler from core's own handler bundle", () => {

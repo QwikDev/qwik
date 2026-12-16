@@ -1,3 +1,4 @@
+import { _deserialize } from '@qwik.dev/core/internal';
 import { _serialize } from '@qwik.dev/core/internal/serializer';
 import { renderToStream, renderToString, type RenderToStreamOptions } from '@qwik.dev/core/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,8 @@ import type { ErrorCodes, RequestEvent } from '../middleware/request-handler/typ
 import { runQwikRouter } from '../middleware/request-handler/user-response';
 import { routeLoaderQrl } from '../runtime/src/route-loaders';
 import { loadRoute } from '../runtime/src/routing';
-import type { SsgHandlerOptions, SsgWorkerRenderResult, System } from './types';
+import { createSystem as createSsgSystem } from './system';
+import type { SsgGenerateOptions, SsgHandlerOptions, SsgWorkerRenderResult, System } from './types';
 import { workerRender } from './worker-thread';
 
 vi.mock('@qwik.dev/core/internal', async (importOriginal) => ({
@@ -103,14 +105,17 @@ function renderRoute(
   sys: System,
   render: any,
   routeModule: object = { default: () => null },
-  pathname = '/'
+  pathname = '/',
+  ssgOpts: Partial<SsgHandlerOptions> = {}
 ) {
+  const page = { _I: async () => routeModule };
   const opts: SsgHandlerOptions = {
+    ...ssgOpts,
     outDir: '/out',
     origin: 'https://example.com',
     render,
     qwikRouterConfig: {
-      routes: { _I: async () => routeModule },
+      routes: { ...page, _W: { _P: 'slug', ...page } },
       serverPlugins: undefined,
       cacheModules: false,
       basePathname: '/',
@@ -246,15 +251,48 @@ describe('SSG worker status handling', () => {
 });
 
 describe('SSG worker output files', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     fileEvents.length = 0;
   });
 
-  it('tells the pool about the page file before writing it', async () => {
-    const { sys } = createSystem();
-    await renderRoute(sys, createRender());
+  it.each(['/', '/about/'])(
+    'announces and writes the page and route check at %s',
+    async (pathname) => {
+      const { sys, written } = createSystem();
+      await renderRoute(sys, createRender(), undefined, pathname);
 
-    expect(fileEvents).toEqual(['announce /out/index.html', 'write /out/index.html']);
+      const html = `/out${pathname}index.html`;
+      const check = `/out${pathname}q-route.json`;
+      expect(fileEvents).toEqual([
+        `announce ${html}`,
+        `write ${html}`,
+        `announce ${check}`,
+        `write ${check}`,
+      ]);
+      expect(JSON.parse(written.get(check)!.join(''))).toEqual({ p: pathname });
+    }
+  );
+
+  it.each(['about', 'index'])('writes only HTML for an encoded %s.html', async (name) => {
+    vi.stubGlobal('__NO_TRAILING_SLASH__', true);
+    const { sys, written } = createSystem();
+    const ssg = await createSsgSystem({ outDir: '/out' } as SsgGenerateOptions);
+    sys.getRouteFilePath = ssg.getRouteFilePath;
+
+    await renderRoute(sys, createRender(), undefined, `/${name}%2Ehtml`);
+
+    const html = ssg.getRouteFilePath(`/${name}.html`, true);
+    expect(fileEvents).toEqual([`announce ${html}`, `write ${html}`]);
+    expect(written.get(html)?.join('')).toContain('q:container');
+  });
+
+  it("writes no route check when the page's HTML is not written: emitHtml false writes nothing for a page without loaders", async () => {
+    const { sys, written } = createSystem();
+    await renderRoute(sys, createRender(), undefined, '/', { emitHtml: false });
+
+    expect([...written.keys()]).toEqual([]);
   });
 
   it.each([
@@ -276,19 +314,32 @@ describe('SSG worker output files', () => {
 
     expect(result.ok).toBe(true);
     expect(written.get('/out/index.html')?.join('')).toContain('q:manifest-hash="build-hash"');
-    expect([...written.keys()]).toEqual(['/out/index.html', '/out/q-loader-data.build-hash.json']);
+    expect([...written.keys()]).toEqual([
+      '/out/index.html',
+      '/out/q-loader-data.build-hash.json',
+      '/out/q-route.json',
+    ]);
   });
 
-  it('tells the pool about loader data files before writing them', async () => {
-    const { sys } = createSystem();
-    const useData = createLoader('data', () => 'value', { cacheControl: 'immutable' });
-    await renderRoute(sys, createRender(), { default: () => null, useData });
+  it('announces and writes undefined loader data but skips unresolved loaders', async () => {
+    const { sys, written } = createSystem();
+    const useData = createLoader('data', () => undefined, { cacheControl: 'immutable' });
+    const usePending = Object.assign(
+      vi.fn(),
+      createLoader('pending', () => new Promise(() => {}), { cacheControl: 'immutable' }),
+      { __blockSSR: false }
+    );
+    await renderRoute(sys, createRender(), { default: () => null, useData, usePending });
 
     expect(fileEvents).toEqual([
       'announce /out/index.html',
       'write /out/index.html',
       'announce /out/q-loader-data.dev.json',
       'write /out/q-loader-data.dev.json',
+      'announce /out/q-route.json',
+      'write /out/q-route.json',
     ]);
+    const data = written.get('/out/q-loader-data.dev.json')!.join('');
+    expect(await _deserialize(data)).toStrictEqual({ d: undefined });
   });
 });

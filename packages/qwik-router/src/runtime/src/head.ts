@@ -1,5 +1,5 @@
 import { withLocale } from '@qwik.dev/core';
-import type { ComputedSignal } from '@qwik.dev/core';
+import type { LoaderPage, RouteLoaderState } from './route-loaders';
 import type {
   CacheKeyFn,
   ContentModule,
@@ -15,6 +15,7 @@ import type {
   RouteConfig,
   RouteConfigValue,
 } from './types';
+import { isPromise } from './utils';
 
 export interface ResolvedRouteConfig {
   head: ResolvedDocumentHead;
@@ -139,20 +140,57 @@ export const resolveRouteConfig = (
  */
 export const resolveHead = (
   actionData: { action?: string; actionResult?: unknown; status: number } | undefined,
-  loaderState: Record<string, ComputedSignal<unknown>> | undefined,
+  loaderSignals: RouteLoaderState | undefined,
   routeLocation: RouteLocation,
   contentModules: ContentModule[],
   locale: string,
-  defaults?: DocumentHeadValue
+  defaults?: DocumentHeadValue,
+  page?: LoaderPage,
+  current?: LoaderPage
 ): ResolvedDocumentHead => {
   const getData = ((loaderOrAction: LoaderInternal | ActionInternal) => {
     const id = loaderOrAction.__id;
+    const update = page?.loaderUpdates?.get(id);
+    if (page && update) {
+      const response = update.response;
+      if (response) {
+        if (response.e) {
+          throw response.e;
+        }
+        return response.d;
+      }
+      const request = page.loaders.get(id) ?? update.load?.();
+      if (request) {
+        page.loaders.set(id, request);
+        throw request.then((response) => {
+          update.response = response;
+          page.headRedirect = response.r;
+        });
+      }
+    }
     // Reading `.value` throws a pending promise when the loader
     // is still loading, on both server and client. Callers wrap resolveHead in
     // retryOnPromise so head resolution re-runs once the loader settles.
-    const signal = loaderState?.[id];
-    if (signal) {
-      return signal.value;
+    const signal = loaderSignals?.get(id);
+    if (
+      signal &&
+      (!page || page.loaderPaths[id] || page.loaderPaths[loaderOrAction.__qrl.getHash()])
+    ) {
+      try {
+        return signal.value;
+      } catch (error) {
+        // A retained redirect waits for this navigation to finish preparing.
+        const request = current !== page && current?.loaders.get(id);
+        if (!page || !request || !isPromise(error)) {
+          throw error;
+        }
+        throw request.then(({ r }) => {
+          if (!r) {
+            return error;
+          }
+          page.headRedirect = r;
+        });
+      }
     }
     // Check action result
     if (actionData?.action === id) {

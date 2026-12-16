@@ -381,7 +381,9 @@ test("settles a submission superseded while the route's module loads", async ({ 
     await page.locator('#programmatic-submit').click();
     await expect(page.locator('#outcome')).toHaveText('pending');
     await expect.poll(() => routeModuleRequests).toBeGreaterThan(0);
+    const reload = page.waitForRequest('**/issue9238/q-route.json');
     await page.locator('#reload').click();
+    await reload;
     release();
     await expect(page.locator('#outcome')).toHaveText('rejected');
     await expect(page.locator('#is-running')).toHaveText('false');

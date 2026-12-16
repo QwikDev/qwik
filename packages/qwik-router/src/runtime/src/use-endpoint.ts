@@ -2,6 +2,7 @@ import type { RouteActionValue } from './types';
 import { _deserialize } from '@qwik.dev/core/internal';
 import { ensureSlash } from '../../utils/pathname';
 import { QACTION_KEY } from './constants';
+import { clearRoutePrefetches } from './prefetch-route';
 
 /**
  * Submit an action to the server and get the result.
@@ -49,8 +50,11 @@ export async function submitAction(
     };
   }
 
-  const response = await fetch(url, fetchOptions);
+  clearRoutePrefetches();
+  return fetch(url, fetchOptions).then(readActionResponse).finally(clearRoutePrefetches);
+}
 
+async function readActionResponse(response: Response) {
   if (response.redirected) {
     return { status: response.status, result: undefined, redirect: new URL(response.url) };
   }

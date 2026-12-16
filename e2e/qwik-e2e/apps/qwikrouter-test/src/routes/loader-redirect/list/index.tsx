@@ -7,12 +7,25 @@ import {
   type NoSerialize,
 } from '@qwik.dev/core';
 import {
+  Form,
   Link,
+  routeAction$,
   routeLoader$,
   useLocation,
   useNavigate,
   usePreventNavigate$,
+  type DocumentHead,
 } from '@qwik.dev/router';
+
+export const head: DocumentHead = ({ url, resolveValue }) => {
+  const view = url.searchParams.get('view');
+  if (view === 'summary') {
+    return { title: `List summary: ${resolveValue(useList)?.sort}` };
+  }
+  return { title: view === 'details' ? 'List details' : 'List' };
+};
+
+export const useSave = routeAction$(() => ({ saved: true }));
 
 export const useList = routeLoader$(
   ({ url, redirect, cookie }) => {
@@ -37,7 +50,12 @@ export const useList = routeLoader$(
     }
     return sort === 'undefined' ? undefined : { sort, items: ['a', 'b', 'c'] };
   },
-  { id: 'redirect-list', search: ['sort', 'kind'], serializationStrategy: 'always' }
+  {
+    id: 'redirect-list',
+    search: ['sort', 'kind'],
+    serializationStrategy: 'always',
+    blockSSR: false,
+  }
 );
 
 const ListValue = component$(() => {
@@ -58,6 +76,7 @@ const ListValue = component$(() => {
 
 export default component$(() => {
   const list = useList();
+  const save = useSave();
   const location = useLocation();
   const kind = location.url.searchParams.get('kind');
   const navigate = useNavigate();
@@ -107,8 +126,16 @@ export default component$(() => {
   });
   return (
     <main id="loader-redirect-list">
+      <Form action={save}>
+        <button type="submit">Save</button>
+      </Form>
+      <output id="save-result">{save.value?.saved ? 'Saved' : ''}</output>
       <output id="loader-redirect-pending">{list.pending ? 'pending' : 'ready'}</output>
-      <output id="loader-redirect-navigation">
+      <output
+        id="loader-redirect-navigation"
+        data-url={location.url.search + location.url.hash}
+        data-error={location.error?.message}
+      >
         {location.isNavigating ? 'navigating' : 'idle'}
       </output>
       <Pending fallback$={() => <p id="loader-redirect-loading">Loading</p>} delay={0}>
@@ -130,9 +157,10 @@ export default component$(() => {
       <output id="loader-redirect-blocked-attempts">{blockedAttempts.value}</output>
       <button
         id="loader-redirect-wait-before-leave"
-        onClick$={() => {
+        onClick$={(_, button) => {
           waitForLoader.value = true;
           interruptNavigation.value = true;
+          button.disabled = true;
         }}
       >
         Wait for the current loader before leaving
@@ -141,6 +169,7 @@ export default component$(() => {
         id="loader-redirect-settle"
         onClick$={async () => {
           await list.promise();
+          (window as any).__settledList = { list, navigate };
           completed.value++;
         }}
       >
@@ -175,6 +204,15 @@ export default component$(() => {
         Reject deferred navigation
       </button>
       <button
+        disabled={!guardResolution.value}
+        onClick$={() => {
+          guardResolution.value?.(false);
+          guardResolution.value = undefined;
+        }}
+      >
+        Allow deferred navigation
+      </button>
+      <button
         id="loader-redirect-fail-guard"
         disabled={!guardResolution.value}
         onClick$={() => {
@@ -191,9 +229,25 @@ export default component$(() => {
       >
         Home
       </Link>
+      <Link href="?sort=new" prefetch={false}>
+        New sort
+      </Link>
+      <Link href="?view=details" prefetch={false}>
+        Details
+      </Link>
+      <Link href="?view=summary" prefetch={false}>
+        Summary
+      </Link>
+      <Link id="loader-redirect-other-replace" href="?sort=other" replaceState prefetch={false}>
+        Replace sort
+      </Link>
       <Link id="loader-redirect-other-link" href="?sort=other" prefetch={false}>
         Other sort
       </Link>
+      <Link id="loader-redirect-hash-link" href="?sort=other#items" prefetch={false}>
+        Other sort with hash
+      </Link>
+      <a href="#items">Items</a>
       <Link
         id="loader-redirect-again"
         href={`/qwikrouter-test/loader-redirect/list/${kind ? `?kind=${kind}` : ''}`}

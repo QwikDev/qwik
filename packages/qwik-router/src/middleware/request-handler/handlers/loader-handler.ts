@@ -2,6 +2,7 @@ import { isDev } from '@qwik.dev/core';
 import { _serialize } from '@qwik.dev/core/internal/serializer';
 import {
   FULLPATH_HEADER,
+  LOADER_REDIRECT_HEADER,
   ROUTE_PATH_HEADER,
   getRouteLoaderCtx,
   getRouteLoaderParams,
@@ -132,6 +133,9 @@ export function loaderHandler(
       return;
     }
 
+    if (responseData.r) {
+      requestEv.headers.set(LOADER_REDIRECT_HEADER, '1');
+    }
     if (responseData.e || failed) {
       requestEv.headers.set('Cache-Control', 'no-store');
     }
@@ -217,6 +221,9 @@ export async function sendJsonResponse(
 ) {
   const data = await _serialize(responseData);
   requestEv.headers.set('Content-Type', 'application/json; charset=utf-8');
+  if (responseData.r) {
+    requestEv.headers.set(LOADER_REDIRECT_HEADER, '1');
+  }
   if (!requestEv.headers.has('Cache-Control')) {
     requestEv.cacheControl('private');
   }

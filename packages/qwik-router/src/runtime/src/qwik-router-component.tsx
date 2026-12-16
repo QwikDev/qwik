@@ -41,6 +41,7 @@ import {
   isServer,
   noSerialize,
   Slot,
+  useConstant,
   useContextProvider,
   useServerData,
   useSignal,
@@ -48,7 +49,6 @@ import {
   useTask$,
   untrack,
   type QRL,
-  type Signal,
 } from '@qwik.dev/core';
 import {
   _getContextContainer,
@@ -57,14 +57,14 @@ import {
   _waitOn,
   _waitUntilRendered,
   forceStoreEffects,
+  unwrapStore,
   type _ComputedSignalInternal,
-  type ComputedSignal,
   type ClientContainer,
   type ValueOrPromise,
 } from '@qwik.dev/core/internal';
 import { clientNavigate } from './client-navigate';
 import { Q_ROUTE } from './constants';
-import { prefetchRoute } from './prefetch-route';
+import { fetchRouteData, prefetchRoute } from './prefetch-route';
 import {
   ContentContext,
   ContentInternalContext,
@@ -80,7 +80,13 @@ import {
 import { createDocumentHead, resolveHead } from './head';
 import { refreshLinkPrefetchObserver } from './link-prefetch';
 import { getRouterConfig } from './router-config';
-import { internalState, preventNav, REFRESH_HEAD, RUN_PENDING_ACTION } from './navigation-state';
+import {
+  internalState,
+  pendingTarget,
+  preventNav,
+  REFRESH_HEAD,
+  RUN_PENDING_ACTION,
+} from './navigation-state';
 import { loadRoute } from './routing';
 import {
   callRestoreScrollOnDocument,
@@ -89,17 +95,21 @@ import {
   restoreScroll,
   saveScrollHistory,
 } from './scroll-restoration';
-import spaInit, { isPlainPrimaryClick } from './spa-init';
+import spaInit, { getHistoryIndex, isPlainPrimaryClick, patchHistory } from './spa-init';
 import {
-  clearNavFetchCache,
-  abortRouteLoaderNavigation,
+  commitPageLoaders,
+  finalizePageLoaders,
+  InvalidLoaderResponse,
   prepareRouteLoaders,
-  commitRouteLoaders,
-  restoreRouteLoaders,
+  refreshPageLoaders,
+  type LoaderPage,
+  type ClientRouteLoaderCtx,
+  type RouteLoaderState,
   ensureRouteLoaderSignals,
-  getClientRouteLoaders,
+  resumeLoaderPage,
   isImmutableLoader,
   setLoaderSignalValue,
+  wrapWithAbort,
 } from './route-loaders';
 import type {
   Action,
@@ -115,12 +125,10 @@ import type {
   Loader,
   LoaderInternal,
   MutableRouteLocation,
-  NavigationType,
   PageModule,
   ResolvedDocumentHead,
   RouteActionResolver,
   RouteActionValue,
-  RouteLocation,
   RouteNavigate,
   RouteStateInternal,
   ScrollState,
@@ -172,67 +180,55 @@ type Navigate = (
   options?: Parameters<RouteNavigate>[1]
 ) => Promise<void>;
 
-enum NavigationStartType {
-  Unchanged,
-  Duplicate,
-  Prepared,
-  Superseded,
-  External,
-}
-
-type NavigationStart = { type: NavigationStartType; finished?: Promise<void> };
-
 type NavigationPreparation = {
-  promise: Promise<void>;
-  resolve: (value: void | PromiseLike<void>) => void;
-  navCount?: number;
+  prepared: Promise<void>;
+  resolvePrepared: (value: void | PromiseLike<void>) => void;
 };
 
-type ActionData = NonNullable<Parameters<typeof resolveHead>[0]>;
-
-type NavigationCommit = {
-  routeName: string;
-  navType: NavigationType;
-  prevUrl: URL;
-  replaceState: boolean | undefined;
-  shouldForcePrevUrl: boolean;
-  shouldForceUrl: boolean;
-  shouldForceParams: boolean;
+export type Navigation = NavigationPreparation & {
+  phase: 'preparing' | 'loading' | 'redirecting' | 'settling';
+  target: {
+    controller: AbortController;
+    route: RouteStateInternal;
+  };
   navCount: number;
-  contentModules: ContentModule[];
-  actionData: ActionData | undefined;
+  finished: Promise<void>;
+  resolveFinished: () => void;
 };
 
-const ensureRouteInternal = (
-  routeInternal: Signal<RouteStateInternal | undefined>,
-  routeLocation: RouteLocation
-): RouteStateInternal =>
-  (routeInternal.untrackedValue ||= { type: 'initial', dest: routeLocation.url });
+type PageResponse = Pick<EndpointResponse, 'status' | 'statusMessage' | 'action' | 'actionResult'>;
 
-/**
- * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
- * server where it routes to. Returns the target pathname, `'reload'` if the server redirects, or
- * `undefined` when the URL is not rewritten.
- */
-const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
-  try {
-    const response = await fetch(`${ensureSlash(url.pathname)}q-route.json${url.search}`, {
-      redirect: 'manual',
-      headers: { accept: 'application/json' },
-    });
-    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
-      return 'reload';
-    }
-    if (response.ok) {
-      const { p } = await response.json();
-      return typeof p === 'string' ? p : undefined;
-    }
-  } catch {
-    // Fall back to rendering what the client matched.
-  }
+type Page = LoaderPage & {
+  rewrittenTo?: string;
+  prevUrl?: URL;
+  route?: LoadedRoute;
+  response?: PageResponse;
 };
+
+type RouterState = {
+  current: Page;
+  loaderSignals: RouteLoaderState;
+  historyIndex?: number;
+  pending?: Navigation;
+  actionController?: AbortController;
+  guard?: { controller: AbortController; preparation?: NavigationPreparation; popstate: boolean };
+};
+
+type LoadedPage = Page & { route: LoadedRoute };
+
+const loadModules = (pathname: string, signal: AbortSignal) =>
+  wrapWithAbort(
+    getRouterConfig().then(({ routes, cacheModules }) => {
+      signal.throwIfAborted();
+      return loadRoute(routes, cacheModules, pathname);
+    }),
+    signal
+  );
 
 const getRouterContainer = () => _getDomContainer(document.documentElement);
+
+const checkGuards = (url: URL | number, signal: AbortSignal) =>
+  wrapWithAbort(Promise.all([...(preventNav.$cbs$ ?? [])].map((cb) => cb(url))), signal);
 
 const getServerHttpStatus = (
   notFound: boolean | undefined,
@@ -249,12 +245,11 @@ const getServerHttpStatus = (
 
 /** Resolves once the loaders still fetching have settled and the renders they trigger have flushed. */
 const whenRouteLoadersSettled = async (
-  loaderState: Record<string, ComputedSignal<unknown>>,
+  loaderSignals: RouteLoaderState,
   container: ClientContainer
 ): Promise<void> => {
   const pending: Promise<void>[] = [];
-  for (const id in loaderState) {
-    const signal = loaderState[id];
+  for (const signal of loaderSignals.values()) {
     if ((signal as _ComputedSignalInternal<unknown>).untrackedPending) {
       // A failed loader shows its error state; the navigation itself is still over.
       pending.push(signal.promise().catch(() => {}));
@@ -335,42 +330,41 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   const viewTransition = props?.viewTransition;
 
   const url = new URL(urlEnv);
-  const routeLocationTarget: MutableRouteLocation = {
-    url,
-    params: env.params,
-    isNavigating: false,
-    prevUrl: undefined,
-  };
-  const routeLocation = useStore<MutableRouteLocation>(routeLocationTarget, { deep: false });
-  const navResolver: {
-    r?: () => void;
-    p?: Promise<void>;
-    cancel?: () => void;
-    dest?: URL;
-    preparation?: NavigationPreparation;
-    /** Accepted route preparation survives a later blocked attempt. */
-    routePreparation?: { started: Promise<NavigationStart>; preparation: NavigationPreparation };
-  } = {};
-  const routeLoaderCtx = env.routeLoaderCtx;
+  const routeLocation = useStore<MutableRouteLocation>(
+    {
+      url,
+      params: env.params,
+      isNavigating: false,
+      prevUrl: undefined,
+    },
+    { deep: false }
+  );
+  const state: { router?: RouterState } = {};
+  const serverRewrite = env.ev.url.pathname !== url.pathname ? env.ev.url.pathname : undefined;
+  // Rewritten loaders must go through the public URL again.
+  const routeLoaderCtx: ClientRouteLoaderCtx = serverRewrite
+    ? { loaderPaths: {} }
+    : env.routeLoaderCtx;
   routeLoaderCtx.manifestHash = manifestHash;
-  Object.assign(routeLoaderCtx.loaderPaths, env.loadedRoute.$loaderPaths$);
+  if (!serverRewrite) {
+    Object.assign(routeLoaderCtx.loaderPaths, env.loadedRoute.$loaderPaths$);
+  }
   // Inject middleware values without fetching.
-  const loaderState = {} as Record<string, ComputedSignal<unknown>>;
+  const loaderSignals: RouteLoaderState = new Map();
   const contentModulesForInit = env.loadedRoute.$mods$ as ContentModule[];
   const loaders = ensureRouteLoaderSignals(
     contentModulesForInit,
-    loaderState,
+    loaderSignals,
     routeLoaderCtx,
     env.ev
   );
   for (const loader of loaders) {
     if (loader.__id in env.loaderValues) {
       const value = env.loaderValues[loader.__id];
-      setLoaderSignalValue(loaderState[loader.__id], value);
+      setLoaderSignalValue(loaderSignals.get(loader.__id)!, value);
     }
   }
 
-  const routeInternal = useSignal<RouteStateInternal>();
   const documentHead = useStore<Editable<ResolvedDocumentHead>>(
     () => createDocumentHead(serverHead, manifestHash),
     { deep: false }
@@ -388,9 +382,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   const currentActionId = env.response.action;
   const currentAction = currentActionId ? env.response.actionResult : undefined;
   const actionState = useSignal<RouteActionValue>(
-    currentAction
+    currentActionId
       ? {
-          id: currentActionId!,
+          id: currentActionId,
           data: env.response.formData,
           output: {
             result: currentAction,
@@ -399,25 +393,36 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
       : undefined
   );
-  const serverActionData: ActionData | undefined =
-    currentActionId || env.response.status !== 200
-      ? { action: currentActionId, actionResult: currentAction, status: env.response.status }
+  const serverResponse: PageResponse | undefined =
+    currentActionId || env.response.status !== 200 || env.response.statusMessage
+      ? {
+          action: currentActionId,
+          actionResult: currentAction,
+          status: env.response.status,
+          statusMessage: env.response.statusMessage,
+        }
       : undefined;
-  const actionDataSignal = useSignal(serverActionData);
 
   _waitOn(
     whenReady(() => {
       for (const loader of loaders) {
-        if (!isImmutableLoader(loader.__id)) {
-          (loaderState[loader.__id] as _ComputedSignalInternal<unknown>).untrackedPending;
+        if (isImmutableLoader(loader.__id)) {
+          continue;
+        }
+        const signal = loaderSignals.get(loader.__id)!;
+        if (loader.__blockSSR) {
+          (signal as _ComputedSignalInternal<unknown>).untrackedPending;
+        } else {
+          // A non-blocking loader starts here, and the render does not wait for it.
+          signal.promise().catch(() => {});
         }
       }
     })
       .then(() =>
         whenReady(() =>
           resolveHead(
-            serverActionData,
-            loaderState,
+            serverResponse,
+            loaderSignals,
             routeLocation,
             contentModulesForInit,
             locale,
@@ -437,80 +442,78 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
    * make sure to change the address bar before awaiting anything.
    */
   const goto: RouteNavigate = $((path, opt) => {
+    if (!state.router) {
+      // SSG may have used a different origin.
+      const popstate = typeof opt === 'object' && opt.type === 'popstate';
+      const url = isBrowser && !popstate ? new URL(location.href) : routeLocation.url;
+      state.router = {
+        loaderSignals,
+        current: Object.assign(resumeLoaderPage(routeLoaderCtx, url), {
+          rewrittenTo: serverRewrite,
+          response: serverResponse,
+        }),
+        historyIndex: isBrowser ? (popstate ? window._qRouterIndex : getHistoryIndex()) : undefined,
+      };
+      if (url.href !== routeLocation.url.href) {
+        routeLocation.url = url;
+      }
+    }
+    const router = state.router;
+
     const startNavigation: Navigate = async (path, opt) => {
       if ((path as unknown) === REFRESH_HEAD) {
-        const contentModules = contentInternal.untrackedValue;
-        if (contentModules) {
-          updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);
-        }
-        return;
+        return updateHead();
       }
       if ((path as unknown) === RUN_PENDING_ACTION) {
-        return loadNavigation(
-          ensureRouteInternal(routeInternal, routeLocation),
-          actionState.value,
-          getRouterContainer()
-        );
+        const action = actionState.untrackedValue;
+        return action && runAction(router.current, action);
       }
-      return prepareNavigation(path, opt).started.then((started) => started.finished);
+      return prepareNavigation(path, opt).finished;
     };
 
     const prepareNavigation = (path: Parameters<Navigate>[0], opt: Parameters<Navigate>[1]) => {
-      let resolvePreparation!: NavigationPreparation['resolve'];
-      let rejectPreparation!: (reason: unknown) => void;
+      let resolvePrepared!: NavigationPreparation['resolvePrepared'];
+      let rejectPrepared!: (reason: unknown) => void;
       const prepared = new Promise<void>((resolve, reject) => {
-        resolvePreparation = resolve;
-        rejectPreparation = reject;
+        resolvePrepared = resolve;
+        rejectPrepared = reject;
       });
-      // Public navigation callers only await the completion promise.
+      // Most navigations have no preparation listeners.
       prepared.catch(() => {});
-      const preparation: NavigationPreparation = { promise: prepared, resolve: resolvePreparation };
-      const started = beginNavigation(path, opt, preparation);
-      started
-        .then(async (result) => {
-          if (
-            (result.type !== NavigationStartType.Duplicate &&
-              navResolver.preparation !== preparation &&
-              preparation.navCount !== internalState.navCount) ||
-            result.type === NavigationStartType.Superseded ||
-            result.type === NavigationStartType.External
-          ) {
-            return;
-          }
-          await navResolver.routePreparation?.started;
-          if (getClientRouteLoaders(routeLoaderCtx).navCount === internalState.navCount) {
-            resolvePreparation();
-          }
-        }, rejectPreparation)
-        .catch(rejectPreparation);
-      return { prepared, started };
+      const preparation = { prepared, resolvePrepared };
+      const finished = beginNavigation(path, opt, preparation);
+      finished.catch(rejectPrepared);
+      return { prepared, finished };
+    };
+
+    const cancelGuard = (replacement?: Promise<void>) => {
+      const guard = router.guard;
+      if (guard) {
+        router.guard = undefined;
+        guard.controller.abort();
+        guard.preparation?.resolvePrepared(replacement);
+      }
     };
 
     const beginNavigation = async (
       path: Parameters<Navigate>[0],
       opt: Parameters<Navigate>[1],
       preparation: NavigationPreparation
-    ): Promise<NavigationStart> => {
+    ): Promise<void> => {
       const {
         type = 'link',
         forceReload = path === undefined, // Hack for nav() because this API is already set.
         replaceState = false,
         scroll = true,
       } = typeof opt === 'object' ? opt : { forceReload: opt };
-      // If this is the first SPA navigation, we rewrite routeInternal's URL
-      // as the browser location URL to prevent an erroneous origin mismatch.
-      // The initial value of routeInternal is derived from the server env,
-      // which in the case of SSG may not match the actual origin the site
-      // is deployed on.
-      // We only do this for link navigations, as popstate will have already changed the URL
-      const current = ensureRouteInternal(routeInternal, routeLocation);
-      if (isBrowser && type === 'link' && current.type === 'initial') {
-        const url = new URL(window.location.href);
-        current.dest = url;
-        routeLocation.url = url;
-      }
-
-      const lastDest = current.dest;
+      const popstate = type === 'popstate';
+      const active = router.pending;
+      const target =
+        active && active.phase !== 'preparing' && active.phase !== 'settling'
+          ? active.target.route
+          : undefined;
+      const current = router.current;
+      const lastDest = target?.dest ?? current.url;
       const dest =
         path === undefined
           ? lastDest
@@ -518,216 +521,360 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             ? path
             : toUrl(path, routeLocation.url);
 
-      if (
-        navResolver.p &&
-        !forceReload &&
-        typeof dest !== 'number' &&
-        isSamePath(dest, lastDest) &&
-        dest.href === lastDest.href
-      ) {
-        // Repeated redirects/loaders can request the same in-flight destination. Treat that as a
-        // duplicate so we don't bump navCount and cancel the navigation that would commit it.
-        return {
-          type: NavigationStartType.Duplicate,
-          finished: navResolver.p,
-        };
-      }
-
-      const previousPreparation = navResolver.preparation;
-      navResolver.preparation = preparation;
-      if (previousPreparation?.navCount === undefined) {
-        previousPreparation?.resolve(preparation.promise);
-      }
-      const attemptCount = ++internalState.attemptCount;
-
-      if (
-        preventNav.$cbs$ &&
-        (forceReload ||
-          typeof dest === 'number' ||
-          !isSamePath(dest, lastDest) ||
-          !isSameOrigin(dest, lastDest))
-      ) {
-        const prevents = await Promise.all([...preventNav.$cbs$.values()].map((cb) => cb(dest)));
-        if (attemptCount !== internalState.attemptCount) {
-          return { type: NavigationStartType.Superseded };
-        }
-        if (prevents.some(Boolean)) {
-          if (type === 'popstate') {
-            // Popstate events are not cancellable, so we push to undo
-            // TODO keep state?
-            history.pushState(null, '', lastDest);
+      // A history step only takes over if popstate fires.
+      if (typeof dest === 'number' && router.guard) {
+        const guard = router.guard;
+        const { signal } = guard.controller;
+        const prevents = await checkGuards(dest, signal).catch((error) => {
+          if (!signal.aborted) {
+            throw error;
           }
-          return { type: NavigationStartType.Unchanged };
-        }
-      }
-
-      if (typeof dest === 'number') {
-        if (isBrowser) {
+        });
+        if (isBrowser && router.guard === guard && prevents && !prevents.some(Boolean)) {
           history.go(dest);
         }
-        return { type: NavigationStartType.External };
+        return;
       }
 
-      if (!isSameOrigin(dest, lastDest)) {
-        // Cross-origin nav() should always abort early.
-        if (isBrowser) {
-          location.href = dest.href;
-        }
-        return { type: NavigationStartType.External };
-      }
-
-      if (
+      const samePage =
         !forceReload &&
-        isSamePath(dest, lastDest) &&
-        (!navResolver.dest ||
-          (isSamePath(navResolver.dest, dest) && navResolver.dest.href === dest.href))
-      ) {
-        if (isBrowser) {
-          // Use `location.href` because the lastDest signal is only updated on page navigates.
+        typeof dest !== 'number' &&
+        isSameOrigin(dest, lastDest) &&
+        isSamePath(dest, lastDest);
+      const stay =
+        samePage && (active?.phase !== 'preparing' || active.target.route.dest.href === dest.href);
+      const changed = stay && dest.href !== lastDest.href;
+      // Restoring a failed entry must not cancel a newer link.
+      const keepsGuard =
+        stay &&
+        (active?.phase === 'redirecting' ||
+          (!changed && (popstate ? !router.guard?.popstate : active)));
+      if (!keepsGuard) {
+        cancelGuard(preparation.prepared);
+      }
+
+      if (stay) {
+        if (isBrowser && (!active || changed)) {
+          const entry = pendingTarget(active)?.route.historyEntry;
           if (type === 'link' && dest.href !== location.href) {
-            history.pushState(null, '', dest);
+            history[entry ? 'replaceState' : 'pushState'](null, '', dest);
           }
-
-          // Always scroll on same-page popstates, #hash clicks, or links.
-          const scroller = getScroller();
-
-          restoreScroll(type, dest, new URL(location.href), scroller, getScrollHistory());
-
-          if (type === 'popstate') {
+          (target ?? router).historyIndex = getHistoryIndex();
+          restoreScroll(type, dest, new URL(location.href), getScroller(), getScrollHistory());
+          if (popstate) {
             window._qRouterScrollEnabled = true;
           }
         }
 
-        // Update routeLocation.url on hash/search-only changes so components react to the new URL
-        if (dest.href !== routeLocation.url.href) {
-          const newUrl = new URL(dest.href);
-          ensureRouteInternal(routeInternal, routeLocation).dest = newUrl;
-          routeLocation.url = newUrl;
-          const contentModules = contentInternal.untrackedValue;
-          if (contentModules) {
-            updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);
+        if (changed) {
+          if (target) {
+            target.dest = dest;
+          }
+          if (isSamePath(lastDest, current.url)) {
+            current.url = dest;
+            routeLocation.url = dest;
+            updateHead();
           }
         }
 
-        return { type: NavigationStartType.Unchanged, finished: navResolver.p };
+        preparation.resolvePrepared(active?.prepared);
+        return active?.finished;
       }
 
-      const navCount = ++internalState.navCount;
-      preparation.navCount = navCount;
-      navResolver.routePreparation?.preparation.resolve(preparation.promise);
-      internalState.currentTransition?.skipTransition();
-      navResolver.cancel?.();
-      navResolver.cancel = undefined;
-      navResolver.r?.();
-      navResolver.dest = dest;
+      let url = dest;
+      let pending: Navigation | undefined;
+      let needsGuard = !samePage;
+      for (let redirects = 0; ; redirects++) {
+        const controller = new AbortController();
+        const signal = controller.signal;
+        if (preventNav.$cbs$ && needsGuard) {
+          // A redirect shares its navigation's preparation.
+          const guard = { controller, preparation: pending ? undefined : preparation, popstate };
+          router.guard = guard;
+          const interrupt = () => controller.abort();
+          preventNav.$onChange$ = interrupt;
+          window.addEventListener('beforeunload', interrupt);
+          let prevents;
+          let guardError: Error | undefined;
+          try {
+            prevents = await checkGuards(url, signal);
+          } catch (error) {
+            if (!signal.aborted) {
+              guardError = error as Error;
+            }
+          } finally {
+            window.removeEventListener('beforeunload', interrupt);
+            if (preventNav.$onChange$ === interrupt) {
+              preventNav.$onChange$ = undefined;
+            }
+          }
+          if (router.guard !== guard) {
+            return pending?.finished;
+          }
+          router.guard = undefined;
+          if (signal.aborted || !prevents || prevents.some(Boolean)) {
+            if (router.pending?.phase === 'redirecting') {
+              noAnswer(router.pending, guardError);
+            } else if (popstate) {
+              if (guardError) {
+                routeLocation.error = guardError;
+              }
+              // The earlier navigation may have failed while Back waited.
+              const route = pendingTarget(router.pending)?.route;
+              restoreHistory(
+                route?.dest ?? router.current.url,
+                route?.historyIndex ?? router.historyIndex
+              );
+            }
+            if (!prevents && !signal.aborted && !pending && !popstate) {
+              throw guardError;
+            }
+            return preparation.resolvePrepared(router.pending?.prepared);
+          }
+        }
 
-      const preparing = preparePageNavigation(
-        { type, dest, forceReload, replaceState, scroll },
-        navCount
-      );
-      navResolver.routePreparation = { started: preparing, preparation };
-      return preparing;
+        if (typeof url === 'number') {
+          if (isBrowser) {
+            history.go(url);
+          }
+          return;
+        }
+        if (!isSameOrigin(url, lastDest)) {
+          if (isBrowser) {
+            if (replaceState || popstate || pendingTarget(router.pending)?.route.historyEntry) {
+              location.replace(url.href);
+            } else {
+              location.href = url.href;
+            }
+          }
+          return;
+        }
+
+        const route: RouteStateInternal = pending
+          ? { ...pending.target.route, dest: url, forceReload: false, replaceState: true }
+          : { type, dest: url, forceReload, replaceState, scroll };
+        const target = { route, controller };
+        if (pending) {
+          pending.target = target;
+        } else {
+          const navCount = ++internalState.navCount;
+          internalState.currentTransition?.skipTransition();
+          router.actionController?.abort();
+          router.actionController = undefined;
+
+          let resolveFinished!: Navigation['resolveFinished'];
+          const finished = new Promise<void>((resolve) => {
+            resolveFinished = resolve;
+          });
+          pending = {
+            ...preparation,
+            phase: 'preparing',
+            target,
+            navCount,
+            finished,
+            resolveFinished,
+          };
+        }
+        const next = await preparePageNavigation(pending);
+        if (!next || signal.aborted) {
+          return pending.finished;
+        }
+        if (redirects >= 20) {
+          return noAnswer(pending, new Error('Too many redirects'));
+        }
+        pending.phase = 'redirecting';
+        controller.abort();
+        // A newer click is already asking for permission.
+        if (router.guard) {
+          return pending.finished;
+        }
+        needsGuard = !isSameOrigin(url, next) || !isSamePath(url, next);
+        url = next;
+      }
     };
 
-    const preparePageNavigation = async (
-      navigation: RouteStateInternal,
-      navCount: number
-    ): Promise<NavigationStart> => {
-      const { type, dest, forceReload, replaceState } = navigation;
-      let historyUpdated = false;
-      if (isBrowser) {
-        getClientRouteLoaders(routeLoaderCtx, routeLocation.url.href);
+    const preparePageNavigation = async (pending: Navigation) => {
+      const { route, controller } = pending.target;
+      const prevUrl = routeLocation.url;
+      const { type, dest, forceReload, replaceState } = route;
+      const previous = router.pending;
+      if (previous !== pending) {
+        previous?.resolvePrepared(pending.prepared);
+        pendingTarget(previous)?.controller.abort();
+        previous?.resolveFinished();
+        router.pending = pending;
       }
-      if (isBrowser && type === 'link' && !forceReload) {
-        // WebKit on iOS may treat async pushState() calls as skippable history entries.
-        // Commit the navigation entry while the original tap/click is still active.
-        const scroller = getScroller();
-
+      // Asked before the first await, so the request leaves with the route's first chunks.
+      const requests = isBrowser
+        ? fetchRouteData(dest, manifestHash, controller.signal)
+        : undefined;
+      if (isBrowser && previous !== pending && type === 'link' && !forceReload) {
+        // WebKit needs the first history change during the user gesture.
+        const entry = pendingTarget(previous)?.route.historyEntry;
         window._qRouterScrollEnabled = false;
         clearTimeout(window._qRouterScrollDebounce);
-
-        const scrollState = currentScrollState(scroller);
-        saveScrollHistory(scrollState);
-        clientNavigate(window, type, new URL(location.href), dest, replaceState);
-        historyUpdated = true;
+        saveScrollHistory(currentScrollState(getScroller()));
+        route.historyEntry = entry ?? (replaceState ? 'replaced' : 'pushed');
+        clientNavigate(window, type, new URL(location.href), dest, !!entry || replaceState);
       }
+      route.historyIndex = isBrowser ? getHistoryIndex() : undefined;
 
       const wasNavigating = routeLocation.isNavigating;
       routeLocation.isNavigating = true;
       const container = isBrowser ? _getContextContainer() : undefined;
       if (container && !wasNavigating) {
-        // flush isNavigating to the DOM before awaiting the next task so that the router outlet can show a loading state
+        // An interrupted render may itself be waiting for this navigation.
         await _waitUntilRendered(container);
-        if (navCount !== internalState.navCount) {
-          return { type: NavigationStartType.Superseded };
+        if (controller.signal.aborted) {
+          return;
         }
       }
 
-      actionState.value = undefined;
-      navigation.historyUpdated = historyUpdated;
-      routeInternal.value = navigation;
-      // routeInternal now holds the in-flight destination, so the shortcut can use it again.
-      navResolver.dest = undefined;
-
-      if (wasNavigating) {
-        abortRouteLoaderNavigation(routeLoaderCtx);
-      }
+      pending.phase = 'loading';
       if (isBrowser) {
         // Prefetch bundles; loader signals fetch navigation data below.
-        prefetchRoute(dest, false, 1, manifestHash, true, routeLocation.url);
-        if (!isSamePath(dest, routeLocation.url)) {
-          prefetchRoute(routeLocation.url, false, LEFT_PAGE_PRIORITY, manifestHash, true, dest);
+        prefetchRoute(dest, false, 1, manifestHash, true, prevUrl);
+        if (!isSamePath(dest, prevUrl)) {
+          prefetchRoute(prevUrl, false, LEFT_PAGE_PRIORITY, manifestHash, true, dest);
         }
       }
 
-      navResolver.p = new Promise<void>((resolve) => {
-        navResolver.r = () => {
-          navResolver.r = undefined;
-          navResolver.p = undefined;
-          resolve();
-        };
-      });
-      const navigated = navResolver.p;
-      await loadNavigation(
-        navigation,
-        undefined,
-        (container as ClientContainer | undefined) ?? getRouterContainer()
+      return loadNavigation(
+        pending,
+        (container as ClientContainer | undefined) ?? getRouterContainer(),
+        requests
       );
-      return { type: NavigationStartType.Prepared, finished: navigated };
+    };
+
+    const noAnswer = (pending: Navigation, error?: Error) => {
+      if (router.pending !== pending) {
+        return;
+      }
+      const { route } = pending.target;
+      if (router.guard && !router.guard.preparation) {
+        cancelGuard();
+      }
+      const dest = router.current.url;
+      if (route.type === 'popstate' || pending.phase === 'redirecting') {
+        // A newer history traversal may have displaced the redirect.
+        restoreHistory(dest, router.historyIndex);
+      } else if (route.historyEntry && route.historyIndex === getHistoryIndex()) {
+        if (route.historyEntry === 'pushed') {
+          history.back();
+        } else {
+          history.replaceState(null, '', dest);
+        }
+      }
+      window._qRouterScrollEnabled = true;
+      routeLocation.error = error;
+      routeLocation.isNavigating = false;
+      pendingTarget(pending)?.controller.abort();
+      router.pending = undefined;
+      pending.resolvePrepared();
+      pending.resolveFinished();
+    };
+
+    const startLoaders = async (loaders: LoaderInternal[]) => {
+      const blocking: Promise<void>[] = [];
+      await whenReady(() => {
+        for (const loader of loaders) {
+          if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
+            const signal = router.loaderSignals.get(
+              loader.__id
+            ) as _ComputedSignalInternal<unknown>;
+            if (signal.untrackedPending && loader.__blockSSR) {
+              blocking.push(signal.promise());
+            }
+          }
+        }
+      });
+      await Promise.all(blocking);
+    };
+
+    const runAction = async (page: Page, action: NonNullable<RouteActionValue>) => {
+      action.resolveDispatch?.();
+      action.resolveDispatch = undefined;
+      const pending = router.pending;
+      if (pending && pending.phase !== 'settling') {
+        internalState.navCount++;
+        internalState.currentTransition?.skipTransition();
+        noAnswer(pending);
+        routeLocation.isNavigating = true;
+      }
+      // Let the interrupted Back guard restore history.
+      router.guard?.controller.abort();
+      const navCount = internalState.navCount;
+      const isCurrent = () =>
+        navCount === internalState.navCount && action === actionState.untrackedValue;
+      let result;
+      try {
+        // The server's modules are not serialized.
+        if (!page.route) {
+          const { signal } = (router.actionController ??= new AbortController());
+          page.route = await loadModules(page.rewrittenTo ?? page.url.pathname, signal);
+          signal.throwIfAborted();
+        }
+        result = await submitAction(action, page.url);
+        // A superseded POST still owes its caller a result.
+        action.resolve?.({ status: result.status, result: result.result });
+      } catch (error) {
+        action.reject?.(error);
+        if (isCurrent()) {
+          routeLocation.isNavigating = false;
+        }
+        return;
+      } finally {
+        action.resolve = undefined;
+        action.reject = undefined;
+      }
+
+      if (!isCurrent()) {
+        return;
+      }
+
+      try {
+        if (result.redirect) {
+          const redirectUrl = toSafeRedirectUrl(result.redirect, page.url);
+          if (result.redirect instanceof URL) {
+            location.href = redirectUrl.href;
+          } else {
+            await startNavigation(redirectUrl, { replaceState: true });
+          }
+          return;
+        }
+
+        page.response = { status: result.status, action: action.id, actionResult: result.result };
+        httpStatus.value = { status: result.status, message: 'OK' };
+        const loaders = ensureRouteLoaderSignals(
+          page.route.$mods$,
+          router.loaderSignals,
+          routeLoaderCtx
+        );
+        refreshPageLoaders(router, result.loaderHashes);
+        await startLoaders(loaders);
+        if (isCurrent()) {
+          await updateHead();
+          await whenRouteLoadersSettled(router.loaderSignals, getRouterContainer());
+        }
+      } finally {
+        if (isCurrent()) {
+          routeLocation.isNavigating = false;
+        }
+      }
     };
 
     const loadNavigation = async (
-      navigation: RouteStateInternal,
-      action: RouteActionValue,
-      container: ClientContainer
+      pending: Navigation,
+      container: ClientContainer,
+      requests: ReturnType<typeof fetchRouteData> | undefined
     ) => {
-      action?.resolveDispatch?.();
-      if (action) {
-        action.resolveDispatch = undefined;
-      }
-
+      const {
+        route: navigation,
+        controller: { signal },
+      } = pending.target;
       const prevUrl = routeLocation.url;
-      const navType = action ? 'form' : navigation.type;
-      const replaceState = navigation.replaceState;
-      // Capture navCount at entry. If another goto() fires while we're awaiting
-      // loadRoute or loaders, navCount will have been bumped and we should bail so
-      // the newer navigation takes over.
-      const navCountBefore = internalState.navCount;
-      let actionData: ActionData | undefined;
-      let actionLoaderHashes: string[] | undefined;
       let loadedRoute: LoadedRoute;
-      const trackUrl = new URL(navigation.dest, location as any as URL);
-      const canceled = new Promise<undefined>((resolve) => {
-        navResolver.cancel = () => resolve(undefined);
-      });
-      // A navigation that bails before submitting must still settle the submit promise.
-      const abandonAction = () => {
-        action?.reject?.(new Error('Action submission was superseded by a navigation'));
-        if (action) {
-          action.resolve = undefined;
-          action.reject = undefined;
-        }
-      };
+      const trackUrl = new URL(navigation.dest);
 
       // ensure correct trailing slash
       if (trackUrl.pathname.endsWith('/')) {
@@ -737,302 +884,196 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       } else if (!globalThis.__NO_TRAILING_SLASH__) {
         trackUrl.pathname = ensureSlash(trackUrl.pathname);
       }
-      const loadRoutePromise = getRouterConfig().then((config) => {
-        if (internalState.navCount !== navCountBefore) {
-          return;
+      const loadDocument = () => {
+        const { replaceState, type, historyEntry } = navigation;
+        if (location.href === trackUrl.href) {
+          location.reload();
+        } else if (replaceState || type === 'popstate' || historyEntry) {
+          location.replace(trackUrl.href);
+        } else {
+          location.href = trackUrl.href;
         }
-        return loadRoute(config.routes, config.cacheModules, trackUrl.pathname);
-      });
+      };
+      const redirect = (target: string, source: 'route' | 'loader') => {
+        try {
+          return toSafeRedirectUrl(target, trackUrl);
+        } catch (error) {
+          noAnswer(pending, error as Error);
+          if (source === 'loader') {
+            throw error;
+          }
+        }
+      };
       try {
-        const route = await Promise.race([loadRoutePromise, canceled]);
-        if (!route) {
-          abandonAction();
-          return;
-        }
-        loadedRoute = route;
+        loadedRoute = await loadModules(trackUrl.pathname, signal);
       } catch (e) {
-        if (internalState.navCount !== navCountBefore) {
-          abandonAction();
+        // An answer to the check means the server is there and this client's code is outdated.
+        if (signal.aborted) {
           return;
         }
-        const preparedNavCount = getClientRouteLoaders(routeLoaderCtx).navCount;
-        if (preparedNavCount !== undefined) {
-          restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
+        const answer = await requests?.check;
+        if (signal.aborted) {
+          return;
+        }
+        if (answer !== 'reload' && answer?.e) {
+          noAnswer(pending, e as Error);
+          return;
         }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
-        window.location.href = trackUrl.href;
+        return loadDocument();
+      }
+      if (signal.aborted) {
         return;
       }
-      // Bail if a second nav() was fired while we were loading route modules.
-      if (internalState.navCount !== navCountBefore) {
-        abandonAction();
+      const prefetches = loadedRoute.$notFound$
+        ? undefined
+        : requests?.load(loadedRoute, trackUrl, prevUrl);
+
+      const answer = await requests?.check;
+      if (signal.aborted) {
         return;
       }
+      if (answer === 'reload') {
+        return loadDocument();
+      }
+      if (answer?.e) {
+        return noAnswer(pending, answer.e);
+      }
+      if (answer?.r) {
+        return redirect(answer.r, 'route');
+      }
 
-      // A server `rewrite()` is invisible to the client's route table. If nothing, or only a
-      // dynamic route, matched, let the server resolve the URL and load that route, keeping the URL.
-      let rewrittenTo: string | undefined;
-      const lastModule = loadedRoute.$mods$[loadedRoute.$mods$.length - 1] as
-        | PageModule
-        | undefined;
-      if (
-        loadedRoute.$notFound$ ||
-        typeof lastModule?.default !== 'function' ||
-        loadedRoute.$routeName$.includes('[')
-      ) {
-        // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
-        const resolved = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
-        if (internalState.navCount !== navCountBefore) {
-          abandonAction();
-          return;
+      const rewrittenTo = answer?.p !== trackUrl.pathname ? answer?.p : undefined;
+      if (rewrittenTo) {
+        try {
+          loadedRoute = await loadModules(rewrittenTo, signal);
+        } catch (error) {
+          if (signal.aborted) {
+            return;
+          }
+          console.error(`Could not load rewritten route ${rewrittenTo}, reloading:`, error);
+          return loadDocument();
         }
-        if (resolved === 'reload') {
-          // With an action, skip the reload so the submission is not dropped; the action still runs.
-          if (!action) {
-            window.location.href = trackUrl.href;
-            return;
-          }
-        } else if (resolved && resolved !== trackUrl.pathname) {
-          try {
-            const config = await getRouterConfig();
-            loadedRoute = await loadRoute(config.routes, config.cacheModules, resolved);
-            rewrittenTo = resolved;
-          } catch (e) {
-            if (internalState.navCount !== navCountBefore) {
-              abandonAction();
-              return;
-            }
-            console.error(`Could not load rewritten route ${resolved}, reloading:`, e);
-            window.location.href = trackUrl.href;
-            return;
-          }
-          if (internalState.navCount !== navCountBefore) {
-            abandonAction();
-            return;
-          }
+        if (signal.aborted) {
+          return;
         }
       }
 
-      // Submit action if one was triggered
-      if (action) {
-        const result = await Promise.race([
-          submitAction(action, trackUrl).then(
-            (result) => {
-              // Superseded actions still complete their caller's submit promise.
-              action.resolve?.({ status: result.status, result: result.result });
-              action.resolve = undefined;
-              action.reject = undefined;
-              return result;
-            },
-            (error) => {
-              action.reject?.(error);
-              action.reject = undefined;
-              action.resolve = undefined;
-            }
-          ),
-          canceled,
-        ]);
-
-        if (internalState.navCount !== navCountBefore || action !== actionState.untrackedValue) {
-          return;
-        }
-        navResolver.cancel = undefined;
-        if (!result) {
-          routeInternal.untrackedValue = { type: navType, dest: trackUrl };
-          routeLocation.isNavigating = false;
-          navResolver.r?.();
-          return;
-        }
-
-        if (result.redirect) {
-          const redirectUrl = toSafeRedirectUrl(result.redirect, routeLocation.url);
-          if (result.redirect instanceof URL) {
-            location.href = redirectUrl.href;
-          } else {
-            startNavigation(redirectUrl, { replaceState: true });
-          }
-          return;
-        }
-
-        actionData = {
-          status: result.status,
-          action: action.id,
-          actionResult: result.result,
-        };
-
-        actionLoaderHashes = result.loaderHashes;
-      }
-      navResolver.cancel = undefined;
-
-      const { $routeName$, $params$, $mods$, $menu$, $notFound$ } = loadedRoute;
-      const contentModules = $mods$ as ContentModule[];
-      routeLoaderCtx.goto = noSerialize((path, opt) => prepareNavigation(path, opt).prepared);
-      const routeLoaders = prepareRouteLoaders(
-        contentModules,
-        loaderState,
+      const prepared = prepareRouteLoaders(
+        loadedRoute.$mods$,
+        router,
         routeLoaderCtx,
         // After a rewrite, loaders are fetched via the visible URL so the server re-applies it.
         rewrittenTo ? undefined : loadedRoute.$loaderPaths$,
         trackUrl,
-        prevUrl,
-        navCountBefore,
-        action ? (actionLoaderHashes ?? null) : undefined,
-        action ?? navigation,
-        navigation.forceReload
+        navigation.forceReload,
+        signal,
+        rewrittenTo ? undefined : prefetches
       );
-      // Trigger loader signals to fetch data for the new route. No await —
-      // we want to render ASAP. Loaders update the page when they resolve.
-      // A loader that redirects fires goto() directly; the new nav starts while
-      // this one finishes committing, producing a brief flash of the current page.
-      // Immutable loaders stay lazy: they download only when actually read,
-      // and are then browser-cached for the life of the deploy.
-      await whenReady(() => {
-        for (let i = 0; i < routeLoaders.length; i++) {
-          const loader = routeLoaders[i];
-          if (!isImmutableLoader(loader.__id)) {
-            // trigger load
-            (loaderState[loader.__id] as _ComputedSignalInternal<unknown>).untrackedPending;
+      if (prepared.blocking) {
+        let response;
+        try {
+          response = await prepared.blocking;
+        } catch (error) {
+          if (signal.aborted) {
+            return;
           }
+          if (error instanceof InvalidLoaderResponse) {
+            return loadDocument();
+          }
+          return noAnswer(pending, error as Error);
         }
+        if (signal.aborted) {
+          return;
+        }
+        if (response?.e) {
+          return loadDocument();
+        }
+        if (response?.r) {
+          return redirect(response.r, 'loader');
+        }
+      }
+
+      trackUrl.hash = navigation.dest.hash;
+      navigation.dest = trackUrl;
+      const page = Object.assign(prepared.page, {
+        route: loadedRoute,
+        rewrittenTo,
+        prevUrl: isSamePath(trackUrl, prevUrl) ? routeLocation.prevUrl : prevUrl,
       });
-      // Clear after the kick-off above so hover-prefetched promises are consumed
-      // by this nav's fetches; the next hover starts a fresh per-nav cache.
-      clearNavFetchCache();
-      if (internalState.navCount !== navCountBefore) {
+      const head = await readHead(page, pending.navCount);
+      if (signal.aborted || pending.navCount !== internalState.navCount) {
         return;
       }
-
-      // Update httpStatus for 404/error pages
-      if ($notFound$) {
-        httpStatus.value = { status: 404, message: 'Not Found' };
-      } else if (actionData) {
-        httpStatus.value = { status: actionData.status, message: 'OK' };
-      } else {
-        httpStatus.value = { status: 200, message: 'OK' };
+      if (page.headRedirect) {
+        return redirect(page.headRedirect, 'loader');
       }
-      const pageModule = contentModules[contentModules.length - 1] as PageModule;
-
-      if (isSamePath(trackUrl, navigation.dest)) {
-        trackUrl.hash = navigation.dest.hash;
-      }
-
-      // Restore search params unless it's a redirect
-      if (navigation.dest.search && !!isSamePath(trackUrl, prevUrl)) {
-        trackUrl.search = navigation.dest.search;
-      }
-      let shouldForcePrevUrl = false;
-      let shouldForceUrl = false;
-      let shouldForceParams = false;
-      // Update route location
-      if (!isSamePath(trackUrl, prevUrl)) {
-        if (_hasStoreEffects(routeLocation, 'prevUrl')) {
-          shouldForcePrevUrl = true;
-        }
-        routeLocationTarget.prevUrl = prevUrl;
-      }
-
-      if (routeLocationTarget.url !== trackUrl) {
-        if (_hasStoreEffects(routeLocation, 'url')) {
-          shouldForceUrl = true;
-        }
-        routeLocationTarget.url = trackUrl;
-      }
-
-      if (routeLocationTarget.params !== $params$) {
-        if (_hasStoreEffects(routeLocation, 'params')) {
-          shouldForceParams = true;
-        }
-        routeLocationTarget.params = $params$;
-      }
-
-      const nextRouteInternal: RouteStateInternal = {
-        type: navType,
-        dest: trackUrl,
-      };
-      if (navigation.forceReload !== undefined) {
-        nextRouteInternal.forceReload = navigation.forceReload;
-      }
-      if (navigation.replaceState !== undefined) {
-        nextRouteInternal.replaceState = navigation.replaceState;
-      }
-      if (navigation.scroll !== undefined) {
-        nextRouteInternal.scroll = navigation.scroll;
-      }
-      if (navigation.historyUpdated !== undefined) {
-        nextRouteInternal.historyUpdated = navigation.historyUpdated;
-      }
-      routeInternal.untrackedValue = nextRouteInternal;
-
-      // Update content.
-      // IMPORTANT: contentInternal must use .untrackedValue, NOT .value. RouterOutlet
-      // is fired later by contentInternal.trigger() inside navigate(), which runs
-      // inside the view-transition's update callback. Using .value here would fire it
-      // before startViewTransition captures the old DOM, breaking view transitions
-      // (the update callback never gets invoked).
-      content.headings = pageModule.headings;
-      content.menu = $menu$;
-      contentInternal.untrackedValue = noSerialize(contentModules);
-      actionDataSignal.untrackedValue = actionData;
-
-      commitNavigation(
-        {
-          routeName: $routeName$,
-          navType,
-          prevUrl,
-          replaceState,
-          shouldForcePrevUrl,
-          shouldForceUrl,
-          shouldForceParams,
-          navCount: navCountBefore,
-          contentModules,
-          actionData,
-        },
-        nextRouteInternal,
-        container
-      );
+      commitNavigation(pending, page, prepared.loaders, container, prevUrl, head);
     };
 
-    const updateHead = (
-      contentModules: ContentModule[],
-      actionData: ActionData | undefined,
+    const readHead = (
+      page: Page,
       navCount: number
-    ): Promise<void> | void => {
-      let head: ResolvedDocumentHead;
+    ): ValueOrPromise<ResolvedDocumentHead | undefined> => {
+      if (!page.route) {
+        return;
+      }
       try {
-        head = resolveHead(
-          actionData,
-          loaderState,
-          routeLocation,
-          contentModules,
+        return resolveHead(
+          page.response,
+          router.loaderSignals,
+          page === router.current
+            ? routeLocation
+            : {
+                ...routeLocation,
+                url: page.url,
+                params: page.route.$params$,
+                prevUrl: page.prevUrl,
+              },
+          page.route.$mods$ as ContentModule[],
           locale,
-          serverHead
+          serverHead,
+          page,
+          router.current
         );
       } catch (error) {
         if (isPromise(error)) {
           const retry = () => {
-            if (navCount === internalState.navCount) {
-              return updateHead(contentModules, actionData, navCount);
+            if (navCount === internalState.navCount && !page.headRedirect) {
+              return readHead(page, navCount);
             }
           };
-          return error.then(retry, retry);
+          return error.then(retry, (reason) => {
+            console.error(reason);
+            return undefined;
+          });
         }
         // Preserve the current head after client-side calculation errors.
         console.error(error);
         return;
       }
-      assignDocumentHead(documentHead, head);
+    };
+
+    const updateHead = async () => {
+      const { current } = router;
+      const { navCount } = internalState;
+      const head = await readHead(current, navCount);
+      if (head && current === router.current && navCount === internalState.navCount) {
+        assignDocumentHead(documentHead, head);
+      }
     };
 
     const commitNavigation = (
-      nav: NavigationCommit,
-      navigation: RouteStateInternal,
-      container: ClientContainer
+      nav: Navigation,
+      page: LoadedPage,
+      loaders: LoaderInternal[],
+      container: ClientContainer,
+      prevUrl: URL,
+      head?: ResolvedDocumentHead
     ) => {
-      if (nav.navCount !== internalState.navCount) {
-        return;
-      }
-      const { navType, prevUrl, replaceState, routeName } = nav;
-      const trackUrl = routeLocation.url;
+      const { route: navigation } = nav.target;
+      const { type: navType, replaceState } = navigation;
+      const trackUrl = page.url;
 
       const scroller = getScroller();
       // Scroll restore setup — must happen before navigation commits
@@ -1058,7 +1099,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         window._qRouterScrollEnabled = false;
         clearTimeout(window._qRouterScrollDebounce);
 
-        if (!navigation.historyUpdated) {
+        if (!navigation.historyEntry) {
           // Save the final scroll state before pushing new state.
           // Upgrades/replaces state with scroll pos on nav as needed.
           const scrollState = currentScrollState(scroller);
@@ -1069,41 +1110,65 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       let didNavigate = false;
       let navigatePromise: Promise<void> | undefined;
       let currentTransition: ViewTransition | undefined;
-      const navigate = () => {
-        if (navigatePromise) {
-          return navigatePromise;
-        }
-        if (nav.navCount !== internalState.navCount) {
-          return Promise.resolve();
+      const render = async () => {
+        if (nav.navCount !== internalState.navCount || router.pending !== nav) {
+          return;
         }
         didNavigate = true;
-        if (navigation.historyUpdated) {
+        trackUrl.hash = navigation.dest.hash;
+        if (navigation.historyEntry || (navType === 'popstate' && replaceState)) {
           const currentPath = location.pathname + location.search + location.hash;
           const nextPath = toPath(trackUrl);
-          if (currentPath !== nextPath) {
-            // The history entry was already created under the original user gesture.
-            // We only normalize the current entry here once async navigation resolves.
+          if (currentPath !== nextPath && navigation.historyIndex === getHistoryIndex()) {
+            // Replace the original entry only after a successful redirect.
             history.replaceState(history.state, '', nextPath);
           }
         } else {
           clientNavigate(window, navType, prevUrl, trackUrl, replaceState);
         }
-        const headUpdated = updateHead(nav.contentModules, nav.actionData, nav.navCount);
-        contentInternal.trigger();
-        return (navigatePromise = Promise.all([_waitUntilRendered(container), headUpdated]).then(
-          () => {
-            if (nav.navCount === internalState.navCount) {
-              commitRouteLoaders(loaderState, routeLoaderCtx, nav.navCount);
-            }
-          },
-          (error) => {
-            if (nav.navCount === internalState.navCount) {
-              restoreRouteLoaders(loaderState, routeLoaderCtx, nav.navCount);
-            }
-            throw error;
+        nav.phase = 'settling';
+        router.current = page;
+        router.historyIndex =
+          navigation.historyEntry || navType === 'popstate'
+            ? navigation.historyIndex
+            : getHistoryIndex();
+        const route = page.route;
+        const modules = route.$mods$ as ContentModule[];
+        commitPageLoaders(router, routeLoaderCtx, page);
+        // A redirecting loader can itself be waiting for preparation.
+        nav.resolvePrepared();
+        // A cached child can read its loaders immediately.
+        await startLoaders(loaders).catch(() => {});
+        if (router.current !== page) {
+          return;
+        }
+        if (head) {
+          assignDocumentHead(documentHead, head);
+        }
+        // Let the new page read its location before notifying retained layouts.
+        const target = unwrapStore(routeLocation);
+        const next = { prevUrl: page.prevUrl, url: trackUrl, params: route.$params$ };
+        const changed = (['prevUrl', 'url', 'params'] as const).filter(
+          (key) => target[key] !== next[key] && _hasStoreEffects(routeLocation, key)
+        );
+        Object.assign(target, next);
+        contentInternal.value = noSerialize(modules);
+        actionState.value = undefined;
+        content.headings = (modules[modules.length - 1] as PageModule).headings;
+        content.menu = route.$menu$;
+        httpStatus.value = route.$notFound$
+          ? { status: 404, message: 'Not Found' }
+          : { status: 200, message: 'OK' };
+        await _waitUntilRendered(container);
+        if (router.current === page) {
+          container.element.setAttribute?.(Q_ROUTE, route.$routeName$);
+          finalizePageLoaders(router, routeLoaderCtx);
+          for (const key of changed) {
+            forceStoreEffects(routeLocation, key);
           }
-        ));
+        }
       };
+      const navigate = () => (navigatePromise ??= render());
 
       const _waitNextPage = () => {
         if (!shouldStartViewTransition(viewTransition)) {
@@ -1135,30 +1200,25 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (nav.navCount !== internalState.navCount) {
           return;
         }
-        container.element.setAttribute?.(Q_ROUTE, routeName);
         const scrollState = currentScrollState(scroller);
         saveScrollHistory(scrollState);
         window._qRouterScrollEnabled = true;
         callRestoreScrollOnDocument();
 
         refreshLinkPrefetchObserver(manifestHash);
-        if (nav.shouldForcePrevUrl) {
-          forceStoreEffects(routeLocation, 'prevUrl');
+        if (routeLocation.error) {
+          routeLocation.error = undefined;
         }
-        if (nav.shouldForceUrl) {
-          forceStoreEffects(routeLocation, 'url');
-        }
-        if (nav.shouldForceParams) {
-          forceStoreEffects(routeLocation, 'params');
-        }
-        // A route that reuses the current component renders its new data only when its loaders
-        // resolve, after the commit above has already settled.
-        whenRouteLoadersSettled(loaderState, container).then(() => {
-          if (nav.navCount !== internalState.navCount) {
+        whenRouteLoadersSettled(router.loaderSignals, container).then(() => {
+          if (router.pending !== nav) {
             return;
           }
-          routeLocation.isNavigating = false;
-          navResolver.r?.();
+          router.pending = undefined;
+          // A form submitted during settling owns the navigation indicator.
+          if (!actionState.untrackedValue) {
+            routeLocation.isNavigating = false;
+          }
+          nav.resolveFinished();
         });
       });
     };
@@ -1166,6 +1226,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     if (isBrowser && !window._qRouterSPA) {
       // Init-mode popstate must not wait for another QRL once navigation has resumed.
       window._qRouterInitNavigate = startNavigation;
+      patchHistory(() => currentScrollState(getScroller()));
+    }
+    if (!routeLoaderCtx.goto) {
+      routeLoaderCtx.router = noSerialize(router);
+      routeLoaderCtx.goto = noSerialize((path, opt) => prepareNavigation(path, opt).prepared);
     }
     return startNavigation(path, opt);
   });
@@ -1179,7 +1244,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
   useContextProvider(RouteLocationContext, routeLocation);
   useContextProvider(RouteNavigateContext, goto);
   useContextProvider(RouteActionRunnerContext, goto);
-  useContextProvider(RouteStateContext, loaderState);
+  useContextProvider(RouteStateContext, loaderSignals);
   useContextProvider(RouteLoaderCtxContext, routeLoaderCtx);
   useContextProvider(RouteActionContext, actionState);
 };
@@ -1281,17 +1346,16 @@ const useQwikMockRouter = (props: QwikRouterMockProps) => {
     { deep: false }
   );
 
-  const loadersData = props.loaders?.reduce(
-    (acc, { loader, data }) => {
-      acc[(loader as LoaderInternal).__id] = data;
-      return acc;
-    },
-    {} as Record<string, QwikRouterMockLoaderProp['data']>
-  );
-  const loadersState = useStore<Record<string, ComputedSignal<unknown>>>({}, { deep: false });
-  for (const [loaderId, data] of Object.entries(loadersData ?? {})) {
-    loadersState[loaderId] ||= createComputed$(() => data);
-  }
+  const loaderSignals = useConstant(() => {
+    const signals: RouteLoaderState = new Map();
+    for (const { loader, data } of props.loaders ?? []) {
+      signals.set(
+        (loader as LoaderInternal).__id,
+        createComputed$(() => data)
+      );
+    }
+    return signals;
+  });
 
   const goto: RouteNavigate =
     props.goto ??
@@ -1321,7 +1385,7 @@ const useQwikMockRouter = (props: QwikRouterMockProps) => {
   useContextProvider(HttpStatusContext, httpStatus);
   useContextProvider(RouteLocationContext, routeLocation);
   useContextProvider(RouteNavigateContext, goto);
-  useContextProvider(RouteStateContext, loadersState);
+  useContextProvider(RouteStateContext, loaderSignals);
   useContextProvider(RouteActionContext, actionState);
 
   const actionsMocks = props.actions?.reduce(
@@ -1365,6 +1429,8 @@ export const QwikCityMockProvider = QwikRouterMockProvider;
 export interface ClientSPAWindow extends Window {
   /** @internal */
   _qRouterHistoryPatch?: boolean;
+  /** @internal History position of the page on screen. */
+  _qRouterIndex?: number;
   /** @internal */
   _qRouterSPA?: boolean;
   /** @internal */
@@ -1387,6 +1453,19 @@ export interface ClientSPAWindow extends Window {
   _qcp?: string;
 }
 
+function restoreHistory(url: URL, previous: number | undefined) {
+  const current = getHistoryIndex();
+  const delta = previous === undefined || current === undefined ? 0 : previous - current;
+  if (delta && Math.abs(delta) < history.length) {
+    history.go(delta);
+    return;
+  }
+  if (location.href !== url.href) {
+    // Older entries may have no router position.
+    history.replaceState(history.state, '', url);
+  }
+}
+
 // See also spa-init.ts
 function initializeSPA(goto: Navigate, scroller: HTMLElement) {
   if (!window._qRouterSPA) {
@@ -1407,47 +1486,6 @@ function initializeSPA(goto: Navigate, scroller: HTMLElement) {
     window.removeEventListener('popstate', window._qRouterInitPopstate!);
     window._qRouterInitPopstate = undefined;
     window._qRouterInitNavigate = undefined;
-
-    // Browsers natively will remember scroll on ALL history entries, incl. custom pushState.
-    // Devs could push their own states that we can't control.
-    // If a user doesn't initiate scroll after, it will not have any scrollState.
-    // We patch these to always include scrollState.
-    // TODO Block this after Navigation API PR, browsers that support it have a Navigation API solution.
-    if (!window._qRouterHistoryPatch) {
-      window._qRouterHistoryPatch = true;
-      const pushState = history.pushState;
-      const replaceState = history.replaceState;
-
-      const prepareState = (state: any) => {
-        if (state === null || typeof state === 'undefined') {
-          state = {};
-        } else if (state?.constructor !== Object) {
-          state = { _data: state };
-
-          if (isDev) {
-            console.warn(
-              'In a Qwik SPA context, `history.state` is used to store scroll state. ' +
-                'Direct calls to `pushState()` and `replaceState()` must supply an actual Object type. ' +
-                'We need to be able to automatically attach the scroll state to your state object. ' +
-                'A new state object has been created, your data has been moved to: `history.state._data`'
-            );
-          }
-        }
-
-        state._qRouterScroll = state._qRouterScroll || currentScrollState(scroller);
-        return state;
-      };
-
-      history.pushState = (state, title, url) => {
-        state = prepareState(state);
-        return pushState.call(history, state, title, url);
-      };
-
-      history.replaceState = (state, title, url) => {
-        state = prepareState(state);
-        return replaceState.call(history, state, title, url);
-      };
-    }
 
     // Chromium and WebKit fire popstate+hashchange for all #anchor clicks,
     // ... even if the URL is already on the #hash.

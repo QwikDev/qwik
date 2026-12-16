@@ -1,9 +1,60 @@
 import { expect, test } from '@playwright/test';
+import { loaderRequests, routeCheckOf, waitForQwikloader } from '../e2e-helpers';
+
+const streamLoader = async (url: string, marker: string) => {
+  const id = crypto.randomUUID();
+  const response = await fetch(`${url}?release=${id}`);
+  expect(response.ok).toBe(true);
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let before = '';
+  let html = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    html += value;
+    if (!before && html.includes(marker)) {
+      before = html;
+      const release = await fetch(new URL(`/__ooos-release/streamed-loader/${id}`, url), {
+        method: 'POST',
+      });
+      expect(release.ok).toBe(true);
+    }
+  }
+  expect(before).toContain(marker);
+  expect(before).not.toContain('streamed value');
+  expect(html).toContain('streamed value');
+  return { before, html };
+};
 
 test.describe('loaders', () => {
   test.describe('mpa', () => {
     test.use({ javaScriptEnabled: false });
     tests();
+
+    const streamed = '/qwikrouter-test/loaders/non-blocking-streamed/';
+
+    test('under <Pending> the fallback and following text arrive before the loader answers', async ({
+      baseURL,
+    }) => {
+      const { before } = await streamLoader(
+        `${baseURL}${streamed}under-pending/`,
+        'text after the loader'
+      );
+      expect(before).toContain('streamed fallback');
+    });
+
+    test('outside <Pending> the stream pauses at the loader until its value arrives', async ({
+      baseURL,
+    }) => {
+      const { before, html } = await streamLoader(
+        `${baseURL}${streamed}outside-pending/`,
+        'text before the loader'
+      );
+      expect(before).not.toContain('text after the loader');
+      expect(html.indexOf('text after the loader')).toBeGreaterThan(html.indexOf('streamed value'));
+    });
   });
 
   test.describe('spa', () => {
@@ -260,16 +311,38 @@ test.describe('loaders', () => {
       await expect(page.locator('#dynamic-session-user')).toHaveText('admin');
     });
 
-    test('loads routeLoaderQrl after production SPA navigation', async ({ page }) => {
+    test('checks the route on a direct click to a page with a blocking loader', async ({
+      page,
+    }) => {
       await page.goto('/qwikrouter-test.prod/');
+      await waitForQwikloader(page);
+      const check = page.waitForRequest(routeCheckOf('/qwikrouter-test.prod/loaders/child/'));
+
+      await page.locator('#prod-loader-link').dispatchEvent('click');
+      await check;
+      await expect(page.locator('#prod-qrl-loader')).toHaveText('qrl loader');
+    });
+
+    test('prefetches the route check and routeLoaderQrl before SPA navigation', async ({
+      page,
+    }) => {
+      await page.goto('/qwikrouter-test.prod/');
+      await waitForQwikloader(page);
       await page.evaluate(() => ((window as any).__prodLoaderMarker = true));
-      await page.locator('#prod-loader-link').click();
+      const link = page.locator('#prod-loader-link');
+      const check = page.waitForRequest(routeCheckOf('/qwikrouter-test.prod/loaders/child/'));
+      const loader = page.waitForRequest(loaderRequests());
+      await link.hover();
+      await Promise.all([check, loader]);
+      await link.click();
 
       await expect(page.locator('#prod-qrl-loader')).toHaveText('qrl loader');
       expect(await page.evaluate(() => (window as any).__prodLoaderMarker)).toBe(true);
     });
 
-    test('fetches a destination loader once on first SPA navigation', async ({ page }) => {
+    test('fetches a destination loader once on first SPA navigation without a hover', async ({
+      page,
+    }) => {
       const loaderRequests: string[] = [];
       page.on('request', (request) => {
         const pathname = new URL(request.url()).pathname;
@@ -279,24 +352,26 @@ test.describe('loaders', () => {
       });
 
       await page.goto('/qwikrouter-test.prod/issue8966/a/');
-      await page.locator('#issue8966-b').click();
+      await waitForQwikloader(page);
+      await page.locator('#issue8966-b').dispatchEvent('click');
       await page.waitForURL('**/issue8966/b/');
+      await expect(page.locator('#issue8966-c')).toBeVisible();
       await page.waitForLoadState('networkidle');
 
       expect(loaderRequests).toHaveLength(1);
     });
 
-    test('fetches goto loader data only from the loader signal', async ({ page }) => {
+    test('fetches goto loader data once', async ({ page }) => {
       await page.goto('/qwikrouter-test.prod/issue8966/a/');
       await page.evaluate(() => {
         const originalFetch = window.fetch;
-        (window as any).__issue8966LoaderFetchSignals = [];
+        (window as any).__issue8966LoaderFetches = [];
         window.fetch = (...args) => {
-          const [input, init] = args;
+          const [input] = args;
           const url =
             typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
           if (url.includes('/issue8966/b/q-loader-')) {
-            (window as any).__issue8966LoaderFetchSignals.push(!!init?.signal);
+            (window as any).__issue8966LoaderFetches.push(url);
           }
           return originalFetch(...args);
         };
@@ -306,9 +381,7 @@ test.describe('loaders', () => {
       await page.waitForURL('**/issue8966/b/');
       await page.waitForLoadState('networkidle');
 
-      expect(await page.evaluate(() => (window as any).__issue8966LoaderFetchSignals)).toEqual([
-        true,
-      ]);
+      expect(await page.evaluate(() => (window as any).__issue8966LoaderFetches)).toHaveLength(1);
     });
 
     test('releases route loader tasks across SPA navigations', async ({ page }) => {

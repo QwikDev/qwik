@@ -1,30 +1,48 @@
 import { _serialize } from '@qwik.dev/core/internal/serializer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLoaderName } from '../../middleware/request-handler/request-path';
-import {
-  FULLPATH_HEADER,
-  ROUTE_PATH_HEADER,
-  clearNavFetchCache,
-  fetchRouteLoaderData,
-} from './route-loaders';
+import { FULLPATH_HEADER, ROUTE_PATH_HEADER, fetchRouteLoaderData } from './route-loaders';
+import { fetchRouteData } from './prefetch-route';
 import { submitAction } from './use-endpoint';
 import { loadRoute } from './routing';
 import type { RouteData } from './types';
 
-const previousStrictLoaders = globalThis.__STRICT_LOADERS__;
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('submitAction', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
-  });
-
   const makeJsonResponse = async (payload: object, status = 200) =>
     new Response(await _serialize(payload), {
       status,
       headers: { 'Content-Type': 'application/json' },
     });
+
+  it('detaches checks started before and during the POST', async () => {
+    const url = new URL('https://qwik.dev/orders/');
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (finish = resolve));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ p: '/before/' }))
+      .mockResolvedValueOnce(await makeJsonResponse({ result: {} }))
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(Response.json({ p: '/after/' }));
+    vi.stubGlobal('fetch', fetch);
+
+    const before = fetchRouteData(url, 'test').check;
+    const action = submitAction({ id: 'save', data: {} } as any, url);
+    const during = fetchRouteData(url, 'test').check;
+    await action;
+    const after = fetchRouteData(url, 'test', new AbortController().signal).check;
+    finish(Response.json({ p: '/during/' }));
+    expect(await Promise.all([before, during, after])).toEqual([
+      { p: '/before/' },
+      { p: '/during/' },
+      { p: '/after/' },
+    ]);
+  });
 
   it('returns HTTP redirects without navigating from the transport', async () => {
     const response = new Response(null);
@@ -179,29 +197,14 @@ describe('fetchRouteLoaderData', () => {
     expect(requestedUrl.hash).toBe('');
   });
 
-  it('does not cache a response aborted just before publication', async () => {
-    const response = new Response('stale');
-    vi.spyOn(response, 'text').mockResolvedValue('stale');
-    const fetchSpy = vi
-      .fn()
-      .mockResolvedValueOnce(response)
-      .mockResolvedValueOnce(new Response('fresh'));
-    vi.stubGlobal('fetch', fetchSpy);
-    const controller = new AbortController();
-    const pending = fetchRouteLoaderData('publish-race', '/a/', 'dev', {
-      signal: controller.signal,
-    });
-    await Promise.resolve();
-    await Promise.resolve();
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-    expect(await fetchRouteLoaderData('publish-race', '/a/', 'dev')).toEqual({ raw: 'fresh' });
-  });
-
-  afterEach(() => {
-    clearNavFetchCache();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+  it('does not fetch an already aborted loader', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const signal = AbortSignal.abort();
+    await expect(fetchRouteLoaderData('orders', '/orders/', 'dev', { signal })).rejects.toBe(
+      signal.reason
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each(['fetch', 'body'])('ignores cancellation-resistant %s responses', async (stage) => {
@@ -235,30 +238,6 @@ describe('fetchRouteLoaderData', () => {
     finish();
     await rejected;
     expect(await fetchRouteLoaderData('canceled-response', '/a/', 'dev')).toEqual({ raw: 'fresh' });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps late responses out of the next navigation cache', async () => {
-    let finish!: (response: Response) => void;
-    const fetchSpy = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<Response>((resolve) => {
-            finish = resolve;
-          })
-      )
-      .mockResolvedValueOnce(new Response('fresh'));
-    vi.stubGlobal('fetch', fetchSpy);
-    const pending = fetchRouteLoaderData('previous-navigation', '/a/', 'dev', {
-      signal: new AbortController().signal,
-    });
-    clearNavFetchCache();
-    finish(new Response('stale'));
-    await pending;
-    expect(await fetchRouteLoaderData('previous-navigation', '/a/', 'dev')).toEqual({
-      raw: 'fresh',
-    });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -312,7 +291,7 @@ describe('fetchRouteLoaderData', () => {
   });
 
   it('keeps strict loader paths out of X-Qwik-fullpath', async () => {
-    globalThis.__STRICT_LOADERS__ = true;
+    vi.stubGlobal('__STRICT_LOADERS__', true);
     const fetchSpy = vi.fn().mockResolvedValue(
       new Response('', {
         status: 404,
@@ -334,6 +313,16 @@ describe('fetchRouteLoaderData', () => {
     );
   });
 
+  it('reads the target of a marked loader redirect', async () => {
+    const redirect = { r: '/login/' };
+    const response = new Response(await _serialize(redirect), {
+      headers: { 'X-Qwik-Redirect': '1' },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+    expect(await fetchRouteLoaderData('orders', '/orders/', 'dev')).toEqual(redirect);
+  });
+
   it('converts unfollowed HTTP redirects into loader redirects', async () => {
     vi.stubGlobal(
       'fetch',
@@ -352,149 +341,5 @@ describe('fetchRouteLoaderData', () => {
         pageUrl: new URL('http://localhost/products/123/?view=full'),
       })
     ).resolves.toEqual({ r: '/login/' });
-  });
-
-  it('dedupes concurrent loader fetches for the same request', async () => {
-    const body = await _serialize({ d: 'prefetched' });
-    let resolveFetch: (() => void) | undefined;
-    const fetchSpy = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = () => resolve(new Response(body));
-        })
-    );
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    const first = fetchRouteLoaderData('dedupe-concurrent', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-    });
-    const second = fetchRouteLoaderData('dedupe-concurrent', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-      signal: new AbortController().signal,
-    });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    resolveFetch!();
-
-    await expect(Promise.all([first, second])).resolves.toEqual([{ raw: body }, { raw: body }]);
-  });
-
-  it('lets an abortable caller stop waiting for a shared prefetch', async () => {
-    const body = await _serialize({ d: 'prefetched' });
-    let resolveFetch: (() => void) | undefined;
-    const fetchSpy = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = () => resolve(new Response(body));
-        })
-    );
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    const prefetch = fetchRouteLoaderData('abort-shared', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-    });
-    const controller = new AbortController();
-    const navigation = fetchRouteLoaderData('abort-shared', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-      signal: controller.signal,
-    });
-
-    controller.abort('stale navigation');
-    await expect(navigation).rejects.toBe('stale navigation');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-    resolveFetch!();
-    await expect(prefetch).resolves.toEqual({ raw: body });
-  });
-
-  it('reuses a recently completed loader fetch', async () => {
-    const body = await _serialize({ d: 'cached' });
-    const fetchSpy = vi.fn().mockResolvedValue(new Response(body));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    const first = await fetchRouteLoaderData(
-      'dedupe-completed',
-      '/products/123/',
-      'manifest-hash',
-      {
-        pageUrl: url,
-      }
-    );
-    const second = await fetchRouteLoaderData(
-      'dedupe-completed',
-      '/products/123/',
-      'manifest-hash',
-      {
-        pageUrl: url,
-      }
-    );
-
-    expect(first).toEqual({ raw: body });
-    expect(second).toEqual({ raw: body });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('refetches after the per-navigation cache is cleared', async () => {
-    const body = await _serialize({ d: 'cached' });
-    const fetchSpy = vi.fn().mockImplementation(() => Promise.resolve(new Response(body)));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    await fetchRouteLoaderData('nav-cleared', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-    });
-    clearNavFetchCache();
-    await fetchRouteLoaderData('nav-cleared', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-    });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('lets a loader signal use each cached fetch once, so invalidate refetches', async () => {
-    const body = await _serialize({ d: 'cached' });
-    const fetchSpy = vi.fn().mockImplementation(() => Promise.resolve(new Response(body)));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    const fetchFor = (signal?: AbortSignal) =>
-      fetchRouteLoaderData('signal-refetch', '/products/123/', 'manifest-hash', {
-        pageUrl: url,
-        signal,
-      });
-    await fetchFor();
-    await fetchFor(new AbortController().signal);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-    await fetchFor(new AbortController().signal);
-    await fetchFor(new AbortController().signal);
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(fetchSpy).toHaveBeenLastCalledWith(
-      expect.any(String),
-      expect.objectContaining({ cache: 'default' })
-    );
-
-    await fetchFor();
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
-  });
-
-  it('reuses a completed abortable loader request', async () => {
-    const body = await _serialize({ d: 'cached' });
-    const fetchSpy = vi.fn().mockImplementation(() => Promise.resolve(new Response(body)));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const url = new URL('http://localhost/products/123/?view=full');
-    await fetchRouteLoaderData('abort-cached', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-      signal: new AbortController().signal,
-    });
-    await fetchRouteLoaderData('abort-cached', '/products/123/', 'manifest-hash', {
-      pageUrl: url,
-    });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

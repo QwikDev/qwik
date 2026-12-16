@@ -1,9 +1,12 @@
 import {
   component$,
   createContextId,
+  isBrowser,
   Slot,
+  useComputed$,
   useContext,
   useSignal,
+  useTask$,
   type ComputedSignal,
 } from '@qwik.dev/core';
 import {
@@ -16,7 +19,7 @@ import {
 
 export const useSharedData = routeLoader$(
   ({ url }) => ({ pathname: url.pathname, token: crypto.randomUUID() }),
-  { id: 'lifecycle-layout' }
+  { id: 'lifecycle-layout', search: [] }
 );
 export const useRefreshAction = routeAction$((input, { redirect }) => {
   if (input.value === 'redirect') {
@@ -25,9 +28,14 @@ export const useRefreshAction = routeAction$((input, { redirect }) => {
   return { ok: true, value: input.value };
 });
 
-const SharedConsumer = component$(() => (
-  <span id="extra-loader-consumer">{useSharedData().value.pathname}</span>
-));
+const SharedConsumer = component$(() => {
+  const shared = useSharedData();
+  const token = useSignal('');
+  useTask$(({ track }) => {
+    token.value = track(() => shared.value.token);
+  });
+  return <span id="extra-loader-consumer">{token.value}</span>;
+});
 const RemovableConsumer = component$(() => {
   const show = useSignal(true);
   return (
@@ -46,10 +54,33 @@ const RemovableConsumer = component$(() => {
 });
 const SharedValue = component$(() => {
   const shared = useSharedData();
+  const location = useLocation();
+  const path = useComputed$(() => shared.value.pathname);
+  const expanded = useSignal(false);
+  const details = expanded.value ? shared.value : undefined;
+  if (details && isBrowser) {
+    (window as any).__loaderProbe?.reads?.push({
+      pathname: location.url.pathname,
+      token: details.token,
+    });
+  }
   return (
     <>
-      <p id="shared-loader-path">{shared.value.pathname}</p>
+      <p id="shared-loader-path">{path.value}</p>
       <output id="shared-loader-token">{shared.value.token}</output>
+      <button
+        id="show-loader-details"
+        onClick$={() => {
+          (window as any).__loaderProbe?.reads?.push({
+            pathname: location.url.pathname,
+            token: shared.value.token,
+          });
+          expanded.value = true;
+        }}
+      >
+        Show details
+      </button>
+      {details && <output id="loader-details">{details.token}</output>}
     </>
   );
 });
@@ -59,6 +90,7 @@ export default component$(() => {
   const goto = useNavigate();
   const location = useLocation();
   const action = useRefreshAction();
+  const showValue = useSignal(true);
   const completed = useSignal('');
   const blocked = useSignal(false);
   const blockedAttempts = useSignal(0);
@@ -71,11 +103,14 @@ export default component$(() => {
     return false;
   });
   const context = useContext(createContextId<any>('qr-lc'));
-  const state = useContext(createContextId<Record<string, unknown>>('qr-s'));
+  const state = useContext(createContextId<Map<string, ComputedSignal<unknown>>>('qr-s'));
   const keys = useSignal('');
   return (
     <>
-      <SharedValue />
+      {showValue.value && <SharedValue />}
+      <button id="hide-loader-value" onClick$={() => (showValue.value = false)}>
+        Hide value
+      </button>
       <output id="completed-loader-navigation">{completed.value}</output>
       <output id="loader-navigation-status">{location.isNavigating ? 'navigating' : 'idle'}</output>
       <output id="blocked-loader-navigation">{blockedAttempts.value}</output>
@@ -96,7 +131,7 @@ export default component$(() => {
       <button
         id="save-parent-loader"
         onClick$={() => {
-          (window as any).__savedParentLoader = state['navigation-parent'];
+          (window as any).__savedParentLoader = state.get('navigation-parent');
         }}
       >
         Save parent
@@ -107,7 +142,7 @@ export default component$(() => {
         method="post"
         preventdefault:submit
         data-spa-reset="true"
-        onSubmit$={(event) => action.submit(event)}
+        onSubmit$={(event) => action.submit(event).catch((window as any).__onActionFailed)}
       >
         <input aria-label="Action value" name="value" />
         <button id="loader-refresh-action" type="submit">
@@ -122,6 +157,7 @@ export default component$(() => {
         id="inspect-loader-state"
         onClick$={() => {
           (window as any).__navigateLoaderTest = goto;
+          (window as any).__sharedLoader = shared;
           const probe = ((window as any).__loaderProbe ||= {
             ids: new WeakMap(),
             next: 1,
@@ -129,7 +165,7 @@ export default component$(() => {
           });
           const readSignals = () =>
             Object.fromEntries(
-              Object.entries(state).map(([id, signal]) => {
+              Array.from(state, ([id, signal]) => {
                 if (!probe.ids.has(signal)) {
                   probe.ids.set(signal, probe.next++);
                 }

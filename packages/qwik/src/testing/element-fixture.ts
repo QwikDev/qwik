@@ -1,5 +1,5 @@
 import { getDomContainer } from '@qwik.dev/core';
-import type { ClientContainer, EventHandler } from '@qwik.dev/core/internal';
+import type { ClientContainer } from '@qwik.dev/core/internal';
 import { vi } from 'vitest';
 import { assertDefined } from '../core/shared/error/assert';
 import type { Container, QElement, QwikLoaderEventScope } from '../core/shared/types';
@@ -9,8 +9,6 @@ import { createWindow } from './document';
 import type { MockDocument, MockWindow } from './types';
 import { waitForDrain } from './util';
 import type { QRLInternal } from '../server/qwik-types';
-
-type Task = Promise<unknown> | (() => void | Promise<void>);
 
 /**
  * Creates a simple DOM structure for testing components.
@@ -173,30 +171,6 @@ const QContainerSelector = '[q\\:container]';
 const isElementNode = (node: Node | null): node is Element => !!node && node.nodeType === 1;
 const isPromise = (promise: any): promise is Promise<any> =>
   promise && typeof promise.then === 'function';
-let queuedTasks: Promise<void> | undefined;
-let unfinishedTaskLists = 0;
-const runTasks = async (tasks: Task[]) => {
-  try {
-    for (let i = 0; i < tasks.length; i++) {
-      const task = tasks[i];
-      await (isPromise(task) ? task : task());
-    }
-  } finally {
-    unfinishedTaskLists--;
-  }
-};
-const queueTasks = (tasks: Task[]) => {
-  const isBehindUnfinishedTasks = unfinishedTaskLists > 0;
-  const hasStartedEveryHandler = tasks.every(isPromise);
-  unfinishedTaskLists++;
-  const run = () => runTasks(tasks);
-  queuedTasks = queuedTasks ? queuedTasks.then(run, run) : run();
-  if (isBehindUnfinishedTasks && hasStartedEveryHandler) {
-    queuedTasks.catch(() => {});
-    return Promise.all(tasks);
-  }
-  return queuedTasks;
-};
 
 /** Dispatch in the same way that Qwik Loader does, for testing purposes. */
 export const dispatch = async (
@@ -209,7 +183,19 @@ export const dispatch = async (
   const captureAttributeName = CAPTURE + kebabName;
   const elements: Element[] = [];
   const captureHandlers: boolean[] = [];
-  const tasks: Task[] = [];
+  const tasks: Promise<void>[] = [];
+  // Resolve chunks in propagation order, independently of handler results.
+  let ready: Promise<unknown> = Promise.resolve();
+  const load = (symbol: string) => {
+    const ref = (globalThis as any).__qrl_back_channel__?.get(symbol);
+    ready = ready.then(() => ref);
+    return ready;
+  };
+  const run = (element: Element) => {
+    tasks.push(
+      dispatchOnElement(element, event, scopedKebabName, kebabName, allowPreventDefault, load)
+    );
+  };
   let current = element as Node | null;
   while (current) {
     if (isElementNode(current)) {
@@ -228,10 +214,9 @@ export const dispatch = async (
 
   for (let i = elements.length - 1; i >= 0; i--) {
     if (captureHandlers[i]) {
-      dispatchOnElement(elements[i], event, scopedKebabName, tasks, kebabName, allowPreventDefault);
-      const continuePropagation = !event.cancelBubble;
-      if (!continuePropagation || event.cancelBubble) {
-        await queueTasks(tasks);
+      run(elements[i]);
+      if (event.cancelBubble) {
+        await Promise.all(tasks);
         return;
       }
     }
@@ -239,132 +224,68 @@ export const dispatch = async (
 
   for (let i = 0; i < elements.length; i++) {
     if (!captureHandlers[i]) {
-      dispatchOnElement(elements[i], event, scopedKebabName, tasks, kebabName, allowPreventDefault);
-      const doBubble = event.bubbles && !event.cancelBubble;
-      if (!doBubble || event.cancelBubble) {
-        await queueTasks(tasks);
-        return;
+      run(elements[i]);
+      if (!event.bubbles || event.cancelBubble) {
+        break;
       }
     }
   }
-  await queueTasks(tasks);
+  await Promise.all(tasks);
 };
 
-const dispatchOnElement = (
-  element: Element | null,
+const dispatchOnElement = async (
+  element: Element,
   event: Event,
   scopedKebabName: string,
-  tasks: Task[],
   kebabName: string,
-  allowPreventDefault = true
+  allowPreventDefault: boolean,
+  load: (symbol: string) => Promise<unknown>
 ) => {
-  const preventAttributeName = PREVENT_DEFAULT + kebabName;
-  const stopPropagationName = STOP_PROPAGATION + kebabName;
-  if (element) {
-    let defer = false;
-    const handlers =
-      '_qDispatch' in (element as QElement)
-        ? (element as QElement)._qDispatch?.[scopedKebabName]
-        : undefined;
-    const attrValue = element.getAttribute('q-' + scopedKebabName);
+  if (kebabName) {
+    if (allowPreventDefault && element.hasAttribute(PREVENT_DEFAULT + kebabName)) {
+      event.preventDefault();
+    }
+    if (element.hasAttribute(STOP_PROPAGATION + kebabName)) {
+      event.stopPropagation();
+    }
+  }
 
-    if (kebabName) {
-      const preventDefault = element.hasAttribute(preventAttributeName);
-      const stopPropagation = element.hasAttribute(stopPropagationName);
-      if (allowPreventDefault && preventDefault) {
-        event.preventDefault();
-      }
-      if (stopPropagation) {
-        event.stopPropagation();
+  const handlers = (element as QElement)._qDispatch?.[scopedKebabName];
+  if (handlers) {
+    const list = typeof handlers === 'function' ? [handlers] : handlers;
+    for (let i = 0; i < list.length; i++) {
+      const handler = list[i];
+      const result = handler?.(event, element);
+      if (isPromise(result)) {
+        await result;
       }
     }
-    if ('_qDispatch' in (element as QElement)) {
-      if (handlers) {
-        if (typeof handlers === 'function') {
-          const run = () => handlers(event, element);
-          if (defer) {
-            tasks.push(async () => {
-              const result = run();
-              if (isPromise(result)) {
-                await result;
-              }
-            });
-          } else {
-            const result = run();
-            if (isPromise(result)) {
-              defer = true;
-              tasks.push(result);
-            }
-          }
-        } else if (handlers.length) {
-          for (let i = 0; i < handlers.length; i++) {
-            const handler = handlers[i];
-            if (handler) {
-              const run = () => (handler as EventHandler)(event, element);
-              if (defer) {
-                tasks.push(async () => {
-                  const result = run();
-                  if (isPromise(result)) {
-                    await result;
-                  }
-                });
-              } else {
-                const result = run();
-                if (isPromise(result)) {
-                  defer = true;
-                  tasks.push(result);
-                }
-              }
-            }
-          }
-        }
-        return;
-      }
-    }
+    return;
+  }
 
-    if (attrValue) {
-      const qrls = attrValue;
-      try {
-        const qrlsArray = qrls.split('|');
-        for (let i = 0; i < qrlsArray.length; i++) {
-          const qrl = qrlsArray[i];
-          const [chunk, symbol, captures] = qrl.split('#');
-          const run = () => {
-            let fn: Function;
-            if (chunk) {
-              // This is added by qrl-to-string.ts during serialization
-              fn = (globalThis as any).__qrl_back_channel__?.get(symbol);
-              if (typeof fn !== 'function') {
-                throw new Error(`QRL function not found in back channel for ${qrl}`);
-              }
-            } else {
-              const container = getDomContainer(element as HTMLElement);
-              const sync = container.parseQRL(qrl) as QRLInternal<Function>;
-              sync.resolve();
-              fn = sync.resolved as Function;
-            }
-            return fn.apply(captures, [event, element]);
-          };
-          if (chunk || defer) {
-            defer = true;
-            tasks.push(async () => {
-              const result = run();
-              if (isPromise(result)) {
-                await result;
-              }
-            });
-          } else {
-            const result = run();
-            if (isPromise(result)) {
-              defer = true;
-              tasks.push(result);
-            }
-          }
-        }
-      } catch (error) {
-        console.error('!!! qrl error', qrls, error);
-        throw error;
-      }
+  const attrValue = element.getAttribute('q-' + scopedKebabName);
+  if (!attrValue) {
+    return;
+  }
+  const qrls = attrValue.split('|').map((qrl) => {
+    const [chunk, symbol, captures] = qrl.split('#');
+    if (chunk) {
+      return { qrl, captures, ref: load(symbol) };
+    }
+    const container = getDomContainer(element as HTMLElement);
+    const sync = container.parseQRL(qrl) as QRLInternal<Function>;
+    sync.resolve();
+    return { qrl, captures, ref: sync.resolved };
+  });
+  for (let i = 0; i < qrls.length; i++) {
+    const { qrl, captures, ref } = qrls[i];
+    const fn = isPromise(ref) ? await ref : ref;
+    if (typeof fn !== 'function') {
+      throw new Error(`QRL function not found in back channel for ${qrl}`);
+    }
+    const result = fn.apply(captures, [event, element]);
+    if (isPromise(result)) {
+      await result;
     }
   }
 };

@@ -14,6 +14,7 @@ export type {
   Cookie,
   CookieOptions,
   CookieValue,
+  DeclaredRewrite,
   DeferReturn,
   DocumentHead,
   DocumentHeadProps,

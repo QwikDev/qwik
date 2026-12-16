@@ -776,9 +776,21 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         | PageModule
         | undefined;
       if (
-        loadedRoute.$notFound$ ||
-        typeof lastModule?.default !== 'function' ||
-        loadedRoute.$routeName$.includes('[')
+        (!globalThis.__SERVER_REWRITES__ || loadedRoute.$rewritten$) &&
+        !action &&
+        !loadedRoute.$notFound$ &&
+        typeof lastModule?.default !== 'function'
+      ) {
+        // A route without a component (an `onGet` that redirects) only answers a page load.
+        window.location.href = trackUrl.href;
+        return;
+      }
+      if (
+        globalThis.__SERVER_REWRITES__ &&
+        !loadedRoute.$rewritten$ &&
+        (loadedRoute.$notFound$ ||
+          typeof lastModule?.default !== 'function' ||
+          loadedRoute.$routeName$.includes('['))
       ) {
         // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
         const resolved = await Promise.race([resolveServerRewrite(trackUrl), canceled]);

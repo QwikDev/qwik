@@ -133,9 +133,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
 
   const serverTransformedOutputs = new Map<string, [TransformModule, string]>();
   const parentIds = new Map<string, string>();
-  const segmentCallbacks = new Set<
-    (parentId: string, segment: SegmentAnalysis, transform: object) => void
-  >();
+  const segmentCallbacks = new Set<(parentId: string, segment: SegmentAnalysis) => void>();
   const eagerModuleTests = new Set<(id: string) => boolean>();
 
   let internalOptimizer: Optimizer | null = null;
@@ -1181,7 +1179,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
           // Notify segment callbacks
           if (mod.segment && segmentCallbacks.size > 0) {
             for (const cb of segmentCallbacks) {
-              cb(id, mod.segment, ctx);
+              cb(id, mod.segment);
             }
           }
         }

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
@@ -8,6 +9,8 @@ import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
 type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 'extension'>;
 
 export function createQrlSegments() {
+  const transformContext = new AsyncLocalStorage<object>();
+  let restoreTransform: (() => void) | undefined;
   const pending = new Map<string, { token?: object; rows: Map<string, DevQrlSegment> }>();
   const files = new Map<string, DevQrlSegment[]>();
   const modules = new Map<string, DevQrlSegment>();
@@ -101,9 +104,9 @@ export function createQrlSegments() {
     }
   }
 
-  function collect(id: string, segment: Segment, token?: object) {
+  function collect(id: string, segment: Segment) {
     const batch = pending.get(id);
-    if (!batch || (token && token !== batch.token)) {
+    if (!batch || transformContext.getStore() !== batch.token) {
       return;
     }
     const filename = segment.canonicalFilename + '.' + segment.extension;
@@ -152,6 +155,8 @@ export function createQrlSegments() {
   }
 
   function close() {
+    restoreTransform?.();
+    restoreTransform = undefined;
     clearTimeout(timer);
     timer = undefined;
     notify = undefined;
@@ -167,6 +172,25 @@ export function createQrlSegments() {
     name: 'vite-plugin-qwik-devtools-segments',
     apply: 'serve',
     enforce: 'post',
+    configResolved(config) {
+      const qwik = config.plugins.find((p) => p.name === 'vite-plugin-qwik');
+      const transform = qwik?.transform;
+      if (qwik?.api?.onSegment && typeof transform === 'function') {
+        // onSegment omits the transform context needed to distinguish overlapping requests.
+        const scopedTransform: typeof transform = function (...args) {
+          if (!pending.has(args[1])) {
+            return transform.apply(this, args);
+          }
+          return transformContext.run(this, () => transform.apply(this, args));
+        };
+        qwik.transform = scopedTransform;
+        restoreTransform = () => {
+          if (qwik.transform === scopedTransform) {
+            qwik.transform = transform;
+          }
+        };
+      }
+    },
     configureServer(server) {
       const { plugins, root } = server.config;
       const api: QwikVitePluginApi | undefined = plugins.find(

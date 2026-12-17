@@ -24,7 +24,7 @@ function fixture() {
       names.map((name) => id + '_' + name + '.js')
     );
   };
-  const emit = (id: string, name: string, token?: object) => {
+  const emit = (id: string, name: string) => {
     const segment = {
       name,
       canonicalFilename: id.split('/').pop() + '_' + name,
@@ -33,7 +33,7 @@ function fixture() {
       captureNames: ['secret'],
       loc: [10, 25],
     };
-    index.collect(id, segment, token);
+    index.collect(id, segment);
   };
   index.connect('/app', notify);
   return { index, notify, compile, emit };
@@ -269,18 +269,41 @@ test('separates server restarts and only versions modules affected by HMR', () =
   index.close();
 });
 
-test('an obsolete transform cannot publish or consume the next client batch', () => {
-  const { index, emit } = fixture();
-  const old = {};
-  const current = {};
+test('only accepts callbacks from the latest client transform of the same module', async () => {
+  const index = createQrlSegments();
+  let collect!: (id: string, segment: Parameters<typeof index.collect>[1]) => void;
+  const optimizer = {
+    name: 'vite-plugin-qwik',
+    api: { onSegment: (callback: typeof collect) => (collect = callback) },
+    async transform(name: string, id: string) {
+      await Promise.resolve();
+      collect(id, { name, canonicalFilename: 'cart.tsx_shared', extension: 'js', ctxName: '$' });
+    },
+  };
+  const original = optimizer.transform;
+  const config = { root: '/app', plugins: [optimizer] };
+  if (typeof index.plugin.configResolved === 'function') {
+    Reflect.apply(index.plugin.configResolved, {}, [config]);
+  }
+  if (typeof index.plugin.configureServer !== 'function') {
+    throw new Error('Missing dev server setup');
+  }
+  Reflect.apply(index.plugin.configureServer, {}, [{ config }]);
+  const old = { environment: { name: 'client' } };
+  const current = { environment: { name: 'client' } };
+  const deps = [cart + '_shared.js'];
   index.begin(cart, old);
   index.invalidate(cart, 12);
   index.begin(cart, current);
-  emit(cart, 'new', current);
-  emit(cart, 'late', old);
-  index.finish(cart, [cart + '_late.js'], old);
+  await Promise.all([
+    optimizer.transform.call(current, 'new', cart),
+    optimizer.transform.call(old, 'late', cart),
+    optimizer.transform.call({ environment: { name: 'ssr' } }, 'server', cart),
+  ]);
+  index.finish(cart, deps, old);
   expect(index.snapshot()?.rows).toEqual([]);
-  index.finish(cart, [cart + '_new.js', cart + '_late.js'], current);
+  index.finish(cart, deps, current);
   expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
   index.close();
+  expect(optimizer.transform).toBe(original);
 });

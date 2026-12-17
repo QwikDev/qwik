@@ -93,6 +93,7 @@ export function watchHistory(source: PageDataSource, publish: (history: HistoryV
   let loadedVersions: number | undefined;
   let previous: QwikPerfStoreRemembered | null = null;
   let generation: number | undefined;
+  let availabilityRevision: number | undefined;
   let snapshot: DevQrlSnapshot | undefined;
   let indexed: DevQrlSnapshot | undefined;
   let unsubscribe: (() => void) | null | undefined;
@@ -116,6 +117,7 @@ export function watchHistory(source: PageDataSource, publish: (history: HistoryV
       !index ||
       perf !== previous ||
       generation !== perf?.generation ||
+      availabilityRevision !== perf?.availabilityRevision ||
       executionOffset !== perf?.executionOffset ||
       resourceOffset !== timings?.offset ||
       previousTimings !== timings ||
@@ -134,6 +136,7 @@ export function watchHistory(source: PageDataSource, publish: (history: HistoryV
       resourceOffset = timings?.offset;
       previous = perf;
       generation = perf?.generation;
+      availabilityRevision = perf?.availabilityRevision;
     } else if (indexed !== snapshot || loadedVersions !== perf?.bareModules?.size) {
       index.reconcile(snapshot.rows);
     }

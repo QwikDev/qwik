@@ -402,6 +402,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
       Object.defineProperties(perf, {
         executions: { value: [] },
         executionOffset: { value: 0, writable: true },
+        availabilityRevision: { value: 0, writable: true },
         unavailableModules: { value: new Map<string, number>() },
         bareModules: { value: new Map<string, number>() },
         index: { value: index },
@@ -555,7 +556,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
           if (!callable) {
             unavailable.set(viteId, version);
           }
-          perf.generation++;
+          perf.availabilityRevision++;
           notify();
         }
       } catch {

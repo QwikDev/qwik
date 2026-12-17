@@ -60,6 +60,8 @@ test('keeps one page subscription across revisions and resets on clear or a new 
   };
   const perf = {
     generation: 0,
+    availabilityRevision: 0,
+    unavailableModules: new Map<string, number>(),
     executions: [call],
     ssr: [],
     csr: [],
@@ -100,6 +102,14 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     expect(await frame()).toBe(first);
     expect(subscribe).toHaveBeenCalledOnce();
     expect(unsubscribe).not.toHaveBeenCalled();
+    perf.unavailableModules.set(row.chunk, 0);
+    perf.availabilityRevision++;
+    watcher.refresh();
+    expect((await frame())?.timingUnavailable).toBe(true);
+    perf.unavailableModules.clear();
+    perf.availabilityRevision++;
+    watcher.refresh();
+    expect((await frame())?.timingUnavailable).toBeFalsy();
     await clearPageHistory(source);
     watcher.refresh();
     expect((await frame())?.events).toHaveLength(0);

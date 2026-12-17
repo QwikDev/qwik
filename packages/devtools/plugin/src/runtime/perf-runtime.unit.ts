@@ -308,3 +308,18 @@ test('tracks non-callable factory results until a callable version loads', () =>
   expect(perf().unavailableModules?.has(path)).toBe(false);
   expect(perf().executions).toHaveLength(1);
 });
+
+test('availability changes preserve pending component timings and render messages', async () => {
+  const { wrap, perf, postMessage } = client();
+  const render = wrap(async () => 1, symbol, path, 'component$');
+  const first = render();
+  Reflect.apply(wrap, undefined, [{}, 'factory', 'factory.js', '$']);
+  await first;
+  const second = render();
+  wrap(() => 1, 'factory', 'factory.js', '$');
+  await second;
+  expect(perf().executions).toHaveLength(2);
+  expect(perf().csr[0].renderCount).toBe(2);
+  expect(postMessage).toHaveBeenCalledTimes(2);
+  expect(perf().generation).toBe(0);
+});

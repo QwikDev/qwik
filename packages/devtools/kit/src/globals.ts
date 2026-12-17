@@ -52,8 +52,9 @@ export interface QwikPerfStoreRemembered {
   executions?: QwikPerfEntryRemembered[];
   /** Completed calls evicted from the detail log, independent of the clear generation. */
   executionOffset?: number;
-  /** Versions actually evaluated from unversioned URLs after a hot update. */
+  availabilityRevision?: number;
   unavailableModules?: Map<string, number>;
+  /** Versions actually evaluated from unversioned URLs after a hot update. */
   bareModules?: Map<string, number>;
   generation?: number;
   clear?(): void;

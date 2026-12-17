@@ -115,7 +115,8 @@ export function createHistoryIndex(
   segments: DevQrlSegment[],
   bareModules?: ReadonlyMap<string, number>,
   snapshot?: QwikPerfEntryRemembered[],
-  timings?: QwikModuleTimings
+  timings?: QwikModuleTimings,
+  unavailableModules?: ReadonlyMap<string, number>
 ) {
   const rows = new Map<string, TimingSummary>();
   const modules = new Map<string, TimingEvent[]>();
@@ -299,7 +300,11 @@ export function createHistoryIndex(
       revision++;
       byModule.set(chunk, group);
       for (const row of group.segments) {
-        rows.set(historyKey(row), { events: [], timingUnavailable: row.timingUnavailable });
+        rows.set(historyKey(row), {
+          events: [],
+          timingUnavailable:
+            unavailableModules?.get(row.chunk) === (row.version ?? 0) || row.timingUnavailable,
+        });
         updateServerRender(row, true);
       }
       const previous = timings?.previous.get(chunk);
@@ -336,8 +341,10 @@ export function createHistoryIndex(
         const resource = resources[received];
         record(resource.chunk, { resource, index: received++ });
       }
-      if (totals && timings?.sessionStart === undefined) {
+      if (totals) {
         truncated = true;
+      }
+      if (totals && timings?.sessionStart === undefined) {
         for (const total of totals) {
           record(total.viteId, { total });
         }

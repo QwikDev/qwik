@@ -161,5 +161,6 @@ test('explains missing execution timings and retained totals in the drawer', asy
   const drawer = screen.querySelector('aside')!;
   expect(drawer.textContent).toContain('Execution timing is unavailable for this export.');
   expect(drawer.textContent).toContain('Downloads are still recorded.');
-  expect(drawer.textContent).toContain('Totals include earlier events.');
+  expect(drawer.textContent).toContain('Only recent events are shown.');
+  expect(drawer.textContent).not.toContain('Totals include earlier events.');
 });

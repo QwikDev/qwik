@@ -318,3 +318,28 @@ test('a new download after clear has a different history ID', () => {
   log.clear();
   expect(read()).not.toBe(first);
 });
+
+test('limits a runtime timing notice to the non-callable module version', () => {
+  const unavailable = new Map([[row.chunk, 2]]);
+  for (const version of [2, 3]) {
+    const segment = { ...row, version };
+    const index = createHistoryIndex([segment], undefined, undefined, undefined, unavailable);
+    expect(!!index.update([], []).rows.get(historyKey(segment))?.timingUnavailable).toBe(
+      version === 2
+    );
+  }
+});
+
+test('shows execution eviction after restart without adding lifetime totals', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 10);
+  syncSession('one', log);
+  syncSession('two', log);
+  const history = createHistoryIndex([row], undefined, undefined, log);
+  const view = history.update(
+    [call(3, log.sessionStart!, 2)],
+    [],
+    [{ ...call(3, 0, 2), totalDuration: 99 }]
+  );
+  expect(view.truncated).toBe(true);
+  expect(view.rows.get(historyKey(row))?.execution).toBe(2);
+});

@@ -405,3 +405,14 @@ test('leaves non-callable QRL exports uninstrumented', () => {
     ).toBeNull();
   }
 });
+
+test('checks factory results at runtime without calling the factory twice', () => {
+  const code = transformClient(
+    'export const click = factory();',
+    '/repo/src/click.js',
+    'click',
+    '$'
+  )?.code;
+  expect(code).toContain('__qwik_wrap__(factory(),');
+  expect(code?.match(/factory\(\)/g)).toHaveLength(1);
+});

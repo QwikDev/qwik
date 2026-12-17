@@ -144,7 +144,7 @@ export const HistoryDrawer = component$<{
         </label>
         <p class="text-muted-foreground text-xs">
           — Unmeasured. Only successful calls contribute to execution totals.
-          {history?.truncated && ' Only recent events are shown. Totals include earlier events.'}
+          {history?.truncated && ' Only recent events are shown.'}
         </p>
         {visible.length === 0 ? (
           <p class="text-muted-foreground py-6 text-center text-sm" role="status">

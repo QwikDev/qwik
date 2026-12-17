@@ -88,7 +88,13 @@ export function wrapQrlSegment(
           if (
             !init ||
             getIdentifierName(id) !== symbol ||
-            (init.type !== 'ArrowFunctionExpression' && init.type !== 'FunctionExpression')
+            [
+              'ObjectExpression',
+              'ArrayExpression',
+              'Literal',
+              'TemplateLiteral',
+              'NewExpression',
+            ].includes(init.type)
           ) {
             continue;
           }

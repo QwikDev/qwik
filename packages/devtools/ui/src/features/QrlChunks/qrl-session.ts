@@ -121,7 +121,13 @@ export function watchHistory(source: PageDataSource, publish: (history: HistoryV
       previousTimings !== timings ||
       timingGeneration !== timings?.generation
     ) {
-      index = createHistoryIndex(snapshot.rows, perf?.bareModules, perf?.ssr, timings);
+      index = createHistoryIndex(
+        snapshot.rows,
+        perf?.bareModules,
+        perf?.ssr,
+        timings,
+        perf?.unavailableModules
+      );
       previousTimings = timings;
       timingGeneration = timings?.generation;
       executionOffset = perf?.executionOffset;

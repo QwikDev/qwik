@@ -402,6 +402,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
       Object.defineProperties(perf, {
         executions: { value: [] },
         executionOffset: { value: 0, writable: true },
+        unavailableModules: { value: new Map<string, number>() },
         bareModules: { value: new Map<string, number>() },
         index: { value: index },
         clear: {
@@ -542,6 +543,25 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     version = 0,
     moduleUrl?: string
   ): T {
+    if (!isServer()) {
+      try {
+        const callable = typeof fn === 'function';
+        const perf = callable ? getOrCreateRoot()?.[options.perfStoreKey] : getClientStore();
+        const unavailable = perf?.unavailableModules;
+        if (
+          unavailable &&
+          (callable ? unavailable.delete(viteId) : unavailable.get(viteId) !== version)
+        ) {
+          if (!callable) {
+            unavailable.set(viteId, version);
+          }
+          perf.generation++;
+          notify();
+        }
+      } catch {
+        // Timing metadata must not affect the export.
+      }
+    }
     if (typeof fn !== 'function') {
       return fn;
     }

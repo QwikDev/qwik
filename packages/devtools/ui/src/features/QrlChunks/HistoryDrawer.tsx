@@ -38,7 +38,9 @@ function Details({ event }: { event: TimingEvent }) {
       {event.outcome && (
         <div>
           <dt>Result</dt>
-          <dd>{event.outcome}</dd>
+          <dd>
+            {event.outcome === 'invoked' ? 'Invoked (settlement not tracked)' : event.outcome}
+          </dd>
         </div>
       )}
     </dl>

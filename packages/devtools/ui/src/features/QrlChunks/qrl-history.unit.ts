@@ -54,6 +54,20 @@ test('preserves resources per occurrence, strips app base and query, rejects unr
   expect(log.entries.map((e) => e.start)).toEqual([21]);
 });
 
+test('keeps downloads when an imported file bumps the URL timestamp', () => {
+  const current = { ...row, version: 42 };
+  const history = createHistoryIndex([current]);
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  const url = 'https://app.test/shop/' + row.chunk;
+  log.add(resource(0, url + '?t=41'));
+  log.add(resource(9, url));
+  log.add(resource(18, url + '?t=42'));
+  log.add(resource(27, url + '?t=43'));
+  const view = history.update([], log.entries);
+  expect(view.modules.get(row.chunk)?.map((event) => event.start)).toEqual([18, 27]);
+  expect(view.rows.get(historyKey(current))?.download).toBe(16);
+});
+
 test('accumulates completed calls once, without guessing demand time or assigning nearby downloads to calls', () => {
   const history = createHistoryIndex([row]);
   const log = createModuleTimings('https://app.test', '/shop/', () => 0);
@@ -80,6 +94,17 @@ test('accumulates completed calls once, without guessing demand time or assignin
     download: 16,
   });
   expect(next.rows.get(historyKey(row))!.events).toHaveLength(5);
+});
+
+test('shows async handler invocations without claiming an execution time', () => {
+  const history = createHistoryIndex([row]);
+  const summary = history
+    .update([{ ...call(1, 2, 0), outcome: 'invoked' }], [])
+    .rows.get(historyKey(row))!;
+  expect(summary.events).toMatchObject([{ kind: 'Event', start: 2, end: 2, outcome: 'invoked' }]);
+  expect(summary.events[0].execution).toBeUndefined();
+  expect(summary.execution).toBeUndefined();
+  expect(summary.average).toBeUndefined();
 });
 
 test('restores totals across detail eviction and continues to accumulate only new records', () => {

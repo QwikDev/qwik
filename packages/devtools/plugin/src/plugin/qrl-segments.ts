@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
 import { DEVTOOLS_MESSAGES, type DevQrlSegment, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
-import type { Plugin } from 'vite';
+import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
 
 type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 'extension'>;
@@ -20,14 +20,21 @@ export function createQrlSegments() {
   const sourceVersion = (id: string) => versions.get(id) ?? 0;
   let sessionId = '';
   let root = '';
+  let workspaceRoot = '';
   let srcDir = '';
   let revision = 0;
   let cached: DevQrlSnapshot | undefined;
   let notify: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function connect(projectRoot: string, onChange?: () => void, sourceDir?: string | null) {
+  function connect(
+    projectRoot: string,
+    onChange?: () => void,
+    sourceDir?: string | null,
+    workspace = projectRoot
+  ) {
     root = projectRoot.replaceAll('\\', '/');
+    workspaceRoot = workspace.replaceAll('\\', '/');
     srcDir = sourceDir?.replaceAll('\\', '/') ?? posix.join(root, 'src');
     sessionId = randomUUID();
     cached = undefined;
@@ -43,7 +50,7 @@ export function createQrlSegments() {
     }, 30);
   }
 
-  function projectFile(id: string) {
+  function timingFile(id: string) {
     if (
       !root ||
       !/^(?:\/|[a-z]:\/)/i.test(id) ||
@@ -54,18 +61,34 @@ export function createQrlSegments() {
       return;
     }
     const file = posix.relative(root, id);
-    // Match the optimizer's .server.<ext> and src/**/server/** conventions.
+    if (!file || file === '..') {
+      return;
+    }
+    const outsideProject = file.startsWith('../');
     const source = posix.relative(srcDir, id);
     if (
-      !file ||
-      file === '..' ||
-      file.startsWith('../') ||
       /\.server\.[cm]?[jt]sx?(?:$|_)/.test(file) ||
       (!source.startsWith('../') && /(^|\/)server\//.test(source))
     ) {
       return;
     }
+    if (outsideProject) {
+      const workspaceFile = posix.relative(workspaceRoot, id);
+      if (
+        !workspaceFile ||
+        workspaceFile === '..' ||
+        workspaceFile.startsWith('../') ||
+        /(^|\/)src\/(?:.*\/)?server\//.test(workspaceFile)
+      ) {
+        return;
+      }
+    }
     return file;
+  }
+
+  function projectFile(id: string) {
+    const file = timingFile(id);
+    return file && !file.startsWith('../') ? file : undefined;
   }
 
   function setTimingUnavailable(id: string, unavailable: boolean) {
@@ -78,7 +101,9 @@ export function createQrlSegments() {
     } else {
       delete row.timingUnavailable;
     }
-    changed();
+    if (projectFile(id)) {
+      changed();
+    }
   }
 
   function invalidate(id: string, timestamp?: number) {
@@ -89,13 +114,13 @@ export function createQrlSegments() {
       modules.delete(posix.join(root, row.chunk));
     }
     pending.delete(id);
-    if (files.delete(id)) {
+    if (files.delete(id) && projectFile(id)) {
       changed();
     }
   }
 
   function isSource(id: string) {
-    return /\.(?:tsx?|jsx|qwik\.[cm]?js)$/i.test(id) && !!projectFile(id);
+    return /\.(?:tsx?|jsx|qwik\.[cm]?js)$/i.test(id) && !!timingFile(id);
   }
 
   function begin(id: string, token?: object) {
@@ -148,7 +173,9 @@ export function createQrlSegments() {
         modules.set(posix.join(root, row.chunk), row);
       }
       files.set(id, rows);
-      changed();
+      if (projectFile(id)) {
+        changed();
+      }
     } else {
       invalidate(id);
     }
@@ -175,17 +202,22 @@ export function createQrlSegments() {
     configResolved(config) {
       const qwik = config.plugins.find((p) => p.name === 'vite-plugin-qwik');
       const transform = qwik?.transform;
-      if (qwik?.api?.onSegment && typeof transform === 'function') {
+      const handler = typeof transform === 'function' ? transform : transform?.handler;
+      if (qwik?.api?.onSegment && handler) {
         // onSegment omits the transform context needed to distinguish overlapping requests.
-        const scopedTransform: typeof transform = function (...args) {
+        const scopedTransform: typeof handler = function (...args) {
           if (!pending.has(args[1])) {
-            return transform.apply(this, args);
+            return handler.apply(this, args);
           }
-          return transformContext.run(this, () => transform.apply(this, args));
+          return transformContext.run(this, () => handler.apply(this, args));
         };
-        qwik.transform = scopedTransform;
+        const scopedHook =
+          typeof transform === 'function'
+            ? scopedTransform
+            : { ...transform, handler: scopedTransform };
+        qwik.transform = scopedHook;
         restoreTransform = () => {
-          if (qwik.transform === scopedTransform) {
+          if (qwik.transform === scopedHook) {
             qwik.transform = transform;
           }
         };
@@ -197,7 +229,12 @@ export function createQrlSegments() {
         (p) => p.name === 'vite-plugin-qwik'
       )?.api;
       const onChange = () => server.ws.send(DEVTOOLS_MESSAGES.events.qrlSegments, revision);
-      connect(root, api?.onSegment ? onChange : undefined, api?.getOptions?.()?.srcDir);
+      connect(
+        root,
+        api?.onSegment ? onChange : undefined,
+        api?.getOptions?.()?.srcDir,
+        searchForWorkspaceRoot(root)
+      );
       api?.onSegment?.(collect);
     },
     transform(_code, id) {
@@ -222,6 +259,7 @@ export function createQrlSegments() {
     }
     // Keep the layout stable across parallel transforms and edits.
     const rows = Array.from(files.keys())
+      .filter((id) => projectFile(id))
       .sort()
       .flatMap((id) => files.get(id)!);
     cached = { sessionId, revision, rows };
@@ -232,6 +270,7 @@ export function createQrlSegments() {
     plugin,
     lookup,
     projectFile,
+    timingFile,
     sourceVersion,
     setTimingUnavailable,
     begin,

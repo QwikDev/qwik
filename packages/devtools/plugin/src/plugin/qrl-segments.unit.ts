@@ -269,41 +269,93 @@ test('separates server restarts and only versions modules affected by HMR', () =
   index.close();
 });
 
-test('only accepts callbacks from the latest client transform of the same module', async () => {
-  const index = createQrlSegments();
-  let collect!: (id: string, segment: Parameters<typeof index.collect>[1]) => void;
-  const optimizer = {
-    name: 'vite-plugin-qwik',
-    api: { onSegment: (callback: typeof collect) => (collect = callback) },
-    async transform(name: string, id: string) {
+test.each(['function', 'object'])(
+  'only accepts the latest client transform when the optimizer uses a %s hook',
+  async (kind) => {
+    const index = createQrlSegments();
+    let collect!: (id: string, segment: Parameters<typeof index.collect>[1]) => void;
+    const handler = async (name: string, id: string) => {
       await Promise.resolve();
       collect(id, { name, canonicalFilename: 'cart.tsx_shared', extension: 'js', ctxName: '$' });
-    },
-  };
-  const original = optimizer.transform;
-  const config = { root: '/app', plugins: [optimizer] };
-  if (typeof index.plugin.configResolved === 'function') {
-    Reflect.apply(index.plugin.configResolved, {}, [config]);
+    };
+    const hookOptions = { order: 'pre', filter: { id: /tsx$/ } } as const;
+    const optimizer = {
+      name: 'vite-plugin-qwik',
+      api: { onSegment: (callback: typeof collect) => (collect = callback) },
+      transform: kind === 'function' ? handler : { ...hookOptions, handler },
+    };
+    const original = optimizer.transform;
+    const config = { root: '/app', plugins: [optimizer] };
+    if (typeof index.plugin.configResolved === 'function') {
+      Reflect.apply(index.plugin.configResolved, {}, [config]);
+    }
+    if (typeof index.plugin.configureServer !== 'function') {
+      throw new Error('Missing dev server setup');
+    }
+    Reflect.apply(index.plugin.configureServer, {}, [{ config }]);
+    const old = { environment: { name: 'client' } };
+    const current = { environment: { name: 'client' } };
+    const deps = [cart + '_shared.js'];
+    index.begin(cart, old);
+    index.invalidate(cart, 12);
+    index.begin(cart, current);
+    const hook = optimizer.transform;
+    if (typeof hook !== 'function') {
+      expect(hook.order).toBe(hookOptions.order);
+      expect(hook.filter).toBe(hookOptions.filter);
+    }
+    const transform = typeof hook === 'function' ? hook : hook.handler;
+    await Promise.all([
+      transform.call(current, 'new', cart),
+      transform.call(old, 'late', cart),
+      transform.call({ environment: { name: 'ssr' } }, 'server', cart),
+    ]);
+    index.finish(cart, deps, old);
+    expect(index.snapshot()?.rows).toEqual([]);
+    index.finish(cart, deps, current);
+    expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
+    index.close();
+    expect(optimizer.transform).toBe(original);
   }
-  if (typeof index.plugin.configureServer !== 'function') {
-    throw new Error('Missing dev server setup');
-  }
-  Reflect.apply(index.plugin.configureServer, {}, [{ config }]);
-  const old = { environment: { name: 'client' } };
-  const current = { environment: { name: 'client' } };
-  const deps = [cart + '_shared.js'];
-  index.begin(cart, old);
-  index.invalidate(cart, 12);
-  index.begin(cart, current);
-  await Promise.all([
-    optimizer.transform.call(current, 'new', cart),
-    optimizer.transform.call(old, 'late', cart),
-    optimizer.transform.call({ environment: { name: 'ssr' } }, 'server', cart),
-  ]);
-  index.finish(cart, deps, old);
+);
+
+test('times workspace components outside the app root without adding graph rows', () => {
+  const index = createQrlSegments();
+  index.connect('/workspace/app', vi.fn(), null, '/workspace');
+  const source = '/workspace/packages/ui/src/button.tsx';
+  const symbol = 'Button_component_abc';
+  const chunk = source + '_' + symbol + '.js';
+  index.invalidate(source, 42);
+  index.begin(source);
+  index.collect(source, {
+    name: symbol,
+    canonicalFilename: 'button.tsx_' + symbol,
+    extension: 'js',
+    ctxName: 'component$',
+  });
+  index.finish(source, [chunk]);
   expect(index.snapshot()?.rows).toEqual([]);
-  index.finish(cart, deps, current);
-  expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
+
+  const transform = statisticsPlugin(index).transform;
+  if (typeof transform !== 'function') {
+    throw new Error('missing transform');
+  }
+  const client = Reflect.apply(transform, { environment: { name: 'client' } }, [
+    'export const Button_component_abc = () => null;',
+    chunk,
+  ]);
+  const ssrCode = 'q_Button_component_abc.s(Button_component_abc);';
+  const ssrContext = { environment: { name: 'ssr' } };
+  const server = Reflect.apply(transform, ssrContext, [ssrCode, source]);
+  expect(client.code).toContain('"../packages/ui/src/button.tsx_Button_component_abc.js"');
+  expect(server.code).toContain('"../packages/ui/src/button.tsx", 42)');
+  for (const excluded of [
+    '/other/packages/ui/src/button.tsx',
+    '/workspace/not-app/node_modules/ui/src/button.tsx',
+    '/workspace/packages/ui/src/server/button.tsx',
+    '/workspace/packages/ui/src/button.server.tsx',
+  ]) {
+    expect(Reflect.apply(transform, ssrContext, [ssrCode, excluded])).toBeNull();
+  }
   index.close();
-  expect(optimizer.transform).toBe(original);
 });

@@ -77,7 +77,8 @@ Compilation alone cannot tell you whether a handler ran.
 
 Select a QRL to inspect calls and downloads from the current page. Only successful
 calls contribute to execution totals. For non-component client QRLs that return
-promises, DevTools skips settlement timing to preserve browser rejection reporting. The latest server render is shown separately.
+promises, DevTools records the invocation without a duration and leaves settlement
+unobserved to preserve browser rejection reporting. The latest server render is shown separately.
 DevTools can time a direct re-export such as `$(pay)` when the imported module
 declares a local function or a `const` initialized with a function. It reads the
 binding at call time so circular imports can finish loading. For other exports,

@@ -19,7 +19,7 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
         return null;
       }
       const path = normalizeVirtualModuleId(id).replaceAll('\\', '/');
-      const file = segments.projectFile(path);
+      const file = segments.timingFile(path);
       if (!file) {
         return null;
       }

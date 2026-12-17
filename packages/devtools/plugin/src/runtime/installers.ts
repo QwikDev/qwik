@@ -501,7 +501,8 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
           return;
         }
         done = true;
-        const end = performance.now();
+        // Untimed calls have a timeline position, not a measured duration.
+        const end = outcome === 'invoked' ? start : performance.now();
         const entry = {
           component,
           viteId,
@@ -604,6 +605,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
           if (thenable(result)) {
             // Observing a handler promise suppresses unhandledrejection.
             if (context !== options.componentContext && !isServer()) {
+              finish('invoked');
               return result;
             }
             // Calling an arbitrary thenable can run lazy application work twice.

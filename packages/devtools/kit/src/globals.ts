@@ -37,7 +37,7 @@ export interface QwikPerfEntryRemembered {
   viteId?: string;
   context?: string;
   version?: number;
-  outcome?: 'returned' | 'threw' | 'rejected';
+  outcome?: 'returned' | 'threw' | 'rejected' | 'invoked';
   totalDuration?: number;
   maximumDuration?: number;
   callCount?: number;

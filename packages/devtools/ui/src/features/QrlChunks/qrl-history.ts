@@ -188,13 +188,13 @@ export function createHistoryIndex(
       start: entry.start,
       end: entry.end,
       outcome: entry.outcome,
-      execution: entry.duration,
+      ...(entry.outcome !== 'invoked' && { execution: entry.duration }),
     };
     revision++;
     const key = historyKey(row);
     const summary = rows.get(key)!;
     insert(summary.events, event);
-    if (entry.outcome === 'threw' || entry.outcome === 'rejected') {
+    if (entry.outcome === 'threw' || entry.outcome === 'rejected' || entry.outcome === 'invoked') {
       return;
     }
     const count = (counts.get(key) ?? 0) + 1;
@@ -206,8 +206,16 @@ export function createHistoryIndex(
 
   function resourceOwners(entry: Pick<QwikModuleTiming, 'chunk' | 'version'>) {
     const group = byModule.get(entry.chunk);
-    const version = entry.version || group?.bareVersion || 0;
-    if (group?.segments.some((row) => (row.version ?? 0) === version)) {
+    if (!group || !Number.isSafeInteger(entry.version) || entry.version < 0) {
+      return;
+    }
+    // Vite can bump an importer's URL timestamp without recompiling its source.
+    if (
+      group.segments.some((row) => {
+        const version = row.version ?? 0;
+        return entry.version ? entry.version >= version : (group.bareVersion ?? 0) === version;
+      })
+    ) {
       return group.segments;
     }
   }

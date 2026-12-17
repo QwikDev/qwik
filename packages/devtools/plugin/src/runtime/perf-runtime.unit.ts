@@ -264,7 +264,15 @@ describe('client execution history', () => {
     } catch (error) {
       expect(error).toBe(value);
     }
-    expect(perf().executions?.map((e) => e.outcome)).toEqual(['returned', 'threw']);
+    expect(perf().executions?.map((e) => e.outcome)).toEqual([
+      'invoked',
+      'invoked',
+      'returned',
+      'threw',
+    ]);
+    const invocation = perf().executions?.[0];
+    expect(invocation).toMatchObject({ duration: 0, end: invocation?.start });
+    expect(perf().csr[0].callCount).toBe(1);
   });
 
   test('observing a lazy thenable does not run its application code', async () => {

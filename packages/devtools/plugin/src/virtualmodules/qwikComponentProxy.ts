@@ -13,7 +13,7 @@ const __qwik_wrap_import__ = (read, ...metadata) => __qwik_wrap__(
   new Proxy(function () {}, {
     apply: (_, receiver, args) => Reflect.apply(read(), receiver, args),
     get: (_, key) => Reflect.get(read(), key),
-    construct: (_, args) => Reflect.construct(read(), args),
+    construct: (_, args, newTarget) => Reflect.construct(read(), args, newTarget),
   }),
   ...metadata
 );

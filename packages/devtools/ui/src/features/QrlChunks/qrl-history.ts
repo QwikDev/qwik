@@ -4,7 +4,6 @@ import type {
   QwikModuleTiming,
   QwikModuleTimings,
   QwikPerfEntryRemembered,
-  QwikPerfStoreRemembered,
 } from '@qwik.dev/devtools/kit';
 import type { QrlRow } from './qrl-chunks';
 
@@ -55,15 +54,10 @@ export interface HistoryView {
   modules: Map<string, TimingEvent[]>;
 }
 
-export function syncSession(
-  sessionId: string | undefined,
-  perf: QwikPerfStoreRemembered | null,
-  timings?: QwikModuleTimings
-) {
+export function syncSession(sessionId: string | undefined, timings?: QwikModuleTimings) {
   if (timings && sessionId) {
     if (timings.sessionId && timings.sessionId !== sessionId) {
-      perf?.clear?.();
-      timings.clear();
+      timings.clear(true);
     }
     timings.sessionId = sessionId;
   }
@@ -224,7 +218,7 @@ export function createHistoryIndex(
       return;
     }
     const event: TimingEvent = {
-      id: 'resource-' + (offset + index),
+      id: 'resource-' + (timings?.generation ?? 0) + '-' + (offset + index),
       kind: 'Download',
       start: entry.start,
       end: entry.start + entry.duration,
@@ -334,13 +328,15 @@ export function createHistoryIndex(
     ): HistoryView {
       while (called < calls.length) {
         const call = calls[called++];
-        record(call.viteId, { call });
+        if (timings?.sessionStart === undefined || call.start >= timings.sessionStart) {
+          record(call.viteId, { call });
+        }
       }
       while (received < resources.length) {
         const resource = resources[received];
         record(resource.chunk, { resource, index: received++ });
       }
-      if (totals) {
+      if (totals && timings?.sessionStart === undefined) {
         truncated = true;
         for (const total of totals) {
           record(total.viteId, { total });

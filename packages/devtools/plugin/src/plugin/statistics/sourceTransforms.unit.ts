@@ -397,3 +397,11 @@ export const Real_component_abc123 = () => null;
     ).toBeNull();
   });
 });
+
+test('leaves non-callable QRL exports uninstrumented', () => {
+  for (const value of ['{}', '[1]', 'false', 'new Map()']) {
+    expect(
+      transformClient('export const data = ' + value, '/repo/src/data.js', 'data', '$')
+    ).toBeNull();
+  }
+});

@@ -24,7 +24,7 @@ function fixture() {
       names.map((name) => id + '_' + name + '.js')
     );
   };
-  const emit = (id: string, name: string) => {
+  const emit = (id: string, name: string, token?: object) => {
     const segment = {
       name,
       canonicalFilename: id.split('/').pop() + '_' + name,
@@ -33,7 +33,7 @@ function fixture() {
       captureNames: ['secret'],
       loc: [10, 25],
     };
-    index.collect(id, segment);
+    index.collect(id, segment, token);
   };
   index.connect('/app', notify);
   return { index, notify, compile, emit };
@@ -266,5 +266,21 @@ test('separates server restarts and only versions modules affected by HMR', () =
   index.connect('/app', vi.fn());
   expect(index.snapshot()!.sessionId).not.toBe(first);
   expect(index.lookup(cart + '_add.js')?.version ?? 0).toBe(0);
+  index.close();
+});
+
+test('an obsolete transform cannot publish or consume the next client batch', () => {
+  const { index, emit } = fixture();
+  const old = {};
+  const current = {};
+  index.begin(cart, old);
+  index.invalidate(cart, 12);
+  index.begin(cart, current);
+  emit(cart, 'new', current);
+  emit(cart, 'late', old);
+  index.finish(cart, [cart + '_late.js'], old);
+  expect(index.snapshot()?.rows).toEqual([]);
+  index.finish(cart, [cart + '_new.js', cart + '_late.js'], current);
+  expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
   index.close();
 });

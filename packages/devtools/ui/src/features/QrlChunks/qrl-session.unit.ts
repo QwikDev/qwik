@@ -68,7 +68,7 @@ test('keeps one page subscription across revisions and resets on clear or a new 
       perf.executions.length = 0;
     }),
   };
-  const moduleTimings = createModuleTimings('https://app.test', '/', () => 0);
+  const moduleTimings = createModuleTimings('https://app.test', '/', () => 10);
   const unsubscribe = vi.fn();
   const subscribe = vi.fn(() => unsubscribe);
   const source = {
@@ -111,7 +111,8 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     expect(perf.clear).toHaveBeenCalledOnce();
     watcher.setSnapshot({ ...snapshot, sessionId: 'b' });
     expect((await frame())?.events).toHaveLength(0);
-    expect(perf.clear).toHaveBeenCalledTimes(2);
+    expect(perf.clear).toHaveBeenCalledOnce();
+    expect(perf.executions).toEqual([call]);
     watcher.refresh();
     const count = publish.mock.calls.length;
     const pending = runFrame!();
@@ -123,4 +124,25 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     watcher.stop();
     vi.unstubAllGlobals();
   }
+});
+
+test('a failed read keeps the queued revision and stops after a failed follow-up', async () => {
+  const handlers = new Map<string, (revision?: number) => void>();
+  const hot = {
+    on: (name: string, fn: (revision?: number) => void) => handlers.set(name, fn),
+    send: vi.fn(),
+  };
+  const read = vi.fn().mockRejectedValue(new Error('failed'));
+  const update = vi.fn();
+  const stop = watchQrlSegments(hot, read, update);
+  const changed = handlers.get(DEVTOOLS_MESSAGES.events.qrlSegments)!;
+  changed(2);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(update).toHaveBeenLastCalledWith(undefined);
+  read.mockResolvedValueOnce({ revision: 3, rows: [] });
+  changed(3);
+  await Promise.resolve();
+  expect(update).toHaveBeenLastCalledWith({ revision: 3, rows: [] });
+  stop();
 });

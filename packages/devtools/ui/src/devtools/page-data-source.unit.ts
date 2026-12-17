@@ -121,8 +121,11 @@ test('refreshes the dock from the inspected page on executions and downloads, th
   const stop = source.subscribeTimingUpdates?.(updates);
   updates.mockClear();
   app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.executionsUpdate));
+  expect(updates).toHaveBeenCalledOnce();
   app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.preloadsUpdate));
+  expect(updates).toHaveBeenCalledTimes(2);
   stop?.();
   app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.executionsUpdate));
+  app.target.dispatchEvent(new Event(DEVTOOLS_MESSAGES.events.preloadsUpdate));
   expect(updates).toHaveBeenCalledTimes(2);
 });

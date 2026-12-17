@@ -85,7 +85,11 @@ export function wrapQrlSegment(
       const declaration = node.declaration;
       if (declaration?.type === 'VariableDeclaration' && declaration.kind === 'const') {
         for (const { id, init } of declaration.declarations) {
-          if (!init || getIdentifierName(id) !== symbol || init.type === 'Literal') {
+          if (
+            !init ||
+            getIdentifierName(id) !== symbol ||
+            (init.type !== 'ArrowFunctionExpression' && init.type !== 'FunctionExpression')
+          ) {
             continue;
           }
           const { prefix, local } = parsed.helper('__qwik_wrap__');

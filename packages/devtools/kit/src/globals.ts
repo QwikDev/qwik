@@ -134,8 +134,9 @@ export interface QwikModuleTimings {
   offset: number;
   previous: Map<string, Pick<QwikModuleTiming, 'chunk' | 'version' | 'duration'>>;
   sessionId?: string;
+  sessionStart?: number;
   add: (entry: PerformanceResourceTiming) => void;
-  clear: () => void;
+  clear: (newSession?: boolean) => void;
 }
 
 export interface QwikPreloadStoreRemembered {

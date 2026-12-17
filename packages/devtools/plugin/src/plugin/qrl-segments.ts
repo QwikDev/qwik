@@ -8,7 +8,7 @@ import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
 type Segment = Pick<SegmentAnalysis, 'name' | 'ctxName' | 'canonicalFilename' | 'extension'>;
 
 export function createQrlSegments() {
-  const pending = new Map<string, Map<string, DevQrlSegment>>();
+  const pending = new Map<string, { token?: object; rows: Map<string, DevQrlSegment> }>();
   const files = new Map<string, DevQrlSegment[]>();
   const modules = new Map<string, DevQrlSegment>();
   const lookup = (id: string) => modules.get(id);
@@ -95,15 +95,15 @@ export function createQrlSegments() {
     return /\.(?:tsx?|jsx|qwik\.[cm]?js)$/i.test(id) && !!projectFile(id);
   }
 
-  function begin(id: string) {
+  function begin(id: string, token?: object) {
     if (notify && isSource(id)) {
-      pending.set(id, new Map());
+      pending.set(id, { token, rows: new Map() });
     }
   }
 
-  function collect(id: string, segment: Segment) {
+  function collect(id: string, segment: Segment, token?: object) {
     const batch = pending.get(id);
-    if (!batch) {
+    if (!batch || (token && token !== batch.token)) {
       return;
     }
     const filename = segment.canonicalFilename + '.' + segment.extension;
@@ -112,7 +112,7 @@ export function createQrlSegments() {
     }
     const moduleId = posix.join(posix.dirname(id), filename);
     const version = sourceVersion(id);
-    batch.set(moduleId, {
+    batch.rows.set(moduleId, {
       source: posix.relative(root, id),
       symbol: segment.name,
       ...(version && { version }),
@@ -121,9 +121,9 @@ export function createQrlSegments() {
     });
   }
 
-  function finish(id: string, dependencies: unknown) {
+  function finish(id: string, dependencies: unknown, token?: object) {
     const batch = pending.get(id);
-    if (!batch) {
+    if (!batch || batch.token !== token) {
       return;
     }
     pending.delete(id);
@@ -131,7 +131,7 @@ export function createQrlSegments() {
     const rows: DevQrlSegment[] = [];
     if (Array.isArray(dependencies)) {
       for (const dependency of dependencies) {
-        const row = batch.get(dependency);
+        const row = batch.rows.get(dependency);
         if (row) {
           rows.push(row);
         }
@@ -178,7 +178,7 @@ export function createQrlSegments() {
     },
     transform(_code, id) {
       if (this.environment.name === 'client' && pending.has(id)) {
-        finish(id, this.getModuleInfo(id)?.meta.qwikdeps);
+        finish(id, this.getModuleInfo(id)?.meta.qwikdeps, this);
       }
     },
     hotUpdate(ctx) {

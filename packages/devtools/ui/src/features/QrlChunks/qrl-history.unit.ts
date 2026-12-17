@@ -1,10 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { MAX_TIMING_ENTRIES } from '@qwik.dev/devtools/kit';
-import type {
-  DevQrlSegment,
-  QwikPerfEntryRemembered,
-  QwikPerfStoreRemembered,
-} from '@qwik.dev/devtools/kit';
+import type { DevQrlSegment, QwikPerfEntryRemembered } from '@qwik.dev/devtools/kit';
 import { createModuleTimings } from '../../runtime/module-timings';
 import { historyPage, createHistoryIndex, historyKey, syncSession } from './qrl-history';
 
@@ -106,7 +102,7 @@ test('restores totals across detail eviction and continues to accumulate only ne
   });
   const next = history.update([call(2, 1, 4), call(3, 5, 1)], log.entries);
   expect(next.rows.get(historyKey(row))).toMatchObject({ execution: 15, average: 5, maximum: 10 });
-  expect(next.modules.get(row.chunk)?.[0].id).toBe('resource-' + log.offset);
+  expect(next.modules.get(row.chunk)?.[0].id).toBe('resource-0-' + log.offset);
   log.clear();
   expect(log.offset).toBe(0);
   expect(log.previous.size).toBe(0);
@@ -130,27 +126,26 @@ test('keeps shared requests at module scope and separates exact symbols, HMR and
   expect(view.modules.get(row.chunk)).toHaveLength(1);
 });
 
-test('clears page history on server replacement but not reconnect', () => {
-  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+test('keeps page performance history across server replacement', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 300);
   const calls = Array.from({ length: 220 }, (_, i) => call(i, i, 1));
-  const perf: QwikPerfStoreRemembered = {
-    ssr: [],
-    csr: [],
-    executions: calls,
-    clear: vi.fn(() => {
-      calls.length = 0;
-    }),
-  };
-  syncSession('first', perf, log);
+  syncSession('first', log);
   log.add(resource(0));
-  syncSession('first', perf, log);
+  syncSession('first', log);
   const history = createHistoryIndex([row]);
   const events = history.update(calls, log.entries).rows.get(historyKey(row))!.events;
   expect(events.filter((event) => event.kind === 'Event')).toHaveLength(220);
-  syncSession('second', perf, log);
-  expect(perf.clear).toHaveBeenCalledOnce();
+  syncSession('second', log);
+  const fresh = createHistoryIndex([row], undefined, undefined, log);
+  const recent = call(221, log.sessionStart!, 1);
+  expect(
+    fresh
+      .update([...calls, recent], [])
+      .rows.get(historyKey(row))
+      ?.events.map((e) => e.id)
+  ).toEqual(['call-221']);
   expect(log.entries).toHaveLength(0);
-  expect(calls).toHaveLength(0);
+  expect(calls).toHaveLength(220);
 });
 
 test('keeps failed invocations visible without including them in successful call totals', () => {
@@ -250,7 +245,7 @@ test('replays only changed modules after an HMR snapshot, including calls receiv
     average: 5,
     maximum: 5,
     download: 3,
-    events: [{ id: 'resource-2' }, { id: 'call-3' }],
+    events: [{ id: 'resource-0-2' }, { id: 'call-3' }],
   });
   history.reconcile([stable]);
   expect(view.rows.has(historyKey(row))).toBe(false);
@@ -287,7 +282,7 @@ test('reassigns shared downloads without double counting evicted history or late
     average: 3,
     download: 20,
     timingUnavailable: true,
-    events: [{ id: 'resource-2' }, { id: 'call-2' }, { id: 'call-3' }],
+    events: [{ id: 'resource-0-2' }, { id: 'call-2' }, { id: 'call-3' }],
   });
 });
 
@@ -309,4 +304,17 @@ test('reconciles ambiguous server ownership and confirmed bare module versions',
   history.reconcile([{ ...component, version: 43 }]);
   expect(view.rows.get(key)?.serverRender).toBeUndefined();
   expect(view.rows.get(key)?.download).toBeUndefined();
+});
+
+test('a new download after clear has a different history ID', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  const read = () => {
+    log.add(resource(0));
+    return createHistoryIndex([row], undefined, undefined, log)
+      .update([], log.entries)
+      .modules.get(row.chunk)![0].id;
+  };
+  const first = read();
+  log.clear();
+  expect(read()).not.toBe(first);
 });

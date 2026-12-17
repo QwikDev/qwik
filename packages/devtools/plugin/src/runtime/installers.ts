@@ -521,7 +521,18 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
     };
   };
 
-  const thenable = (value: any) => value != null && typeof value === 'object' && 'then' in value;
+  const thenable = (value: unknown) => {
+    if (!value || typeof value !== 'object' || !('then' in value)) {
+      return false;
+    }
+    for (let current: object | null = value; current; current = Object.getPrototypeOf(current)) {
+      const descriptor = Object.getOwnPropertyDescriptor(current, 'then');
+      if (descriptor) {
+        return !('value' in descriptor) || typeof descriptor.value === 'function';
+      }
+    }
+    return false;
+  };
 
   return function wrap<T extends RuntimeCallback>(
     fn: T,
@@ -570,6 +581,10 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
         }
         try {
           if (thenable(result)) {
+            // Observing a handler promise suppresses unhandledrejection.
+            if (context !== options.componentContext && !isServer()) {
+              return result;
+            }
             // Calling an arbitrary thenable can run lazy application work twice.
             // The native Promise brand check skips those, without reading .then.
             Promise.prototype.then.call(

@@ -1,5 +1,6 @@
 import { createDOM } from '@qwik.dev/core/testing';
 import { expect, test } from 'vitest';
+import { Performance } from '../features/Performance/Performance';
 import { DevtoolsContent } from './DevtoolsContent';
 import { createDevtoolsState } from './state';
 
@@ -31,4 +32,12 @@ test('an unavailable Vite-only tab still shows its extension placeholder', async
   const { render, screen } = await createDOM();
   await render(<DevtoolsContent state={state} />);
   expect(screen.textContent).toContain('Build Analysis is only available in the in-app overlay.');
+});
+
+test('the disconnected fallback leaves the clear request for QRL Chunks', async () => {
+  const state = createDevtoolsState({ runtimeMode: 'overlay' });
+  state.clearPerformanceRequested = true;
+  const { render } = await createDOM();
+  await render(<Performance state={state} deferClear />);
+  expect(state.clearPerformanceRequested).toBe(true);
 });

@@ -41,7 +41,8 @@ export function watchQrlSegments(
       }
     } catch {
       if (current === request) {
-        disconnected();
+        revision = -1;
+        update(undefined);
       }
     } finally {
       if (current === request) {
@@ -108,7 +109,7 @@ export function watchHistory(source: PageDataSource, publish: (history: HistoryV
       return;
     }
     const timings = preloads?.moduleTimings;
-    syncSession(snapshot.sessionId, perf, timings);
+    syncSession(snapshot.sessionId, timings);
     const before = index?.revision;
     const previousIndex = index;
     if (

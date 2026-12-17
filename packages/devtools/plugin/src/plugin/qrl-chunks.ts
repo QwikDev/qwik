@@ -11,8 +11,8 @@ export function qrlChunksPlugin(): PluginWithDevTools {
     name: 'vite-plugin-qwik-devtools-qrl-chunks',
     apply: 'build',
     enforce: 'post',
-    generateBundle: {
-      order: 'post',
+    writeBundle: {
+      order: 'pre',
       handler(_, output) {
         if (!enabled || this.environment.config.consumer !== 'client') {
           return;

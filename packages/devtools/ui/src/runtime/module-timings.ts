@@ -13,9 +13,10 @@ export function createModuleTimings(
     offset: 0,
     previous: new Map(),
     generation: 0,
-    clear() {
+    clear(newSession = false) {
       this.generation++;
       cutoff = now();
+      this.sessionStart = newSession ? cutoff : undefined;
       entries.length = 0;
       this.offset = 0;
       this.previous.clear();

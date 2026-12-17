@@ -87,7 +87,9 @@ const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   return status.value ? (
     <>
       <p role="status">{status.value}</p>
-      {state && status.value !== loading && <Performance state={state} />}
+      {state && status.value !== loading && (
+        <Performance state={state} deferClear={status.value === disconnected} />
+      )}
     </>
   ) : (
     <QrlGraph

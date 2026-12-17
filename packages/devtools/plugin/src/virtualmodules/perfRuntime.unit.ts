@@ -151,3 +151,16 @@ test('preserves this, captures, function metadata and the returned promise', asy
   expect(wrapped[metadata]).toBe('preserved');
   await promise;
 });
+
+test('a subclass of an imported constructor keeps its own prototype', () => {
+  const source = qwikComponentProxy.split('export {')[0];
+  const wrapImport = runInThisContext(`(() => {
+${source}
+return __qwik_wrap_import__;
+})()`);
+  class Parent {}
+  class Child extends wrapImport(() => Parent, 'Parent', 'parent.js', '$', 0) {}
+  const child = new Child();
+  expect(child).toBeInstanceOf(Child);
+  expect(child).toBeInstanceOf(Parent);
+});

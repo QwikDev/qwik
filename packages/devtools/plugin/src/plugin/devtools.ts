@@ -64,7 +64,7 @@ export function devtoolsPlugin(
       order: 'pre',
       handler(code, id) {
         if (this.environment?.name === 'client') {
-          segments.begin(id);
+          segments.begin(id, this);
         }
         let transformed = code;
         if (id.endsWith('.tsx') && transformed.includes(QRL_COMPONENT_CONTEXT)) {

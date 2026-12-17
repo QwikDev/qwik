@@ -21,7 +21,7 @@ test('exports only the QRL rows from the current client output', () => {
       url: '/__qwik_devtools__/?view=qrl-chunks',
     })
   );
-  const collect = plugin.generateBundle;
+  const collect = plugin.writeBundle;
   if (!collect || typeof collect === 'function') {
     throw new Error('Expected an ordered output hook');
   }

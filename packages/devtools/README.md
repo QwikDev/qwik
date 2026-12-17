@@ -76,7 +76,8 @@ Compilation alone cannot tell you whether a handler ran.
   zoom and position.
 
 Select a QRL to inspect calls and downloads from the current page. Only successful
-calls contribute to execution totals. The latest server render is shown separately.
+calls contribute to execution totals. For non-component client QRLs that return
+promises, DevTools skips settlement timing to preserve browser rejection reporting. The latest server render is shown separately.
 DevTools can time a direct re-export such as `$(pay)` when the imported module
 declares a local function or a `const` initialized with a function. It reads the
 binding at call time so circular imports can finish loading. For other exports,
@@ -109,8 +110,9 @@ The number on a line counts QRLs connecting one source to one output. Use
 If Vite DevTools fails while setting up a built-in panel, set `builtinDevTools: false`
 for the build to generate a report with only the Qwik panel.
 
-The report contains source paths and build details. Share it only with people who need
-access to that information.
+The static report embeds source paths and build details in its RPC data. Removing
+`q-manifest.json` still leaves that mapping in the report. Exclude both the report
+and its RPC data from public deployments or restrict access to trusted viewers.
 
 ## Features
 

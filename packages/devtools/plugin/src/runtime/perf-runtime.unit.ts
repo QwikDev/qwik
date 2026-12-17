@@ -176,7 +176,7 @@ describe('client execution history', () => {
     const { wrap, perf } = client(4);
     let time = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => time);
-    const pending = wrap(async () => 1, 'pending', path, '$')();
+    const pending = wrap(async () => 1, 'pending', path, 'component$')();
     const move = wrap((ms: number) => (time += ms), 'move', path, 'onPointerMove$');
     for (const ms of [20, 1, 2, 3, 4, 5, 6]) {
       move(ms);
@@ -235,6 +235,36 @@ describe('client execution history', () => {
     expect(JSON.stringify(perf().executions)).not.toContain('private input');
     expect(perf().csr).toEqual([]);
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  test('records ordinary then fields without reading getters or observing handler promises', () => {
+    const { wrap, perf } = client();
+    const value = { then: false };
+    const get = vi.fn();
+    const lazy = Object.defineProperty({}, 'then', { get });
+    const promise = Promise.resolve(1);
+    const run = wrap((v: unknown) => v, symbol, path, '$');
+    const then = vi.spyOn(Promise.prototype, 'then');
+    const result = run(promise);
+    const observed = then.mock.calls.length;
+    then.mockRestore();
+    expect(result).toBe(promise);
+    expect(observed).toBe(0);
+    expect(run(lazy)).toBe(lazy);
+    expect(get).not.toHaveBeenCalled();
+    expect(run(value)).toBe(value);
+    try {
+      wrap(
+        () => {
+          throw value;
+        },
+        symbol,
+        path
+      )();
+    } catch (error) {
+      expect(error).toBe(value);
+    }
+    expect(perf().executions?.map((e) => e.outcome)).toEqual(['returned', 'threw']);
   });
 
   test('observing a lazy thenable does not run its application code', async () => {

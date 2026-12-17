@@ -9,7 +9,12 @@ import type { DevtoolsState } from '../../devtools/state';
 
 const MAX_RENDER_EVENTS = 200;
 
-export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
+export interface PerformanceProps {
+  state: DevtoolsState;
+  deferClear?: boolean;
+}
+
+export const Performance = component$<PerformanceProps>(({ state, deferClear }) => {
   const perf = useSignal<QwikPerfStoreRemembered | null>(null);
   const selectedComponent = useSignal<string | null>(null);
   const renderEvents = useSignal<RenderEvent[]>([]);
@@ -69,7 +74,7 @@ export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
 
   // The palette requests a clear; reset the flag once handled so it can fire again.
   useTask$(({ track }) => {
-    if (!track(() => state.clearPerformanceRequested)) {
+    if (track(() => deferClear) || !track(() => state.clearPerformanceRequested)) {
       return;
     }
     renderEvents.value = [];

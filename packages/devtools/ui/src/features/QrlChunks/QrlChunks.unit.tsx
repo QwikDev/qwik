@@ -164,3 +164,31 @@ test('explains missing execution timings and retained totals in the drawer', asy
   expect(drawer.textContent).toContain('Only recent events are shown.');
   expect(drawer.textContent).not.toContain('Totals include earlier events.');
 });
+
+test('moves through QRL history in both directions without losing records', async () => {
+  const { render, screen, userEvent } = await createDOM();
+  const row = { ...report[2], context: 'component$' };
+  const history = createHistoryIndex([row]).update([], []);
+  const summary = [...history.rows.values()][0];
+  for (let i = 1; i <= 52; i++) {
+    summary.events.push({ id: String(i), kind: 'Render', start: i, end: i + 1, execution: 1 });
+  }
+  await render(<QrlGraph development rows={[row]} history={noSerialize(history)} />);
+  await userEvent('button[title="component$ render"]', 'click');
+  const check = (page: number, newest: number) => {
+    expect(screen.querySelector('.qrl-pagination span')?.textContent).toBe(page + ' / 3');
+    expect(screen.querySelector('.qrl-records button')?.textContent).toContain('+' + newest + 'ms');
+    expect(screen.querySelectorAll('.qrl-records button')).toHaveLength(Math.min(20, newest));
+  };
+  const older = '.qrl-pagination button:last-child';
+  const newer = '.qrl-pagination button:first-child';
+  check(1, 52);
+  await userEvent(older, 'click');
+  check(2, 32);
+  await userEvent(older, 'click');
+  check(3, 12);
+  await userEvent(newer, 'click');
+  check(2, 32);
+  await userEvent(newer, 'click');
+  check(1, 52);
+});

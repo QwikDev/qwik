@@ -185,9 +185,10 @@ export const HistoryDrawer = component$<{
           <button
             type="button"
             disabled={!current}
-            onClick$={() => {
+            value={current - 1}
+            onClick$={(_, button) => {
               expanded.value = undefined;
-              page.value = current - 1;
+              page.value = Number(button.value);
               scrollArea.value!.scrollTop = 0;
             }}
           >
@@ -199,9 +200,10 @@ export const HistoryDrawer = component$<{
           <button
             type="button"
             disabled={current + 1 === pages}
-            onClick$={() => {
+            value={current + 1}
+            onClick$={(_, button) => {
               expanded.value = undefined;
-              page.value = current + 1;
+              page.value = Number(button.value);
               scrollArea.value!.scrollTop = 0;
             }}
           >

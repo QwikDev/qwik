@@ -48,12 +48,12 @@ export function createModuleTimings(
           const removed = entries.splice(0, Math.ceil(MAX_TIMING_ENTRIES / 2));
           this.offset += removed.length;
           for (const { chunk, version, duration } of removed) {
-            const previous = this.previous.get(chunk);
-            if (!previous || previous.version < version) {
-              this.previous.set(chunk, { chunk, version, duration });
-            } else if (previous.version === version) {
-              previous.duration += duration;
+            let totals = this.previous.get(chunk);
+            if (!totals) {
+              totals = new Map();
+              this.previous.set(chunk, totals);
             }
+            totals.set(version, (totals.get(version) ?? 0) + duration);
           }
         }
         entries.push({

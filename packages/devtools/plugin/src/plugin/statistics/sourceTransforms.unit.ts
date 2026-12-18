@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { qwikVite } from '@qwik.dev/core/optimizer';
@@ -75,11 +75,13 @@ describe('sourceTransforms', () => {
   });
 
   test('an optimized cart times renders, hooks, clicks and imported functions but leaves values alone', async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-timing-')));
+    const parentDir = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-timing-')));
+    const root = join(parentDir, 'app');
+    await mkdir(root);
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture' }));
     await writeFile(join(root, 'core.ts'), 'export {};');
     await writeFile(
-      join(root, 'checkout.ts'),
+      join(parentDir, 'checkout.ts'),
       `export const pay = () => 7;
       export default async function refund() { return 42; }
       export const data = { price: 10 };`
@@ -87,7 +89,7 @@ describe('sourceTransforms', () => {
     await writeFile(
       join(root, 'cart.tsx'),
       `import { $, component$, useComputed$ } from '@qwik.dev/core';
-      import refund, { pay as charge, data } from './checkout';
+      import refund, { pay as charge, data } from '@shared/checkout';
       export const click = $(charge);
       export const cancel = $(refund);
       export const value = $(data);
@@ -102,14 +104,25 @@ describe('sourceTransforms', () => {
       configFile: false,
       devtools: false,
       logLevel: 'silent',
-      resolve: { alias: { '@qwik.dev/core': join(root, 'core.ts') } },
+      resolve: {
+        alias: {
+          '@shared/checkout': join(parentDir, 'checkout.ts'),
+          '@qwik.dev/core': join(root, 'core.ts'),
+        },
+      },
       plugins: [
         qwikVite({ tsOptimizer: true, csr: true, srcDir: root }),
         devtoolsPlugin({}, index),
         index.plugin,
         statisticsPlugin(index),
       ],
-      server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
+      server: {
+        fs: { allow: [parentDir] },
+        middlewareMode: true,
+        ws: false,
+        watch: null,
+        preTransformRequests: false,
+      },
       optimizeDeps: { noDiscovery: true },
     });
     try {
@@ -142,7 +155,7 @@ describe('sourceTransforms', () => {
       }
     } finally {
       await server.close();
-      await rm(root, { recursive: true, force: true });
+      await rm(parentDir, { recursive: true, force: true });
     }
   });
   test('keeps unresolved imports as live bindings and marks their timing unavailable', async () => {
@@ -167,6 +180,7 @@ describe('sourceTransforms', () => {
     const index = createQrlSegments();
     index.connect('/app', () => {});
     try {
+      index.invalidate(source, 42);
       index.begin(source);
       index.collect(source, child.segment);
       index.finish(source, [id]);
@@ -178,9 +192,9 @@ describe('sourceTransforms', () => {
         Reflect.apply(transform, { environment: { name: 'client' } }, [code, id]);
       expect(child.code).toContain('export { pay as ');
       const before = index.snapshot()!.revision;
-      expect(await run(child.code)).toBeNull();
+      expect((await run(child.code)).code).toContain(child.code);
       expect(index.snapshot()!.rows[0].timingUnavailable).toBe(true);
-      expect(await run(child.code)).toBeNull();
+      expect((await run(child.code)).code).toContain('import.meta.url');
       expect(index.snapshot()!.revision).toBe(before + 1);
       expect(run(`export const ${child.segment.name} = () => 42;`).code).toContain(
         '__qwik_wrap__('
@@ -220,7 +234,9 @@ describe('sourceTransforms', () => {
     expect(result.code).toContain('23');
     expect(result.code).not.toContain('private');
     expect(result.code).toContain('export const Other_component_foo = 2;');
-    expect(transformClient(code, '/another/click_hash.js', 'click_hash', 'onClick$')).toBeNull();
+    expect(
+      transformClient(code, '/another/click_hash.js', 'click_hash', 'onClick$')?.code
+    ).toContain('../another/click_hash.js');
     expect(transformClient(code, '/repo/src/other.js', 'not_here', 'onClick$')).toBeNull();
   });
 
@@ -383,7 +399,7 @@ export const Real_component_abc123 = () => null;
     expect(transform('Comment_component_abc123')).toBeNull();
     expect(
       transformClient('export const value = 2;', '/repo/src/value.js', 'value', 'component$')
-    ).toBeNull();
+    ).toMatchObject({ code: expect.stringContaining('export const value = 2;') });
   });
 
   test('does not re-instrument its own virtual helper', () => {
@@ -398,11 +414,16 @@ export const Real_component_abc123 = () => null;
   });
 });
 
-test('leaves non-callable QRL exports uninstrumented', () => {
+test('tracks edited modules without wrapping non-callable QRL exports', () => {
   for (const value of ['{}', '[1]', 'false', 'new Map()']) {
-    expect(
-      transformClient('export const data = ' + value, '/repo/src/data.js', 'data', '$')
-    ).toBeNull();
+    const code = transformClient(
+      'export const data = ' + value,
+      '/repo/src/data.js',
+      'data',
+      '$'
+    )?.code;
+    expect(code).toContain('export const data = ' + value);
+    expect(code).toContain('__qwik_wrap__(void 0,');
   }
 });
 

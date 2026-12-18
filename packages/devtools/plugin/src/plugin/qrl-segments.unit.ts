@@ -108,13 +108,12 @@ describe('compiled client segments', () => {
     index.close();
   });
 
-  test('omits dependencies, server files, virtual and external paths', () => {
+  test('omits dependencies, server files, and virtual paths', () => {
     const { index, compile } = fixture();
     for (const file of [
       '/app/node_modules/library/list.tsx',
       '/app/src/server/secret.ts',
       '/app/src/data.server.ts',
-      '/app-two/form.tsx',
       '\0virtual:client',
       '/app/src/cart.tsx?raw',
     ]) {
@@ -319,9 +318,9 @@ test.each(['function', 'object'])(
   }
 );
 
-test('times workspace components outside the app root without adding graph rows', () => {
+test('shows sibling components in the graph without a workspace manifest', () => {
   const index = createQrlSegments();
-  index.connect('/workspace/app', vi.fn(), null, '/workspace');
+  index.connect('/workspace/app', vi.fn());
   const source = '/workspace/packages/ui/src/button.tsx';
   const symbol = 'Button_component_abc';
   const chunk = source + '_' + symbol + '.js';
@@ -334,7 +333,9 @@ test('times workspace components outside the app root without adding graph rows'
     ctxName: 'component$',
   });
   index.finish(source, [chunk]);
-  expect(index.snapshot()?.rows).toEqual([]);
+  expect(index.snapshot()?.rows).toMatchObject([
+    { source: '../packages/ui/src/button.tsx', symbol, version: 42 },
+  ]);
 
   const transform = statisticsPlugin(index).transform;
   if (typeof transform !== 'function') {
@@ -350,7 +351,7 @@ test('times workspace components outside the app root without adding graph rows'
   expect(client.code).toContain('"../packages/ui/src/button.tsx_Button_component_abc.js"');
   expect(server.code).toContain('"../packages/ui/src/button.tsx", 42)');
   for (const excluded of [
-    '/other/packages/ui/src/button.tsx',
+    '/other/packages/ui/src/nested/server/button.tsx',
     '/workspace/not-app/node_modules/ui/src/button.tsx',
     '/workspace/packages/ui/src/server/button.tsx',
     '/workspace/packages/ui/src/button.server.tsx',

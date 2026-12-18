@@ -134,7 +134,7 @@ export interface QwikModuleTimings {
   generation: number;
   entries: QwikModuleTiming[];
   offset: number;
-  previous: Map<string, Pick<QwikModuleTiming, 'chunk' | 'version' | 'duration'>>;
+  previous: Map<string, Map<number, number>>;
   sessionId?: string;
   sessionStart?: number;
   add: (entry: PerformanceResourceTiming) => void;

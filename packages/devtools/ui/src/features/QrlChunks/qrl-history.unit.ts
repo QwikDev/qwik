@@ -288,7 +288,7 @@ test('replays only changed modules after an HMR snapshot, including calls receiv
 test('reassigns shared downloads without double counting evicted history or later calls', () => {
   const log = createModuleTimings('https://app.test', '/shop/', () => 0);
   log.offset = 2;
-  log.previous.set(row.chunk, { chunk: row.chunk, version: 0, duration: 12 });
+  log.previous.set(row.chunk, new Map([[0, 12]]));
   log.add(resource(0));
   const calls = [call(2, 9, 2)];
   const history = createHistoryIndex([], undefined, undefined, log);
@@ -367,4 +367,18 @@ test('shows execution eviction after restart without adding lifetime totals', ()
   );
   expect(view.truncated).toBe(true);
   expect(view.rows.get(historyKey(row))?.execution).toBe(2);
+});
+
+test('retains all matching import timestamps after downloads leave the history', () => {
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  for (let i = 0; i <= MAX_TIMING_ENTRIES; i++) {
+    log.add(resource(i, 'https://app.test/shop/' + row.chunk + '?t=' + (i + 1)));
+  }
+  for (const version of [1, 3]) {
+    const current = { ...row, version };
+    const view = createHistoryIndex([current], undefined, undefined, log).update([], log.entries);
+    expect(view.rows.get(historyKey(current))?.download).toBe(
+      (MAX_TIMING_ENTRIES + 2 - version) * 8
+    );
+  }
 });

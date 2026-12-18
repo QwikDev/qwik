@@ -564,9 +564,6 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
         // Timing metadata must not affect the export.
       }
     }
-    if (typeof fn !== 'function') {
-      return fn;
-    }
     // After a full reload Vite can serve the edited code without an HMR timestamp.
     // Keep the compiled identity, never the URL, and do not count module evaluation as a call.
     if (version && moduleUrl && !isServer()) {
@@ -578,6 +575,9 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
       } catch {
         // URL metadata is optional and must not affect the export.
       }
+    }
+    if (typeof fn !== 'function') {
+      return fn;
     }
     // Forward metadata and receiver without copying function properties.
     return new Proxy(fn, {

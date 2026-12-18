@@ -192,3 +192,22 @@ test('moves through QRL history in both directions without losing records', asyn
   await userEvent(newer, 'click');
   check(1, 52);
 });
+
+test('marks only thrown and rejected calls as errors', async () => {
+  const { render, screen } = await createDOM();
+  const row = { ...report[0], context: 'onClick$' };
+  const calls = (['invoked', 'returned', 'threw', 'rejected'] as const).map((outcome, i) => ({
+    id: i + 1,
+    component: row.symbol,
+    phase: 'csr' as const,
+    viteId: row.chunk,
+    start: i,
+    end: i,
+    duration: 0,
+    outcome,
+  }));
+  const history = createHistoryIndex([row]).update(calls, []);
+  await render(<QrlGraph development rows={[row]} history={noSerialize(history)} />);
+  expect(screen.querySelectorAll('.qrl-mark').length).toBe(4);
+  expect(screen.querySelectorAll('.qrl-mark[data-error="true"]').length).toBe(2);
+});

@@ -315,9 +315,11 @@ export function createHistoryIndex(
         });
         updateServerRender(row, true);
       }
-      const previous = timings?.previous.get(chunk);
-      if (previous && resourceOwners(previous)?.length === 1) {
-        rows.get(historyKey(group.segments[0]))!.download = previous.duration;
+      for (const [version, duration] of timings?.previous.get(chunk) ?? []) {
+        if (resourceOwners({ chunk, version })?.length === 1) {
+          const summary = rows.get(historyKey(group.segments[0]))!;
+          summary.download = (summary.download ?? 0) + duration;
+        }
       }
       for (const observation of observations.get(chunk) ?? []) {
         apply(observation);

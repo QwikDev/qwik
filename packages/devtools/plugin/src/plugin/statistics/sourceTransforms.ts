@@ -60,6 +60,8 @@ function parseSegment(code: string) {
   return { program, unique, helper };
 }
 
+type SegmentOutput = string | { unavailable: string };
+
 export function wrapQrlSegment(
   code: string,
   file: string,
@@ -67,7 +69,7 @@ export function wrapQrlSegment(
   context: string,
   version: number,
   isCallable?: (source: string, imported: string) => Promise<boolean>
-): string | Promise<string> {
+): SegmentOutput | Promise<SegmentOutput> {
   try {
     const parsed = parseSegment(code);
     if (!parsed) {
@@ -78,6 +80,14 @@ export function wrapQrlSegment(
       args.push('import.meta.url');
     }
     const metadata = args.join(', ');
+    const unavailable = () => {
+      if (!version) {
+        return code;
+      }
+      // Record the module version without reading a live export.
+      const { prefix, local } = parsed.helper('__qwik_wrap__');
+      return { unavailable: prefix + `${local}(void 0, ${metadata});` + code };
+    };
     for (const node of parsed.program.body) {
       if (node.type !== 'ExportNamedDeclaration') {
         continue;
@@ -85,9 +95,10 @@ export function wrapQrlSegment(
       const declaration = node.declaration;
       if (declaration?.type === 'VariableDeclaration' && declaration.kind === 'const') {
         for (const { id, init } of declaration.declarations) {
+          if (!init || getIdentifierName(id) !== symbol) {
+            continue;
+          }
           if (
-            !init ||
-            getIdentifierName(id) !== symbol ||
             [
               'ObjectExpression',
               'ArrayExpression',
@@ -96,7 +107,7 @@ export function wrapQrlSegment(
               'NewExpression',
             ].includes(init.type)
           ) {
-            continue;
+            return unavailable();
           }
           const { prefix, local } = parsed.helper('__qwik_wrap__');
           return (
@@ -120,7 +131,7 @@ export function wrapQrlSegment(
       const source = node.source.value;
       return isCallable(source, original).then((callable) => {
         if (!callable) {
-          return code;
+          return unavailable();
         }
         const { prefix, local } = parsed.helper('__qwik_wrap_import__');
         const binding = parsed.unique('__qwik_binding__');

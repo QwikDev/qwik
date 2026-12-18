@@ -38,7 +38,7 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
           async (source, imported) => {
             try {
               const target = await this.resolve(source, id);
-              if (!target || target.external || !segments.projectFile(target.id)) {
+              if (!target || target.external || !segments.timingFile(target.id)) {
                 return false;
               }
               this.addWatchFile(target.id);
@@ -48,14 +48,15 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
             }
           }
         );
-        const finish = (output: string) => {
+        const finish = (result: Awaited<ReturnType<typeof wrapQrlSegment>>) => {
+          const output = typeof result === 'string' ? result : result.unavailable;
           // HMR can replace the segment while its re-export target is being resolved.
           if (segments.lookup(path) === segment) {
-            segments.setTimingUnavailable(path, output === code);
+            segments.setTimingUnavailable(path, typeof result !== 'string' || output === code);
           }
           return output === code ? null : { code: output, map: null };
         };
-        return typeof result === 'string' ? finish(result) : result.then(finish);
+        return result instanceof Promise ? result.then(finish) : finish(result);
       }
       const wrapped = wrapHoistedComponentSegments(code, file, segments.sourceVersion(path));
       return wrapped.changed ? { code: wrapped.code, map: null } : null;

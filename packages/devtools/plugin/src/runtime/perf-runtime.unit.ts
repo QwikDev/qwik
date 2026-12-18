@@ -310,7 +310,10 @@ test('identifies a freshly imported module after HMR without logging its URL or 
 test('tracks non-callable factory results until a callable version loads', () => {
   const { wrap, perf } = client();
   const data = { value: 1 };
-  expect(Reflect.apply(wrap, undefined, [data, symbol, path, '$', 2])).toBe(data);
+  expect(
+    Reflect.apply(wrap, undefined, [data, symbol, path, '$', 2, 'https://app.test/' + path])
+  ).toBe(data);
+  expect(perf().bareModules?.get(path)).toBe(2);
   expect(perf().unavailableModules?.get(path)).toBe(2);
   expect(wrap(() => 1, symbol, path, '$', 3)()).toBe(1);
   expect(perf().unavailableModules?.has(path)).toBe(false);

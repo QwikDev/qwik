@@ -177,7 +177,9 @@ const Paths = component$<{
                         type="button"
                         class="qrl-mark"
                         data-kind={kind}
-                        data-error={outcome && outcome !== 'returned' ? 'true' : undefined}
+                        data-error={
+                          outcome === 'threw' || outcome === 'rejected' ? 'true' : undefined
+                        }
                         title={kind + ' · ' + measured(execution ?? download)}
                         aria-label={'Inspect ' + kind + ' ' + id + ' for ' + symbol}
                         onClick$={() => select$({ row, event: id })}

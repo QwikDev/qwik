@@ -110,9 +110,11 @@ This is made at build time. Only qrl edges (a module or segment importing its ow
 
 Plugins can add entries to it. The Qwik Router adds every route with its layouts and page. Insights adds to each route the symbols that real visits used there, so a hint for the route preloads them too. Insights also decides which segments share a bundle. Neither changes the order: the bundles they add are sorted by priority and kind like the rest.
 
+With the Qwik Router, the build also splits the graph into slices, under `assets/bundle-graph/<manifest hash>/`: one with what core, the eager bundles and the client entries reach, one per route or layout, and one, the rest, with what none of those reach, such as code behind a user `import()`. Every page loads the base slice first, so the other slices name its entries without repeating them; apart from that, a slice lists everything its entries import, so slices merge without fixing up positions. A page links the base slice and the slices of its route and layouts, so its graph doesn't grow with the number of routes. The page also inlines, in one script, what the slices of the routes its Links point at hold beyond its own, so a click doesn't wait for a slice. A hint for a route or layout that the loaded slices don't know fetches its slice; a hint for an unknown bundle fetches the rest slice, once. The server keeps the whole graph.
+
 ### Following a hint
 
-A hint names bundles, symbols or routes. The preloader gives each of them the hint's priority, then does the same for everything they import, static or through a QRL, however far. A bundle already at a priority at least as high is left alone, which also stops the walk on import cycles.
+A hint names bundles or routes. The preloader gives each of them the hint's priority, then does the same for everything they import, static or through a QRL, however far. A bundle already at a priority at least as high is left alone, which also stops the walk on import cycles.
 
 ### SSR
 

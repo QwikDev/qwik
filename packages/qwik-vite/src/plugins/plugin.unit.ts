@@ -2,6 +2,11 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path, { resolve } from 'node:path';
 import { assert, describe, expect, test, vi } from 'vitest';
+import {
+  BASE_GRAPH_SLICE_FILE,
+  getGraphSliceFileName,
+  REST_GRAPH_SLICE_FILE,
+} from '../../../qwik/src/core/shared/utils/graph-slices';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { QwikManifest } from '../types';
 import {
@@ -1193,6 +1198,105 @@ describe('transform: globalThis.__QWIK_MANIFEST__ replacement', () => {
 
     expect(bundleGraph).not.toEqual([]);
     expect(serverManifest.bundleGraph).toEqual(bundleGraph);
+  });
+
+  describe('bundle graph slices', () => {
+    const buildClient = async (enableSlices: boolean) => {
+      const client = await mockPlugin();
+      await client.normalizeOptions({ target: 'client', buildMode: 'production' });
+      if (enableSlices) {
+        client.enableBundleGraphSlices();
+      }
+      const assets = new Map<string, string>();
+      const ctx = {
+        resolve: async (id: string) => ({ id: `/resolved/${id}` }),
+        emitFile: (file: { name?: string; fileName?: string; source: string }) => {
+          const fileName = file.fileName || `assets/${file.name}`;
+          assets.set(fileName, file.source);
+          return fileName;
+        },
+        getFileName: (ref: string) => ref,
+        getModuleInfo: () => null,
+        meta: { rollupVersion: '' },
+      };
+      const chunk = (name: string, isEntry = false, facadeModuleId: string | null = null) => ({
+        type: 'chunk',
+        fileName: `build/${name}.js`,
+        name,
+        facadeModuleId,
+        code: '',
+        exports: [],
+        imports: [],
+        dynamicImports: [],
+        moduleIds: [],
+        modules: {},
+        isEntry,
+        isDynamicEntry: false,
+      });
+      const bundle = {
+        'build/root.js': chunk('root', true, resolve(process.cwd(), 'src/root.tsx')),
+        // Rollup also marks the segment chunks the optimizer emits as entries
+        'build/segment.js': chunk(
+          'segment',
+          true,
+          resolve(process.cwd(), 'src/app.tsx_App_component_abc123.js')
+        ),
+        'build/about.js': chunk('about'),
+        'build/layout.js': chunk('layout'),
+      };
+      await client.buildStart(ctx as any);
+      await client.generateManifest(
+        ctx as any,
+        bundle as any,
+        new Set([
+          () => ({
+            'about/': { dynamicImports: ['about.js'] },
+            Layout: { dynamicImports: ['layout.js'] },
+          }),
+        ])
+      );
+      const manifest = JSON.parse(assets.get('q-manifest.json')!) as QwikManifest;
+      return { assets, manifest };
+    };
+
+    test("starts the base slice from the build's input only: root.js is a base root, and a segment chunk Rollup also marks as an entry isn't", async () => {
+      const { manifest } = await buildClient(true);
+
+      expect(manifest.bundleGraphSlices?.baseRoots).toEqual(['root.js']);
+    });
+
+    test('emits the one graph and no slices when no plugin turns them on: a build without the router gives bundle-graph.json alone', async () => {
+      const { assets, manifest } = await buildClient(false);
+
+      expect(manifest.bundleGraphSlices).toBeUndefined();
+      expect([...assets.keys()].filter((name) => name.endsWith('.json')).sort()).toEqual([
+        'assets/bundle-graph.json',
+        'q-manifest.json',
+      ]);
+    });
+
+    test("emits base, rest and one slice per route and layout under the manifest hash: 'about/' and 'Layout' give four files in assets/bundle-graph/<hash>/", async () => {
+      const { assets, manifest } = await buildClient(true);
+      const folder = `assets/bundle-graph/${manifest.manifestHash}/`;
+
+      expect(manifest.bundleGraphSlices).toEqual({ folder, baseRoots: ['root.js'] });
+      expect([...assets.keys()].filter((name) => name.startsWith(folder)).sort()).toEqual(
+        [
+          BASE_GRAPH_SLICE_FILE,
+          REST_GRAPH_SLICE_FILE,
+          getGraphSliceFileName('about/'),
+          getGraphSliceFileName('Layout'),
+        ]
+          .map((fileName) => folder + fileName)
+          .sort()
+      );
+      expect(JSON.parse(assets.get(folder + getGraphSliceFileName('about/'))!)).toEqual([
+        'about.js',
+        'about/',
+        -1,
+        0,
+      ]);
+    });
   });
 
   test('generates a fresh sourcemap after manifest replacement', async () => {

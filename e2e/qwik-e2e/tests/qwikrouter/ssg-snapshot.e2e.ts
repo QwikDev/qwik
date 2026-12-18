@@ -13,7 +13,9 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 // at or below the budget is fine. Bump the budget intentionally when a real feature justifies
 // the growth. Keep each budget above the actual size by at least 500 bytes for core and 100 bytes
 // for the preloader and qwikloader; brotli output varies between builds, so a tighter budget is flaky.
-const PRELOADER_BROTLI_BUDGET = 2200; // We currently group the vite preload helper with the preloader, adding ~500bytes brotli.
+// We currently group the vite preload helper with the preloader, adding ~500bytes brotli.
+// Loading the bundle graph in slices adds ~500 bytes, and saves a large app ~125 KB of graph.
+const PRELOADER_BROTLI_BUDGET = 2750;
 const CORE_BROTLI_BUDGET = 35000;
 // Core without the `binaryState` flag, which is what apps ship by default.
 const CORE_JSON_BROTLI_BUDGET = 32700;

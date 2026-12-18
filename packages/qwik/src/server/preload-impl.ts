@@ -1,5 +1,14 @@
 import { getPlatform } from '@qwik.dev/core';
-import { getPreloadOrder, initPreloader, qTest } from './qwik-copy';
+import {
+  BASE_GRAPH_SLICE_FILE,
+  getGraphSliceFileName,
+  getPreloadOrder,
+  getReachableNames,
+  indexBundleGraph,
+  initPreloader,
+  qTest,
+  serializeGraphPart,
+} from './qwik-copy';
 import type { QRLInternal, SSRContainer } from './qwik-types';
 import type { PreloaderOptions, RenderOptions, RenderToStreamOptions } from './types';
 
@@ -45,6 +54,150 @@ const afterPagePaint = (task: string) =>
   `}))` +
   `})`;
 
+const graphNamesByBundleGraph = new WeakMap<(string | number)[], Set<string | number>>();
+
+const getGraphNames = (bundleGraph: (string | number)[]) => {
+  let graphNames = graphNamesByBundleGraph.get(bundleGraph);
+  if (!graphNames) {
+    graphNamesByBundleGraph.set(bundleGraph, (graphNames = new Set(bundleGraph)));
+  }
+  return graphNames;
+};
+
+/** The slice folder, and the slice URLs of the keys the build made a slice for. */
+const getSliceUrls = (container: SSRContainer, graphKeys: string[]) => {
+  const { bundleGraph, bundleGraphSlices } = container.resolvedManifest?.manifest ?? {};
+  if (!bundleGraphSlices || !bundleGraph) {
+    return undefined;
+  }
+  const folder = (import.meta.env?.BASE_URL || '/') + bundleGraphSlices.folder;
+  const graphNames = getGraphNames(bundleGraph);
+  const urls: string[] = [];
+  for (let i = 0; i < graphKeys.length; i++) {
+    // A layout or route that made no bundle of its own has no slice
+    if (graphNames.has(graphKeys[i])) {
+      urls.push(folder + getGraphSliceFileName(graphKeys[i]));
+    }
+  }
+  return { folder, urls };
+};
+
+const getPageGraphKeys = (container: SSRContainer) =>
+  container.$serverData$?.preloadGraph as string[] | undefined;
+
+/** The graph files a page loads: its slices when the build split the graph, else the graph. */
+const getGraphFiles = (container: SSRContainer) => {
+  const pageGraphKeys = getPageGraphKeys(container);
+  const slices = pageGraphKeys && getSliceUrls(container, pageGraphKeys);
+  if (slices) {
+    return {
+      urls: [slices.folder + BASE_GRAPH_SLICE_FILE, ...slices.urls],
+      sliceFolder: slices.folder,
+    };
+  }
+  const bundleGraphAsset = container.resolvedManifest?.manifest.bundleGraphAsset;
+  return bundleGraphAsset
+    ? { urls: [(import.meta.env?.BASE_URL || '/') + bundleGraphAsset] }
+    : undefined;
+};
+
+type BundleGraph = (string | number)[];
+
+/** What the server works out once per build to inline the graph of the routes a page links. */
+const linkedGraphsByBundleGraph = new WeakMap<
+  BundleGraph,
+  {
+    entries: ReturnType<typeof indexBundleGraph>;
+    baseNames: Set<string>;
+    ownNamesByKey: Map<string, Set<string>>;
+    graphByKeys: Map<string, string | undefined>;
+  }
+>();
+
+const getLinkedGraphs = (bundleGraph: BundleGraph, baseRoots: string[]) => {
+  let linkedGraphs = linkedGraphsByBundleGraph.get(bundleGraph);
+  if (!linkedGraphs) {
+    const entries = indexBundleGraph(bundleGraph);
+    linkedGraphs = {
+      entries,
+      baseNames: getReachableNames(bundleGraph, entries, baseRoots),
+      ownNamesByKey: new Map(),
+      graphByKeys: new Map(),
+    };
+    linkedGraphsByBundleGraph.set(bundleGraph, linkedGraphs);
+  }
+  return linkedGraphs;
+};
+
+/**
+ * The graph of the routes a page links, as JSON: what their slices hold beyond the base slice and
+ * the page's own slices, or undefined when that is nothing.
+ */
+const getLinkedGraph = (
+  bundleGraph: BundleGraph,
+  baseRoots: string[],
+  pageKeys: string[],
+  linkedKeys: string[]
+) => {
+  const { entries, baseNames, ownNamesByKey, graphByKeys } = getLinkedGraphs(
+    bundleGraph,
+    baseRoots
+  );
+  const cacheKey = pageKeys.join(' ') + '|' + linkedKeys.sort().join(' ');
+  if (graphByKeys.has(cacheKey)) {
+    return graphByKeys.get(cacheKey);
+  }
+  const getOwnNames = (key: string) => {
+    let ownNames = ownNamesByKey.get(key);
+    if (!ownNames) {
+      ownNames = getReachableNames(bundleGraph, entries, [key]);
+      for (const name of baseNames) {
+        ownNames.delete(name);
+      }
+      ownNamesByKey.set(key, ownNames);
+    }
+    return ownNames;
+  };
+  const loadedNames = new Set(baseNames);
+  for (let i = 0; i < pageKeys.length; i++) {
+    for (const name of getOwnNames(pageKeys[i])) {
+      loadedNames.add(name);
+    }
+  }
+  const linkedNames = new Set<string>();
+  for (let i = 0; i < linkedKeys.length; i++) {
+    for (const name of getOwnNames(linkedKeys[i])) {
+      if (!loadedNames.has(name)) {
+        linkedNames.add(name);
+      }
+    }
+  }
+  const linkedGraph = linkedNames.size
+    ? toScriptLiteral(serializeGraphPart(bundleGraph, entries, linkedNames, loadedNames))
+    : undefined;
+  graphByKeys.set(cacheKey, linkedGraph);
+  return linkedGraph;
+};
+
+/** Inlines the graph of the routes the page links, so a click needs no slice request. */
+const writeLinkedGraph = (container: SSRContainer, nonce?: string) => {
+  const { bundleGraph, bundleGraphSlices } = container.resolvedManifest?.manifest ?? {};
+  const linkedKeys = container.$serverData$?.preloadLinkedGraph as Set<string> | undefined;
+  const pageKeys = getPageGraphKeys(container);
+  if (!bundleGraph || !bundleGraphSlices || !linkedKeys?.size || !pageKeys) {
+    return;
+  }
+  const linkedGraph = getLinkedGraph(
+    bundleGraph,
+    bundleGraphSlices.baseRoots,
+    pageKeys,
+    Array.from(linkedKeys)
+  );
+  if (linkedGraph) {
+    container.writeScript(nonce ? { nonce } : {}, `window.qPreloadGraph=${linkedGraph}`);
+  }
+};
+
 export const preloaderPre = (
   container: SSRContainer,
   options: RenderToStreamOptions['preloader'],
@@ -53,16 +206,8 @@ export const preloaderPre = (
   const { resolvedManifest } = container;
   const base = getBase(container);
   const preloaderBundle = simplifyPath(base, resolvedManifest?.manifest?.preloader);
-  let bundleGraphPath = resolvedManifest?.manifest.bundleGraphAsset;
-  if (bundleGraphPath) {
-    bundleGraphPath = (import.meta.env?.BASE_URL || '/') + bundleGraphPath;
-  }
-  if (
-    !(import.meta.env?.DEV && !qTest) &&
-    preloaderBundle &&
-    bundleGraphPath &&
-    options !== false
-  ) {
+  const graphFiles = getGraphFiles(container);
+  if (!(import.meta.env?.DEV && !qTest) && preloaderBundle && graphFiles && options !== false) {
     const bundleGraph = container.resolvedManifest?.manifest.bundleGraph;
     initPreloader(bundleGraph);
 
@@ -80,21 +225,23 @@ export const preloaderPre = (
       null
     );
     container.closeElement();
-    container.openElement(
-      'link',
-      null,
-      {
-        rel: 'preload',
-        href: bundleGraphPath,
-        as: 'fetch',
-        crossorigin: 'anonymous',
-        fetchpriority: 'low',
-      },
-      null,
-      null,
-      null
-    );
-    container.closeElement();
+    for (let i = 0; i < graphFiles.urls.length; i++) {
+      container.openElement(
+        'link',
+        null,
+        {
+          rel: 'preload',
+          href: graphFiles.urls[i],
+          as: 'fetch',
+          crossorigin: 'anonymous',
+          fetchpriority: 'low',
+        },
+        null,
+        null,
+        null
+      );
+      container.closeElement();
+    }
     const manifest = resolvedManifest!.manifest;
     let linked = bundleGraph ? eagerLinksByBundleGraph.get(bundleGraph) : [];
     if (!linked) {
@@ -129,12 +276,18 @@ export const preloaderPre = (
     }
     eagerBundlesLinked.set(container, linked);
 
+    const { urls, sliceFolder } = graphFiles;
+    // A failure resets b so load fetches again; the slices that arrived still load
+    const fetchGraph = sliceFolder
+      ? `b||(b=Promise.all(${toScriptLiteral(urls)}.map(u=>fetch(u).then(r=>r.ok&&r,_=>0)).concat(window.qPreloadGraph?[window.qPreloadGraph]:[]))).then(r=>r.every(Boolean)||(b=0))`
+      : `b||(b=fetch(${toScriptLiteral(urls[0])})).then(r=>r.ok||(b=0),_=>b=0)`;
+    const sliceOption = sliceFolder ? `,S:${toScriptLiteral(sliceFolder)}` : '';
     const script =
-      `{let b,o={P:0},s=window.qPreloadStart=_=>(` +
-      `b||(b=fetch(${toScriptLiteral(bundleGraphPath)})).then(r=>r.ok||(b=0),_=>b=0),` +
+      `{let b,o={P:0${sliceOption}},s=window.qPreloadStart=_=>(` +
+      `${fetchGraph},` +
       `import(${toScriptLiteral(preloaderBundle)})` +
       `).then(({l})=>l(${toScriptLiteral(base)},b,o));` +
-      afterPagePaint(`{o={P:${maxIdlePreloads}};s()}`) +
+      afterPagePaint(`{o={P:${maxIdlePreloads}${sliceOption}};s()}`) +
       `}`;
     container.writeScript(nonce ? { nonce } : {}, script);
   }
@@ -256,6 +409,7 @@ export const preloaderPost = (ssrContainer: SSRContainer, opts: RenderOptions, n
     const qrls = Array.from(ssrContainer.serializationCtx.$eventQrls$) as QRLInternal[];
     const preloadBundles = getBundles(qrls);
     includePreloader(ssrContainer, opts.preloader, preloadBundles, nonce);
+    writeLinkedGraph(ssrContainer, nonce);
   }
 };
 

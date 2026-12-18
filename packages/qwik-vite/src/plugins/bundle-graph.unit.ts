@@ -2,7 +2,17 @@ import { type QwikBundle, type QwikManifest } from '@qwik.dev/core/optimizer';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { generateManifestFromBundles } from '../manifest';
-import { convertManifestToBundleGraph } from './bundle-graph';
+import {
+  ENTRY_ELSEWHERE_MARKER,
+  BASE_GRAPH_SLICE_FILE,
+  getGraphSliceFileName,
+  REST_GRAPH_SLICE_FILE,
+} from '../../../qwik/src/core/shared/utils/graph-slices';
+import {
+  convertManifestToBundleGraph,
+  createBundleGraphSlices,
+  sliceBundleGraph,
+} from './bundle-graph';
 // Frozen sample from an old, smaller preloader-test build; kept as-is so the snapshots stay reviewable.
 // Regenerating (uncomment the writing code in manifest.ts, build, run `pnpm build.client` in
 // e2e/qwik-e2e/apps/preloader-test, move the output) now yields 300+ bundles from the counters.
@@ -146,15 +156,6 @@ describe('convertManifestToBundleGraph', () => {
       -1,
       14,
       'large-file.js', // 14
-      'sym1', // 15
-      -1,
-      5,
-      'sym2', // 18
-      -1,
-      11,
-      'sym3', // 21
-      -1,
-      14,
     ]);
   });
 
@@ -191,7 +192,7 @@ describe('convertManifestToBundleGraph', () => {
       } as Record<string, QwikBundle>,
       mapping: { s_run: 'run.js' },
     } as QwikManifest;
-    expect(convertManifestToBundleGraph(manifest)).toEqual(['core.js', 'run.js', 0, 'run', -1, 1]);
+    expect(convertManifestToBundleGraph(manifest)).toEqual(['core.js', 'run.js', 0]);
   });
 
   test('import cycle through the reduced bundle keeps reachable deps', () => {
@@ -251,8 +252,35 @@ describe('convertManifestToBundleGraph', () => {
       mapping: { sym1: 'widget.js' },
       symbols: {},
     } as unknown as QwikManifest;
-    // widget.js stays reachable only through its symbol
-    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js', 'sym1', -1, 0]);
+    // widget.js stays because it holds a symbol
+    expect(convertManifestToBundleGraph(manifest)).toEqual(['widget.js']);
+  });
+
+  describe('symbol entries', () => {
+    test("leaves symbol hashes out of the client graph: a manifest mapping s_abc123 to a.js gives no 'abc123' entry", () => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'a.js': { size, total, imports: ['core.js'], symbols: ['s_abc123'] },
+          'core.js': { size, total },
+        } as Record<string, QwikBundle>,
+        mapping: { s_abc123: 'a.js' },
+      } as unknown as QwikManifest);
+
+      expect(graph).not.toContain('abc123');
+      expect(graph).toEqual(['a.js', 2, 'core.js']);
+    });
+
+    test('keeps the chunk of a symbol that nothing imports and that imports nothing: leaf.js holding s_leaf stays', () => {
+      const graph = convertManifestToBundleGraph({
+        bundles: {
+          'leaf.js': { size, total, symbols: ['s_leaf'] },
+          'unused.js': { size, total },
+        } as Record<string, QwikBundle>,
+        mapping: { s_leaf: 'leaf.js' },
+      } as unknown as QwikManifest);
+
+      expect(graph).toEqual(['leaf.js']);
+    });
   });
 
   test('adder', () => {
@@ -291,16 +319,7 @@ describe('convertManifestToBundleGraph', () => {
       -1,
       12,
       'large-file.js', // 12
-      'sym1', // 13
-      -1,
-      5,
-      'sym2', // 16
-      -1,
-      9,
-      'sym3', // 19
-      -1,
-      12,
-      'dashboard/', // 22
+      'dashboard/', // 13
       2,
       -1,
       8,
@@ -462,115 +481,175 @@ describe('convertManifestToBundleGraph', () => {
         72,
         "src-vendor-lib-libB.ts.js",
         72,
-        "BjxcCeNQ9ak",
-        -1,
-        40,
-        "eevMxFvmCM8",
-        -1,
-        47,
-        "99K9SAWjPFQ",
-        -1,
-        40,
-        "LopIayqLfMo",
-        -1,
-        17,
-        "VjDx6RO4Kis",
-        -1,
-        31,
-        "HEFxKy9cwuk",
-        -1,
-        40,
-        "6VMZkqoH00Q",
-        -1,
-        5,
-        "9PcKHFjikV0",
-        -1,
-        64,
-        "9fcUDoGM9Wo",
-        -1,
-        17,
-        "SHtFir1Ia94",
-        -1,
-        47,
-        "cH9twROgaEg",
-        -1,
-        14,
-        "dAo05yeFq1I",
-        -1,
-        69,
-        "ds9jIPT1g9s",
-        -1,
-        37,
-        "lTNqDDf58lI",
-        -1,
-        11,
-        "m7u9ARcfDGU",
-        -1,
-        34,
-        "q56DrQcc9VE",
-        -1,
-        23,
-        "vG0UuU4cNCg",
-        -1,
-        40,
-        "vXTAPbOW0Ig",
-        -1,
-        50,
-        "0pasaG6nmEA",
-        -1,
-        37,
-        "BMutFDNOKhc",
-        -1,
-        17,
-        "Iyy38y0K3Hw",
-        -1,
-        40,
-        "MOLFIZOhXmE",
-        -1,
-        47,
-        "WOcPLNnm2is",
-        -1,
-        34,
-        "3mjmVvTlJqo",
-        -1,
-        29,
-        "5DbAsQLGGo4",
-        -1,
-        8,
-        "Nhj4Mq4ilm8",
-        -1,
-        26,
-        "rufUrhffR5k",
-        -1,
-        20,
-        "0xCNPioszTk",
-        -1,
-        11,
-        "1F0Ft5Y9bOI",
-        -1,
-        5,
-        "ANY7TPAnAd8",
-        -1,
-        50,
-        "BdwdOv10pp0",
-        -1,
-        17,
-        "YCi2vDzuhns",
-        -1,
-        50,
-        "dNtHVLGwESE",
-        -1,
-        14,
-        "ep3t0fF0SDA",
-        -1,
-        40,
-        "lWJp5Z4VtFs",
-        -1,
-        11,
-        "s3XioIi2Huw",
-        -1,
-        17,
       ]
     `);
+  });
+});
+
+const size = 0;
+const total = 0;
+
+/** Each name of a serialized graph, with the names its entry points at. */
+const entriesOf = (graph: (string | number)[]) => {
+  const entries: Record<string, string[]> = {};
+  let i = 0;
+  while (i < graph.length) {
+    const name = graph[i++] as string;
+    const deps: string[] = [];
+    while (typeof graph[i] === 'number') {
+      const dep = graph[i++] as number;
+      if (dep >= 0) {
+        deps.push(graph[dep] as string);
+      }
+    }
+    entries[name] = deps;
+  }
+  return entries;
+};
+
+const graphOfRoutes = (extraRoutes: Record<string, string> = {}) => {
+  const bundles: Record<string, QwikBundle> = {
+    'root.js': { size, total, dynamicImports: ['app.js'], qrlImports: ['app.js'] },
+    'app.js': { size, total, imports: ['core.js'] },
+    'core.js': { size, total },
+    'about.js': {
+      size,
+      total,
+      imports: ['shared.js'],
+      dynamicImports: ['click.js', 'lazy.js'],
+      qrlImports: ['click.js'],
+    },
+    'shared.js': { size, total },
+    'click.js': { size, total, imports: ['shared.js'], symbols: ['s_click'] },
+    // only reached by a user import()
+    'lazy.js': { size, total, imports: ['lazy-import.js'], symbols: ['s_lazy'] },
+    'lazy-import.js': { size, total },
+    'contact.js': { size, total, imports: ['core.js'] },
+  };
+  const routes: Record<string, { dynamicImports: string[] }> = {
+    'about/': { dynamicImports: ['about.js'] },
+    'contact/': { dynamicImports: ['contact.js'] },
+    Layout: { dynamicImports: ['shared.js'] },
+  };
+  for (const [route, bundle] of Object.entries(extraRoutes)) {
+    bundles[bundle] = { size, total, imports: ['shared.js'] };
+    routes[route] = { dynamicImports: [bundle] };
+  }
+  return convertManifestToBundleGraph(
+    {
+      bundles,
+      mapping: { s_click: 'click.js', s_lazy: 'lazy.js' },
+      symbols: { s_click: { ctxKind: 'eventHandler', ctxName: 'onClick$' } },
+      core: 'core.js',
+    } as unknown as QwikManifest,
+    new Set([() => routes])
+  );
+};
+
+describe('sliceBundleGraph', () => {
+  test("keeps what a name reaches through static and QRL edges: slicing 'about/' keeps about.js, its import shared.js and its QRL target click.js", () => {
+    const slice = sliceBundleGraph(graphOfRoutes(), ['about/']);
+
+    expect(Object.keys(entriesOf(slice)).sort()).toEqual([
+      'about.js',
+      'about/',
+      'click.js',
+      'shared.js',
+    ]);
+  });
+
+  test("resolves every dependency inside the slice: each index in the slice of 'about/' points at a name in that slice", () => {
+    const slice = sliceBundleGraph(graphOfRoutes(), ['about/']);
+    const indices = slice.filter((item): item is number => typeof item === 'number' && item >= 0);
+
+    expect(indices.every((index) => typeof slice[index] === 'string')).toBe(true);
+    expect(entriesOf(slice)['about.js']).toEqual(['shared.js', 'click.js']);
+  });
+
+  test("leaves out what a name can't reach: slicing 'about/' drops contact.js and lazy.js", () => {
+    const slice = sliceBundleGraph(graphOfRoutes(), ['about/']);
+
+    expect(slice).not.toContain('contact.js');
+    expect(slice).not.toContain('lazy.js');
+  });
+
+  test("keeps a chunk's kind: click.js, which holds a handler, stays a handler chunk in the slice", () => {
+    const graph = graphOfRoutes();
+    const slice = sliceBundleGraph(graph, ['about/']);
+
+    expect(slice[slice.indexOf('click.js') + 1]).toBe(graph[graph.indexOf('click.js') + 1]);
+    expect(slice[slice.indexOf('click.js') + 1]).toBe(-2);
+  });
+
+  test("leaves a route's slice unchanged when a route is added: 'about/' sliced before and after adding 'blog/' gives the same array", () => {
+    const before = sliceBundleGraph(graphOfRoutes(), ['about/']);
+    const after = sliceBundleGraph(graphOfRoutes({ 'blog/': 'blog.js' }), ['about/']);
+
+    expect(after).toEqual(before);
+  });
+});
+
+describe('createBundleGraphSlices', () => {
+  test('holds every graph name in some slice: base, the layout, the routes and rest together hold every entry', () => {
+    const graph = graphOfRoutes();
+    const slices = createBundleGraphSlices(graph, ['root.js']);
+    const sliced = new Set(Object.values(slices).flatMap((slice) => Object.keys(entriesOf(slice))));
+
+    expect([...sliced].sort()).toEqual(Object.keys(entriesOf(graph)).sort());
+  });
+
+  test("gives each route and layout key its own slice: 'about/', 'contact/' and 'Layout' each get a file, besides base and rest", () => {
+    const slices = createBundleGraphSlices(graphOfRoutes(), ['root.js']);
+
+    expect(Object.keys(slices).sort()).toEqual(
+      [
+        BASE_GRAPH_SLICE_FILE,
+        REST_GRAPH_SLICE_FILE,
+        getGraphSliceFileName('about/'),
+        getGraphSliceFileName('contact/'),
+        getGraphSliceFileName('Layout'),
+      ].sort()
+    );
+  });
+
+  test('puts what the client entry reaches in the base slice: root.js and its QRL target app.js, with core, are in base', () => {
+    const slices = createBundleGraphSlices(graphOfRoutes(), ['root.js']);
+
+    expect(Object.keys(entriesOf(slices[BASE_GRAPH_SLICE_FILE])).sort()).toEqual([
+      'app.js',
+      'core.js',
+      'root.js',
+    ]);
+  });
+
+  test("leaves out of a route's slice what the base slice holds: contact/'s slice keeps contact.js and names core.js only as the base slice's", () => {
+    const slices = createBundleGraphSlices(graphOfRoutes(), ['root.js']);
+
+    expect(slices[getGraphSliceFileName('contact/')]).toEqual([
+      'core.js',
+      ENTRY_ELSEWHERE_MARKER,
+      'contact.js',
+      0,
+      'contact/',
+      -1,
+      2,
+    ]);
+  });
+
+  test("keeps a whole route's slice when the base slice holds none of it: about/'s slice keeps about.js, shared.js and click.js", () => {
+    const slices = createBundleGraphSlices(graphOfRoutes(), ['root.js']);
+
+    expect(slices[getGraphSliceFileName('about/')]).toEqual(
+      sliceBundleGraph(graphOfRoutes(), ['about/'])
+    );
+  });
+
+  test('puts code only a user import() reaches in the rest slice: lazy.js, which about.js imports with import(), is in rest with its import', () => {
+    const slices = createBundleGraphSlices(graphOfRoutes(), ['root.js']);
+
+    expect(Object.keys(entriesOf(slices[REST_GRAPH_SLICE_FILE])).sort()).toEqual([
+      'lazy-import.js',
+      'lazy.js',
+    ]);
   });
 });

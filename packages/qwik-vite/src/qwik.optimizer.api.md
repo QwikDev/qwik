@@ -202,6 +202,10 @@ export interface QwikManifest {
     };
     bundleGraph?: QwikBundleGraph;
     bundleGraphAsset?: string;
+    bundleGraphSlices?: {
+        folder: string;
+        baseRoots: string[];
+    };
     bundles: {
         [fileName: string]: QwikBundle;
     };
@@ -294,6 +298,7 @@ export type QwikVitePlugin = P<QwikVitePluginApi> & {
 
 // @public (undocumented)
 export interface QwikVitePluginApi {
+    enableBundleGraphSlices: () => void;
     // (undocumented)
     getClientOutDir: () => string | null;
     // (undocumented)
@@ -374,7 +379,7 @@ export interface SegmentEntryStrategy {
 }
 
 // @public
-export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'mapping' | 'preloader' | 'qwikLoader' | 'core' | 'eagerBundles'>;
+export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'bundleGraphSlices' | 'mapping' | 'preloader' | 'qwikLoader' | 'core' | 'eagerBundles'>;
 
 // @public (undocumented)
 export interface SingleEntryStrategy {

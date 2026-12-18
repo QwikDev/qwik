@@ -1,3 +1,4 @@
+import { createContext, runInContext } from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import {
   DEVTOOLS_MESSAGES,
@@ -37,6 +38,45 @@ function createMiddleware() {
 }
 
 describe('ssrPerfMiddleware', () => {
+  test('an SSR response with both scripts preserves renders, preloads and the VNode bridge', () => {
+    const html = injectSsrDevtoolsIntoHtml(
+      '<html><head></head></html>',
+      {
+        __QWIK_SSR_PERF__: [{ component: 'Cart', phase: 'ssr', duration: 2 }],
+        __QWIK_SSR_PRELOADS__: [{ href: '/src/cart.js', phase: 'ssr' }],
+      },
+      '/'
+    );
+    const window = { dispatchEvent: () => true } as Record<string, any>;
+    const context = createContext({ window, CustomEvent: class {} });
+    for (const match of html.matchAll(/<script>([\s\S]+?)<\/script>/g)) {
+      runInContext(match[1], context);
+    }
+    const state = window[QWIK_DEVTOOLS_GLOBAL.key];
+    expect(state.perf.ssr[0].component).toBe('Cart');
+    expect(state[QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads][0].href).toBe('/src/cart.js');
+    expect(html).toContain(QWIK_VNODE_PROTOCOL.bridgeVirtualModuleId);
+  });
+  test('prevents SSR entries from closing the injected script element', () => {
+    const name = '</script><script>unexpected()</script>';
+    const html = injectSsrDevtoolsIntoHtml(
+      '<head></head>',
+      {
+        __QWIK_SSR_PERF__: [{ component: name, phase: 'ssr' }],
+        __QWIK_SSR_PRELOADS__: [{ href: name, phase: 'ssr' }],
+      },
+      '/'
+    );
+    expect(html).not.toContain(name);
+    const window = { dispatchEvent: () => true } as Record<string, any>;
+    const context = createContext({ window, CustomEvent: class {} });
+    for (const match of html.matchAll(/<script>([\s\S]+?)<\/script>/g)) {
+      runInContext(match[1], context);
+    }
+    const state = window[QWIK_DEVTOOLS_GLOBAL.key];
+    expect(state.perf.ssr[0].component).toBe(name);
+    expect(state[QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads][0].href).toBe(name);
+  });
   test('uses the Vite base for the application VNode bridge', () => {
     const html = '<html><head></head><body></body></html>';
     expect(injectSsrDevtoolsIntoHtml(html, {}, '/docs/', '/docs/')).toContain(

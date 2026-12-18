@@ -24,7 +24,7 @@ export const HookDetailsPanel = component$<HookDetailsPanelProps>(({ component, 
         <div class="min-w-0">
           <div class="truncate text-base font-semibold">{component.componentName} Hook Details</div>
           <div class="text-muted-foreground mt-1 text-xs">
-            Total: {formatMs(component.totalTime)} • {component.calls} calls
+            {formatMs(component.totalTime)} across {component.calls} renders
           </div>
         </div>
         <button

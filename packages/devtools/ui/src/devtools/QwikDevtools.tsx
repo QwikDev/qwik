@@ -13,7 +13,6 @@ import { CommandPalette } from './CommandPalette';
 import { loadVisibleTabIds } from './sidebar-tabs';
 import { isExcludedPathname, normalizeExcludePathnames } from '../../../kit/src/overlay-paths';
 import { initializePageCollection } from './QwikDevtoolsCollector';
-import { initializeAppBase } from './app-base';
 
 interface QwikDevtoolsProps {
   excludePathnames?: string[];
@@ -33,9 +32,6 @@ export const QwikDevtools = component$<QwikDevtoolsProps>((props) => {
       }
 
       shouldRender.value = true;
-      if (props.appBase) {
-        initializeAppBase(props.appBase, location.origin);
-      }
 
       // Restore the customized sidebar order/visibility (Vite overlay only).
       if (state.runtimeMode !== 'browser-extension') {
@@ -45,7 +41,7 @@ export const QwikDevtools = component$<QwikDevtoolsProps>((props) => {
         }
       }
 
-      initializePageCollection(excludePathnames);
+      initializePageCollection(excludePathnames, props.appBase);
       await loadDevtoolsData(state);
     },
     { strategy: 'document-ready' }

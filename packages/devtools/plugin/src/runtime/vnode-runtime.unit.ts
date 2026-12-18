@@ -1,5 +1,6 @@
 import {
   DEVTOOLS_MESSAGES,
+  QRL_COMPONENT_SUFFIX,
   QWIK_DEVTOOLS_GLOBAL,
   QWIK_VNODE_PROTOCOL,
 } from '@qwik.dev/devtools/kit';
@@ -20,6 +21,7 @@ import {
 
 const OPTIONS: VNodeRuntimeOptions = {
   chunkKey: QWIK_VNODE_PROTOCOL.qrl.chunk,
+  componentSuffix: QRL_COMPONENT_SUFFIX,
   componentTreeUpdateType: DEVTOOLS_MESSAGES.types.componentTreeUpdate,
   devtoolsGlobalKey: QWIK_DEVTOOLS_GLOBAL.key,
   hookKey: QWIK_DEVTOOLS_GLOBAL.props.hook,

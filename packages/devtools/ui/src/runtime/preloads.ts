@@ -2,17 +2,21 @@ import {
   getOrCreateQwikDevtoolsGlobal,
   getQwikDevtoolsGlobal,
   DEVTOOLS_MESSAGES,
+  QRL_COMPONENT_MARKER,
   QWIK_DEVTOOLS_GLOBAL,
   type QwikPreloadEntryRemembered,
   type QwikPreloadLoadMatchQuality,
   type QwikPreloadMatchMode,
   type QwikPreloadOriginKind,
   type QwikPreloadPhase,
-  type QwikPreloadQrlRequestRemembered,
+  type QwikPreloadQrlRequestRemembered as QrlRequest,
   type QwikSsrPreloadSnapshotRemembered,
   type QwikPreloadStatus,
   type QwikPreloadStoreRemembered,
 } from '@qwik.dev/devtools/kit';
+
+import { getAppBase } from '../devtools/app-base';
+import { createModuleTimings } from './module-timings';
 
 type MutablePreloadStore = QwikPreloadStoreRemembered & {
   _id?: number;
@@ -21,14 +25,13 @@ type MutablePreloadStore = QwikPreloadStoreRemembered & {
   _byId?: Record<number, QwikPreloadEntryRemembered>;
 };
 
-type MutableQrlRequest = QwikPreloadQrlRequestRemembered & {
-  matchedEntryId?: number;
-};
-
 const DYNAMIC_IMPORT_RE = /(https?:\/\/[^\s)'"`]+\.m?js[^\s)'"`]*)/i;
 const NODE_MODULES_RE = /(?:^|\/)node_modules(?:\/|$)/i;
 const VIRTUAL_MODULE_RE = /(?:^|[/?#])(virtual:|@id\/|__x00__|__virtual__)/i;
-const GENERATED_MODULE_RE = /(?:^|[/?#])(qrl:|__generated__|_component_)/i;
+const GENERATED_MODULE_RE = new RegExp(
+  `(?:^|[/?#])(qrl:|__generated__|${QRL_COMPONENT_MARKER})`,
+  'i'
+);
 const VITE_PLUGIN_INJECTED_RE =
   /(?:@devtools\/(?:ui|plugin)|@qwik\.dev\/devtools\/ui|virtual-qwik-devtools\.ts|virtual:qwik-component-proxy|\/packages\/(?:ui|plugin)\/(?:src|lib)\/)/i;
 const QRL_MATCH_WINDOW_MS = 1500;
@@ -207,6 +210,9 @@ const createStore = (): MutablePreloadStore => {
     _byId: {},
   };
 
+  Object.defineProperty(store, 'moduleTimings', {
+    value: createModuleTimings(window.location.origin, getAppBase(), now),
+  });
   devtoolsGlobal[QWIK_DEVTOOLS_GLOBAL.props.preloads] = store;
   return store;
 };
@@ -400,14 +406,14 @@ const isScriptLikeEntry = (entry: QwikPreloadEntryRemembered) =>
   entry.rel === 'dynamic-import' ||
   entry.as === 'script';
 
-const timeDistance = (entry: QwikPreloadEntryRemembered, request: MutableQrlRequest) => {
+const timeDistance = (entry: QwikPreloadEntryRemembered, request: QrlRequest) => {
   const anchor = entry.requestedAt ?? entry.completedAt ?? entry.discoveredAt;
   return Math.abs(anchor - request.requestedAt);
 };
 
 export function findBestQrlRequestMatch(
   entries: QwikPreloadEntryRemembered[],
-  request: Pick<MutableQrlRequest, 'normalizedHref' | 'phase' | 'requestedAt' | 'symbol'>
+  request: Pick<QrlRequest, 'normalizedHref' | 'phase' | 'requestedAt' | 'symbol'>
 ): {
   entryId?: number;
   matchedBy: QwikPreloadMatchMode;
@@ -457,7 +463,7 @@ export function findBestQrlRequestMatch(
       continue;
     }
 
-    const distance = timeDistance(entry, request as MutableQrlRequest);
+    const distance = timeDistance(entry, request);
     const entryCompletedAt = entry.completedAt ?? entry.requestedAt ?? entry.discoveredAt;
     if (entryCompletedAt + 50 < request.requestedAt) {
       continue;
@@ -483,7 +489,7 @@ export function findBestQrlRequestMatch(
 
 const updateLoadDurationFromRequest = (
   entry: QwikPreloadEntryRemembered,
-  request: MutableQrlRequest,
+  request: QrlRequest,
   eventCompletedAt?: number
 ) => {
   const completion =
@@ -497,7 +503,7 @@ const updateLoadDurationFromRequest = (
 
 const applyRequestToEntry = (
   entry: QwikPreloadEntryRemembered,
-  request: MutableQrlRequest,
+  request: QrlRequest,
   matchedBy: QwikPreloadMatchMode,
   loadMatchQuality: QwikPreloadLoadMatchQuality,
   eventCompletedAt?: number
@@ -523,7 +529,7 @@ const applyRequestToEntry = (
 
 const tryMatchRequest = (
   store: MutablePreloadStore,
-  request: MutableQrlRequest,
+  request: QrlRequest,
   eventCompletedAt?: number
 ) => {
   const match = findBestQrlRequestMatch(store.entries, request);
@@ -550,7 +556,7 @@ const tryMatchPendingRequestsForEntry = (
   }
 
   for (let i = store.qrlRequests.length - 1; i >= 0; i--) {
-    const request = store.qrlRequests[i] as MutableQrlRequest;
+    const request = store.qrlRequests[i];
     if (request.matchedEntryId) {
       continue;
     }
@@ -661,7 +667,7 @@ const shouldCreateFromResourceTiming = (entry: PerformanceResourceTiming) => {
     resourceType === 'script' ||
     entry.initiatorType === 'script' ||
     entry.initiatorType === 'link' ||
-    href.includes('_component_') ||
+    href.includes(QRL_COMPONENT_MARKER) ||
     href.includes('/build/q-')
   );
 };
@@ -671,6 +677,7 @@ const applyResourceTiming = (store: MutablePreloadStore, resourceEntry: Performa
     return;
   }
   const timing = resourceEntry as PerformanceResourceTiming;
+  store.moduleTimings?.add(timing);
   const normalizedHref = normalizeHref(timing.name || '');
 
   let entry = findMostRecentEntry(store, normalizedHref, 'csr');
@@ -935,10 +942,7 @@ export function ensurePreloadRuntime() {
     attributeFilter: ['rel', 'href', 'as'],
   });
 
-  if (typeof performance !== 'undefined' && performance.getEntriesByType) {
-    performance.getEntriesByType('resource').forEach((entry) => applyResourceTiming(store, entry));
-  }
-
+  let buffered = false;
   if (typeof PerformanceObserver !== 'undefined') {
     const perfObserver = new PerformanceObserver((list) => {
       list.getEntries().forEach((entry) => applyResourceTiming(store, entry));
@@ -946,6 +950,7 @@ export function ensurePreloadRuntime() {
 
     try {
       perfObserver.observe({ type: 'resource', buffered: true });
+      buffered = true;
     } catch {
       try {
         perfObserver.observe({ entryTypes: ['resource'] });
@@ -955,13 +960,18 @@ export function ensurePreloadRuntime() {
     }
   }
 
+  // The buffered observer already replays resources fetched before the collector mounted.
+  if (!buffered && typeof performance !== 'undefined' && performance.getEntriesByType) {
+    performance.getEntriesByType('resource').forEach((entry) => applyResourceTiming(store, entry));
+  }
+
   document.addEventListener('qsymbol', (event) => {
     const detail = event instanceof CustomEvent ? (event.detail as Record<string, any>) : {};
     const href = detail.href ? toAbsoluteHref(detail.href) : undefined;
     const normalizedHref = href ? normalizeHref(href) : undefined;
     const originKind = inferOriginKind(href, 'qrl-correlation');
     const phase = inferPhase(detail, 'csr');
-    const request: MutableQrlRequest = {
+    const request: QrlRequest = {
       symbol: detail.symbol || 'unknown',
       href,
       normalizedHref,
@@ -998,7 +1008,7 @@ export function ensurePreloadRuntime() {
           ? String(detail.error)
           : 'Failed to load QRL';
     const phase = inferPhase(detail, 'csr');
-    const request: MutableQrlRequest = {
+    const request: QrlRequest = {
       symbol: detail.symbol || 'unknown',
       href,
       normalizedHref,

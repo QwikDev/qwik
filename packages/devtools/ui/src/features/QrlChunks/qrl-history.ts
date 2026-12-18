@@ -1,4 +1,4 @@
-import { QRL_COMPONENT_CONTEXT } from '@qwik.dev/devtools/kit';
+import { moduleTimingKey, QRL_COMPONENT_CONTEXT } from '@qwik.dev/devtools/kit';
 import type {
   DevQrlSegment,
   QwikModuleTiming,
@@ -97,6 +97,7 @@ function sameOwners(current: Owners, next: Owners) {
         row.symbol === other.symbol &&
         row.source === other.source &&
         row.context === other.context &&
+        row.resourceKey === other.resourceKey &&
         row.timingUnavailable === other.timingUnavailable &&
         (row.version ?? 0) === (other.version ?? 0)
       );
@@ -120,6 +121,7 @@ export function createHistoryIndex(
 ) {
   const rows = new Map<string, TimingSummary>();
   const modules = new Map<string, TimingEvent[]>();
+  const byResource = new Map<string, Owners>();
   const byModule = new Map<string, Owners>();
   const observations = new Map<string, Observation[]>();
   const counts = new Map<string, number>();
@@ -205,7 +207,7 @@ export function createHistoryIndex(
   }
 
   function resourceOwners(entry: Pick<QwikModuleTiming, 'chunk' | 'version'>) {
-    const group = byModule.get(entry.chunk);
+    const group = byResource.get(entry.chunk);
     if (!group || !Number.isSafeInteger(entry.version) || entry.version < 0) {
       return;
     }
@@ -237,9 +239,10 @@ export function createHistoryIndex(
       transferSize: entry.transferSize,
     };
     revision++;
-    const requests = modules.get(entry.chunk) ?? [];
+    const chunk = owners[0].chunk;
+    const requests = modules.get(chunk) ?? [];
     insert(requests, event);
-    modules.set(entry.chunk, requests);
+    modules.set(chunk, requests);
     if (owners.length === 1) {
       const summary = rows.get(historyKey(owners[0]))!;
       insert(summary.events, event);
@@ -294,6 +297,7 @@ export function createHistoryIndex(
         continue;
       }
       revision++;
+      byResource.delete(current.segments[0].resourceKey ?? moduleTimingKey(chunk));
       byModule.delete(chunk);
       modules.delete(chunk);
       for (const row of current.segments) {
@@ -306,6 +310,8 @@ export function createHistoryIndex(
     // Only added and changed modules need to replay their page observations.
     for (const [chunk, group] of next) {
       revision++;
+      const resourceKey = group.segments[0].resourceKey ?? moduleTimingKey(chunk);
+      byResource.set(resourceKey, group);
       byModule.set(chunk, group);
       for (const row of group.segments) {
         rows.set(historyKey(row), {
@@ -315,11 +321,14 @@ export function createHistoryIndex(
         });
         updateServerRender(row, true);
       }
-      for (const [version, duration] of timings?.previous.get(chunk) ?? []) {
-        if (resourceOwners({ chunk, version })?.length === 1) {
+      for (const [version, duration] of timings?.previous.get(resourceKey) ?? []) {
+        if (resourceOwners({ chunk: resourceKey, version })?.length === 1) {
           const summary = rows.get(historyKey(group.segments[0]))!;
           summary.download = (summary.download ?? 0) + duration;
         }
+      }
+      for (const observation of observations.get(resourceKey) ?? []) {
+        apply(observation);
       }
       for (const observation of observations.get(chunk) ?? []) {
         apply(observation);

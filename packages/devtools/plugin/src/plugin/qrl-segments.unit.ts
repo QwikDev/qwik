@@ -1,3 +1,5 @@
+import { createModuleTimings } from '../../../ui/src/runtime/module-timings';
+import { createHistoryIndex, historyKey } from '../../../ui/src/features/QrlChunks/qrl-history';
 import { mkdtemp, realpath, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -337,6 +339,30 @@ test('shows sibling components in the graph without a workspace manifest', () =>
     { source: '../packages/ui/src/button.tsx', symbol, version: 42 },
   ]);
 
+  const sibling = index.snapshot()!.rows[0];
+  const log = createModuleTimings('https://app.test', '/shop/', () => 0);
+  for (const path of [
+    chunk,
+    '@fs' + chunk,
+    '@fs' + chunk.replace('/ui/', '/other/'),
+    '@fs' + chunk.replace('/ui/', '/node_modules/'),
+  ]) {
+    log.add({
+      name: 'https://app.test/shop/' + path.replace(/^\//, '') + '?t=43',
+      initiatorType: 'script',
+      startTime: 1,
+      responseEnd: 9,
+    } as PerformanceResourceTiming);
+  }
+  const history = createHistoryIndex([]);
+  history.update([], log.entries);
+  history.reconcile([sibling]);
+  const view = history.update([], log.entries);
+  expect(view.modules.get(sibling.chunk)).toHaveLength(2);
+  expect(view.rows.get(historyKey(sibling))?.download).toBe(16);
+  expect(log.entries).toHaveLength(3);
+  expect(JSON.stringify([log.entries, sibling])).not.toContain('/workspace/');
+
   const transform = statisticsPlugin(index).transform;
   if (typeof transform !== 'function') {
     throw new Error('missing transform');
@@ -351,6 +377,7 @@ test('shows sibling components in the graph without a workspace manifest', () =>
   expect(client.code).toContain('"../packages/ui/src/button.tsx_Button_component_abc.js"');
   expect(server.code).toContain('"../packages/ui/src/button.tsx", 42)');
   for (const excluded of [
+    '/workspace/shared/server/button.tsx',
     '/other/packages/ui/src/nested/server/button.tsx',
     '/workspace/not-app/node_modules/ui/src/button.tsx',
     '/workspace/packages/ui/src/server/button.tsx',

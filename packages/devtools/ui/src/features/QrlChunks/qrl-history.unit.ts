@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { MAX_TIMING_ENTRIES } from '@qwik.dev/devtools/kit';
+import { moduleTimingKey, MAX_TIMING_ENTRIES } from '@qwik.dev/devtools/kit';
 import type { DevQrlSegment, QwikPerfEntryRemembered } from '@qwik.dev/devtools/kit';
 import { createModuleTimings } from '../../runtime/module-timings';
 import { historyPage, createHistoryIndex, historyKey, syncSession } from './qrl-history';
@@ -40,7 +40,7 @@ test('preserves resources per occurrence, strips app base and query, rejects unr
   log.add(resource(0, 'https://app.test/shop-other/' + row.chunk));
   expect(log.entries).toHaveLength(2);
   expect(log.entries[0]).toMatchObject({
-    chunk: row.chunk,
+    chunk: moduleTimingKey(row.chunk),
     start: 0,
     wait: 5,
     receive: 3,
@@ -249,9 +249,9 @@ test('replays only changed modules after an HMR snapshot, including calls receiv
     { ...call(3, 7, 5), version: 42 },
   ];
   const resources = [
-    { chunk: stable.chunk, version: 0, start: 0, duration: 1 },
-    { chunk: row.chunk, version: 0, start: 0, duration: 2 },
-    { chunk: row.chunk, version: 42, start: 3, duration: 3 },
+    { chunk: moduleTimingKey(stable.chunk), version: 0, start: 0, duration: 1 },
+    { chunk: moduleTimingKey(row.chunk), version: 0, start: 0, duration: 2 },
+    { chunk: moduleTimingKey(row.chunk), version: 42, start: 3, duration: 3 },
   ];
   const initial = history.update(calls, resources);
   const summary = initial.rows.get(historyKey(stable));
@@ -288,7 +288,7 @@ test('replays only changed modules after an HMR snapshot, including calls receiv
 test('reassigns shared downloads without double counting evicted history or later calls', () => {
   const log = createModuleTimings('https://app.test', '/shop/', () => 0);
   log.offset = 2;
-  log.previous.set(row.chunk, new Map([[0, 12]]));
+  log.previous.set(moduleTimingKey(row.chunk), new Map([[0, 12]]));
   log.add(resource(0));
   const calls = [call(2, 9, 2)];
   const history = createHistoryIndex([], undefined, undefined, log);
@@ -317,7 +317,10 @@ test('reconciles ambiguous server ownership and confirmed bare module versions',
   const history = createHistoryIndex([component], bareModules, [
     { ...call(1, 0, 9), phase: 'ssr', version: 42, viteId: 'cart.tsx_add' },
   ]);
-  const view = history.update([], [{ chunk: row.chunk, version: 0, start: 0, duration: 5 }]);
+  const view = history.update(
+    [],
+    [{ chunk: moduleTimingKey(row.chunk), version: 0, start: 0, duration: 5 }]
+  );
   const key = historyKey(component);
   expect(view.rows.get(key)?.serverRender).toBe(9);
   expect(view.rows.get(key)?.download).toBeUndefined();

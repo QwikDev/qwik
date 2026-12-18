@@ -2,7 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import type { QwikVitePluginApi, SegmentAnalysis } from '@qwik.dev/core/optimizer';
-import { DEVTOOLS_MESSAGES, type DevQrlSegment, type DevQrlSnapshot } from '@qwik.dev/devtools/kit';
+import {
+  moduleTimingKey,
+  DEVTOOLS_MESSAGES,
+  type DevQrlSegment,
+  type DevQrlSnapshot,
+} from '@qwik.dev/devtools/kit';
 import type { Plugin } from 'vite';
 import { shouldTransformStatisticsSource } from './statistics/sourceTransforms';
 
@@ -65,7 +70,7 @@ export function createQrlSegments() {
     ) {
       return;
     }
-    if (outsideProject && /(^|\/)src\/(?:.*\/)?server\//.test(file)) {
+    if (outsideProject && /(^|\/)server\//.test(file)) {
       return;
     }
     return file;
@@ -118,12 +123,14 @@ export function createQrlSegments() {
     }
     const moduleId = posix.join(posix.dirname(id), filename);
     const version = sourceVersion(id);
+    const chunk = posix.relative(root, moduleId);
     batch.rows.set(moduleId, {
       source: posix.relative(root, id),
       symbol: segment.name,
       ...(version && { version }),
       context: segment.ctxName,
-      chunk: posix.relative(root, moduleId),
+      chunk,
+      ...(chunk.startsWith('../') && { resourceKey: moduleTimingKey(moduleId) }),
     });
   }
 

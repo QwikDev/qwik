@@ -1,4 +1,8 @@
-import { MAX_TIMING_ENTRIES, type QwikModuleTimings } from '@qwik.dev/devtools/kit';
+import {
+  moduleTimingKey,
+  MAX_TIMING_ENTRIES,
+  type QwikModuleTimings,
+} from '@qwik.dev/devtools/kit';
 
 /** Retain each resource occurrence, never the full URL or a guessed QRL request. */
 export function createModuleTimings(
@@ -34,7 +38,9 @@ export function createModuleTimings(
       }
       try {
         const url = new URL(name);
-        const chunk = decodeURIComponent(url.pathname.slice(base.length));
+        const path = decodeURIComponent(url.pathname.slice(base.length));
+        const filesystem = path.startsWith('@fs/');
+        const chunk = filesystem ? path.slice(4) : path;
         if (
           !url.pathname.startsWith(base) ||
           !/\.[cm]?[jt]sx?$/i.test(chunk) ||
@@ -57,7 +63,7 @@ export function createModuleTimings(
           }
         }
         entries.push({
-          chunk,
+          chunk: moduleTimingKey(chunk),
           version: Number(url.searchParams.get('t')) || 0,
           start: startTime,
           duration: responseEnd - startTime,

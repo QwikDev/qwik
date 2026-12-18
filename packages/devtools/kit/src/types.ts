@@ -97,6 +97,7 @@ export interface QrlChunk extends QrlRow {
 }
 
 export interface DevQrlSegment extends QrlRow {
+  resourceKey?: string;
   /** True when this export cannot be safely instrumented. */
   timingUnavailable?: boolean;
   version?: number;

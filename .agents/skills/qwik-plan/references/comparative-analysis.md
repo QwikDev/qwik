@@ -11,6 +11,10 @@ total.
 A dimension can end with no option left, when each one fails a decisive use case. That is a valid
 result: report it as it is. Never lower a weight or raise a score to get a winner.
 
+Write what the design is: leave out the options and use cases that were dropped, and how the
+analysis reached its picks. Name the exact thing each sentence is about: when two kinds behave
+differently, say which one.
+
 ## IDs
 
 | ID      | Names                    |
@@ -31,7 +35,8 @@ Lay the analysis out in this order. Leave out Given or Out of scope when it has 
 ## Given
 
 One bullet per rule the use cases rely on and this analysis doesn't decide, with the doc that
-decides it.
+decides it. Keep each to one line: point to that doc, don't retell it, and leave out a rule no use
+case relies on. A report the scores rely on, such as a dev warning, is listed here too.
 
 ## Out of scope
 
@@ -45,16 +50,22 @@ Then one table per dimension. Bold the winner; when every option is out, bold no
 
 **D1 — <the choice>**
 
-| UC                                        | Weight        | a — <Option> | b — <Option> |
-| ----------------------------------------- | ------------- | ------------ | ------------ |
-| D1.1 — <what must hold, in product words> | ×3 (decisive) | 1            | 0 ✗          |
-| D1.2 — <…>                                | ×2            | 0            | 1            |
-| **Weighted**                              |               | **3**        | 2, ✗ D1.1    |
+| UC                                             | Weight        | a — <Option> | b — <Option> |
+| ---------------------------------------------- | ------------- | ------------ | ------------ |
+| D1.1 — <what must hold, in its reader's words> | ×3 (decisive) | 1            | 0 ✗          |
+| D1.2 — <…>                                     | ×2            | 0            | 1            |
+| **Weighted**                                   |               | **3**        | 2, ✗ D1.1    |
 
 ## Dimensions
 
 Per dimension, under **D1 — <the choice>**, one bullet per option: its letter and name, as in
 **a — Inline script**, one sentence on how it behaves, and a one-line code example.
+
+- A dimension asks one question. Split one whose options answer two, and merge two that ask the
+  same one.
+- A choice that Given or another doc already settles is not a dimension.
+- An option sits in one dimension only. Two options that would score the same on every use case
+  are one option.
 
 ## Use cases
 
@@ -62,7 +73,7 @@ Grouped by dimension, under `### D1 — <the choice> — <Option> vs <Option>`. 
 
 #### D1.1 — <title> — **DECISIVE** (or ×2, ×1)
 
-<minimal code example, when one applies>
+<code example, when one applies>
 
 ✅ **<options that score 1>** — what happens.
 
@@ -75,6 +86,33 @@ Grouped by dimension, under `### D1 — <the choice> — <Option> vs <Option>`. 
 | 1            | 0.5          | 0            |
 
 **Eliminated: <options>.** (decisive use cases only)
+
+A use case is an outcome someone wants, and it holds whichever option is picked:
+
+- Title it in its reader's words: product words for an end user's outcome, the codebase's words for
+  a developer's or an agent's. Keep that goal when you reword the title.
+- Never title it with one option's rule: that rules the others out by definition.
+- Merge two use cases that test the same thing, and give each case its own snippet under a one-line
+  intro.
+- Keep a use case every option passes: it verifies the design.
+- Leave the upgrade path out. How existing code moves to the design belongs to the plan of the
+  change, not to the analysis.
+
+Its code example is what a developer would really write:
+
+- Write it in full: every function the outcome depends on.
+- Give every option the same level of detail. Work hidden behind a helper makes an option look
+  cheaper than it is.
+
+Score each option on its own terms:
+
+- Score what the option's own rule does, with the code its users would write. What the rule
+  documents is expected, not a failure.
+- A snippet written another option's way tests nothing, and code a user shouldn't have to write
+  doesn't make an option pass.
+- Score against the other dimensions' picks. When a score holds only under another dimension's
+  option, name that option in the line.
+- A mistake the tooling reports to the developer scores 0.5, not 0.
 
 ## Decision
 

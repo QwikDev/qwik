@@ -37,11 +37,11 @@ describe('discoveryDirectory', () => {
   const src = join(app, 'src');
   afterAll(() => rmSync(app, { recursive: true }));
 
-  test('reads the project root when no directory has a running dev server', () => {
-    expect(discoveryDirectory([src, app])).toBe(cache(app));
+  test('reads the given directory when no directory has a running dev server', () => {
+    expect(discoveryDirectory([src, app])).toBe(cache(src));
   });
 
-  test('finds a dev server whose Vite root is a subdirectory without a package.json', () => {
+  test('prefers the nearest folder with a running dev server', () => {
     mkdirSync(cache(src), { recursive: true });
     writeFileSync(join(cache(src), `${process.pid}-vite.json`), '{}');
     onTestFinished(() => rmSync(join(cache(src), `${process.pid}-vite.json`)));
@@ -58,9 +58,21 @@ describe('discoveryDirectory', () => {
   });
 
   test('skips a folder it cannot read', () => {
-    const blocked = join(app, 'blocked');
+    const other = mkdtempSync(join(tmpdir(), 'qwik-mcp-blocked-'));
+    onTestFinished(() => rmSync(other, { recursive: true }));
+    const blocked = join(other, 'src');
     mkdirSync(join(blocked, 'node_modules/.cache'), { recursive: true });
     writeFileSync(cache(blocked), 'not a folder');
-    expect(discoveryDirectory([blocked, app])).toBe(cache(app));
+    mkdirSync(cache(other), { recursive: true });
+    writeFileSync(join(cache(other), `${process.pid}-vite.json`), '{}');
+    expect(discoveryDirectory([blocked, other])).toBe(cache(other));
+  });
+
+  test('reads the folder of a stopped dev server when none runs, to explain why', () => {
+    const other = mkdtempSync(join(tmpdir(), 'qwik-mcp-stopped-'));
+    onTestFinished(() => rmSync(other, { recursive: true }));
+    mkdirSync(cache(other), { recursive: true });
+    writeFileSync(join(cache(other), '2147483647-vite.json'), '{}');
+    expect(discoveryDirectory([join(other, 'src'), other])).toBe(cache(other));
   });
 });

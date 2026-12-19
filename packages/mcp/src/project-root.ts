@@ -18,16 +18,22 @@ export function projectDirectories(directory: string): string[] {
   return [directory];
 }
 
-/** Vite writes discovery files under its own root, which may be below the project root. */
+/** Vite writes discovery files under its own root, which may be above where the client started. */
 export function discoveryDirectory(directories: string[]): string {
   const caches = directories.map((directory) => join(directory, 'node_modules/.cache/qwik-mcp'));
-  // Vite leaves the folder behind on exit, so an existing folder may hold no live server.
-  const live = caches.find((cache) => {
+  const holds = (cache: string, live: boolean) => {
     try {
-      return readdirSync(cache).some((file) => file.endsWith('.json') && isLiveDiscoveryFile(file));
+      return readdirSync(cache).some(
+        (file) => file.endsWith('.json') && (!live || isLiveDiscoveryFile(file))
+      );
     } catch {
       return false;
     }
-  });
-  return live ?? caches[caches.length - 1];
+  };
+  // Vite leaves its folder behind on exit; dead files still explain why no server answers.
+  return (
+    caches.find((cache) => holds(cache, true)) ??
+    caches.find((cache) => holds(cache, false)) ??
+    caches[0]
+  );
 }

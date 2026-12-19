@@ -9,8 +9,8 @@ import { loadDocs } from './docs';
 import { discoveryDirectory, projectDirectories } from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
-const directories = projectDirectories(resolve(process.argv[2] ?? process.cwd()));
-const root = directories[directories.length - 1];
+const root = resolve(process.argv[2] ?? process.cwd());
+const directories = projectDirectories(root);
 async function readProjectInfo() {
   const require = createRequire(join(root, 'package.json'));
   const version = async (name: string) =>

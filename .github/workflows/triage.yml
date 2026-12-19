@@ -1,0 +1,70 @@
+name: Triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: Triage PRs from forks instead of issues
+        type: boolean
+        default: false
+      number:
+        description: Only this issue or PR; leave empty for all without a priority label
+        type: string
+        default: ''
+      dry-run:
+        description: Print what it would do without changing anything
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  triage:
+    name: Label new issues and PRs from forks
+    if: >-
+      (!contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
+      && (github.event_name != 'issue_comment'
+        || (!github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: triage-${{ github.event.issue.number || github.event_name }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            .github/priority-labels.md
+            .agents/skills/qwik-triage/SKILL.md
+            scripts/triage.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: triage-token
+        with:
+          client-id: ${{ vars.QWIK_TRIAGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QWIK_TRIAGE_APP_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Triage
+        env:
+          GH_TOKEN: ${{ steps.triage-token.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.QWIK_AGENT_TRIAGE_KEY }}
+          PRS: ${{ github.event_name == 'schedule' || inputs.prs }}
+          NUMBER: ${{ github.event.issue.number || inputs.number }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          args=()
+          if [ "$PRS" = true ]; then args+=(--prs); fi
+          if [ -n "$NUMBER" ]; then args+=(--number "$NUMBER"); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node scripts/triage.ts "${args[@]}"

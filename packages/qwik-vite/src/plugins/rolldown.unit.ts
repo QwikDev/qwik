@@ -693,6 +693,12 @@ test('codeSplitting starts with the qwik groups and disables dependency recursio
   assert.deepEqual(codeSplitting.groups![0].name, 'qwik-preloader');
   assert.deepEqual(codeSplitting.groups![1].name, 'qwikloader');
   assert.deepEqual(
+    codeSplitting
+      .groups!.filter((group) => typeof group.name === 'function')
+      .map((group) => group.debugName),
+    ['qwik-segments', 'qwik-core']
+  );
+  assert.deepEqual(
     codeSplitting.groups!.map((group) => group.includeDependenciesRecursively),
     [false, false, false, false]
   );

@@ -96,6 +96,7 @@
     "./async-local-storage": {
       "types": "./dist/async-local-storage.d.ts",
       "edge-light": "./dist/async-local-storage.node.mjs",
+      "deno": "./dist/async-local-storage.deno.mjs",
       "node": "./dist/async-local-storage.node.mjs",
       "default": "./dist/async-local-storage.mjs"
     },

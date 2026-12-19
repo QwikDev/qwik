@@ -14,7 +14,6 @@ import {
   BARREL,
   MATRIX,
   MODAL,
-  NEVER_SHOWS_RESULT,
   QRL_PROP,
   SCOPED_STYLES,
   SHARED_HELPER,
@@ -102,11 +101,7 @@ const RENDERS_NOTHING_ON_CLICK = [
 test.describe('clicks that render nothing', () => {
   for (const fixture of MATRIX) {
     const [setup, primitive] = fixture.id.split('/');
-    if (
-      setup === 'conditional' ||
-      !RENDERS_NOTHING_ON_CLICK.includes(primitive) ||
-      NEVER_SHOWS_RESULT[fixture.id]
-    ) {
+    if (setup === 'conditional' || !RENDERS_NOTHING_ON_CLICK.includes(primitive)) {
       continue;
     }
     test(`${fixture.id}: a cold click fetches no chunk holding a component qrl`, async ({

@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+export const devServerInput = z.object({
+  devUrl: z
+    .string()
+    .url()
+    .max(2048)
+    .optional()
+    .describe(
+      'Chooses the dev server when several run: a URL with the same origin as one get_project_info lists in devServers.'
+    ),
+});
 export const pageInput = z.object({ url: z.string().url().optional() });
 export const inspectInput = pageInput.extend({
   selector: z.string().min(1).optional(),

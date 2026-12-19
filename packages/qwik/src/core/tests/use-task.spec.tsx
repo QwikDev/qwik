@@ -7,6 +7,7 @@ import {
   Slot,
   component$,
   isServer,
+  useComputed$,
   useSignal,
   useStore,
   useTask$,
@@ -25,6 +26,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { whenContainerDataReady } from '../client/dom-container';
 
@@ -1389,6 +1391,115 @@ describe.each([
       ]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('useTask of an unmounted component', () => {
+  it.each(['useTask$', 'useVisibleTask$'])(
+    'does not subscribe to what a pending %s tracks after the unmount',
+    async (hook) => {
+      const visible = hook === 'useVisibleTask$';
+      let finishTask!: () => void;
+      const pending = new Promise<void>((resolve) => (finishTask = resolve));
+      const run = { pending, started: false, tracked: null as SignalImpl<number> | null };
+      (globalThis as any).unmountRun = run;
+      const Child = component$(() => {
+        const step = useSignal(0);
+        const task = $<TaskFn>(async ({ track }) => {
+          if (track(step) !== 1) {
+            return;
+          }
+          const run = (globalThis as any).unmountRun;
+          run.started = true;
+          await run.pending;
+          track(run.tracked);
+        });
+        visible ? useVisibleTaskQrl(task) : useTaskQrl(task, { deferUpdates: false });
+        return <button id="step" onClick$={() => step.value++}></button>;
+      });
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        (globalThis as any).unmountRun.tracked = useSignal(0);
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)}></button>
+            {show.value ? <Child /> : null}
+          </>
+        );
+      });
+
+      const { document, container } = await domRender(<Parent />);
+      try {
+        if (visible) {
+          await trigger(document.body, '#step', 'qvisible');
+        }
+        await trigger(document.body, '#step', 'click', {}, { waitForIdle: false });
+        await vi.waitFor(() => expect(run.started).toBe(true));
+        await trigger(document.body, '#toggle', 'click');
+        finishTask();
+        await pending;
+        await delay(10);
+        await waitForDrain(container);
+        expect(run.tracked!.$effects$?.size ?? 0).toBe(0);
+      } finally {
+        finishTask();
+        await waitForDrain(container);
+        delete (globalThis as any).unmountRun;
+      }
+    }
+  );
+
+  it('does not rerun a useTask$ that waited for an async computed after the unmount', async () => {
+    const retry = { runs: 0, open: () => {} };
+    (globalThis as any).unmountRetry = retry;
+    const Child = component$<{ data: SignalType<number> }>(({ data }) => {
+      const step = useSignal(0);
+      useTaskQrl(
+        $<TaskFn>(({ track }) => {
+          if (track(step) !== 1) {
+            return;
+          }
+          (globalThis as any).unmountRetry.runs++;
+          track(data);
+        }),
+        { deferUpdates: false }
+      );
+      return <button id="step" onClick$={() => step.value++}></button>;
+    });
+    const Parent = component$(() => {
+      const show = useSignal(true);
+      const input = useSignal(0);
+      const data = useComputed$(async () => {
+        const value = input.value;
+        if (value > 0) {
+          await new Promise<void>((resolve) => ((globalThis as any).unmountRetry.open = resolve));
+        }
+        return value;
+      });
+      return (
+        <>
+          <button id="toggle" onClick$={() => (show.value = !show.value)}></button>
+          <button id="input" onClick$={() => input.value++}></button>
+          {show.value ? <Child data={data} /> : null}
+        </>
+      );
+    });
+
+    const { document, container } = await domRender(<Parent />);
+    try {
+      await trigger(document.body, '#input', 'click', {}, { waitForIdle: false });
+      await trigger(document.body, '#step', 'click', {}, { waitForIdle: false });
+      await vi.waitFor(() => expect(retry.runs).toBe(1));
+      await trigger(document.body, '#toggle', 'click', {}, { waitForIdle: false });
+      retry.open();
+      await delay(10);
+      await waitForDrain(container);
+      expect(retry.runs).toBe(1);
+    } finally {
+      retry.open();
+      await waitForDrain(container);
+      delete (globalThis as any).unmountRetry;
     }
   });
 });

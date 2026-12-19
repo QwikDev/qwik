@@ -393,7 +393,8 @@ const createRouteLoaderSignal = (
   routeLoaderCtx: RouteLoaderCtx,
   state: RouteLoaderState,
   requestEv: RequestEvent | undefined,
-  container: _Container | undefined
+  container: _Container | undefined,
+  staticRender: boolean
 ) => {
   const id = loader.__id;
   const capture = isServer
@@ -526,7 +527,13 @@ const createRouteLoaderSignal = (
     },
 
     {
-      serializationStrategy: loader.__serializationStrategy,
+      // Static hosts cannot recompute omitted non-immutable loader values.
+      serializationStrategy:
+        staticRender &&
+        loader.__serializationStrategy === 'auto' &&
+        loader.__cacheControl !== 'immutable'
+          ? 'always'
+          : loader.__serializationStrategy,
       container,
     }
   );
@@ -895,6 +902,7 @@ export const ensureRouteLoaderSignal = (
   if (!state[id]) {
     const ev =
       requestEv ?? (isServer ? useServerData<QwikRouterEnvData>('qwikrouter')?.ev : undefined);
+    const staticRender = isServer && useServerData<'static' | 'server'>('renderMode') === 'static';
     // made outside the render, so no component owns the loader signal
     state[id] = _invoke(
       undefined,
@@ -903,7 +911,8 @@ export const ensureRouteLoaderSignal = (
       routeLoaderCtx,
       state,
       ev,
-      _getContextContainer()
+      _getContextContainer(),
+      staticRender
     );
   }
   return state[id];

@@ -1212,8 +1212,11 @@ function registerEventHandlers(
 
   const isQVisible = scopedKebabName === QwikLoaderScanEvent.qvisible;
   // window, document and qvisible events need attrs so qwik loader can find them
-  // TODO only do these when not already present
   if (key.charAt(2) !== 'e' || isQVisible) {
+    // Write once a handler exists: rewriting re-fires qinit/qidle.
+    if (vnode_getProp(vnode, key, null) !== null || !element._qDispatch?.[scopedKebabName]) {
+      return;
+    }
     vnode_setAttr(diffContext.$journal$, vnode, key, '');
   }
   if (

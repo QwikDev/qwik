@@ -63,7 +63,7 @@ Create `.mcp.json` in your project root:
 }
 ```
 
-Claude Code starts the server in the directory where you run `claude` and resolves both paths from there, so the file has no machine-specific paths and is safe to commit. Run `claude` from the app directory: started from a subdirectory, it still reads this file, but the server fails or selects the wrong project. In a monorepo, run it from the repository root and point both paths into the app, such as `apps/web/node_modules/@qwik.dev/mcp/dist/cli.js` and `apps/web`; if your package manager hoists `@qwik.dev/mcp`, use the `node_modules` that holds it. Approve the project MCP server when prompted, and use `/mcp` to check its status. See the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
+Claude Code starts the server in the directory where you run `claude` and resolves both paths from there, so the file has no machine-specific paths and is safe to commit. Run `claude` from the app directory: started from a subdirectory, it still reads this file, but the server fails or selects the wrong project. In a monorepo, create `.mcp.json` in the repository root, run `claude` from there and point both paths into the app, such as `apps/web/node_modules/@qwik.dev/mcp/dist/cli.js` and `apps/web`; if your package manager hoists `@qwik.dev/mcp`, use the `node_modules` that holds it. Approve the project MCP server when prompted, and use `/mcp` to check its status. See the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
 
 ### GitHub Copilot in VS Code
 

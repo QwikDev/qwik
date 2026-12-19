@@ -6,9 +6,11 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
+import { discoveryDirectory, projectDirectories } from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
-const root = resolve(process.argv[2] ?? process.cwd());
+const directories = projectDirectories(resolve(process.argv[2] ?? process.cwd()));
+const root = directories[directories.length - 1];
 async function readProjectInfo() {
   const require = createRequire(join(root, 'package.json'));
   const version = async (name: string) =>
@@ -72,7 +74,7 @@ async function callVite(
 serveStdio(() =>
   createMcpServer(async (name, args) => {
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
-    const directory = join(root, 'node_modules/.cache/qwik-mcp');
+    const directory = discoveryDirectory(directories);
     let files: string[];
     let skipped: number;
     try {

@@ -11,10 +11,22 @@ export const serverPlugins = [
 const SubLayout = ()=>import("<app>/src/routes/sub/layout");
 SubLayout._K = "SubLayout";
 
-/** Qwik Router Routes (2) */
+/** Qwik Router Routes (5) */
 export const routes = {
   _I: ()=>import("<app>/src/routes/index"),
   _D: "__LOADERS:<app>/src/routes/index.tsx__",
+  "immutable": {
+    _I: ()=>import("<app>/src/routes/immutable/index"),
+    _D: "__LOADERS:<app>/src/routes/immutable/index.tsx__",
+  },
+  "large": {
+    _I: ()=>import("<app>/src/routes/large/index"),
+    _D: "__LOADERS:<app>/src/routes/large/index.tsx__",
+  },
+  "small": {
+    _I: ()=>import("<app>/src/routes/small/index"),
+    _D: "__LOADERS:<app>/src/routes/small/index.tsx__",
+  },
   "sub": {
     _L: SubLayout,
     _R: "__LOADERS:<app>/src/routes/sub/layout.tsx__",

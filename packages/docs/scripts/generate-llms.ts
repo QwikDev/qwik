@@ -132,7 +132,7 @@ Start with the getting started guide, the core concepts pages, and the router gu
       'Tools',
       'MCP server',
       '/docs/labs/mcp/',
-      'Connect an MCP client to a running Qwik app for local read-only inspection.',
+      'Give an MCP client bundled Qwik docs, API signatures and a coding guide, and inspect a running app locally.',
       toSourcePath('docs', 'labs', 'mcp', 'index.mdx')
     ),
     docEntry(

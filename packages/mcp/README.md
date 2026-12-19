@@ -1,6 +1,6 @@
 # Qwik MCP
 
-`@qwik.dev/mcp` connects an MCP client to a running Qwik development server. It supports browser rendering and Router SSR and works independently of the DevTools panel.
+`@qwik.dev/mcp` gives an MCP client a Qwik coding guide, the Qwik documentation and API signatures, all bundled with the package, so they work before Vite starts and without network access. It also connects to a running Qwik development server to inspect routes, pages, components and errors, with browser rendering or Router SSR, independently of the DevTools panel.
 
 ## Setup
 
@@ -8,7 +8,7 @@
 pnpm add -D @qwik.dev/mcp
 ```
 
-Add `qwikMcp()` before `qwikVite()` in `vite.config.ts`:
+The documentation tools need only the package and the client configuration below. For the live inspection tools, also add `qwikMcp()` before `qwikVite()` in `vite.config.ts`:
 
 ```ts
 import { defineConfig } from 'vite';
@@ -25,13 +25,13 @@ For a browser-only Qwik app, omit `qwikRouter()` and keep your existing `qwikVit
 
 ## MCP client configuration
 
-The examples below run the installed package directly with Node.js 22.18 or later. They use the same package version as your Vite plugin, require no download at startup, and work even when the client starts the process outside your project directory.
+The examples below run the installed package directly with Node.js 22.18 or later. They use the same package version as your Vite plugin and require no download at startup. The first argument points to the installed CLI; the second selects the Qwik project, the directory containing your app's `vite.config.ts` and `node_modules`. Passing only the project path to `npx --no-install` does not change where npm looks for the local package.
 
-Replace `/absolute/path/to/project` with the directory containing your app's `vite.config.ts` and `node_modules`. The first argument points to the installed CLI; the second selects the Qwik project. Passing only the project path to `npx --no-install` does not change where npm looks for the local package.
+Apps created with `npm create qwik` already include `.mcp.json` and `.vscode/mcp.json` files that run `npx -y @qwik.dev/mcp`. It runs the installed package when `npx` starts in the app directory, and otherwise downloads the latest release, so install the package to keep its version and the offline tools tied to your project. The examples below run the installed CLI without going through `npx`.
 
 ### Codex
 
-Add this to `.codex/config.toml` in your project:
+Add this to `.codex/config.toml` in your project, replacing `/absolute/path/to/project` with your project directory so the server finds it wherever Codex starts the process:
 
 ```toml
 [mcp_servers.qwik]
@@ -51,16 +51,13 @@ Create `.mcp.json` in your project root:
     "qwik": {
       "type": "stdio",
       "command": "node",
-      "args": [
-        "/absolute/path/to/project/node_modules/@qwik.dev/mcp/dist/cli.js",
-        "/absolute/path/to/project"
-      ]
+      "args": ["node_modules/@qwik.dev/mcp/dist/cli.js", "."]
     }
   }
 }
 ```
 
-Start Claude Code in the project, approve the project MCP server when prompted, and use `/mcp` to check its status. See the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
+Claude Code starts the server in the directory where you run `claude` and resolves both paths from there, so the file has no machine-specific paths and is safe to commit. Run `claude` from the app directory: started from a subdirectory, it still reads this file, but the server fails or selects the wrong project. In a monorepo, run it from the repository root and point both paths into the app, such as `apps/web/node_modules/@qwik.dev/mcp/dist/cli.js` and `apps/web`; if your package manager hoists `@qwik.dev/mcp`, use the `node_modules` that holds it. Approve the project MCP server when prompted, and use `/mcp` to check its status. See the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
 
 ### GitHub Copilot in VS Code
 

@@ -38,6 +38,8 @@ type BundledFixture = {
   /** Segment module id and analysis, per segment of the component. */
   segments: [id: string, segment: SegmentAnalysis][];
   manifest: QwikManifest;
+  plugin: ReturnType<typeof createQwikPlugin>;
+  parse: (code: string) => any;
 };
 
 /** Bundles a component for the client like a production build and hands over the chunks. */
@@ -85,6 +87,7 @@ const withBundledFixture = async (
   }
   const { rolldown } = await import('rolldown');
   let manifest: QwikManifest;
+  let parse: (code: string) => any;
   const build = await rolldown({
     input: [entryId],
     preserveEntrySignatures: 'allow-extension',
@@ -107,6 +110,7 @@ const withBundledFixture = async (
         },
         load: (id) => modules.get(id),
         renderChunk(code, chunk) {
+          parse ||= (this as any).parse;
           return plugin.renderChunk(this as any, code, chunk as any);
         },
         async generateBundle(_, bundle) {
@@ -129,6 +133,8 @@ const withBundledFixture = async (
       chunks: output.filter((file) => file.type === 'chunk'),
       segments: transformed!.meta!.qwikdeps.map((id: string) => [id, modules.get(id).meta.segment]),
       manifest: manifest!,
+      plugin,
+      parse: parse!,
     });
   } finally {
     await build.close();
@@ -377,6 +383,35 @@ export function useSetup() {
       }
     );
   }
+);
+
+test.each(optimizers)(
+  'restores a missing namespace object for a segment facade: a chunk exporting the facade namespace can resolve the segment symbol (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const App = component$(() => <div />);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {},
+      },
+      ({ plugin, parse, segments }) => {
+        const [id, segment] = segments.find(([, segment]) => !segment.parent)!;
+        const basename = id.slice(id.lastIndexOf('/') + 1).replace(/\.js$/, '');
+        const namespace = `${basename.replace(/\W/g, '_')}_exports`;
+        const code = `import { implementation as ${segment.name} } from './implementation.js';
+export { ${segment.name}, ${namespace} as t };
+`;
+        const result = plugin.renderChunk({ parse, getModuleInfo: () => undefined } as any, code, {
+          fileName: 'q-test.js',
+          exports: ['t'],
+          modules: {},
+        } as any);
+        expect(result?.code).toContain(`var ${namespace} = Object.defineProperty`);
+        expect(result?.code).toContain(`get: () => ${segment.name}`);
+      }
+    )
 );
 
 test.each(optimizers)(

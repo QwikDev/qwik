@@ -467,6 +467,8 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   let qwikLoaderChunkRef: string | undefined;
   let preloaderChunkRef: string | undefined;
   const renderedSegmentExports = new Map<string, string[]>();
+  const segmentNamespaceNames = new Map<string, SegmentAnalysis>();
+  let segmentNamespacesBuilt = false;
   const buildStart = async (_ctx: Rolldown.PluginContext) => {
     debug(`buildStart()`, opts.buildMode, opts.scope, opts.target, opts.rootDir, opts.srcDir);
     optimizer = getOptimizer();
@@ -482,6 +484,8 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     clientTransformedOutputs.clear();
     serverTransformedOutputs.clear();
     renderedSegmentExports.clear();
+    segmentNamespaceNames.clear();
+    segmentNamespacesBuilt = false;
 
     qwikLoaderChunkRef = undefined;
     preloaderChunkRef = undefined;
@@ -1532,26 +1536,49 @@ export const isDev = ${JSON.stringify(isDev)};
         missingSymbols.add(segment.name);
       }
     }
-    if (missingSymbols.size === 0) {
+    if (!segmentNamespacesBuilt) {
+      for (const [id, [module]] of clientTransformedOutputs) {
+        if (module.segment) {
+          segmentNamespaceNames.set(segmentNamespaceObjectName(id), module.segment);
+        }
+      }
+      segmentNamespacesBuilt = true;
+    }
+    const missingNamespaces = findMissingSegmentNamespaces(ctx, code, segmentNamespaceNames);
+    if (missingSymbols.size === 0 && missingNamespaces.size === 0) {
       return null;
     }
 
-    const bindings = findSegmentBindings(ctx, code, missingSymbols);
-    for (const symbol of missingSymbols) {
+    const symbolsToBind = new Set(missingSymbols);
+    for (const segment of missingNamespaces.values()) {
+      symbolsToBind.add(segment.name);
+    }
+    const bindings = findSegmentBindings(ctx, code, symbolsToBind);
+    for (const symbol of symbolsToBind) {
       if (!bindings.has(symbol)) {
         throw new Error(
           `Qwik segment ${symbol} is in ${chunk.fileName}, but has no exportable binding.`
         );
       }
     }
-    renderedSegmentExports.set(chunk.fileName, [...missingSymbols]);
-    const exportedBindings = [...bindings].map(([symbol, binding]) =>
-      binding === symbol ? symbol : `${binding} as ${symbol}`
-    );
+    if (missingSymbols.size > 0) {
+      renderedSegmentExports.set(chunk.fileName, [...missingSymbols]);
+    }
+    const exportedBindings = [...missingSymbols].map((symbol) => {
+      const binding = bindings.get(symbol)!;
+      return binding === symbol ? symbol : `${binding} as ${symbol}`;
+    });
     const s = new MagicString(code);
-    s.append(`
+    for (const [namespace, segment] of missingNamespaces) {
+      s.append(
+        `\nvar ${namespace} = Object.defineProperty({}, ${JSON.stringify(segment.name)}, { get: () => ${bindings.get(segment.name)!}, enumerable: true });`
+      );
+    }
+    if (exportedBindings.length > 0) {
+      s.append(`
 export { ${exportedBindings.join(', ')} };
 `);
+    }
     return {
       code: s.toString(),
       map: s.generateMap({ hires: true }),
@@ -1882,6 +1909,45 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
   return false;
 };
 
+const segmentNamespaceObjectName = (id: string) => {
+  const basename = id.slice(id.lastIndexOf('/') + 1).replace(/\.js$/, '');
+  return `${basename.replace(/\W/g, '_')}_exports`;
+};
+
+const findMissingSegmentNamespaces = (
+  ctx: Rolldown.PluginContext,
+  code: string,
+  namespaces: Map<string, SegmentAnalysis>
+) => {
+  const missing = new Map<string, SegmentAnalysis>();
+  const exportedNamespaces = new Set<string>();
+  if (!code.includes('_exports')) {
+    return missing;
+  }
+  const ast = ctx.parse(code) as any;
+  for (const node of ast.body) {
+    if (node.type !== 'ExportNamedDeclaration' || node.source) {
+      continue;
+    }
+    for (const specifier of node.specifiers ?? []) {
+      const name = specifier.local?.name;
+      if (namespaces.has(name)) {
+        exportedNamespaces.add(name);
+      }
+    }
+  }
+  if (exportedNamespaces.size === 0) {
+    return missing;
+  }
+  const bindings = findSegmentBindings(ctx, code, exportedNamespaces);
+  for (const namespace of exportedNamespaces) {
+    if (!bindings.has(namespace)) {
+      missing.set(namespace, namespaces.get(namespace)!);
+    }
+  }
+  return missing;
+};
+
 const findNamespaceBindings = (value: any, symbols: Set<string>, bindings: Map<string, string>) => {
   if (value?.type !== 'CallExpression') {
     return;
@@ -1908,6 +1974,13 @@ const findSegmentBindings = (ctx: Rolldown.PluginContext, code: string, symbols:
       symbols.has(node.id?.name)
     ) {
       bindings.set(node.id.name, node.id.name);
+    }
+    if (node.type === 'ImportDeclaration') {
+      for (const specifier of node.specifiers ?? []) {
+        if (symbols.has(specifier.local?.name)) {
+          bindings.set(specifier.local.name, specifier.local.name);
+        }
+      }
     }
     if (node.type !== 'VariableDeclaration') {
       continue;

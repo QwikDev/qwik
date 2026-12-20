@@ -1156,6 +1156,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         clientResults.set(id, newOutput);
       }
       const deps = new Set<string>();
+      const allTransformedCode = newOutput.modules.map((mod) => mod.code).join('\n');
       for (const mod of newOutput.modules) {
         // TODO handle noop modules
         if (mod !== module) {
@@ -1176,9 +1177,9 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
             !devServer &&
             mod.segment &&
             !mod.segment.parent &&
-            mod.segment.ctxName !== 'component$'
+            !hasStaticQrlReference(allTransformedCode, mod.segment.name)
           ) {
-            // Non-component qrls can be serialized without client-side references.
+            // Orphaned root qrls can be serialized without client-side references.
             ctx.emitFile({
               id: key,
               type: 'chunk',
@@ -1831,6 +1832,51 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const hasStaticQrlReference = (code: string, symbol: string) => {
+  const escapedSymbol = escapeRegExp(symbol);
+  const symbolPattern = new RegExp(`["']${escapedSymbol}["']`, 'g');
+  const variables = new Set<string>();
+  let symbolMatch: RegExpExecArray | null;
+  let sawSymbol = false;
+  let sawImportCreation = false;
+  let directCreation = false;
+  while ((symbolMatch = symbolPattern.exec(code))) {
+    sawSymbol = true;
+    const before = code.slice(Math.max(0, symbolMatch.index - 1000), symbolMatch.index);
+    const statement = before.slice(before.lastIndexOf(';') + 1);
+    if (!/\bimport\s*\(/.test(statement)) {
+      continue;
+    }
+    sawImportCreation = true;
+    const declaration = statement.match(
+      /(?:const|let|var)\s+([$\w]+)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(?:qrlDEV\d*|qrl|inlinedQrl)\s*\(/
+    );
+    if (declaration) {
+      variables.add(declaration[1]);
+    } else {
+      directCreation = true;
+    }
+  }
+  if (!sawSymbol || !sawImportCreation) {
+    return false;
+  }
+  if (directCreation || variables.size === 0) {
+    return true;
+  }
+  for (const variable of variables) {
+    const escapedVariable = escapeRegExp(variable);
+    const references = code.match(new RegExp(`\\b${escapedVariable}\\b`, 'g'))?.length ?? 0;
+    const declarations =
+      code.match(new RegExp(`(?:const|let|var)\\s+${escapedVariable}\\s*=`, 'g'))?.length ?? 0;
+    if (references > declarations) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const findNamespaceBindings = (value: any, symbols: Set<string>, bindings: Map<string, string>) => {
   if (value?.type !== 'CallExpression') {

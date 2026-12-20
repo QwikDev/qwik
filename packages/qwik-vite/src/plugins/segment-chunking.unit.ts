@@ -21,8 +21,11 @@ export const useStylesQrl = (stylesQrl) => { globalThis.stylesQrl = stylesQrl; }
 export const useVisibleTaskQrl = () => {};
 export const loadStyles = () => loadQrl(globalThis.stylesQrl);
 export const qrl = (load, symbol) => ({ load, symbol });
+export const _noopQrl = (symbol) => ({ symbol });
 export const _jsxSorted = () => null;
 `;
+
+const routerStub = `export const routeLoaderQrl = (qrl, options) => ({ qrl, options });`;
 
 const root = normalizePath(resolve(process.cwd(), 'segment-chunking-fixture'));
 const componentId = root + '/component.tsx';
@@ -70,6 +73,7 @@ const withBundledFixture = async (
     [entryId, { code: fixture.entry }],
     [fixture.componentId ?? componentId, transformed],
     ['@qwik.dev/core', { code: coreStub }],
+    ['@qwik.dev/router', { code: routerStub }],
   ]);
   for (const [fileName, code] of Object.entries(fixture.files)) {
     modules.set(`${root}/${fileName}`, { code });
@@ -156,6 +160,55 @@ export const big = () => 'big';`,
         expect(symbols('_Used_').filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
       }
     )
+);
+
+test.each(optimizers)('drops a shared handler qrl of an unused component (TS=%s)', (tsOptimizer) =>
+  withBundledFixture(
+    {
+      tsOptimizer,
+      component: `import { $, component$ } from '@qwik.dev/core';
+import { big, small } from './lib.js';
+const unusedClick = $(() => big());
+export const Used = component$(() => <button onClick$={() => small()}>used</button>);
+export const Unused = component$(() => <button onClick$={unusedClick}>unused</button>);`,
+      entry: `export { Used } from '${componentId}';`,
+      files: {
+        'lib.js': `export const small = () => 'small';
+export const big = () => 'big';`,
+      },
+    },
+    ({ chunks, segments, manifest }) => {
+      const symbols = (part: string) =>
+        segments.filter(([id]) => id.includes(part)).map(([, segment]) => segment.name);
+      expect(chunks.filter((chunk) => chunk.code.includes('big'))).toEqual([]);
+      expect(symbols('_Unused_').filter((symbol) => manifest.mapping[symbol])).toEqual([]);
+      expect(symbols('_unusedClick_').filter((symbol) => manifest.mapping[symbol])).toEqual([]);
+    }
+  )
+);
+
+test.each(optimizers)('keeps a route loader qrl of a rendered route (TS=%s)', (tsOptimizer) =>
+  withBundledFixture(
+    {
+      tsOptimizer,
+      component: `import { component$ } from '@qwik.dev/core';
+import { routeLoader$ } from '@qwik.dev/router';
+export const useData = routeLoader$(() => 'data');
+export const App = component$(() => {
+  useData();
+  return <div />;
+});`,
+      entry: `export { App } from '${componentId}';`,
+      files: {},
+    },
+    ({ segments, manifest }) => {
+      const loaderSymbols = segments
+        .filter(([, segment]) => segment.ctxName === 'routeLoader$')
+        .map(([, segment]) => segment.name);
+      expect(loaderSymbols).toHaveLength(1);
+      expect(loaderSymbols.filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
+    }
+  )
 );
 
 test.each(optimizers)(

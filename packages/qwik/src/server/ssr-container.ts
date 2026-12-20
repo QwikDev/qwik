@@ -712,6 +712,10 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
   setContext<T>(host: HostElement, context: ContextId<T>, value: T): void {
     const ssrNode: ISsrNode = host as any;
+    // Preserve render-time validation when serialization is already unavoidable.
+    if (qDev && this.contextSerializationRequired()) {
+      verifySerializable(value);
+    }
     let ctx: Array<string | unknown> = ssrNode.getProp(QCtxAttr);
     if (ctx == null) {
       ssrNode.setProp(QCtxAttr, (ctx = []));
@@ -720,14 +724,31 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     (this.contextNodes ||= new Set()).add(ssrNode);
   }
 
-  protected retainContextRoots(): void {
+  private contextSerializationRequired(): boolean {
     const rootContainer = this.$getRootContainer$();
-    const serializationCtx = rootContainer.serializationCtx;
-    if (
-      rootContainer.isStatic() &&
-      !serializationCtx.$roots$.length &&
-      !serializationCtx.$eagerResume$.size
-    ) {
+    const rootSerializationCtx = rootContainer.serializationCtx;
+    const serializationCtx = this.serializationCtx;
+    return (
+      !rootContainer.isStatic() ||
+      !this.isStatic() ||
+      rootSerializationCtx.$roots$.length > 0 ||
+      serializationCtx.$roots$.length > 0 ||
+      rootSerializationCtx.$eagerResume$.size > 0 ||
+      serializationCtx.$eagerResume$.size > 0
+    );
+  }
+
+  private verifyContextNode(node: ISsrNode): void {
+    const ctx = node.getProp(QCtxAttr) as Array<string | unknown> | null;
+    if (ctx) {
+      for (let i = 1; i < ctx.length; i += 2) {
+        verifySerializable(ctx[i]);
+      }
+    }
+  }
+
+  protected retainContextRoots(): void {
+    if (!this.contextSerializationRequired()) {
       return;
     }
     if (!this.contextNodes) {
@@ -735,12 +756,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     }
     for (const node of this.contextNodes) {
       if (qDev) {
-        const ctx = node.getProp(QCtxAttr) as Array<string | unknown> | null;
-        if (ctx) {
-          for (let i = 1; i < ctx.length; i += 2) {
-            verifySerializable(ctx[i]);
-          }
-        }
+        this.verifyContextNode(node);
       }
       this.addRoot(node);
     }

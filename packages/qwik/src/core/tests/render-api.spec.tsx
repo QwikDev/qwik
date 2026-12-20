@@ -561,6 +561,52 @@ describe('render api', () => {
             })
           ).rejects.toThrow('Code(Q3)');
         });
+        it('should render the Catch fallback for a function context value in resumable content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('catchFunctionContext');
+          const ResumableProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <p>context</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(
+            <>
+              <button onClick$={() => undefined}>interact</button>
+              <Catch fallback$={() => <p id="fallback">caught</p>}>
+                <ResumableProvider />
+              </Catch>
+            </>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+
+          expect(result.html).toContain('caught');
+        });
+        it('should render the Catch fallback when resumability appears after a function context', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('lateCatchFunctionContext');
+          const ResumableProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <p>context</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(
+            <Catch fallback$={() => <p id="fallback">caught</p>}>
+              <ResumableProvider />
+              <button onClick$={() => undefined}>interact</button>
+            </Catch>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+
+          expect(result.html).toContain('caught');
+        });
         it('should render after 30kB of SSR', async () => {
           const bigText = 'hello world '.repeat(3000); // ~30kB of text
           const result = await renderToStringAndSetPlatform(

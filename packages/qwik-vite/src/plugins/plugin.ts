@@ -1156,7 +1156,10 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         clientResults.set(id, newOutput);
       }
       const deps = new Set<string>();
-      const allTransformedCode = newOutput.modules.map((mod) => mod.code).join('\n');
+      const allTransformedCode =
+        opts.target === 'client' && !devServer
+          ? newOutput.modules.map((mod) => mod.code).join('\n')
+          : '';
       for (const mod of newOutput.modules) {
         // TODO handle noop modules
         if (mod !== module) {

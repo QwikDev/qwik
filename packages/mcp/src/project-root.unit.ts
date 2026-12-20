@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, onTestFinished, test } from 'vitest';
@@ -61,7 +61,9 @@ describe('readDiscoveryFile', () => {
   const folder = mkdtempSync(join(tmpdir(), 'qwik-mcp-files-'));
   afterAll(() => rmSync(folder, { recursive: true }));
   const write = (name: string, mode: number) => {
-    writeFileSync(join(folder, name), '{"token":"t"}', { mode });
+    writeFileSync(join(folder, name), '{"token":"t"}');
+    // The umask would otherwise narrow the mode under test.
+    chmodSync(join(folder, name), mode);
     return join(folder, name);
   };
 

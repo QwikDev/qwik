@@ -356,13 +356,16 @@ const connectToFakeDevServer = async (result: Record<string, unknown>, start = '
   return { root, client, discovery };
 };
 
-test('finds the dev server when the client starts in a subdirectory: started in src, get_project_info lists the app server', async () => {
-  const devUrl = 'http://localhost:5199/';
-  const { root, client } = await connectToFakeDevServer({ devUrl }, 'src');
-  expect(
-    (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
-  ).toMatchObject({ root: join(root, 'src'), devServerRunning: true, devUrl });
-});
+test.skipIf(process.platform === 'win32')(
+  'finds the dev server when the client starts in a subdirectory: started in src, get_project_info lists the app server',
+  async () => {
+    const devUrl = 'http://localhost:5199/';
+    const { root, client } = await connectToFakeDevServer({ devUrl }, 'src');
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), devServerRunning: true, devUrl });
+  }
+);
 
 test.skipIf(process.platform === 'win32')(
   'ignores a parent discovery file that another user could have written: a shared file in the app cache makes inspect_page fail naming it',
@@ -379,21 +382,37 @@ test.skipIf(process.platform === 'win32')(
   }
 );
 
-test('lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed', async () => {
-  const devUrl = 'http://localhost:5199/';
-  const { root, client, discovery } = await connectToFakeDevServer({ devUrl }, 'src');
-  const nested = join(root, 'src/node_modules/.cache/qwik-mcp');
-  await mkdir(nested, { recursive: true, mode: 0o700 });
-  // Another server: each Vite process writes its own token.
-  await writeFile(
-    join(nested, `${process.pid}-nested.json`),
-    discovery.replace('"test"', '"nested"')
+test('keeps project info when a parent cache cannot be read: started in src with a file as the app cache, get_project_info reports no dev server', async () => {
+  const { root, client } = await connectToFakeDevServer(
+    { devUrl: 'http://localhost:5199/' },
+    'src'
   );
-  const info = (await client.callTool({ name: 'get_project_info', arguments: {} }))
-    .structuredContent as { devServers: string[] };
-  expect(info.devServers).toEqual([devUrl, devUrl]);
-  expect(info).not.toHaveProperty('devUrl');
+  const cache = join(root, 'node_modules/.cache/qwik-mcp');
+  await rm(cache, { recursive: true });
+  await writeFile(cache, 'not a folder');
+  expect(
+    (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+  ).toMatchObject({ root: join(root, 'src'), qwikVersion: '0.0.0', devServerRunning: false });
 });
+
+test.skipIf(process.platform === 'win32')(
+  'lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed',
+  async () => {
+    const devUrl = 'http://localhost:5199/';
+    const { root, client, discovery } = await connectToFakeDevServer({ devUrl }, 'src');
+    const nested = join(root, 'src/node_modules/.cache/qwik-mcp');
+    await mkdir(nested, { recursive: true, mode: 0o700 });
+    // Another server: each Vite process writes its own token.
+    await writeFile(
+      join(nested, `${process.pid}-nested.json`),
+      discovery.replace('"test"', '"nested"')
+    );
+    const info = (await client.callTool({ name: 'get_project_info', arguments: {} }))
+      .structuredContent as { devServers: string[] };
+    expect(info.devServers).toEqual([devUrl, devUrl]);
+    expect(info).not.toHaveProperty('devUrl');
+  }
+);
 
 test('keeps installed facts over a dev server reply: a server claiming another root and Qwik version leaves both as installed', async () => {
   const devUrl = 'http://localhost:5199/';

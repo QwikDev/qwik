@@ -91,6 +91,7 @@ serveStdio(() =>
         skipped += discovered.length - live.length;
         read = true;
       } catch (cause) {
+        // The given folder's own error decides, so a parent's cannot hide installed facts.
         error ??= cause;
       }
     }

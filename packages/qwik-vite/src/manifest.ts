@@ -256,23 +256,6 @@ export function computeTotals(graph: QwikManifest['bundles']): void {
   });
 }
 
-// Rolldown does not reflect renderChunk-added exports in OutputChunk.exports.
-export const staticallyExportedNames = (outputBundle: Rolldown.OutputChunk) => {
-  const names = new Set(outputBundle.exports);
-  for (const [, list] of outputBundle.code.matchAll(/export\s*\{([^}]+)\}\s*;?/g)) {
-    for (const item of list.split(',')) {
-      const exported = item
-        .trim()
-        .split(/\s+as\s+/)
-        .at(-1);
-      if (exported) {
-        names.add(exported);
-      }
-    }
-  }
-  return names;
-};
-
 /**
  * The files a chunk still loads with `import()`. `dynamicImports` keeps listing imports that
  * tree-shaking removed, such as the `qrl()` of a library component the app doesn't use. A live
@@ -448,12 +431,11 @@ export function generateManifestFromBundles(
       total: -1,
     };
 
-    const exportedNames = staticallyExportedNames(outputBundle);
-    for (const symbol of exportedNames) {
+    for (const symbol of outputBundle.exports) {
       if (qrlNames.has(symbol)) {
         // When not minifying we see both the entry and the segment file
         // The segment file will only have 1 export, we want the entry
-        if (!manifest.mapping[symbol] || exportedNames.size !== 1) {
+        if (!manifest.mapping[symbol] || outputBundle.exports.length !== 1) {
           manifest.mapping[symbol] = bundleFileName;
         }
       }

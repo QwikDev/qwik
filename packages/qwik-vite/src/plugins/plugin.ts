@@ -466,6 +466,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   let optimizer: Optimizer;
   let qwikLoaderChunkRef: string | undefined;
   let preloaderChunkRef: string | undefined;
+  const renderedSegmentExports = new Map<string, string[]>();
   const buildStart = async (_ctx: Rolldown.PluginContext) => {
     debug(`buildStart()`, opts.buildMode, opts.scope, opts.target, opts.rootDir, opts.srcDir);
     optimizer = getOptimizer();
@@ -480,6 +481,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     debug(`transformedOutputs.clear()`);
     clientTransformedOutputs.clear();
     serverTransformedOutputs.clear();
+    renderedSegmentExports.clear();
 
     qwikLoaderChunkRef = undefined;
     preloaderChunkRef = undefined;
@@ -1515,6 +1517,7 @@ export const isDev = ${JSON.stringify(isDev)};
         );
       }
     }
+    renderedSegmentExports.set(chunk.fileName, [...missingSymbols]);
     const exportedBindings = [...bindings].map(([symbol, binding]) =>
       binding === symbol ? symbol : `${binding} as ${symbol}`
     );
@@ -1534,6 +1537,16 @@ export { ${exportedBindings.join(', ')} };
     bundleGraphAdders?: Set<BundleGraphAdder>,
     manifestExtra?: Partial<QwikManifest>
   ) {
+    for (const outputBundle of Object.values(rollupBundle)) {
+      if (outputBundle.type !== 'chunk') {
+        continue;
+      }
+      for (const symbol of renderedSegmentExports.get(outputBundle.preliminaryFileName) ?? []) {
+        if (!outputBundle.exports.includes(symbol)) {
+          outputBundle.exports.push(symbol);
+        }
+      }
+    }
     const qwikLoaderFileName = qwikLoaderChunkRef ? ctx.getFileName(qwikLoaderChunkRef) : undefined;
     const preloaderFileName = preloaderChunkRef ? ctx.getFileName(preloaderChunkRef) : undefined;
     const outputAnalyzer = createOutputAnalyzer(

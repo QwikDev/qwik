@@ -171,26 +171,6 @@ describe('generateManifestFromBundles', () => {
     expect(manifest.bundles['seg-entry.js'].origins).toEqual([path.join('app', 'page.tsx_seg.js')]);
   });
 
-  test('maps a qrl export that renderChunk added after Rolldown computed exports', () => {
-    const manifest = generateManifestFromBundles(
-      path as any,
-      [{ name: 's_x' }] as any,
-      [],
-      {
-        'q-handler.js': {
-          ...chunk('handler', 'q-handler.js'),
-          code: 'const handler = () => {}; export { handler as s_x };',
-        },
-      } as any,
-      { rootDir: '/', outDir: '/' } as any,
-      () => {},
-      (p) => p,
-      () => null
-    );
-
-    expect(manifest.mapping['s_x']).toBe('q-handler.js');
-  });
-
   test('maps a handler to the chunk that exports it with core: a chunk exporting run_qrl_run_x among other names gets the mapping, not a one-export file', () => {
     const manifest = generateManifestFromBundles(
       path as any,

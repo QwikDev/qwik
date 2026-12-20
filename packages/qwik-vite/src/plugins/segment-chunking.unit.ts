@@ -6,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
-import { staticallyExportedNames } from '../manifest';
 import type { SegmentAnalysis } from '../types';
 import { createQwikPlugin } from './plugin';
 import { normalizeRolldownOutputObject } from './rolldown';
@@ -212,6 +211,23 @@ export const App = component$(() => {
       }
     )
 );
+
+// Rolldown does not reflect renderChunk-added exports in OutputChunk.exports.
+const staticallyExportedNames = (chunk: OutputChunk) => {
+  const names = new Set(chunk.exports);
+  for (const [, list] of chunk.code.matchAll(/export\s*\{([^}]+)\}\s*;?/g)) {
+    for (const item of list.split(',')) {
+      const exported = item
+        .trim()
+        .split(/\s+as\s+/)
+        .at(-1);
+      if (exported) {
+        names.add(exported);
+      }
+    }
+  }
+  return names;
+};
 
 const coreId = root + '/node_modules/@qwik.dev/core/dist/core.min.qwik.mjs';
 const coreWithHandlers = {

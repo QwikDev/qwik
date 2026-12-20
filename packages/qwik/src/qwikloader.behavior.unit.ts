@@ -280,6 +280,15 @@ describe('qwikloader behavior', () => {
     win._qwikEv.push('dp:scroll');
 
     expect(options(doc, 'scroll').slice(2)).toEqual(bothPhases(true));
+
+    const shadowRoot = createEventTarget() as any;
+    win._qwikEv.push(shadowRoot);
+
+    expect(options(shadowRoot, 'scroll')).toEqual([...bothPhases(false), ...bothPhases(true)]);
+
+    win._qwikEv.push('dp:keyup');
+
+    expect(options(shadowRoot, 'keyup')).toEqual(bothPhases(true));
   });
 
   test('#8901 escapes colons in document event selectors', () => {

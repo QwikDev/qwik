@@ -423,10 +423,11 @@ test.each(optimizers)(
       {
         tsOptimizer,
         component: `import { component$ } from '@qwik.dev/core';
-export const literal = '/*#__PURE__*/ qrl(';
-export const template = \`/*#__PURE__*/ qrl(\`;
-export const App = component$(() => <div />);`,
-        entry: `export { App, literal, template } from '${componentId}';`,
+export const App = component$(() => [
+  '/*#__PURE__*/ qrl(',
+  \`/*#__PURE__*/ qrl(\`,
+]);`,
+        entry: `export { App } from '${componentId}';`,
         files: {},
       },
       ({ outDir, chunks }) => {
@@ -435,8 +436,9 @@ export const App = component$(() => <div />);`,
         const result = execFileSync(process.execPath, [
           '--input-type=module',
           '-e',
-          `const { literal, template } = await import(${entryUrl});
-           console.log(JSON.stringify([literal, template]));`,
+          `const { App } = await import(${entryUrl});
+           const implementation = await App.render();
+           console.log(JSON.stringify(await implementation()));`,
         ])
           .toString()
           .trim();

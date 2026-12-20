@@ -119,6 +119,28 @@ const withBundledFixture = async (
 
 const optimizers = [true, false];
 
+test.each(optimizers)(
+  "drops segments of an unused component: exporting only Used from a module that also exports Unused keeps Unused's big import out of every chunk (TS=%s)",
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+import { big, small } from './lib.js';
+export const Used = component$(() => <button onClick$={() => small()}>used</button>);
+export const Unused = component$(() => <button onClick$={() => big()}>unused</button>);`,
+        entry: `export { Used } from '${componentId}';`,
+        files: {
+          'lib.js': `export const small = () => 'small';
+export const big = () => 'big';`,
+        },
+      },
+      ({ chunks }) => {
+        expect(chunks.filter((chunk) => chunk.code.includes('big'))).toEqual([]);
+      }
+    )
+);
+
 test.each(
   optimizers.flatMap((tsOptimizer) =>
     ['styles', '`${styles}`'].map((stylesExpression) => ({ tsOptimizer, stylesExpression }))

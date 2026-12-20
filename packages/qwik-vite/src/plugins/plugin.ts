@@ -1928,7 +1928,17 @@ const hasStaticImportOf = (
   path: Optimizer['sys']['path'],
   normalizePath: (id: string) => string
 ) => {
-  const ast = ctx.parse(code) as any;
+  const importeeStem = path.basename(importeeId, path.extname(importeeId));
+  if (!code.includes(importeeStem)) {
+    return false;
+  }
+  let ast: any;
+  try {
+    ast = ctx.parse(code);
+  } catch {
+    // Unparseable segments can hide circular imports, so retain them.
+    return true;
+  }
   for (const node of ast.body ?? []) {
     const isStaticImport = node.type === 'ImportDeclaration' && node.importKind !== 'type';
     const isStaticReExport =

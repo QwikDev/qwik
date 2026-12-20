@@ -37,7 +37,12 @@ export const isSameOriginDifferentPathname = (a: SimpleURL, b: SimpleURL) =>
 
 export const getClientNavPath = (props: Record<string, any>, baseUrl: { url: URL }) => {
   const href = props.href;
-  if (typeof href === 'string' && typeof props.target !== 'string' && !props.reload) {
+  if (
+    typeof href === 'string' &&
+    typeof props.target !== 'string' &&
+    (props.download ?? false) === false &&
+    !props.reload
+  ) {
     try {
       const linkUrl = toUrl(href.trim(), baseUrl.url);
       const currentUrl = toUrl('', baseUrl.url)!;

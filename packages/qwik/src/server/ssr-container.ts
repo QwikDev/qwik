@@ -93,10 +93,12 @@ import {
   mapArray_has,
   mapArray_set,
   maybeThen,
+  qDev,
   qError,
   qTest,
   retryOnPromise,
   serializeAttribute,
+  verifySerializable,
 } from './qwik-copy';
 import {
   type ContextId,
@@ -323,6 +325,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   // For example, an OOOS segment can point outside the segment to a root vnode through
   // q:sparent, so root vnode data must still be emitted for the client ref table.
   private hasVNodeRefsForSerialization = false;
+  /** Context hosts are retained only when the container needs resumability. */
+  private contextNodes: Set<ISsrNode> | null = null;
   /**
    * We use this to append additional nodes in the head node
    *
@@ -713,8 +717,34 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
       ssrNode.setProp(QCtxAttr, (ctx = []));
     }
     mapArray_set(ctx, context.id, value, 0, true);
-    // Store the node which will store the context
-    this.addRoot(ssrNode);
+    (this.contextNodes ||= new Set()).add(ssrNode);
+  }
+
+  protected retainContextRoots(): void {
+    const rootContainer = this.$getRootContainer$();
+    const serializationCtx = rootContainer.serializationCtx;
+    if (
+      rootContainer.isStatic() &&
+      !serializationCtx.$roots$.length &&
+      !serializationCtx.$eagerResume$.size
+    ) {
+      return;
+    }
+    if (!this.contextNodes) {
+      return;
+    }
+    for (const node of this.contextNodes) {
+      if (qDev) {
+        const ctx = node.getProp(QCtxAttr) as Array<string | unknown> | null;
+        if (ctx) {
+          for (let i = 1; i < ctx.length; i += 2) {
+            verifySerializable(ctx[i]);
+          }
+        }
+      }
+      this.addRoot(node);
+    }
+    this.contextNodes.clear();
   }
 
   resolveContext<T>(host: HostElement, contextId: ContextId<T>): T | undefined {
@@ -1194,6 +1224,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
       ),
       () => {
         this.$containerState$ = SSRContainerState.DataStreamStarted;
+        this.retainContextRoots();
         return maybeThen(this.emitStateData(), () => {
           this.$noMoreRoots$ = true;
           return maybeThen(this.emitRestStateData(), () => this.emitOutOfOrderSegmentsAndData());
@@ -2302,6 +2333,7 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     const streamedRootCount = rootContainer.serializationCtx.$roots$.length;
 
     try {
+      this.retainContextRoots();
       const commit = this.$commitRoots$(rootContainer, segmentSerializationCtx);
       this.$mergeSegmentEventData$(rootContainer, segmentSerializationCtx);
       const subscriptionPatchRootId = this.$addSubscriptionsToRoots$(

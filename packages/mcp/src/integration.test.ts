@@ -6,7 +6,17 @@ import { qwikVite } from '@qwik.dev/core/optimizer';
 import { qwikRouter } from '@qwik.dev/router/vite';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, unlink } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+  unlink,
+} from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createServer as createHttpServer } from 'node:http';
@@ -335,7 +345,7 @@ const connectToFakeDevServer = async (result: Record<string, unknown>, start = '
   const discovery = JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' });
   const directory = join(root, 'node_modules/.cache/qwik-mcp');
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  await writeFile(join(directory, `${process.pid}-endpoint.json`), discovery);
+  await writeFile(join(directory, `${process.pid}-endpoint.json`), discovery, { mode: 0o600 });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
@@ -353,6 +363,21 @@ test('finds the dev server when the client starts in a subdirectory: started in 
     (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
   ).toMatchObject({ root: join(root, 'src'), devServerRunning: true, devUrl });
 });
+
+test.skipIf(process.platform === 'win32')(
+  'ignores a parent discovery file that another user could have written: a shared file in the app cache makes inspect_page fail naming it',
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/' },
+      'src'
+    );
+    await chmod(join(root, `node_modules/.cache/qwik-mcp/${process.pid}-endpoint.json`), 0o644);
+    expect(await client.callTool({ name: 'inspect_page', arguments: {} })).toMatchObject({
+      isError: true,
+      content: [{ type: 'text', text: expect.stringContaining('Ignored 1 discovery file') }],
+    });
+  }
+);
 
 test('lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed', async () => {
   const devUrl = 'http://localhost:5199/';

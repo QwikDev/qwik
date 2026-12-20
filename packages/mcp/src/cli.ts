@@ -6,7 +6,12 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
-import { discoveryCaches, projectDirectories } from './project-root';
+import {
+  discoveryCaches,
+  projectDirectories,
+  readDiscoveryFile,
+  UntrustedDiscoveryFile,
+} from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
@@ -74,15 +79,15 @@ async function callVite(
 serveStdio(() =>
   createMcpServer(async (name, args) => {
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
-    const files: string[] = [];
+    const files: { path: string; fromParent: boolean }[] = [];
     let skipped = 0;
     let read = false;
     let error: unknown;
-    for (const cache of discoveryCaches(directories)) {
+    for (const [index, cache] of discoveryCaches(directories).entries()) {
       try {
         const discovered = (await readdir(cache)).filter((file) => file.endsWith('.json'));
         const live = discovered.filter(isLiveDiscoveryFile);
-        files.push(...live.map((file) => join(cache, file)));
+        files.push(...live.map((file) => ({ path: join(cache, file), fromParent: index > 0 })));
         skipped += discovered.length - live.length;
         read = true;
       } catch (cause) {
@@ -100,10 +105,11 @@ serveStdio(() =>
         `No Qwik MCP server in ${root}. Add qwikMcp() to Vite and start the development server.`
       );
     }
+    let untrusted = 0;
     const sessions = await Promise.all(
-      files.map(async (file) => {
+      files.map(async ({ path, fromParent }) => {
         try {
-          const session = JSON.parse(await readFile(file, 'utf8'));
+          const session = JSON.parse(await readDiscoveryFile(path, fromParent));
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
@@ -119,7 +125,13 @@ serveStdio(() =>
           }
           const reply = await callVite(session, 'get_project_info', {});
           return { session, reply };
-        } catch {
+        } catch (error) {
+          if (
+            error instanceof UntrustedDiscoveryFile ||
+            (error as NodeJS.ErrnoException).code === 'ELOOP'
+          ) {
+            untrusted++;
+          }
           return null;
         }
       })
@@ -154,6 +166,11 @@ serveStdio(() =>
         devServers,
         devServerRunning: servers.length > 0,
       };
+    }
+    if (!servers.length && untrusted) {
+      throw new Error(
+        `No running Qwik MCP server. Ignored ${untrusted} discovery ${untrusted === 1 ? 'file' : 'files'} in a parent folder whose owner or permissions do not show that only this user wrote them, as on shared folders or drives without Unix permissions. Start the agent in Vite's root.`
+      );
     }
     if (!servers.length && skipped) {
       throw new Error(

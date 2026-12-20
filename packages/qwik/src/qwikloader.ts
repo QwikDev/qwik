@@ -84,11 +84,18 @@ const addEventListener = (
 // Bubbling events reach document and window handlers last, as with native listeners.
 const addRootListener = (root: EventTarget, eventName: string, scope: QwikLoaderEventScope) => {
   const passive = isPassiveScope(scope);
-  addEventListener(root, eventName, (ev) => broadcast(scope, ev, true), true, passive);
+  const kebabName = camelToKebab(eventName);
   addEventListener(
     root,
     eventName,
-    (ev) => ev.bubbles && broadcast(scope, ev, false),
+    (ev) => (ev.bubbles ? startRootDispatch(ev, kebabName) : dispatchRoot(scope, ev, kebabName)),
+    true,
+    passive
+  );
+  addEventListener(
+    root,
+    eventName,
+    (ev) => ev.bubbles && dispatchRoot(scope, ev, kebabName, (ev as RootEvent)._qR?.[scope] || []),
     false,
     passive
   );
@@ -403,7 +410,7 @@ const processElementEvent = (
   const tasks: Task[] = [];
   let current = ev.target as Node | null;
   startRootDispatch(ev, kebabName);
-  if (stoppedBeforeElements.has(ev)) {
+  if ((ev as RootEvent)._qR?.s) {
     return;
   }
 
@@ -448,8 +455,10 @@ const rootScopes: QwikLoaderEventScope[] = [
   documentPrefix,
   passiveDocumentPrefix,
 ];
-const rootListeners = new WeakMap<Event, Partial<Record<QwikLoaderEventScope, Element[]>>>();
-const stoppedBeforeElements = new WeakSet<Event>();
+/** The root handlers listed when the event started, and whether a `capture:` one stopped it */
+type RootEvent = Event & {
+  _qR?: Partial<Record<QwikLoaderEventScope, Element[]>> & { s?: boolean };
+};
 
 const dispatchRoot = (
   scope: QwikLoaderEventScope,
@@ -475,38 +484,23 @@ const dispatchRoot = (
  * rendered by its element handlers don't get it, and runs the `capture:` ones.
  */
 const startRootDispatch = (ev: Event, kebabName: string) => {
-  if (ev.bubbles && !rootListeners.has(ev)) {
-    const listeners: Partial<Record<QwikLoaderEventScope, Element[]>> = {};
+  if (ev.bubbles && !(ev as RootEvent)._qR) {
+    const listeners: NonNullable<RootEvent['_qR']> = ((ev as RootEvent)._qR = {});
     const captureAttribute = capturePrefix + kebabName;
     const stopped = ev.cancelBubble;
-    rootListeners.set(ev, listeners);
     for (let i = 0; i < rootScopes.length; i++) {
       const scope = rootScopes[i];
       const scopedKebabName = scope + ':' + kebabName;
       if (events.has(scopedKebabName)) {
         const elements = querySelectorAll('[q-' + CSS.escape(scopedKebabName) + ']');
-        listeners[scope] = elements.filter((el) => !el.hasAttribute(captureAttribute));
-        ev.cancelBubble ||
-          dispatchRoot(
-            scope,
-            ev,
-            kebabName,
-            elements.filter((el) => el.hasAttribute(captureAttribute))
-          );
+        const capturing: Element[] = [];
+        listeners[scope] = elements.filter(
+          (el) => !el.hasAttribute(captureAttribute) || !capturing.push(el)
+        );
+        ev.cancelBubble || dispatchRoot(scope, ev, kebabName, capturing);
       }
     }
-    !stopped && ev.cancelBubble && stoppedBeforeElements.add(ev);
-  }
-};
-
-const broadcast = (scope: QwikLoaderEventScope, ev: Event, capture: boolean) => {
-  const kebabName = camelToKebab(ev.type);
-  if (!ev.bubbles) {
-    dispatchRoot(scope, ev, kebabName);
-  } else if (capture) {
-    startRootDispatch(ev, kebabName);
-  } else {
-    dispatchRoot(scope, ev, kebabName, rootListeners.get(ev)?.[scope] || []);
+    listeners.s = !stopped && ev.cancelBubble;
   }
 };
 

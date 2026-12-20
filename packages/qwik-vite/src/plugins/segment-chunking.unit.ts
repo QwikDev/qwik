@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
+import { parseAst } from 'vite';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { QwikManifest, SegmentAnalysis } from '../types';
@@ -70,7 +71,11 @@ const withBundledFixture = async (
   await plugin.buildStart({ resolve: async () => null, emitFile: () => '' } as any);
   const segmentEntries: any[] = [];
   const transformed = await plugin.transform(
-    { addWatchFile() {}, emitFile: (file: any) => segmentEntries.push(file) } as any,
+    {
+      addWatchFile() {},
+      emitFile: (file: any) => segmentEntries.push(file),
+      parse: parseAst,
+    } as any,
     fixture.component,
     fixture.componentId ?? componentId
   );
@@ -455,6 +460,28 @@ export const App = component$(() => <div><Child /></div>);`,
       ({ emittedSegmentIds, segments }) => {
         const [id] = segments.find(([id]) => id.includes('_App_component_'))!;
         expect(emittedSegmentIds).toContain(id);
+      }
+    )
+);
+
+test.each(optimizers)(
+  'does not treat import text inside a segment literal as a circular import (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const Child = component$(() => {
+  const text = String.raw\`import './component.tsx'\`;
+  return <span>{text}</span>;
+});
+export const App = component$(() => <div><Child /></div>);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {},
+      },
+      ({ emittedSegmentIds, segments }) => {
+        const [id] = segments.find(([id]) => id.includes('_Child_component_'))!;
+        expect(emittedSegmentIds).not.toContain(id);
       }
     )
 );

@@ -1185,7 +1185,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
             mod.segment &&
             !mod.segment.parent &&
             (!hasStaticQrlReference(allTransformedCode, mod.segment.name) ||
-              hasStaticImportOf(mod.code, key, normalizedPathId, path, normalizePath))
+              hasStaticImportOf(ctx, mod.code, key, normalizedPathId, path, normalizePath))
           ) {
             // Orphaned or circular root qrls need their own entries.
             ctx.emitFile({
@@ -1921,18 +1921,24 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
 };
 
 const hasStaticImportOf = (
+  ctx: Rolldown.PluginContext,
   code: string,
   importerId: string,
   importeeId: string,
   path: Optimizer['sys']['path'],
   normalizePath: (id: string) => string
 ) => {
-  const importPattern =
-    /(?:import|export)\s[^;]*?\sfrom\s*["']([^"']+)["']|import\s*["']([^"']+)["']/g;
-  let match: RegExpExecArray | null;
-  while ((match = importPattern.exec(code))) {
-    const specifier = match[1] ?? match[2];
-    if (!specifier.startsWith('.')) {
+  const ast = ctx.parse(code) as any;
+  for (const node of ast.body ?? []) {
+    const isStaticImport = node.type === 'ImportDeclaration' && node.importKind !== 'type';
+    const isStaticReExport =
+      (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') &&
+      node.exportKind !== 'type';
+    if (!isStaticImport && !isStaticReExport) {
+      continue;
+    }
+    const specifier = node.source?.value;
+    if (typeof specifier !== 'string' || !specifier.startsWith('.')) {
       continue;
     }
     const resolved = normalizePath(path.resolve(path.dirname(importerId), specifier));

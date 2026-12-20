@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
-import type { SegmentAnalysis } from '../types';
+import type { QwikManifest, SegmentAnalysis } from '../types';
 import { createQwikPlugin } from './plugin';
 import { normalizeRolldownOutputObject } from './rolldown';
 
@@ -33,6 +33,7 @@ type BundledFixture = {
   chunks: OutputChunk[];
   /** Segment module id and analysis, per segment of the component. */
   segments: [id: string, segment: SegmentAnalysis][];
+  manifest: QwikManifest;
 };
 
 /** Bundles a component for the client like a production build and hands over the chunks. */
@@ -58,6 +59,7 @@ const withBundledFixture = async (
     rootDir: root,
     srcDir: root,
   });
+  await plugin.buildStart({ resolve: async () => null, emitFile: () => '' } as any);
   const transformed = await plugin.transform(
     { addWatchFile() {}, emitFile: () => {} } as any,
     fixture.component,
@@ -75,6 +77,7 @@ const withBundledFixture = async (
     modules.set(id, await plugin.load({} as any, id));
   }
   const { rolldown } = await import('rolldown');
+  let manifest: QwikManifest;
   const build = await rolldown({
     input: [entryId],
     preserveEntrySignatures: 'allow-extension',
@@ -98,6 +101,9 @@ const withBundledFixture = async (
         renderChunk(code, chunk) {
           return plugin.renderChunk(this as any, code, chunk as any);
         },
+        async generateBundle(_, bundle) {
+          manifest = await plugin.generateManifest(this as any, bundle as any);
+        },
       },
     ],
   });
@@ -110,6 +116,7 @@ const withBundledFixture = async (
       outDir,
       chunks: output.filter((file) => file.type === 'chunk'),
       segments: transformed!.meta!.qwikdeps.map((id: string) => [id, modules.get(id).meta.segment]),
+      manifest: manifest!,
     });
   } finally {
     await build.close();
@@ -135,8 +142,12 @@ export const Unused = component$(() => <button onClick$={() => big()}>unused</bu
 export const big = () => 'big';`,
         },
       },
-      ({ chunks }) => {
+      ({ chunks, segments, manifest }) => {
+        const symbols = (part: string) =>
+          segments.filter(([id]) => id.includes(part)).map(([, segment]) => segment.name);
         expect(chunks.filter((chunk) => chunk.code.includes('big'))).toEqual([]);
+        expect(symbols('_Unused_').filter((symbol) => manifest.mapping[symbol])).toEqual([]);
+        expect(symbols('_Used_').filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
       }
     )
 );
@@ -204,10 +215,11 @@ export const App = component$(() => {
         entry: `export { App } from '${componentId}';\nexport { track } from './analytics.js';`,
         files: { 'analytics.js': `export const track = () => 'tracked';` },
       },
-      ({ chunks, segments }) => {
+      ({ chunks, segments, manifest }) => {
         const exportNames = new Set(chunks.flatMap((chunk) => [...staticallyExportedNames(chunk)]));
         const symbolNames = segments.map(([, segment]) => segment.name);
         expect(symbolNames.filter((name) => !exportNames.has(name))).toEqual([]);
+        expect(symbolNames.filter((name) => !manifest.mapping[name])).toEqual([]);
       }
     )
 );

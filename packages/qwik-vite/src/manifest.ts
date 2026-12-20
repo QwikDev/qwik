@@ -261,7 +261,6 @@ export function computeTotals(graph: QwikManifest['bundles']): void {
  * tree-shaking removed, such as the `qrl()` of a library component the app doesn't use. A live
  * import is a relative specifier ending in `/<file name>` and a quote, so this never drops one.
  */
-
 function getLiveDynamicImports(outputBundle: Rolldown.OutputChunk) {
   return outputBundle.dynamicImports.filter((file) => {
     const fileName = file.slice(file.lastIndexOf('/') + 1);

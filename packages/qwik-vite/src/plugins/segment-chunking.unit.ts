@@ -60,8 +60,9 @@ const withBundledFixture = async (
     srcDir: root,
   });
   await plugin.buildStart({ resolve: async () => null, emitFile: () => '' } as any);
+  const segmentEntries: any[] = [];
   const transformed = await plugin.transform(
-    { addWatchFile() {}, emitFile: () => {} } as any,
+    { addWatchFile() {}, emitFile: (file: any) => segmentEntries.push(file) } as any,
     fixture.component,
     fixture.componentId ?? componentId
   );
@@ -85,6 +86,7 @@ const withBundledFixture = async (
       {
         name: 'segment-chunking-fixture',
         buildStart() {
+          segmentEntries.forEach((file) => this.emitFile(file));
           for (const fileName of fixture.entries ?? []) {
             this.emitFile({
               id: `${root}/${fileName}`,
@@ -288,6 +290,34 @@ export const eachQrl = /*#__PURE__*/ _inlinedQrl(() => 'each', "Each_component_u
   entry: `export { run, res, runQrl, resQrl, eachQrl } from '${coreId}';`,
   files: {},
 };
+
+test.each(optimizers)(
+  'keeps a qrl created by server-only code when its export is used (TS=%s)',
+  (tsOptimizer) => {
+    const libraryId = root + '/node_modules/library/index.qwik.mjs';
+    return withBundledFixture(
+      {
+        tsOptimizer,
+        componentId: libraryId,
+        component: `import { inlinedQrl as _inlinedQrl, isServer } from '@qwik.dev/core';
+export function useSetup() {
+  if (!isServer) throw new Error('server only');
+  const handler = /*#__PURE__*/ _inlinedQrl(() => 'setup', "useSetup_handler_handlerHash");
+  globalThis.handler = handler;
+}`,
+        entry: `export { useSetup } from '${libraryId}';`,
+        files: {},
+      },
+      ({ segments, manifest }) => {
+        const handlerSymbols = segments
+          .filter(([id]) => id.includes('_useSetup_handler'))
+          .map(([, segment]) => segment.name);
+        expect(handlerSymbols).toHaveLength(1);
+        expect(handlerSymbols.filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
+      }
+    );
+  }
+);
 
 test.each(optimizers)(
   'core\'s chunk exports every core QRL of an imported function under its symbol name: a core.min.qwik.mjs with inlinedQrl(run, "run_qrl_run_runHash") and inlinedQrl(res, "bind_handlers_res_resHash") gives one chunk that holds core and exports s_runHash and s_resHash (TS=%s)',

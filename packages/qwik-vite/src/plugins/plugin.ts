@@ -1171,6 +1171,23 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               devServer.moduleGraph.invalidateModule(mod);
             }
           }
+          if (
+            opts.target === 'client' &&
+            !devServer &&
+            mod.segment &&
+            !mod.segment.parent &&
+            mod.segment.ctxName !== 'component$'
+          ) {
+            // Non-component qrls can be serialized without client-side references.
+            ctx.emitFile({
+              id: key,
+              type: 'chunk',
+              preserveSignature:
+                isReExportSegment(mod.code) && !CORE_SEGMENT_MODULE.test(key)
+                  ? 'strict'
+                  : 'allow-extension',
+            });
+          }
           // Notify segment callbacks
           if (mod.segment && segmentCallbacks.size > 0) {
             for (const cb of segmentCallbacks) {

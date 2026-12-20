@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import type { CodeSplittingOptions, OutputChunk } from 'rolldown';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
+import { staticallyExportedNames } from '../manifest';
 import type { SegmentAnalysis } from '../types';
 import { createQwikPlugin } from './plugin';
 import { normalizeRolldownOutputObject } from './rolldown';
@@ -58,9 +59,8 @@ const withBundledFixture = async (
     rootDir: root,
     srcDir: root,
   });
-  const segmentEntries: any[] = [];
   const transformed = await plugin.transform(
-    { addWatchFile() {}, emitFile: (file: any) => segmentEntries.push(file) } as any,
+    { addWatchFile() {}, emitFile: () => {} } as any,
     fixture.component,
     fixture.componentId ?? componentId
   );
@@ -83,8 +83,6 @@ const withBundledFixture = async (
       {
         name: 'segment-chunking-fixture',
         buildStart() {
-          // The plugin emits every segment as an entry; the stub context above only records them.
-          segmentEntries.forEach((file) => this.emitFile(file));
           for (const fileName of fixture.entries ?? []) {
             this.emitFile({
               id: `${root}/${fileName}`,
@@ -98,6 +96,9 @@ const withBundledFixture = async (
           return modules.has(resolved) ? resolved : null;
         },
         load: (id) => modules.get(id),
+        renderChunk(code, chunk) {
+          return plugin.renderChunk(this as any, code, chunk as any);
+        },
       },
     ],
   });
@@ -205,7 +206,7 @@ export const App = component$(() => {
         files: { 'analytics.js': `export const track = () => 'tracked';` },
       },
       ({ chunks, segments }) => {
-        const exportNames = new Set(chunks.flatMap((chunk) => chunk.exports));
+        const exportNames = new Set(chunks.flatMap((chunk) => [...staticallyExportedNames(chunk)]));
         const symbolNames = segments.map(([, segment]) => segment.name);
         expect(symbolNames.filter((name) => !exportNames.has(name))).toEqual([]);
       }
@@ -230,8 +231,12 @@ test.each(optimizers)(
   (tsOptimizer) =>
     withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
       const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
-      expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
-      expect(chunks.filter((chunk) => chunk.exports.includes('s_resHash'))).toEqual([coreChunk]);
+      expect(chunks.filter((chunk) => staticallyExportedNames(chunk).has('s_runHash'))).toEqual([
+        coreChunk,
+      ]);
+      expect(chunks.filter((chunk) => staticallyExportedNames(chunk).has('s_resHash'))).toEqual([
+        coreChunk,
+      ]);
     })
 );
 
@@ -240,7 +245,7 @@ test.each(optimizers)(
   (tsOptimizer) =>
     withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ outDir, chunks }) => {
       const entryChunk = chunks.find((chunk) => chunk.facadeModuleId === entryId)!;
-      const handlerChunk = chunks.find((chunk) => chunk.exports.includes('s_runHash'))!;
+      const handlerChunk = chunks.find((chunk) => staticallyExportedNames(chunk).has('s_runHash'))!;
       const toUrl = (fileName: string) =>
         JSON.stringify(pathToFileURL(join(outDir, fileName)).href);
       const results = execFileSync(process.execPath, [
@@ -262,7 +267,7 @@ test.each(optimizers)(
   (tsOptimizer) =>
     withBundledFixture({ tsOptimizer, ...coreWithHandlers }, ({ chunks }) => {
       const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
-      const eachChunks = chunks.filter((chunk) => chunk.exports.includes('s_eachHash'));
+      const eachChunks = chunks.filter((chunk) => staticallyExportedNames(chunk).has('s_eachHash'));
       expect(eachChunks).toHaveLength(1);
       expect(eachChunks[0]).not.toBe(coreChunk);
     })
@@ -285,7 +290,9 @@ test.each(
       { tsOptimizer, ...coreWithHandlers, codeSplitting: limits },
       ({ chunks }) => {
         const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
-        expect(chunks.filter((chunk) => chunk.exports.includes('s_runHash'))).toEqual([coreChunk]);
+        expect(chunks.filter((chunk) => staticallyExportedNames(chunk).has('s_runHash'))).toEqual([
+          coreChunk,
+        ]);
       }
     )
 );
@@ -316,7 +323,7 @@ export const chkQrl = /*#__PURE__*/ _inlinedQrl(chk, "bind_handlers_chk_chkHash"
         const coreChunk = chunks.find((chunk) => coreId in chunk.modules)!;
         expect(
           ['s_runHash', 's_taskHash', 's_valHash', 's_chkHash'].filter(
-            (symbol) => !coreChunk.exports.includes(symbol)
+            (symbol) => !staticallyExportedNames(coreChunk).has(symbol)
           )
         ).toEqual([]);
       }

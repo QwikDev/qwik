@@ -1164,18 +1164,6 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               devServer.moduleGraph.invalidateModule(mod);
             }
           }
-          if (opts.target === 'client' && !devServer) {
-            // rollup must be told about all entry points
-            ctx.emitFile({
-              id: key,
-              type: 'chunk',
-              // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
-              preserveSignature:
-                isReExportSegment(mod.code) && !CORE_SEGMENT_MODULE.test(key)
-                  ? 'strict'
-                  : 'allow-extension',
-            });
-          }
           // Notify segment callbacks
           if (mod.segment && segmentCallbacks.size > 0) {
             for (const cb of segmentCallbacks) {
@@ -1494,6 +1482,52 @@ export const isDev = ${JSON.stringify(isDev)};
     };
   };
 
+  const renderChunk = (
+    ctx: Rolldown.PluginContext,
+    code: string,
+    chunk: Rolldown.RenderedChunk
+  ) => {
+    if (opts.target !== 'client') {
+      return null;
+    }
+
+    const missingSymbols = new Set<string>();
+    for (const [id, renderedModule] of Object.entries(chunk.modules)) {
+      const segment = ctx.getModuleInfo(id)?.meta.segment as SegmentAnalysis | undefined;
+      if (
+        segment &&
+        renderedModule.code &&
+        !chunk.exports.includes(segment.name) &&
+        !missingSymbols.has(segment.name)
+      ) {
+        missingSymbols.add(segment.name);
+      }
+    }
+    if (missingSymbols.size === 0) {
+      return null;
+    }
+
+    const bindings = findSegmentBindings(ctx, code, missingSymbols);
+    for (const symbol of missingSymbols) {
+      if (!bindings.has(symbol)) {
+        throw new Error(
+          `Qwik segment ${symbol} is in ${chunk.fileName}, but has no exportable binding.`
+        );
+      }
+    }
+    const exportedBindings = [...bindings].map(([symbol, binding]) =>
+      binding === symbol ? symbol : `${binding} as ${symbol}`
+    );
+    const s = new MagicString(code);
+    s.append(`
+export { ${exportedBindings.join(', ')} };
+`);
+    return {
+      code: s.toString(),
+      map: s.generateMap({ hires: true }),
+    };
+  };
+
   async function generateManifest(
     ctx: Rolldown.PluginContext,
     rollupBundle: Rolldown.OutputBundle,
@@ -1579,6 +1613,7 @@ export const isDev = ${JSON.stringify(isDev)};
     configureServer,
     hotUpdate,
     codeSplitting,
+    renderChunk,
     generateManifest,
     isCompiledModule,
   };
@@ -1761,6 +1796,46 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const findNamespaceBindings = (value: any, symbols: Set<string>, bindings: Map<string, string>) => {
+  if (value?.type !== 'CallExpression') {
+    return;
+  }
+  const object = value.arguments.find((arg: any) => arg.type === 'ObjectExpression');
+  for (const property of object?.properties ?? []) {
+    const key = property.key?.name ?? property.key?.value;
+    if (
+      symbols.has(key) &&
+      property.value?.type === 'ArrowFunctionExpression' &&
+      property.value.body?.type === 'Identifier'
+    ) {
+      bindings.set(key, property.value.body.name);
+    }
+  }
+};
+
+const findSegmentBindings = (ctx: Rolldown.PluginContext, code: string, symbols: Set<string>) => {
+  const bindings = new Map<string, string>();
+  const ast = ctx.parse(code) as any;
+  for (const node of ast.body) {
+    if (
+      (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') &&
+      symbols.has(node.id?.name)
+    ) {
+      bindings.set(node.id.name, node.id.name);
+    }
+    if (node.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declaration of node.declarations) {
+      if (symbols.has(declaration.id?.name)) {
+        bindings.set(declaration.id.name, declaration.id.name);
+      }
+      findNamespaceBindings(declaration.init, symbols, bindings);
+    }
+  }
+  return bindings;
+};
 
 const QWIK_OWNED_GROUP = {
   includeDependenciesRecursively: false,

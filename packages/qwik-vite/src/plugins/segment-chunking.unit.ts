@@ -21,6 +21,7 @@ export const useStylesQrl = (stylesQrl) => { globalThis.stylesQrl = stylesQrl; }
 export const useVisibleTaskQrl = () => {};
 export const loadStyles = () => loadQrl(globalThis.stylesQrl);
 export const qrl = (load, symbol) => ({ load, symbol });
+export const qrlDEV = qrl;
 export const _noopQrl = (symbol) => ({ symbol });
 export const _jsxSorted = () => null;
 `;
@@ -50,6 +51,7 @@ const withBundledFixture = async (
     files: Record<string, string>;
     codeSplitting?: CodeSplittingOptions;
     entries?: string[];
+    buildMode?: 'production' | 'development';
   },
   inspect: (bundled: BundledFixture) => void
 ) => {
@@ -57,7 +59,7 @@ const withBundledFixture = async (
   await plugin.init();
   await plugin.normalizeOptions({
     target: 'client',
-    buildMode: 'production',
+    buildMode: fixture.buildMode ?? 'production',
     entryStrategy: { type: 'smart' },
     rootDir: root,
     srcDir: root,
@@ -211,12 +213,17 @@ export const App = component$(() => {
   )
 );
 
-test.each(optimizers)(
-  'keeps server-rendered event qrls of a rendered component (TS=%s)',
-  (tsOptimizer) =>
+test.each(
+  optimizers.flatMap((tsOptimizer) =>
+    ['production', 'development'].map((buildMode) => ({ tsOptimizer, buildMode }) as const)
+  )
+)(
+  'keeps server-rendered event qrls of a rendered component (TS=$tsOptimizer, $buildMode)',
+  ({ tsOptimizer, buildMode }) =>
     withBundledFixture(
       {
         tsOptimizer,
+        buildMode,
         component: `import { component$, isServer } from '@qwik.dev/core';
 import { big, small } from './lib.js';
 export const App = component$(() =>

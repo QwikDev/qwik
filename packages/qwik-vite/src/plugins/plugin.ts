@@ -956,7 +956,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
 
       // SSR can reference nested qrls that client tree-shaking cannot see.
       if (opts.target === 'client' && !devServer && segment) {
-        code = code.replace(/\/\*#__PURE__\*\/\s+qrl\(/g, 'qrl(');
+        code = code.replace(/\/\*#__PURE__\*\/\s+(qrl(?:DEV\d*)?\()/g, '$1');
       }
 
       // In HMR mode, append self-accept code to QRL segments

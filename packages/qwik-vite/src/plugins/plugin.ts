@@ -954,6 +954,11 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
       const { map, segment } = transformedModule[0];
       const parentId = transformedModule[1];
 
+      // SSR can reference nested qrls that client tree-shaking cannot see.
+      if (opts.target === 'client' && !devServer && segment) {
+        code = code.replace(/\/\*#__PURE__\*\/\s+qrl\(/g, 'qrl(');
+      }
+
       // In HMR mode, append self-accept code to QRL segments
       // When the parent file changes, Vite invalidates and re-serves the segment.
       // The custom event will ensure the re-rendering of mounted components, when non-segment files are changed.

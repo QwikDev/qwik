@@ -156,6 +156,37 @@ export const big = () => 'big';`,
     )
 );
 
+test.each(optimizers)(
+  'keeps server-rendered event qrls of a rendered component (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$, isServer } from '@qwik.dev/core';
+import { big, small } from './lib.js';
+export const App = component$(() =>
+  isServer ? (
+    <button onClick$={() => big()}>server</button>
+  ) : (
+    <button onClick$={() => small()}>client</button>
+  )
+);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {
+          'lib.js': `export const small = () => 'small';
+export const big = () => 'big';`,
+        },
+      },
+      ({ segments, manifest }) => {
+        const clickSymbols = segments
+          .filter(([, segment]) => segment.ctxName === 'onClick$')
+          .map(([, segment]) => segment.name);
+        expect(clickSymbols).toHaveLength(2);
+        expect(clickSymbols.filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
+      }
+    )
+);
+
 test.each(
   optimizers.flatMap((tsOptimizer) =>
     ['styles', '`${styles}`'].map((stylesExpression) => ({ tsOptimizer, stylesExpression }))

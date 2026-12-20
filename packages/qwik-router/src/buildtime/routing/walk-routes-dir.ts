@@ -99,6 +99,9 @@ function getOrCreateChildNode(node: BuildTrieNode, dirName: string): BuildTrieNo
     _files: [],
     children: new Map(),
   };
+  if (parsed.paramName === undefined && key !== dirName) {
+    child._C = dirName;
+  }
   if (parsed.paramName) {
     child._P = parsed.paramName;
   }

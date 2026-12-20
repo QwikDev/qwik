@@ -37,7 +37,7 @@ function toRuntimeTriePath(path: string) {
  * - Layout imports and lazy loaders
  * - Route/page imports and lazy loaders
  * - Menu imports and lazy loaders
- * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _P, _0, _9, _M
+ * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _C, _P, _0, _9, _M
  */
 export function createRoutes(
   ctx: RoutingContext,
@@ -195,7 +195,10 @@ function serializeBuildTrie(
   const lines: string[] = [];
   const nextIndent = indent + '  ';
 
-  // _P, _0, _9 from node properties
+  // _C, _P, _0, _9 from node properties
+  if (node._C) {
+    lines.push(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
+  }
   if (node._P) {
     lines.push(`${nextIndent}_P: ${JSON.stringify(node._P)},`);
   }

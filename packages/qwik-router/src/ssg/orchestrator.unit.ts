@@ -90,6 +90,29 @@ test('should not prefix the base pathname twice when reconstructing routes', asy
   assert.deepEqual(result.staticPaths, ['/frameworks/keyed/qwik2/dist/']);
 });
 
+test('should render mixed-case static routes using their original spelling', async () => {
+  const rendered: string[] = [];
+  const sys = createSystem({
+    routes: {
+      api: {
+        anyschema: {
+          _C: 'AnySchema',
+          _I: async () => ({ default: () => null as any }),
+        },
+      },
+    } as RouteData,
+    render: async ({ pathname }) => {
+      rendered.push(pathname);
+      return createRenderResult(pathname);
+    },
+  });
+
+  const result = await mainThread(sys);
+
+  assert.deepEqual(rendered, ['/api/AnySchema']);
+  assert.deepEqual(result.staticPaths, ['/api/AnySchema']);
+});
+
 test('should prerender <dir>/404.html for each _4 / _E boundary', async () => {
   const sys = createSystem({
     routes: {

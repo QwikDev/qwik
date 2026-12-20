@@ -524,6 +524,7 @@ export interface RouteData {
     _9?: string;
     [part: string]: RouteData | RouteData[] | ModuleLoader[] | ContentModuleLoader | MenuModuleLoader | string[] | string | undefined;
     _B?: string[];
+    _C?: string;
     _D?: string[];
     _E?: ContentModuleLoader | ModuleLoader[];
     _G?: string;

@@ -26,6 +26,30 @@ test('route files are ordered by name, not by readdir or stat completion order',
   );
 });
 
+test('mixed-case static directories keep their original spelling on the trie node', async () => {
+  vi.spyOn(fs.promises, 'readdir').mockImplementation(async (dirPath) => {
+    const path = String(dirPath);
+    if (path.endsWith('/api')) {
+      return ['AnySchema'] as any;
+    }
+    if (path.endsWith('/AnySchema')) {
+      return ['index.tsx'] as any;
+    }
+    return ['api'] as any;
+  });
+  vi.spyOn(fs.promises, 'stat').mockImplementation(
+    async (itemPath) =>
+      ({
+        isDirectory: () => !String(itemPath).endsWith('.tsx'),
+      }) as fs.Stats
+  );
+
+  const root = await walkRoutes('/app/src/routes');
+  const anySchema = root.children.get('api')!.children.get('anyschema')!;
+
+  assert.equal(anySchema._C, 'AnySchema');
+});
+
 test('param directory names may contain dashes', () => {
   assert.deepEqual(parseDirName('[user-id]'), {
     key: '_W',

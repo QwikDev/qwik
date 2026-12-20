@@ -193,6 +193,21 @@ describe('generate-routes: underscore-prefixed static segments', () => {
   });
 });
 
+describe('generate-routes: mixed-case static segments', () => {
+  test('keeps the original spelling in _C beside the lowercase trie key', () => {
+    const root = makeNode();
+    const routeFile = makeRouteFile('/test/api/AnySchema');
+    const anySchema = makeNode({ _C: 'AnySchema', _files: [routeFile] });
+    const api = makeNode({ children: new Map([['anyschema', anySchema]]) });
+    root.children.set('api', api);
+
+    const expr = getRoutesExpr(root, [makeBuiltRoute(routeFile.filePath)]);
+
+    assert.include(expr, '"anyschema": {');
+    assert.include(expr, '_C: "AnySchema"');
+  });
+});
+
 describe('generate-routes: layout keys', () => {
   test("writes each layout's key beside its loader, the same key the bundle graph uses", () => {
     const root = makeNode();

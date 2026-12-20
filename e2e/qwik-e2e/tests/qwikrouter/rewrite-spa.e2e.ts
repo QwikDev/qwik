@@ -136,8 +136,9 @@ test.describe('endpoint routes', () => {
   // Both tests read one run counter.
   test.describe.configure({ mode: 'serial' });
   const endpoint = '/qwikrouter-test/endpoint-runs/';
-  const runs = async (request: APIRequestContext) =>
-    (await (await request.get(endpoint)).json()).runs as number;
+  const counts = async (request: APIRequestContext) =>
+    (await (await request.get(endpoint)).json()) as { requests: number; runs: number };
+  const runs = async (request: APIRequestContext) => (await counts(request)).runs;
 
   test('q-route.json tells the client to load an endpoint, without running it', async ({
     request,
@@ -174,16 +175,37 @@ test.describe('endpoint routes', () => {
 
     await expect(page.locator('#rewrite-spa-target')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${rewriting}$`));
+    await expect(page.locator('#rewrite-spa-original')).toHaveText(rewriting);
+    await expect(page.locator('#rewrite-spa-served')).toHaveText(target);
     expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
   });
 
-  test('a loader request for an endpoint does not run it', async ({ request }) => {
-    const before = await runs(request);
+  test('a loader request for an endpoint runs its middleware, not its onGet', async ({
+    request,
+  }) => {
+    const before = await counts(request);
     const response = await request.get(`${endpoint}q-loader-abc.dev.json`);
     expect(response.status()).toBe(404);
     expect(await response.json()).toEqual({ error: 'Loader not found' });
-    // The route was picked from this header, so caches must key on it.
+    // The route can be picked from this header, so caches must key on it.
     expect(response.headers()['vary']).toContain('X-Qwik-fullpath');
-    expect(await runs(request)).toBe(before + 1);
+    expect(await counts(request)).toEqual({
+      requests: before.requests + 2,
+      runs: before.runs + 1,
+    });
+  });
+
+  test('a loader request whose full path names an endpoint runs none of its handlers', async ({
+    request,
+  }) => {
+    const before = await counts(request);
+    const response = await request.get('/qwikrouter-test/q-loader-abc.dev.json', {
+      headers: { 'X-Qwik-fullpath': endpoint },
+    });
+    expect(response.status()).toBe(404);
+    expect(await counts(request)).toEqual({
+      requests: before.requests + 1,
+      runs: before.runs + 1,
+    });
   });
 });

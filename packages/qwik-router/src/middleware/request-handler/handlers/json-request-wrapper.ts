@@ -13,8 +13,9 @@ export function resolveLoaderPagePathname(
   loaderPathname: string,
   isDevRequest = isDev
 ) {
+  // Strict loader clients never send the full path.
   const routePath =
-    request.headers.get(FULLPATH_HEADER) ??
+    (globalThis.__STRICT_LOADERS__ ? null : request.headers.get(FULLPATH_HEADER)) ??
     (isDevRequest ? request.headers.get(ROUTE_PATH_HEADER) : null);
   return resolveValidInternalFullPathname(loaderPathname, routePath);
 }

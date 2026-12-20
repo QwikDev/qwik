@@ -36,7 +36,7 @@ import {
   type RequestEventInternal,
 } from './request-event-core';
 import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
-import { jsonRequestWrapper } from './handlers/json-request-wrapper';
+import { jsonRequestWrapper, resolveLoaderPagePathname } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
 import { routeResolveHandler } from './handlers/route-resolve-handler';
 import { IsQLoader, IsQRoute, QLoaderId } from './request-path';
@@ -83,6 +83,21 @@ function createResolveRequestHandlers() {
       requestHandlers.push(serverErrorMiddleware(route, renderHandler));
     }
 
+    if (!isPageRoute) {
+      const notFoundLoaderHandler = loaderHandler([]);
+      const loaderJsonWrapper = jsonRequestWrapper();
+      requestHandlers.push(
+        // A loader request whose page path header names an endpoint is never the client's.
+        (requestEv) =>
+          resolveLoaderPagePathname(requestEv.request, requestEv.url.pathname)
+            ? notFoundLoaderHandler(requestEv)
+            : undefined,
+        // Layout loaders can live at an endpoint's path, e.g. when `/` redirects.
+        (requestEv) =>
+          requestEv.sharedMap.has(IsQLoader) ? loaderJsonWrapper(requestEv) : undefined
+      );
+    }
+
     if (serverPlugins) {
       _resolveRequestHandlers(
         routeLoaders,
@@ -104,14 +119,15 @@ function createResolveRequestHandlers() {
       routeActions,
       requestHandlers,
       routeModules,
-      isPageRoute,
+      // An endpoint route also collects its layouts' loaders.
+      true,
       method,
       isPageRoute ? 'page' : 'endpoint'
     );
 
     if (!isPageRoute) {
       // After middleware, so its rewrites and guards apply.
-      requestHandlers.push(routeResolveHandler(true), loaderHandler([]));
+      requestHandlers.push(routeResolveHandler(true), loaderHandler(routeLoaders, route));
     }
     const routeName = route.$routeName$;
     if (

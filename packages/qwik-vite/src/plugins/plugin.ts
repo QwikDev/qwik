@@ -1184,9 +1184,10 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
             !devServer &&
             mod.segment &&
             !mod.segment.parent &&
-            !hasStaticQrlReference(allTransformedCode, mod.segment.name)
+            (!hasStaticQrlReference(allTransformedCode, mod.segment.name) ||
+              hasStaticImportOf(mod.code, key, normalizedPathId, path, normalizePath))
           ) {
-            // Orphaned root qrls can be serialized without client-side references.
+            // Orphaned or circular root qrls need their own entries.
             ctx.emitFile({
               id: key,
               type: 'chunk',
@@ -1913,6 +1914,29 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
     const declarations =
       code.match(new RegExp(`(?:const|let|var)\\s+${escapedVariable}\\s*=`, 'g'))?.length ?? 0;
     if (references > declarations) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasStaticImportOf = (
+  code: string,
+  importerId: string,
+  importeeId: string,
+  path: Optimizer['sys']['path'],
+  normalizePath: (id: string) => string
+) => {
+  const importPattern =
+    /(?:import|export)\s[^;]*?\sfrom\s*["']([^"']+)["']|import\s*["']([^"']+)["']/g;
+  let match: RegExpExecArray | null;
+  while ((match = importPattern.exec(code))) {
+    const specifier = match[1] ?? match[2];
+    if (!specifier.startsWith('.')) {
+      continue;
+    }
+    const resolved = normalizePath(path.resolve(path.dirname(importerId), specifier));
+    if (resolved === importeeId) {
       return true;
     }
   }

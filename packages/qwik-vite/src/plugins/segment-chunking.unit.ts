@@ -40,6 +40,7 @@ type BundledFixture = {
   manifest: QwikManifest;
   plugin: ReturnType<typeof createQwikPlugin>;
   parse: (code: string) => any;
+  emittedSegmentIds: string[];
 };
 
 /** Bundles a component for the client like a production build and hands over the chunks. */
@@ -136,6 +137,7 @@ const withBundledFixture = async (
       manifest: manifest!,
       plugin,
       parse: parse!,
+      emittedSegmentIds: segmentEntries.map((file) => file.id),
     });
   } finally {
     await build.close();
@@ -434,6 +436,25 @@ export const App = component$(() => <div />);`,
           .toString()
           .trim();
         expect(JSON.parse(result)).toEqual(['/*#__PURE__*/ qrl(', '/*#__PURE__*/ qrl(']);
+      }
+    )
+);
+
+test.each(optimizers)(
+  'emits a component qrl whose implementation imports its parent module (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const Child = component$(() => <span />);
+export const App = component$(() => <div><Child /></div>);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {},
+      },
+      ({ emittedSegmentIds, segments }) => {
+        const [id] = segments.find(([id]) => id.includes('_App_component_'))!;
+        expect(emittedSegmentIds).toContain(id);
       }
     )
 );

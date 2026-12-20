@@ -960,7 +960,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
 
       // SSR can reference nested qrls that client tree-shaking cannot see.
       if (opts.target === 'client' && !devServer && segment) {
-        code = code.replace(/\/\*#__PURE__\*\/\s+(qrl(?:DEV\d*)?\()/g, '$1');
+        code = stripQrlPureAnnotations(code);
       }
 
       // In HMR mode, append self-accept code to QRL segments
@@ -1917,6 +1917,75 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
     }
   }
   return false;
+};
+
+const stripQrlPureAnnotations = (code: string) => {
+  const annotation = /\/\*#__PURE__\*\/\s+(qrl(?:DEV\d*)?\()/y;
+  let output = '';
+  let index = 0;
+  let state: 'code' | 'single' | 'double' | 'template' | 'line-comment' | 'block-comment' = 'code';
+  while (index < code.length) {
+    const char = code[index];
+    const next = code[index + 1];
+    if (state === 'code') {
+      annotation.lastIndex = index;
+      const match = annotation.exec(code);
+      if (match) {
+        output += match[1];
+        index += match[0].length;
+        continue;
+      }
+      if (char === "'") {
+        state = 'single';
+      } else if (char === '"') {
+        state = 'double';
+      } else if (char === '`') {
+        state = 'template';
+      } else if (char === '/' && next === '/') {
+        state = 'line-comment';
+      } else if (char === '/' && next === '*') {
+        state = 'block-comment';
+      }
+      output += char;
+      index++;
+      continue;
+    }
+    if (state === 'line-comment') {
+      output += char;
+      index++;
+      if (char === '\n') {
+        state = 'code';
+      }
+      continue;
+    }
+    if (state === 'block-comment') {
+      output += char;
+      index++;
+      if (char === '*' && next === '/') {
+        output += next;
+        index++;
+        state = 'code';
+      }
+      continue;
+    }
+    output += char;
+    index++;
+    if (char === '\\') {
+      if (index < code.length) {
+        output += code[index];
+        index++;
+      }
+      continue;
+    }
+    if (
+      (state === 'single' && char === "'") ||
+      (state === 'double' && char === '"') ||
+      (state === 'template' && char === '`')
+    ) {
+      state = 'code';
+    }
+  }
+  return output;
 };
 
 const segmentNamespaceObjectName = (id: string) => {

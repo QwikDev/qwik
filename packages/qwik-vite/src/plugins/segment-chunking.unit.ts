@@ -410,6 +410,35 @@ export const App = component$(() => <div />);`,
 );
 
 test.each(optimizers)(
+  'preserves qrl pure annotation text inside string and template literals (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+export const literal = '/*#__PURE__*/ qrl(';
+export const template = \`/*#__PURE__*/ qrl(\`;
+export const App = component$(() => <div />);`,
+        entry: `export { App, literal, template } from '${componentId}';`,
+        files: {},
+      },
+      ({ outDir, chunks }) => {
+        const entryChunk = chunks.find((chunk) => chunk.facadeModuleId === entryId)!;
+        const entryUrl = JSON.stringify(pathToFileURL(join(outDir, entryChunk.fileName)).href);
+        const result = execFileSync(process.execPath, [
+          '--input-type=module',
+          '-e',
+          `const { literal, template } = await import(${entryUrl});
+           console.log(JSON.stringify([literal, template]));`,
+        ])
+          .toString()
+          .trim();
+        expect(JSON.parse(result)).toEqual(['/*#__PURE__*/ qrl(', '/*#__PURE__*/ qrl(']);
+      }
+    )
+);
+
+test.each(optimizers)(
   'restores a missing namespace object for a segment facade: a chunk exporting the facade namespace can resolve the segment symbol (TS=%s)',
   (tsOptimizer) =>
     withBundledFixture(

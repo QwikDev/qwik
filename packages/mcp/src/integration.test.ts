@@ -313,8 +313,10 @@ test('skips a discovery file left by an exited process: get_project_info ignores
 });
 
 /** Runs the packaged CLI on a project whose one dev server answers every call with `result`. */
-const connectToFakeDevServer = async (result: Record<string, unknown>) => {
+const connectToFakeDevServer = async (result: Record<string, unknown>, start = '.') => {
   const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-project-'));
+  await writeFile(join(root, 'package.json'), '{}');
+  await mkdir(join(root, start), { recursive: true });
   await mkdir(join(root, 'node_modules/@qwik.dev/core'), { recursive: true });
   await writeFile(join(root, 'node_modules/@qwik.dev/core/package.json'), '{"version":"0.0.0"}');
   const endpoint = createHttpServer((_req, res) => {
@@ -330,21 +332,43 @@ const connectToFakeDevServer = async (result: Record<string, unknown>) => {
   });
   const address = endpoint.address();
   const port = typeof address === 'object' && address ? address.port : 0;
+  const discovery = JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' });
   const directory = join(root, 'node_modules/.cache/qwik-mcp');
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    join(directory, `${process.pid}-endpoint.json`),
-    JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' })
-  );
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await writeFile(join(directory, `${process.pid}-endpoint.json`), discovery);
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+      args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), join(root, start)],
       stderr: 'pipe',
     })
   );
-  return { root, client };
+  return { root, client, discovery };
 };
+
+test('finds the dev server when the client starts in a subdirectory: started in src, get_project_info lists the app server', async () => {
+  const devUrl = 'http://localhost:5199/';
+  const { root, client } = await connectToFakeDevServer({ devUrl }, 'src');
+  expect(
+    (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+  ).toMatchObject({ root: join(root, 'src'), devServerRunning: true, devUrl });
+});
+
+test('lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed', async () => {
+  const devUrl = 'http://localhost:5199/';
+  const { root, client, discovery } = await connectToFakeDevServer({ devUrl }, 'src');
+  const nested = join(root, 'src/node_modules/.cache/qwik-mcp');
+  await mkdir(nested, { recursive: true, mode: 0o700 });
+  // Another server: each Vite process writes its own token.
+  await writeFile(
+    join(nested, `${process.pid}-nested.json`),
+    discovery.replace('"test"', '"nested"')
+  );
+  const info = (await client.callTool({ name: 'get_project_info', arguments: {} }))
+    .structuredContent as { devServers: string[] };
+  expect(info.devServers).toEqual([devUrl, devUrl]);
+  expect(info).not.toHaveProperty('devUrl');
+});
 
 test('keeps installed facts over a dev server reply: a server claiming another root and Qwik version leaves both as installed', async () => {
   const devUrl = 'http://localhost:5199/';

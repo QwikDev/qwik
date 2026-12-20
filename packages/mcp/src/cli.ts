@@ -6,7 +6,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
-import { discoveryDirectory, projectDirectories } from './project-root';
+import { discoveryCaches, projectDirectories } from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
@@ -74,14 +74,22 @@ async function callVite(
 serveStdio(() =>
   createMcpServer(async (name, args) => {
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
-    const directory = discoveryDirectory(directories);
-    let files: string[];
-    let skipped: number;
-    try {
-      const discovered = (await readdir(directory)).filter((file) => file.endsWith('.json'));
-      files = discovered.filter(isLiveDiscoveryFile);
-      skipped = discovered.length - files.length;
-    } catch (error) {
+    const files: string[] = [];
+    let skipped = 0;
+    let read = false;
+    let error: unknown;
+    for (const cache of discoveryCaches(directories)) {
+      try {
+        const discovered = (await readdir(cache)).filter((file) => file.endsWith('.json'));
+        const live = discovered.filter(isLiveDiscoveryFile);
+        files.push(...live.map((file) => join(cache, file)));
+        skipped += discovered.length - live.length;
+        read = true;
+      } catch (cause) {
+        error ??= cause;
+      }
+    }
+    if (!read) {
       if (projectInfo && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { ...projectInfo, devServers: [], devServerRunning: false };
       }
@@ -95,7 +103,7 @@ serveStdio(() =>
     const sessions = await Promise.all(
       files.map(async (file) => {
         try {
-          const session = JSON.parse(await readFile(join(directory, file), 'utf8'));
+          const session = JSON.parse(await readFile(file, 'utf8'));
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
@@ -122,6 +130,11 @@ serveStdio(() =>
         : [];
     const servers = sessions
       .filter((entry) => entry !== null)
+      // A symlinked cache can list one server twice.
+      .filter(
+        (entry, index, all) =>
+          all.findIndex((other) => other.session.token === entry.session.token) === index
+      )
       .map(({ session, reply }) => {
         const { devUrl, pages, ignoredAddresses } = reply.result ?? {};
         return {

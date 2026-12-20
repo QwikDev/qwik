@@ -1,6 +1,5 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isLiveDiscoveryFile } from './dev-servers';
 
 /** From `directory` up to the nearest one with a package.json: clients may start in a subdirectory. */
 export function projectDirectories(directory: string): string[] {
@@ -19,21 +18,6 @@ export function projectDirectories(directory: string): string[] {
 }
 
 /** Vite writes discovery files under its own root, which may be above where the client started. */
-export function discoveryDirectory(directories: string[]): string {
-  const caches = directories.map((directory) => join(directory, 'node_modules/.cache/qwik-mcp'));
-  const holds = (cache: string, live: boolean) => {
-    try {
-      return readdirSync(cache).some(
-        (file) => file.endsWith('.json') && (!live || isLiveDiscoveryFile(file))
-      );
-    } catch {
-      return false;
-    }
-  };
-  // Vite leaves its folder behind on exit; dead files still explain why no server answers.
-  return (
-    caches.find((cache) => holds(cache, true)) ??
-    caches.find((cache) => holds(cache, false)) ??
-    caches[0]
-  );
+export function discoveryCaches(directories: string[]): string[] {
+  return directories.map((directory) => join(directory, 'node_modules/.cache/qwik-mcp'));
 }

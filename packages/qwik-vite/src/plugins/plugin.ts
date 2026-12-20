@@ -1887,7 +1887,7 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
     );
     if (declaration) {
       variables.add(declaration[1]);
-    } else {
+    } else if (!statement.includes('import.meta.env.SSR')) {
       directCreation = true;
     }
   }
@@ -1899,7 +1899,17 @@ const hasStaticQrlReference = (code: string, symbol: string) => {
   }
   for (const variable of variables) {
     const escapedVariable = escapeRegExp(variable);
-    const references = code.match(new RegExp(`\\b${escapedVariable}\\b`, 'g'))?.length ?? 0;
+    const referencePattern = new RegExp(`\\b${escapedVariable}\\b`, 'g');
+    let references = 0;
+    let referenceMatch: RegExpExecArray | null;
+    while ((referenceMatch = referencePattern.exec(code))) {
+      const statementEnd = code.indexOf(';', referenceMatch.index);
+      const statementStart = code.lastIndexOf(';', referenceMatch.index) + 1;
+      // SSR conditionals are removed after this scan.
+      if (!code.slice(statementStart, statementEnd).includes('import.meta.env.SSR')) {
+        references++;
+      }
+    }
     const declarations =
       code.match(new RegExp(`(?:const|let|var)\\s+${escapedVariable}\\s*=`, 'g'))?.length ?? 0;
     if (references > declarations) {

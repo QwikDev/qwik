@@ -90,6 +90,7 @@ const withBundledFixture = async (
   let parse: (code: string) => any;
   const build = await rolldown({
     input: [entryId],
+    transform: { define: { 'import.meta.env.SSR': 'false' } },
     preserveEntrySignatures: 'allow-extension',
     plugins: [
       {
@@ -383,6 +384,29 @@ export function useSetup() {
       }
     );
   }
+);
+
+test.each(optimizers)(
+  'keeps a qrl referenced only from an import.meta.env.SSR conditional (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { $, component$ } from '@qwik.dev/core';
+export const handler = import.meta.env.SSR ? $(() => 'SERVER_HANDLER') : undefined;
+export const App = component$(() => <div />);`,
+        entry: `export { App } from '${componentId}';`,
+        files: {},
+      },
+      ({ chunks, segments, manifest }) => {
+        const handlerSymbols = segments
+          .filter(([id]) => id.includes('_handler_'))
+          .map(([, segment]) => segment.name);
+        expect(chunks.some((chunk) => chunk.code.includes('SERVER_HANDLER'))).toBe(true);
+        expect(handlerSymbols).toHaveLength(1);
+        expect(handlerSymbols.filter((symbol) => !manifest.mapping[symbol])).toEqual([]);
+      }
+    )
 );
 
 test.each(optimizers)(

@@ -110,7 +110,11 @@ const withBundledFixture = async (
   const outDir = mkdtempSync(join(tmpdir(), 'segment-chunking-'));
   try {
     const { output } = await build.write(
-      normalizeRolldownOutputObject(plugin, { codeSplitting: fixture.codeSplitting }, outDir)
+      normalizeRolldownOutputObject(
+        plugin,
+        { codeSplitting: fixture.codeSplitting, minify: true },
+        outDir
+      )
     );
     inspect({
       outDir,

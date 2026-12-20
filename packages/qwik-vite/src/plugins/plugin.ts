@@ -1186,6 +1186,7 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
             ctx.emitFile({
               id: key,
               type: 'chunk',
+              // A group chunk drops the symbol name of a re-export, so it gets a facade chunk.
               preserveSignature:
                 isReExportSegment(mod.code) && !CORE_SEGMENT_MODULE.test(key)
                   ? 'strict'

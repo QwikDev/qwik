@@ -391,7 +391,13 @@ The `window:on`/`document:` prefixes are used to register an event at the curren
 1. The events can be registered declaratively in your JSX.
 2. The events get automatically cleaned up when the component is destroyed (No explicit bookkeeping and cleanup is needed).
 
-As with native listeners, an event that bubbles reaches the element handlers first, then the `document:on*` handlers, then the `window:on*` handlers. When an element stops its propagation, with `stoppropagation:{eventName}` or a `sync$()` handler, the `document:on*` and `window:on*` handlers don't run. Events that don't bubble, such as `focus`, still reach them. By the time they run, the element handlers' changes may have rendered. Elements rendered for the event don't get it, so a popover that a click adds to the page doesn't see that click as an outside click. A panel that stays on the page does, so its outside-click check should leave out the button that opens it, and may find `event.target` already removed from the page. Add `capture:{eventName}`, or `{ capture: true }` with `useOnDocument()` and `useOnWindow()`, to run them before element handlers instead. An element's `capture:`, `stoppropagation:` and `preventdefault:` attributes apply to its `document:on*` and `window:on*` handlers too, and `useOnDocument()` and `useOnWindow()` put them on the component's first element, so keep `stoppropagation:` off an element whose document handlers should see outside clicks.
+As with native listeners, an event that bubbles reaches the element handlers first, then the `document:on*` handlers, then the `window:on*` handlers.
+
+- To run them before element handlers instead, add `capture:{eventName}` to their element, or pass `{ capture: true }` to `useOnDocument()` and `useOnWindow()`.
+- When an element stops propagation, with `stoppropagation:{eventName}` or a `sync$()` handler, they don't run. Events that don't bubble, such as `focus`, still reach them.
+- By the time they run, the element handlers' changes may have rendered, and `event.target` may already be removed from the page.
+- Elements rendered for the event don't get it, so a popover that a click opens doesn't see that click as an outside click. A panel that stays on the page does, so leave the button that opens it out of its outside-click check.
+- An element's `capture:`, `stoppropagation:` and `preventdefault:` attributes apply to its `document:on*` and `window:on*` handlers too. `useOnDocument()` and `useOnWindow()` put them on the component's first element, so `stoppropagation:click` there stops clicks inside the component before any `document:on*` handler, and stops every other click before the `window:on*` handlers.
 
 ## `useOn[window|document]` Hook
 

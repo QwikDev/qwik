@@ -93,6 +93,11 @@ function getOrCreateChildNode(node: BuildTrieNode, dirName: string): BuildTrieNo
   const key = parsed.key ?? dirName;
   const existing = node.children.get(key);
   if (existing) {
+    // Case-colliding directories share this lowercase node, so no single
+    // spelling is right for every child.
+    if (existing._C && existing._C !== dirName) {
+      delete existing._C;
+    }
     return existing;
   }
   const child: BuildTrieNode = {

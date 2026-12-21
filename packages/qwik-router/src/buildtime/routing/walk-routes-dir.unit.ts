@@ -50,6 +50,34 @@ test('mixed-case static directories keep their original spelling on the trie nod
   assert.equal(anySchema._C, 'AnySchema');
 });
 
+test('case-colliding static directories fall back to the lowercase key', async () => {
+  vi.spyOn(fs.promises, 'readdir').mockImplementation(async (dirPath) => {
+    const path = String(dirPath);
+    if (path.endsWith('/routes')) {
+      return ['Foo', 'foo'] as any;
+    }
+    if (path.endsWith('/Foo')) {
+      return ['index.tsx'] as any;
+    }
+    if (path.endsWith('/foo')) {
+      return ['404.tsx'] as any;
+    }
+    return [] as any;
+  });
+  vi.spyOn(fs.promises, 'stat').mockImplementation(
+    async (itemPath) =>
+      ({
+        isDirectory: () => !String(itemPath).endsWith('.tsx'),
+      }) as fs.Stats
+  );
+
+  const root = await walkRoutes('/app/src/routes');
+  const child = root.children.get('foo')!;
+
+  assert.isUndefined(child._C);
+  assert.deepEqual(child._files.map((file) => file.fileName).sort(), ['404.tsx', 'index.tsx']);
+});
+
 test('param directory names may contain dashes', () => {
   assert.deepEqual(parseDirName('[user-id]'), {
     key: '_W',

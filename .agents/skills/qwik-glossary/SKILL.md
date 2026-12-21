@@ -34,7 +34,7 @@ points to it.
 
 ## Entries
 
-Entries that share a mechanism go under one `##` section, such as Browser, SPA or Server. Each
+Entries that share a mechanism go under one `##` section, such as Browser, SPA or Server / RPC. Each
 entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another nests
 under it, such as a prop under its component and a value under its prop; a smaller group nests under
 a plain label with no ✅ or ❌, such as history:

@@ -1,11 +1,8 @@
 # Router words
 
-## Routes
-
-- route: ✅ route; /product/ ❌ page; destination; target route
-
 ## Browser
 
+- route: ✅ route; /product/ ❌ page; destination; target route
 - MPA navigation: ✅ MPA navigation ❌ hard navigation; loads the page from the server; navigation
 - full page reload: ✅ full page reload ❌ reload; refresh
 - history
@@ -31,7 +28,7 @@
   - `isNavigating`: ✅ `isNavigating` ❌ pending navigation; in-flight navigation; settling
 - `usePreventNavigate$`: ✅ `usePreventNavigate$` ❌ guard; navigation guard; blocker
 
-## Server
+## Server / RPC
 
 - middleware: ✅ middleware ❌ hook; interceptor; guard
 - `ev`: ✅ `ev`; `requestEvent` ❌ event; context; ctx

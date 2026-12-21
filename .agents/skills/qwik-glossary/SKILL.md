@@ -43,12 +43,10 @@ Each entry is a heading and two lines, nothing more:
 ❌ page; destination
 ```
 
-- ✅ lists the words to write, and a short example when the term needs one. ❌ lists only words
-  someone used instead; an agent that thinks "route check" finds the entry for `q-route.json`.
+- ✅ lists the words to write; ❌ the words people used instead. Keep both to the words
+  themselves: no variants, examples or definitions. An entry with nothing under ❌ doesn't belong.
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
-- Leave out definitions and test titles: the docs explain the concepts, and the glossary only picks
-  words.
 
 ## Keeping Tools In Step
 

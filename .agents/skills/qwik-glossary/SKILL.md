@@ -45,6 +45,11 @@ Each entry is a heading and two lines, nothing more:
 
 - ✅ lists the words to write; ❌ the words people used instead. Keep both to the words
   themselves: no variants, examples or definitions. An entry with nothing under ❌ doesn't belong.
+- ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
+  `MPA navigation`'s ❌.
+- Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
+  navigation, request under `q-route.json` and the `q-loader` request.
+- Apply a correction to every entry it fits, not only the one where it came up.
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
 

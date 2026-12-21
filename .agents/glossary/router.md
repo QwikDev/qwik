@@ -8,22 +8,22 @@
 ### SPA navigation
 
 ✅ SPA navigation
-❌ client-side navigation; soft navigation
+❌ client-side navigation; soft navigation; navigation
 
 ### MPA navigation
 
 ✅ MPA navigation
-❌ hard navigation; loads the page from the server; full page reload
+❌ hard navigation; loads the page from the server; navigation
 
 ### full page reload
 
 ✅ full page reload
-❌ refresh; MPA navigation
+❌ reload; refresh
 
 ### SPA refresh
 
 ✅ SPA refresh
-❌ reload; forced navigation
+❌ reload; refresh; forced navigation
 
 ### the browser's Back button
 
@@ -58,7 +58,7 @@
 ### `q-route.json`
 
 ✅ `q-route.json`
-❌ route check; server check; route resolution
+❌ route check; server check; route resolution; request
 
 ### `routeLoader$`
 
@@ -68,12 +68,12 @@
 ### `q-loader` request
 
 ✅ the `q-loader` request
-❌ loader request; data request; q-data
+❌ loader request; data request; q-data; request
 
 ### `routeAction$`
 
 ✅ `routeAction$`; `<Form>`
-❌ server action; posts; dispatches; Form
+❌ server action; action; posts; dispatches; Form
 
 ### `server$`
 

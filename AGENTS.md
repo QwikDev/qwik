@@ -132,7 +132,18 @@ Follow that bias:
 
 ### Skill Selection
 
-Load the relevant skill before non-trivial work in that area:
+Load a skill before the first step its row covers, not after: before reading code to plan a
+change, before the first edit, before writing or reviewing a test, and before drafting an issue, a
+PR or its description. Small changes count: a one-line fix in `packages/qwik` still loads
+`qwik-core-development`.
+
+- When unsure whether a skill applies, load it. Reading a skill costs less than redoing work that
+  missed its rules; if it turns out not to apply, set it aside.
+- Load every skill that matches. A Router bug fix usually needs `qwik-router-development`,
+  `qwik-test-coverage`, `qwik-e2e-verification` when it adds an e2e test, and `qwik-pull-request`
+  to open the PR.
+- When the task moves into another row's area, such as from the code to its PR, load that skill
+  then.
 
 | Skill                        | Use when                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------- |

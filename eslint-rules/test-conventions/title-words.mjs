@@ -6,7 +6,11 @@ const WORDS_TO_AVOID = [
     instead: 'the present tense: "THEN the panel opens"',
   },
   { pattern: /\b(works?|correctly|properly)\b/i, instead: 'what the reader sees or gets' },
-  { pattern: /\b(re)?hydrat\w*/i, instead: 'resume: Qwik resumes, it does not hydrate' },
+  {
+    pattern: /\b(re)?hydrat\w*/i,
+    instead: 'resume: Qwik resumes, it does not hydrate',
+    unless: /\bReact\b/,
+  },
   { pattern: /\broute checks?\b/i, instead: '`q-route.json`' },
   { pattern: /\b(background|non-blocking) loaders?\b/i, instead: 'streamed `routeLoader$`' },
   { pattern: /\b(client-side|soft) navigations?\b/i, instead: 'SPA navigation' },
@@ -31,9 +35,9 @@ export const titleWordsRule = {
         if (!call || !startsWithKeyword(call.title)) {
           return;
         }
-        for (const { pattern, instead } of WORDS_TO_AVOID) {
+        for (const { pattern, instead, unless } of WORDS_TO_AVOID) {
           const match = call.title.match(pattern);
-          if (match) {
+          if (match && !unless?.test(call.title)) {
             context.report({
               node: call.titleNode,
               messageId: 'avoid',

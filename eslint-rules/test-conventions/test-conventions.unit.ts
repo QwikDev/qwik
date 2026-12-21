@@ -117,6 +117,10 @@ ruleTester.run('title-words', titleWordsRule, {
       code: `test('WHEN "Pay" is clicked THEN the order shows', () => {});`,
     },
     {
+      name: 'GIVEN a hydration word about a React island THEN it passes',
+      code: "test('WHEN the island becomes visible THEN React hydrates it', () => {});",
+    },
+    {
       name: 'GIVEN a "should" title without keywords THEN it passes',
       code: "it('should render the cart', () => {});",
     },

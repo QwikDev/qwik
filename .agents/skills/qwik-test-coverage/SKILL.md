@@ -47,7 +47,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   ``GIVEN the product `routeLoader$`'s `q-loader` request is aborted``.
 - **WHEN** is anything that happens during the test: a user action, a code call (`nav()`,
   `submit()`), or a server event the test controls. An action still in progress is a WHEN too:
-  ``WHEN 'Page B' is clicked and the bundle of its `index.tsx` still loads``. WHENs nest in time order.
+  ``WHEN 'Page B' is clicked and its `index.tsx` bundle still loads``. WHENs nest in time order.
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
   order they happen: `THEN the URL returns to route A's, the action runs there, and route B never renders`.
@@ -109,6 +109,9 @@ the `qwik-maintenance` skill says.
   (`data-navigating`, `Cache-Control: no-store`, `beforeunload`, `q-route.json`). In unit tests
   that covers the ids and string values of the test's own objects. Paths, URLs, labels, pointers,
   ids and status codes stay plain: ``WHEN the layout's 'Page B' `<Link>` to /order/7/ is clicked``.
+- **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
+  ``route A's `q-route.json` request``, not ``the `q-route.json` request of route A``. Keep "of" or
+  "for" after a path: `the bundles of /navigation/to-small/`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
   ``GIVEN /navigation/from/off/, whose `<Link>`s open routes that share only the root layout with it``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:

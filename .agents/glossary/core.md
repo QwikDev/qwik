@@ -182,10 +182,6 @@
 - hint: ✅ hint ❌ preload request
 - over-preloading: ✅ over-preloading ❌ overpreloading; over-prefetching
 - under-preloading: ✅ under-preloading ❌ under-prefetching
-- browser
-  - modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
-    preload tag; bundlepreload
-  - `fetchpriority`: ✅ `fetchpriority`; fetch priority ❌ high priority; low priority
 - round trip: ✅ round trip ❌ waterfall; roundtrip
   - cap: ✅ cap ❌ budget; limit; expected round trips
 - ongoing: ✅ ongoing; in flight ❌ pending; in progress
@@ -194,6 +190,12 @@
 - warm click: ✅ warm click ❌ second click
 - the click's result: ✅ the click's result ❌ output; completion marker; done
 - long task: ✅ long task ❌ jank; blocks the main thread
+
+### Browser
+
+- modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
+  preload tag; bundlepreload
+- `fetchpriority`: ✅ `fetchpriority`; fetch priority ❌ high priority; low priority
 
 ## qwikloader
 

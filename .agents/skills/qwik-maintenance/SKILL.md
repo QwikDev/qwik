@@ -96,6 +96,8 @@ a plain label with no ✅ or ❌, such as history:
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
   navigation, request under `q-route.json` and the `q-loader` request, loader under blocking and
   streamed `routeLoader$`.
+- Words from another layer that a section needs go under a `###` sub-heading at the end of that
+  section, such as Browser under core.md's Preloading.
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
 - Put an entry in the file of the Qwik package whose tests use it. Browser and web platform words

@@ -48,6 +48,13 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   ``GIVEN `/settings/`, whose `onGet` redirects guests to `/login/` ``. Name every piece the tests below
   need. A GIVEN that only groups others, such as ``GIVEN routes whose `onGet` redirects``, leaves the
   pieces to its children.
+  - **Say how many there are, and separate the items with semicolons**: one item per route, layout or
+    user, followed by what belongs to it. Write
+    ``GIVEN two routes: `/A/`, with no `routeLoader$`; `/B/`, with a streamed one``. In
+    ``GIVEN `/A/` and `/B/`, a route with a streamed `routeLoader$` ``, the reader can't tell whether
+    that is two routes or three.
+  - **List only what an outcome below depends on.** If the reader would ask why a piece is there, say
+    what it's for or leave it out.
 - **WHEN** says who does what. Start with who or what acts, then the verb: the user, the server, a
   request, a code call (`nav()` runs). A state may follow with "and", to say at which moment:
   ``WHEN the user navigates to `/B/` and its `index.tsx` bundle is in-flight``. WHENs nest in time order.
@@ -141,7 +148,7 @@ the `qwik-maintenance` skill says.
 
 - **Routes**: always write a route as its path, with its slashes and in backticks: `/order/7/`, `/A/`,
   `/Home/`, never "route A", "Home" or "the home route". URLs, search params and hashes go in
-  backticks too: `?sort=new`. Shorten a long path to its last part once the top GIVEN gives it whole.
+  backticks too: `?sort=new`. Leave out the test app's base path (`/qwikrouter-test/…`).
 - **Concrete or abstract**: ask whether the outcome would be the same with any other thing of its
   kind.
   - **No: use a concrete name.** What the thing is or does drives the outcome (`/sign-in/`
@@ -151,6 +158,9 @@ the `qwik-maintenance` skill says.
   - **Yes: use a letter** (see Pointers). The thing is only another route, loader or component: the
     one clicked second, a member of a chain or a loop. A concrete name would then raise a question
     the title doesn't answer: in `/to-small/` or `/from/off/`, why small, and what is off?
+  - **A concrete name explains itself.** `/login/` and `/invoice/1/` say why they are there. If the
+    reader has to ask why it has that name (`/loader-navigation/`, `/pretty-cached/`, or `/42/` beside
+    `/child/`), use a letter.
   - When a single property matters, put it in words on the letter, not `/to-data/`:
     ``/B/, whose blocking `routeLoader$` has not answered``.
   - Keep one style per fixture. Among concrete routes, one that is only "another route" gets a
@@ -164,6 +174,9 @@ the `qwik-maintenance` skill says.
   - two, a capital letter and a number: `A1`, `A2`, `B1`, as in
     ``GIVEN layouts A and B, with `/A1/` and `/A2/` under A, and `/B1/` under B``;
   - three, a capital letter, a number and a decimal: `A1.1`, `A1.2`, `A2.1`.
+
+  Two URLs of one dynamic route keep its shape: `/B/1/` and `/B/2/`, from `/B/[id]/`.
+
 - **Ids**: a name that stands for a record a real app would number, such as an order, an item or a
   product, stays a number, as its URL would: `/order/7/`, `'Order 7'`. The number tells the reader
   that the segment is a param of a dynamic route.
@@ -181,7 +194,9 @@ the `qwik-maintenance` skill says.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
-  description, such as 'To a page with a routeLoader$', name the route it opens.
+  description, such as 'To a page with a routeLoader$', name the route it opens. When a button exists
+  only for the test, such as 'Refresh shared', say what the click does instead:
+  ``WHEN the user refetches the layout's `routeLoader$` ``.
 - **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
   quotes. Quotes mean a label on the page.
 - **Navigation**: write ``WHEN the user navigates to `/B/` ``.

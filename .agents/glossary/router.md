@@ -212,7 +212,7 @@
   - immutable `routeLoader$`: ✅ immutable `routeLoader$`; immutable loader ❌ static loader; cached
     loader
   - layout `routeLoader$`: ✅ layout `routeLoader$`; layout loader ❌ parent loader; parent page's
-    loader
+    loader; parent `routeLoader$`; shared loader
   - refetch: ✅ refetch; refetches ❌ reload; revalidate; reloads; revalidates; refreshes
   - `.value`: ✅ `.value` ❌ loader data; result
   - `search`: ✅ `search` ❌ search-filtered; query dependencies

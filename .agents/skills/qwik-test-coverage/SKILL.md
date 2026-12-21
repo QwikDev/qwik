@@ -66,16 +66,25 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 
 ## Nesting
 
-1. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
+1. **Say shared context once, as high as it holds.** What holds for every test of the file goes in a
+   top GIVEN, and what holds for some of them in the GIVEN around those. Nothing below repeats it.
+   The file name says only the subject: `navigation.e2e.ts`, whose top GIVEN is
+   `GIVEN SPA navigation`, not `spa-navigation.e2e.ts`. Tests of another kind can then join the file.
+2. **One GIVEN per kind.** When a file covers several kinds of one thing, such as SPA and MPA
+   navigation, give the tests both share a block first, then each kind its own:
+   `GIVEN SPA or MPA navigation`, `GIVEN SPA navigation`, `GIVEN MPA navigation`. A shared test runs
+   once per kind, with the kind in its title, so share only what each kind could break on its own.
+   A test that no kind affects stays outside the three and runs once.
+3. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
    GIVEN: `GIVEN /A/, which shares its layout with /B/ and /C/`, not two GIVENs.
-2. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only
+4. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only
    what it adds and never repeats its parent's words.
-3. **Siblings exclude each other.** Keep two `describe`s or tests side by side only for states or
+5. **Siblings exclude each other.** Keep two `describe`s or tests side by side only for states or
    outcomes that can't both hold: `GIVEN its first item is disabled` and
    `GIVEN no item is disabled`; ``WHEN the `q-route.json` request is aborted`` and
-   ``WHEN the `q-route.json` request answers``.
-4. A `describe` holds two or more tests.
-5. A GIVEN `describe` matches setup the code shares (a fixture, a helper, a `test.use`), so the
+   ``WHEN the `q-route.json` request answers``. The shared block of rule 2 is the one exception.
+6. A `describe` holds two or more tests.
+7. A GIVEN `describe` matches setup the code shares (a fixture, a helper, a `test.use`), so the
    tree and the code read the same way.
 
 ## Words
@@ -133,12 +142,9 @@ the `qwik-maintenance` skill says.
   description, such as 'To a page with a routeLoader$', name the route it opens.
 - **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
   quotes. Quotes mean a label on the page.
-- **Navigation**: say once whether the routes open by SPA or MPA navigation. When all the tests of a
-  file share one kind, its name says it (`spa-navigation.e2e.ts`) and no title repeats it.
-  Otherwise the top GIVEN says it: `GIVEN SPA navigation between Home and /list/`. The titles then
-  say `WHEN navigating to /B/`, not which `<Link>` or label is clicked. Name the trigger only where
-  the outcome depends on it: a hover before the click, `nav()`, the browser's Back button, a
-  `<Form>` submit.
+- **Navigation**: under a GIVEN that says SPA or MPA navigation, write `WHEN navigating to /B/`, not
+  which `<Link>` or label is clicked. Name the trigger only where the outcome depends on it: a hover
+  before the click, `nav()`, the browser's Back button, a `<Form>` submit.
 - **Avoid**: internal nicknames (`guard` for `usePreventNavigate$`, `settle`, `prepared page`,
   `posts` for a submit), test constants and ids, issue numbers (git history leads from a test to
   its PR and issue), and vague words (`works`, `handles`, `correctly`, `properly`). No hydration
@@ -223,15 +229,19 @@ Once the bodies exist:
 ## Example
 
 ```ts
-test.describe('GIVEN /A/, which shares only the root layout with /B/, /C/ and /D/', () => {
-  test.describe('WHEN navigating to /B/, whose blocking `routeLoader$` has not answered', () => {
-    test.describe('WHEN navigating to /C/', () => {
-      test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({ page }) => {});
-      test('WHEN navigating to /D/ before the bundles of /C/ arrive THEN only /D/ renders', async ({
+test.describe('GIVEN SPA navigation', () => {
+  test.describe('GIVEN /A/, which shares only the root layout with /B/, /C/ and /D/', () => {
+    test.describe('WHEN navigating to /B/, whose blocking `routeLoader$` has not answered', () => {
+      test.describe('WHEN navigating to /C/', () => {
+        test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({ page }) => {});
+        test('WHEN navigating to /D/ before the bundles of /C/ arrive THEN only /D/ renders', async ({
+          page,
+        }) => {});
+      });
+      test("WHEN the browser's Back button is pressed THEN only /A/ renders", async ({
         page,
       }) => {});
     });
-    test("WHEN the browser's Back button is pressed THEN only /A/ renders", async ({ page }) => {});
   });
 });
 ```

@@ -1142,6 +1142,30 @@ test('loadRoute — rewrite targets through escaped keys resolve the unescaped p
   assert.deepEqual(result.$loaderPaths$, { draftsLoader: '/_drafts/' });
 });
 
+test('loadRoute — rewrite targets keep the original static segment casing for loader paths', async () => {
+  const routes: RouteData = {
+    api: {
+      anyschema: { _C: 'AnySchema', _I: makeLoader(), _R: ['layoutLoader'] },
+    },
+    source: { _G: '/api/anyschema/' },
+  };
+
+  const result = await loadRoute(routes, false, '/source/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { layoutLoader: '/api/AnySchema/' });
+});
+
+test('loadRoute — rewrite targets unescape mixed-case escaped static segments', async () => {
+  const routes: RouteData = {
+    __drafts: { _C: '__Drafts', _I: makeLoader(), _R: ['draftsLoader'] },
+    entwuerfe: { _G: '/__drafts' },
+  };
+
+  const result = await loadRoute(routes, false, '/entwuerfe');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { draftsLoader: '/_Drafts/' });
+});
+
 // ─── Menu (_N) trie tests ───────────────────────────────────────────────────────
 
 test('loadRoute — _N menu from ancestor is used for child route', async () => {

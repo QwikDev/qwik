@@ -10,25 +10,10 @@
 ✅ SPA navigation
 ❌ client-side navigation; soft navigation; navigation
 
-### MPA navigation
-
-✅ MPA navigation
-❌ hard navigation; loads the page from the server; navigation
-
-### full page reload
-
-✅ full page reload
-❌ reload; refresh
-
 ### SPA refresh
 
 ✅ SPA refresh
 ❌ reload; refresh; forced navigation
-
-### the browser's Back button
-
-✅ the browser's Back button; the browser's Forward button
-❌ Back; "Back"; popstate
 
 ### `<Link>`
 

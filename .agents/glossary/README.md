@@ -1,7 +1,8 @@
 # Glossary
 
-The words to use in test names, plans, PR descriptions and issues, one file per area of Qwik:
+The words to use in test names, plans, PR descriptions and issues, one file per area:
 
+- [browser.md](browser.md): what the browser does, outside Qwik.
 - [router.md](router.md): Qwik Router.
 
 The `qwik-glossary` skill says when and how to change these files.

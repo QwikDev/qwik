@@ -5,9 +5,9 @@ description: Use when adding, changing or removing words in .agents/glossary/, w
 
 # Qwik Glossary
 
-`.agents/glossary/` picks the word to write for each Qwik concept, one file per area of Qwik
-(`router.md`, …). Test names, plans, PR descriptions and issues use it; the `qwik-test-coverage`
-skill points to it.
+`.agents/glossary/` picks the word to write for each concept, one file per area (`browser.md`,
+`router.md`, …). Test names, plans, PR descriptions and issues use it; the `qwik-test-coverage` skill
+points to it.
 
 ## When To Update
 
@@ -50,6 +50,8 @@ Each entry is a heading and two lines, nothing more:
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
   navigation, request under `q-route.json` and the `q-loader` request.
 - Apply a correction to every entry it fits, not only the one where it came up.
+- Put an entry in the file of the layer that owns the term: the browser and the web platform in
+  `browser.md`, a Qwik package's words in that package's file.
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
 

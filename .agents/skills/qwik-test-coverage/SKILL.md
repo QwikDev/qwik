@@ -43,17 +43,21 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 
 Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path.
 
-- **GIVEN** is the state before the test acts: the open route, the user, the data, how the fixture
-  or the server is set up. `GIVEN a signed-in user`,
-  ``GIVEN the product `routeLoader$`'s `q-loader` request is aborted``.
-- **WHEN** is anything that happens during the test: a user action, a code call (`nav()`,
-  `submit()`), or a server event the test controls. An action still in progress is a WHEN too:
+- **GIVEN** says what exists before the test acts: the nouns (the routes, the user, the data, the
+  server), and what each one is or always does. Nothing happens yet:
+  ``GIVEN `/settings/`, whose `onGet` redirects guests to `/login/` ``. Name every piece the tests below
+  need. A GIVEN that only groups others, such as ``GIVEN routes whose `onGet` redirects``, leaves the
+  pieces to its children.
+- **WHEN** says who does what. Start with who or what acts, then the verb: the user, the server, a
+  request, a code call (`nav()` runs). A state may follow with "and", to say at which moment:
   ``WHEN the user navigates to `/B/` and its `index.tsx` bundle is in-flight``. WHENs nest in time order.
+- To tell them apart, ask: did something just happen? If not, it's a GIVEN:
+  ``GIVEN `/sign-out/`, an endpoint``, not `WHEN the route is an endpoint`.
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
   order they happen: ``THEN the URL returns to `/A/`, the action runs there, and `/B/` never renders``.
-- A GIVEN never follows a WHEN. A state that matters later goes in the top GIVEN, or on the noun:
-  ``WHEN the `<Link>` to `/account/`, which sets no `cacheControl()`, is hovered``.
+- A GIVEN never follows a WHEN. A state that matters later goes in the GIVEN above, or on the noun:
+  ``WHEN the user hovers the `<Link>` to `/account/`, which sets no `cacheControl()` ``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
   says "and". A lowercase "and" inside a part is plain prose.
 - A test title holds the whole chain when no `describe` shares a part of it:
@@ -75,8 +79,9 @@ wording a single title:
    Name each route by its part in that path: `/A/` is the start, `/B/` the first destination, `/C/`
    the next. The same part gets the same letter in every test.
 2. **Merge equal starts.** Tests whose paths begin with the same event share one `describe` for it.
-   Two blocks that open with the same event are one block. Keep two GIVENs only when the outcome
-   depends on the difference; otherwise widen one, and build one fixture for it:
+   Two blocks that open with the same event under one GIVEN are one block. Write one GIVEN per
+   context, with its events below. Keep two GIVENs only when the outcome depends on the difference:
+   the same event may then sit under both. Otherwise widen one, and build one fixture for it:
    ``GIVEN `/A/`, `/B/` and `/C/`, which share a layout``.
 3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
    event is in, the second event, or how a request answers. Name that axis in a word or two. If you
@@ -97,14 +102,15 @@ The grid of a second event during a navigation, and the tree it gives:
 | Back button         | `/A/` stays                     | `/A/` renders                     |
 
 ```
-describe("WHEN navigating to `/B/`")
-  + THEN `/B/` renders
-  describe("WHEN its `index.tsx` bundle is in-flight")
-    + WHEN navigating to `/C/` THEN only `/C/` renders
-    + WHEN the browser's Back button is pressed THEN `/A/` stays
-  describe("WHEN its components' bundles are in-flight")
-    + WHEN navigating to `/C/` THEN only `/C/` renders
-    + WHEN the browser's Back button is pressed THEN `/A/` renders
+describe("GIVEN `/A/`, `/B/` and `/C/`, which share a layout")
+  describe("WHEN the user navigates from `/A/` to `/B/`")
+    + THEN `/B/` renders
+    describe("WHEN its `index.tsx` bundle is in-flight")
+      + WHEN the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN the user presses the browser's Back button THEN `/A/` stays
+    describe("WHEN its components' bundles are in-flight")
+      + WHEN the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN the user presses the browser's Back button THEN `/A/` renders
 ```
 
 Within that tree:
@@ -166,7 +172,7 @@ the `qwik-maintenance` skill says.
   literals (`{ r: '/login/' }`, `search: []`), and attributes, headers, events and file names
   (`data-navigating`, `Cache-Control: no-store`, `beforeunload`, `q-route.json`). In unit tests
   that covers the ids and string values of the test's own objects. Labels, pointers that aren't
-  routes and status codes stay plain: ``WHEN the `<Link>` to `/order/7/` is hovered, then 'Save' is clicked``.
+  routes and status codes stay plain: ``WHEN the user hovers the `<Link>` to `/order/7/`, then clicks 'Save'``.
 - **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
   ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: ``the bundles of `/order/7/` ``.
@@ -178,8 +184,7 @@ the `qwik-maintenance` skill says.
   description, such as 'To a page with a routeLoader$', name the route it opens.
 - **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
   quotes. Quotes mean a label on the page.
-- **Navigation**: write ``WHEN navigating to `/B/` ``, or ``the user navigates to `/B/` `` when a second
-  condition follows: ``WHEN the user navigates to `/B/` and its `q-route.json` request is in-flight``.
+- **Navigation**: write ``WHEN the user navigates to `/B/` ``.
   Leave out which `<Link>` or label is clicked. Name the trigger only where the outcome depends on
   it: a hover before the click, `nav()`, the browser's Back button, a `<Form>` submit.
 - **Avoid**: internal nicknames (`guard` for `usePreventNavigate$`, `settle`, `prepared page`,
@@ -252,8 +257,8 @@ On the planned tree:
 
 - Each joined path reads as one sentence: GIVEN, then WHEN, then THEN.
 - Siblings whose first three words match: nest the shared part, unless they exclude each other.
-- Every `describe` passes the Grouping rules: no two blocks open with the same event, each level has
-  one axis, and each empty cell of the grid has a test or a reason.
+- Every `describe` passes the Grouping rules: no two blocks under one GIVEN open with the same event,
+  each level has one axis, and each empty cell of the grid has a test or a reason.
 
 Once the bodies exist:
 
@@ -268,18 +273,18 @@ Once the bodies exist:
 ```ts
 test.describe('SPA', () => {
   test.describe('GIVEN `/A/`, `/B/`, `/C/` and `/D/`, which share a layout', () => {
-    test.describe('WHEN navigating to `/B/`', () => {
+    test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
       test('THEN `/B/` renders in 1 round trip', async ({ page }) => {});
       test.describe('WHEN its blocking `routeLoader$` has not answered', () => {
-        test.describe('WHEN navigating to `/C/`', () => {
+        test.describe('WHEN the user navigates to `/C/`', () => {
           test('THEN only `/C/` renders, even once the `routeLoader$` answers', async ({
             page,
           }) => {});
-          test('WHEN navigating to `/D/` before the bundles of `/C/` arrive THEN only `/D/` renders', async ({
+          test('WHEN the user navigates to `/D/` before the bundles of `/C/` arrive THEN only `/D/` renders', async ({
             page,
           }) => {});
         });
-        test("WHEN the browser's Back button is pressed THEN only `/A/` renders", async ({
+        test("WHEN the user presses the browser's Back button THEN only `/A/` renders", async ({
           page,
         }) => {});
       });
@@ -288,10 +293,11 @@ test.describe('SPA', () => {
 });
 ```
 
-| Before                                                                                             | After                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `describe('no answer')` › `keeps the current page when a blocking loader gets no answer: …`        | ``describe("GIVEN the product `routeLoader$`'s `q-loader` request is aborted")`` › ``WHEN navigating to `/product/` THEN `/Home/` stays on screen``      |
-| `describe('prefetch')` › `a click shares the pending route check and blocking loader from a hover` | ``describe('WHEN the `<Link>` to `/account/` is hovered')`` › `WHEN it is clicked before the hover's requests answer THEN the click sends neither again` |
-| ``describe('GIVEN `/A/`, …')`` beside ``describe('GIVEN `/A/`, … and `/C/`')``                     | one ``describe('GIVEN `/A/`, which shares its layout with `/B/` and `/C/`')``                                                                            |
-| `describe('regression')` › `it('#5782')`                                                           | `GIVEN a signal that holds another signal WHEN a task swaps the inner signal THEN the parent and the child show the new value`                           |
-| `WHEN Back is pressed`, `WHEN 'To a page with a routeLoader$' is clicked`                          | `WHEN the browser's Back button is pressed`, `` WHEN navigating to a route with a `routeLoader$` ``                                                      |
+| Before                                                                                             | After                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `describe('no answer')` › `keeps the current page when a blocking loader gets no answer: …`        | ``describe("GIVEN `/product/`, with a blocking `routeLoader$`")`` › ``WHEN the user navigates to `/product/` and its `q-loader` request is aborted THEN `/Home/` stays`` |
+| `describe('prefetch')` › `a click shares the pending route check and blocking loader from a hover` | ``describe('WHEN the user hovers the `<Link>` to `/account/`')`` › `WHEN they click it before the hover's requests answer THEN the click sends neither again`            |
+| ``describe('GIVEN `/A/`, …')`` beside ``describe('GIVEN `/A/`, … and `/C/`')``                     | one ``describe('GIVEN `/A/`, which shares its layout with `/B/` and `/C/`')``                                                                                            |
+| `describe('regression')` › `it('#5782')`                                                           | `GIVEN a signal that holds another signal WHEN a task swaps the inner signal THEN the parent and the child show the new value`                                           |
+| `WHEN the route is an endpoint`                                                                    | ``GIVEN `/sign-out/`, an endpoint that signs the user out``                                                                                                              |
+| `WHEN Back is pressed`, `WHEN 'To a page with a routeLoader$' is clicked`                          | `WHEN the user presses the browser's Back button`, `` WHEN the user navigates to `/product/` ``                                                                          |

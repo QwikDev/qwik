@@ -84,7 +84,7 @@
 - `root.tsx`: ✅ `root.tsx` ❌ app component; App.tsx
 - `entry.ssr`: ✅ `entry.ssr` ❌ server entry; bootstrap file
   - `createRenderer()`: ✅ `createRenderer()` ❌ render function; renderer factory
-- `index.tsx`: ✅ `index.tsx` ❌ page file; route component
+- `index.tsx`: ✅ `index.tsx` ❌ page file; route component; route module; route code; page chunk
 - `index.mdx`: ✅ `index.mdx` ❌ markdown page
 - `menu.md`: ✅ `menu.md` ❌ sidebar config; nav config
   - `useContent()`: ✅ `useContent()` ❌ content hook; MDX data
@@ -98,7 +98,6 @@
   - `useHttpStatus()`: ✅ `useHttpStatus()` ❌ status hook
 - plugin: ✅ plugin; `plugin@auth.ts` ❌ global middleware; server hook
 - endpoint: ✅ endpoint ❌ API route; server route
-- route module: ✅ route module ❌ route code; page chunk
 - base path: ✅ base path; `basePathname` ❌ base URL; root path
   - `getBasePathname()`: ✅ `getBasePathname()` ❌ `import.meta.env.BASE_URL`; base URL getter
 - trailing slash: ✅ trailing slash ❌ end slash; slash suffix

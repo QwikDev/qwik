@@ -1,5 +1,5 @@
 ---
-name: qwik-router-development
+name: qwik-router
 description: Use when modifying or reviewing Qwik Router code under packages/qwik-router, including runtime routing, buildtime route generation, middleware, adapters, SSG, markdown/MDX handling, or router tests.
 ---
 

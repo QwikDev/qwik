@@ -139,7 +139,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 
 - When unsure whether a skill applies, load it. Reading a skill costs less than redoing work that
   missed its rules; if it turns out not to apply, set it aside.
-- Load every skill that matches. A Router bug fix usually needs `qwik-router-development`,
+- Load every skill that matches. A Router bug fix usually needs `qwik-router`,
   `qwik-test-coverage`, `qwik-e2e-verification` when it adds an e2e test, and `qwik-pull-request`
   to open the PR.
 - When the task moves into another row's area, such as from the code to its PR, load that skill
@@ -148,7 +148,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | Skill                        | Use when                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------- |
 | `qwik-core-development`      | Editing/reviewing `packages/qwik/**` core runtime code                     |
-| `qwik-router-development`    | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
+| `qwik-router`                | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
 | `qwik-optimizer-development` | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs`                  | Writing/editing docs content, docs site routes, or docs LLM outputs        |

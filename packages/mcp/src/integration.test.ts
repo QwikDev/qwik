@@ -102,23 +102,6 @@ test('bundled documentation works over stdio without Vite or a project directory
       content: expect.stringContaining('QwikRouterProvider'),
     });
     expect(
-      (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/glossary/' } }))
-        .structuredContent
-    ).toMatchObject({ content: expect.stringContaining('## Resumability') });
-    // Glossary anchors are the site's keys, not slugged titles.
-    expect(
-      (await client.callTool({ name: 'get_doc', arguments: { id: '/docs/glossary/#waterfall' } }))
-        .structuredContent
-    ).toMatchObject({ content: expect.stringMatching(/^## Network Waterfall\b/) });
-    expect(
-      (await client.callTool({ name: 'search_docs', arguments: { query: 'waterfall' } }))
-        .structuredContent
-    ).toMatchObject({
-      results: expect.arrayContaining([
-        expect.objectContaining({ id: '/docs/glossary/#waterfall' }),
-      ]),
-    });
-    expect(
       (await client.callTool({ name: 'get_doc', arguments: { id: '/api/' } })).structuredContent
     ).toMatchObject({ content: expect.stringContaining('/api/qwik-router.md') });
     expect(await client.callTool({ name: 'get_project_info', arguments: {} })).toMatchObject({

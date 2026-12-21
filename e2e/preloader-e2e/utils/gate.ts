@@ -66,8 +66,8 @@ export const recordPreloadHints = (page: Page) =>
 export const preloadHints = (page: Page) =>
   page.evaluate(() => (window as PreloaderWindow).__preloadHints ?? []);
 
-/** Chunks hinted at the highest priority so far, also those waiting for the preloader to load. */
-export const chunksHintedAtHighestPriority = (page: Page) =>
+/** Chunks hinted as prioritized so far, also those waiting for the preloader to load. */
+export const chunksHintedAsPrioritized = (page: Page) =>
   page.evaluate(() => {
     const win = window as PreloaderWindow;
     const hints = [

@@ -43,7 +43,7 @@ Every hint has a priority, a number from 0 to 1, and a bundle takes the highest 
 | 0.6      | The page, and the page the user just left       |
 | 0.5      | A Link in view                                  |
 
-Bundles at 0.99 and up are highest priority: they are requested at once. The others are speculative: they are requested a few at a time, with a low fetch priority, and only while nothing of the highest priority is loading and once the bundle graph has arrived.
+Bundles at 0.99 and up are prioritized: they are requested at once. The others are speculative: they are requested a few at a time, with a low fetch priority, and only while nothing prioritized is loading and once the bundle graph has arrived.
 
 ### Fetch priority
 
@@ -124,7 +124,7 @@ Note that the preloader is a small bundle in a separate bundle that is also impo
 
 Once the preloader is loaded, it will start downloading the bundles in the background, in the order described above. It also downloads the bundle graph as soon as possible.
 
-The preloader starts once the page has loaded, after two frames and idle time, so that it doesn't compete with the page's own resources. A user event before that starts it at once, with speculative preloads held until the page has loaded: only highest priority bundles go out. Page lifecycle events, such as a visible task, don't start it.
+The preloader starts once the page has loaded, after two frames and idle time, so that it doesn't compete with the page's own resources. A user event before that starts it at once, with speculative preloads held until the page has loaded: only prioritized bundles go out. Page lifecycle events, such as a visible task, don't start it.
 
 ### QRL preloading
 
@@ -136,4 +136,4 @@ When a Link is in view and bundle prefetch is on, we hint its route at 0.5, as a
 
 ### Actually preloading
 
-Bundles that were hinted wait in a queue sorted by priority, then kind. Highest priority bundles leave it at once. Speculative ones leave it while fewer than `maxIdlePreloads` are loading.
+Bundles that were hinted wait in a queue sorted by priority, then kind. Prioritized bundles leave it at once. Speculative ones leave it while fewer than `maxIdlePreloads` are loading.

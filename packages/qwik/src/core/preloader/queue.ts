@@ -76,7 +76,7 @@ function trigger() {
   while (queue.length) {
     const bundle = queue[0];
     // We want to preload all the transitive static (1) and dynamic (0.99) dependencies, throttled by the user defined maxIdlePreloads.
-    // Speculative preloads wait while highest priority bundles load, so they don't take their bandwidth.
+    // Speculative preloads wait while prioritized bundles load, so they don't take their bandwidth.
     if (
       isHighestPriority(bundle) ||
       (!isWaitingForGraph &&

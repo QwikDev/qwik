@@ -286,7 +286,7 @@ describe('speculative preloads', () => {
     expect(linkNames(document)).toEqual(['a.js', 'b.js', 'c.js']);
   });
 
-  test('holds speculative preloads while a highest priority bundle is loading', async () => {
+  test('holds speculative preloads while a prioritized bundle is loading', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {
       MessageChannel: undefined,
@@ -298,13 +298,13 @@ describe('speculative preloads', () => {
     const { initPreloader, preload } = await importAndResetState();
 
     const speculative = Array.from({ length: 5 }, (_, index) => `spec-${index}.js`);
-    initPreloader(['highest-priority.js', ...speculative]);
+    initPreloader(['prioritized.js', ...speculative]);
     preload(speculative, 0.8);
-    preload('highest-priority.js', 1);
+    preload('prioritized.js', 1);
     vi.runAllTimers();
 
     const links = () => Array.from(document.head.querySelectorAll('link')) as HTMLLinkElement[];
-    expect(links().map((link) => link.href.split('/').pop())).toEqual(['highest-priority.js']);
+    expect(links().map((link) => link.href.split('/').pop())).toEqual(['prioritized.js']);
 
     links()[0].onload!(new Event('load'));
     vi.runAllTimers();
@@ -316,7 +316,7 @@ describe('speculative preloads', () => {
     ).toEqual(speculative);
   });
 
-  test('holds speculative preloads once an in-flight preload becomes highest priority', async () => {
+  test('holds speculative preloads once an in-flight preload becomes prioritized', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {
       MessageChannel: undefined,
@@ -353,21 +353,21 @@ describe('speculative preloads', () => {
 
     const { initPreloader, preload } = await importAndResetState();
 
-    initPreloader(['highest-priority.js', 'spec.js']);
-    preload('highest-priority.js', 1);
+    initPreloader(['prioritized.js', 'spec.js']);
+    preload('prioritized.js', 1);
     vi.runAllTimers();
-    const highestPriority = document.head.querySelector('link') as HTMLLinkElement;
-    highestPriority.onload!(new Event('load'));
+    const prioritized = document.head.querySelector('link') as HTMLLinkElement;
+    prioritized.onload!(new Event('load'));
     preload('spec.js', 0.8);
     vi.runAllTimers();
     const spec = document.head.querySelector('link') as HTMLLinkElement;
 
-    expect(highestPriority.getAttribute('fetchpriority')).toBe(null);
+    expect(prioritized.getAttribute('fetchpriority')).toBe(null);
     expect(spec.href.split('/').pop()).toBe('spec.js');
     expect(spec.getAttribute('fetchpriority')).toBe('low');
   });
 
-  test('a limit of 0 starts no speculative preload, and still preloads at the highest priority', async () => {
+  test('a limit of 0 starts no speculative preload, and still starts prioritized preloads', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -376,21 +376,21 @@ describe('speculative preloads', () => {
     const { loadBundleGraph } = await import('./bundle-graph');
     const { preload } = await import('./queue');
 
-    const graph = { text: async () => JSON.stringify(['speculative.js', 'highest-priority.js']) };
+    const graph = { text: async () => JSON.stringify(['speculative.js', 'prioritized.js']) };
     loadBundleGraph('/build/', Promise.resolve(graph as Response), { P: 0 });
     await vi.runAllTimersAsync();
     preload('speculative.js', 0.8);
     await vi.runAllTimersAsync();
     expect(linkNames(document)).toEqual([]);
 
-    preload('highest-priority.js', 1);
+    preload('prioritized.js', 1);
     await vi.runAllTimersAsync();
-    expect(linkNames(document)).toEqual(['highest-priority.js']);
+    expect(linkNames(document)).toEqual(['prioritized.js']);
   });
 });
 
-describe('highest priority preloads', () => {
-  test('keeps a bundle at the highest priority when a later hint gives it a lower priority', async () => {
+describe('prioritized preloads', () => {
+  test('keeps a bundle prioritized when a later hint gives it a lower priority', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {
       MessageChannel: undefined,
@@ -401,16 +401,16 @@ describe('highest priority preloads', () => {
 
     const { initPreloader, preload } = await importAndResetState();
 
-    initPreloader(['highest-priority.js']);
-    preload('highest-priority.js', 1);
-    preload('highest-priority.js', 0.6);
+    initPreloader(['prioritized.js']);
+    preload('prioritized.js', 1);
+    preload('prioritized.js', 0.6);
     vi.runAllTimers();
 
-    const highestPriority = document.head.querySelector('link') as HTMLLinkElement;
-    expect(highestPriority.getAttribute('fetchpriority')).toBe(null);
+    const prioritized = document.head.querySelector('link') as HTMLLinkElement;
+    expect(prioritized.getAttribute('fetchpriority')).toBe(null);
   });
 
-  test('keeps a highest priority dependency at the highest priority when another importer is hinted at a lower priority', async () => {
+  test('keeps a prioritized dependency prioritized when another importer is hinted at a lower priority', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {
       MessageChannel: undefined,
@@ -421,8 +421,8 @@ describe('highest priority preloads', () => {
 
     const { initPreloader, preload } = await importAndResetState();
 
-    initPreloader(['highest-priority.js', -9, 6, 'other.js', -9, 6, 'shared.js']);
-    preload('highest-priority.js', 1);
+    initPreloader(['prioritized.js', -9, 6, 'other.js', -9, 6, 'shared.js']);
+    preload('prioritized.js', 1);
     preload('other.js', 0.6);
     vi.runAllTimers();
 
@@ -432,7 +432,7 @@ describe('highest priority preloads', () => {
   });
 
   test.each([true, false])(
-    'propagates the highest priority to static descendants (buffered hints=%s)',
+    'prioritizes the static descendants of a prioritized bundle (buffered hints=%s)',
     async (buffered) => {
       const document = installBrowserGlobals();
       Object.assign(globalThis, { MessageChannel: undefined });
@@ -486,7 +486,7 @@ describe('highest priority preloads', () => {
     expect(linkNames(document).sort()).toEqual(['page-a.js', 'page-b.js']);
   });
 
-  test('a highest priority hint of several names preloads the bundles of each, never the names', async () => {
+  test('a prioritized hint of several names preloads the bundles of each, never the names', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -503,7 +503,7 @@ describe('highest priority preloads', () => {
 });
 
 describe('failed preloads', () => {
-  test('preloads a bundle again once it is hinted at the highest priority, after its preload failed', async () => {
+  test('preloads a bundle again once it is hinted as prioritized, after its preload failed', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, {
       MessageChannel: undefined,
@@ -540,7 +540,7 @@ describe('failed preloads', () => {
     expect(preloadLinks(document)).toEqual([{ name: 'entry-a.js', priority: 'low' }]);
   });
 
-  test('retries a failed highest priority preload at once', async () => {
+  test('retries a failed prioritized preload at once', async () => {
     const { document, preload } = await startPreloaderWith(['entry-a.js']);
     preload('entry-a.js', 1);
     vi.runAllTimers();
@@ -604,7 +604,7 @@ describe('failed preloads', () => {
     expect(preloadLinks(document)).toEqual([]);
   });
 
-  test('a hint at the highest priority still preloads a bundle whose two attempts failed', async () => {
+  test('a prioritized hint still preloads a bundle whose two attempts failed', async () => {
     const { document, preload } = await startPreloaderWith(['entry-a.js']);
     preload('entry-a.js', 0.8);
     vi.runAllTimers();
@@ -780,7 +780,7 @@ describe('yielding to the main thread', () => {
 });
 
 describe('waiting for the bundle graph', () => {
-  test('holds speculative preloads until the bundle graph has loaded, but not highest priority ones', async () => {
+  test('holds speculative preloads until the bundle graph has loaded, but not prioritized ones', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -795,12 +795,12 @@ describe('waiting for the bundle graph', () => {
     await vi.runAllTimersAsync();
     expect(linkNames(document)).toEqual([]);
 
-    preload('highest-priority.js', 1);
+    preload('prioritized.js', 1);
     await vi.runAllTimersAsync();
-    expect(linkNames(document)).toEqual(['highest-priority.js']);
+    expect(linkNames(document)).toEqual(['prioritized.js']);
 
     deliverGraph({
-      text: async () => JSON.stringify(['speculative.js', 'highest-priority.js']),
+      text: async () => JSON.stringify(['speculative.js', 'prioritized.js']),
     } as Response);
     document.head.querySelector('link')!.onload!({} as Event);
     await vi.runAllTimersAsync();
@@ -979,7 +979,7 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
     expect(vi.getTimerCount()).toBe(adjustmentTaskAndTriggerTask);
   });
 
-  test('keeps newer highest priority hints when buffered replay resumes after yielding', async () => {
+  test('keeps newer prioritized hints when buffered replay resumes after yielding', async () => {
     installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     let now = 0;
@@ -1018,7 +1018,7 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
     expect(bundles.get('last.js')!.$priority$).toBe(1);
   });
 
-  test('keeps highest priority links at the highest priority between buffered replay slices', async () => {
+  test('keeps prioritized links prioritized between buffered replay slices', async () => {
     const document = installBrowserGlobals();
     const channels = installTestMessageChannels();
     let now = 0;
@@ -1030,37 +1030,37 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
     const [trigger, adjust] = channels;
 
     preload('route/', 1);
-    preload('highest-priority.js', 0.8);
+    preload('prioritized.js', 0.8);
     adjust.port1.onmessage!();
     clock.mockImplementation(() => (now += 11));
     loadBundleGraph(
       '/build/',
       Promise.resolve({
-        text: async () => JSON.stringify(['route/', 2, 'highest-priority.js', 4, 'leaf.js']),
+        text: async () => JSON.stringify(['route/', 2, 'prioritized.js', 4, 'leaf.js']),
       } as Response)
     );
     await flushPromises();
     const replay = channels[2];
     clock.mockImplementation(() => now);
     adjust.port1.onmessage!();
-    expect(bundles.get('highest-priority.js')!.$priority$).toBe(1);
+    expect(bundles.get('prioritized.js')!.$priority$).toBe(1);
 
     replay.port1.onmessage!();
-    expect(bundles.get('highest-priority.js')!.$priority$).toBe(1);
+    expect(bundles.get('prioritized.js')!.$priority$).toBe(1);
     trigger.port1.onmessage!();
-    const highestPriorityLink = document.head.querySelector('link[href$="highest-priority.js"]');
-    expect(highestPriorityLink).not.toBeNull();
-    expect(highestPriorityLink!.getAttribute('fetchpriority')).not.toBe('low');
+    const prioritizedLink = document.head.querySelector('link[href$="prioritized.js"]');
+    expect(prioritizedLink).not.toBeNull();
+    expect(prioritizedLink!.getAttribute('fetchpriority')).not.toBe('low');
 
     adjust.port1.onmessage!();
     trigger.port1.onmessage!();
     const leafLink = document.head.querySelector('link[href$="leaf.js"]');
     expect(leafLink).not.toBeNull();
     expect(leafLink!.getAttribute('fetchpriority')).not.toBe('low');
-    expect(bundles.get('highest-priority.js')!.$priority$).toBe(1);
+    expect(bundles.get('prioritized.js')!.$priority$).toBe(1);
   });
 
-  test('keeps a dependency at the highest priority when its importer is replayed in a later slice', async () => {
+  test('keeps a dependency prioritized when its importer is replayed in a later slice', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     let now = 0;
@@ -1130,7 +1130,7 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
     }
   });
 
-  test('sends a bundle hinted at the highest priority before the preloader started ahead of speculative ones once the graph arrives', async () => {
+  test('sends a bundle hinted as prioritized before the preloader started ahead of speculative ones once the graph arrives', async () => {
     const document = installBrowserGlobals();
     Object.assign(globalThis, { MessageChannel: undefined });
     vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -1139,7 +1139,7 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
     const { loadBundleGraph } = await import('./bundle-graph');
     const { nextTriggerMacroTask, preload } = await import('./queue');
 
-    preload('highest-priority.js', 1);
+    preload('prioritized.js', 1);
     await vi.runAllTimersAsync();
     let deliverGraph!: (response: Response) => void;
     loadBundleGraph('/build/', new Promise<Response>((resolve) => (deliverGraph = resolve)));
@@ -1149,11 +1149,11 @@ describe('hints made before the preloader or the bundle graph loaded', () => {
 
     nextTriggerMacroTask();
     deliverGraph({
-      text: async () => JSON.stringify(['highest-priority.js', 'speculative.js']),
+      text: async () => JSON.stringify(['prioritized.js', 'speculative.js']),
     } as Response);
     await vi.runAllTimersAsync();
 
-    expect(linkNames(document)).toEqual(['highest-priority.js']);
+    expect(linkNames(document)).toEqual(['prioritized.js']);
   });
 
   test('a layout key hinted before the bundle graph loaded is preloaded once it loads', async () => {

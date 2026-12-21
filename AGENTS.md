@@ -148,7 +148,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-router-development`    | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
 | `qwik-optimizer-development` | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
-| `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
+| `qwik-docs`                  | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-maintenance`           | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
 | `qwik-plan`                  | Planning a change                                                          |
 | `qwik-test-coverage`         | Planning, naming, grouping or reviewing tests, or picking their level      |
@@ -292,11 +292,5 @@ A security problem never goes in a public issue or PR: report it privately, as `
 
 ### No Hydration Terminology
 
-Qwik does not hydrate, it resumes. Never use hydration vocabulary ("hydration", "hydrated",
-"rehydration", "partial hydration") for Qwik or any part of how it works, even casually or by
-analogy. Use Qwik's terms instead: "resumability", "resume", "serialization", "deserialization",
-"lazy execution", "javascript streaming", "JIT preloading". Client startup is Qwik resuming from
-serialized state, not booting, mounting, or hydrating the app.
-
-The word may appear only to contrast Qwik with frameworks that hydrate: "Unlike frameworks that
-hydrate on the client, Qwik resumes from serialized state."
+Qwik resumes; it never hydrates. Never use hydration words for Qwik, even casually: the `qwik-docs`
+skill lists the words to use instead and the few allowed mentions.

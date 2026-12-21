@@ -1,6 +1,6 @@
 ---
-name: qwik-docs-development
-description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests.
+name: qwik-docs
+description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests, and whenever text describes how Qwik starts on the client: it resumes, it never hydrates.
 ---
 
 # Qwik Docs Development
@@ -108,7 +108,8 @@ rebuilding the framework state.
 - Do not call any Qwik mechanism "hydration", "hydrating", "rehydration", "partial hydration",
   "progressive hydration", "selective hydration", or "island hydration".
 - Do not describe Qwik components, containers, or apps as "hydrated" or "needing to hydrate".
-- Use the Qwik terminilogy instead: "javascript streaming", "JIT preloading", "resumability", "resume", "resuming", "serialization", "deserialization", and "lazy execution".
+- Use Qwik's terms instead: "javascript streaming", "JIT preloading", "resumability", "resume",
+  "resuming", "serialization", "deserialization", and "lazy execution".
 - Describe client startup as Qwik resuming from serialized state, not as Qwik booting, mounting,
   or hydrating the app.
 
@@ -119,3 +120,6 @@ frameworks, and the sentence must make clear that hydration is what other framew
 Qwik avoids. For example: "Unlike frameworks that hydrate on the client, Qwik resumes from
 serialized state." Never use hydration vocabulary, even casually or by analogy, to explain what
 Qwik itself does.
+
+React islands in `@qwik.dev/react` are the one exception: React, not Qwik, hydrates them, so "React
+hydrates the island" is right.

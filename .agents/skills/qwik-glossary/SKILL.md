@@ -52,8 +52,10 @@ a plain label with no ✅ or ❌, such as history:
   just as precise (route loader and loader for `routeLoader$`); ❌ the words people used instead.
   Keep both to the words themselves: no examples or definitions.
 - Every entry has a ❌; an entry with nothing to avoid doesn't belong.
-- ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
-  MPA navigation's ❌.
+- ❌ never lists the term of an unrelated entry: `full page reload` has its own, so it stays out of
+  MPA navigation's ❌. Two entries for one mechanism at different levels may list each other, so a
+  test picks the level it checks: hovering and `pointerenter`, `.cacheControl()` and
+  `Cache-Control`.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
   navigation, request under `q-route.json` and the `q-loader` request, loader under blocking and
   streamed `routeLoader$`.

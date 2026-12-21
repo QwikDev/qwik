@@ -15,11 +15,11 @@ const ruleTester = new RuleTester({
 ruleTester.run('title-keywords', titleKeywordsRule, {
   valid: [
     {
-      name: 'GIVEN a title with no keyword outside any keyword describe THEN it passes',
+      name: 'GIVEN a title with no keyword outside any keyword `describe` THEN it passes',
       code: "test('runs every task', () => {});",
     },
     {
-      name: 'GIVEN a subject describe holding GIVEN, then WHEN, then THEN THEN it passes',
+      name: 'GIVEN a subject `describe` holding GIVEN, then WHEN, then THEN THEN it passes',
       code: `
         describe('Cart', () => {
           describe('GIVEN an empty cart', () => {
@@ -30,7 +30,7 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
         });`,
     },
     {
-      name: 'GIVEN nested GIVEN describes THEN it passes',
+      name: 'GIVEN nested GIVEN `describe`s THEN it passes',
       code: `
         describe('GIVEN a closed popover', () => {
           describe('GIVEN its first item is disabled', () => {
@@ -47,18 +47,18 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
       code: `test("WHEN 'Save' is clicked THEN 'Saving' shows; WHEN the action answers THEN 'Saved' shows", () => {});`,
     },
     {
-      name: 'GIVEN a Playwright describe with options and a template title THEN it passes',
+      name: 'GIVEN a Playwright `describe` with options and a template title THEN it passes',
       code: `
         test.describe('GIVEN /cart/', { tag: '@forms' }, () => {
           test(\`WHEN '\${label}' is clicked THEN the order shows\`, async () => {});
         });`,
     },
     {
-      name: 'GIVEN test.each with a keyword title THEN it passes',
+      name: 'GIVEN `test.each` with a keyword title THEN it passes',
       code: "test.each([1, 2])('GIVEN %d pens THEN the cart holds them', () => {});",
     },
     {
-      name: 'GIVEN a test.step title without a keyword inside a keyword test THEN it passes',
+      name: 'GIVEN a `test.step` title without a keyword inside a keyword test THEN it passes',
       code: `
         test("WHEN 'Pay' is clicked THEN the order shows", async () => {
           await test.step("click 'Pay'", async () => {});
@@ -67,7 +67,7 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
   ],
   invalid: [
     {
-      name: 'GIVEN a test without a keyword inside a GIVEN describe THEN it asks for a keyword',
+      name: 'GIVEN a test without a keyword inside a GIVEN `describe` THEN it asks for a keyword',
       code: `
         describe('GIVEN an empty cart', () => {
           test('adds a pen', () => {});
@@ -80,7 +80,7 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
       errors: [{ messageId: 'start' }],
     },
     {
-      name: 'GIVEN a GIVEN describe inside a WHEN describe THEN it reports the GIVEN once',
+      name: 'GIVEN a GIVEN `describe` inside a WHEN `describe` THEN it reports the GIVEN once',
       code: `
         describe('WHEN a pen is added', () => {
           describe('GIVEN an empty cart', () => {
@@ -90,7 +90,7 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
       errors: [{ messageId: 'givenAfterWhen' }],
     },
     {
-      name: 'GIVEN a THEN in a describe THEN it reports the describe only',
+      name: 'GIVEN a THEN in a `describe` THEN it reports the `describe` only',
       code: `
         describe('WHEN a pen is added THEN the cart grows', () => {
           test('THEN the cart holds one item', () => {});
@@ -137,7 +137,7 @@ ruleTester.run('title-words', titleWordsRule, {
       ],
     },
     {
-      name: "GIVEN 'route check' in a keyword title THEN it asks for q-route.json",
+      name: "GIVEN 'route check' in a keyword title THEN it asks for `q-route.json`",
       code: "test('WHEN the route check gets no answer THEN Home stays', () => {});",
       errors: [{ messageId: 'avoid', data: { word: 'route check', instead: '`q-route.json`' } }],
     },
@@ -172,7 +172,7 @@ ruleTester.run('title-siblings', titleSiblingsRule, {
         test('WHEN a lamp is added THEN the cart holds one item', () => {});`,
     },
     {
-      name: 'GIVEN alike titles in different describes THEN it passes',
+      name: 'GIVEN alike titles in different `describe`s THEN it passes',
       code: `
         describe('GIVEN an empty cart', () => {
           test("WHEN 'Pay' is clicked THEN nothing happens", () => {});
@@ -197,7 +197,7 @@ ruleTester.run('title-siblings', titleSiblingsRule, {
       errors: [{ messageId: 'sharedStart', data: { start: "WHEN 'Product' is clicked" } }],
     },
     {
-      name: 'GIVEN a describe and a test that start alike THEN it reports the second',
+      name: 'GIVEN a `describe` and a test that start alike THEN it reports the second',
       code: `
         describe("WHEN 'Save' is clicked", () => {
           test("THEN 'Saved' shows", () => {});
@@ -215,7 +215,7 @@ ruleTester.run('tags', testTagsRule, {
       code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@cross-browser' }, async () => {});`,
     },
     {
-      name: 'GIVEN listed tags on a describe THEN it passes',
+      name: 'GIVEN listed tags on a `describe` THEN it passes',
       code: "test.describe('GIVEN /cart/', { tag: ['@history', '@network'] }, () => {});",
     },
   ],

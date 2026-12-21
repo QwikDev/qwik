@@ -95,7 +95,7 @@ const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
 const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
 
 describe('skills', () => {
-  test('GIVEN a folder in .agents/skills THEN its SKILL.md is named after it, with the qwik- prefix', () => {
+  test('GIVEN a folder in `.agents/skills` THEN its `SKILL.md` is named after it, with the `qwik-` prefix', () => {
     const names = skillNames.map(
       (name) => read(`.agents/skills/${name}/SKILL.md`).match(/^name: (.+)$/m)?.[1]
     );
@@ -104,14 +104,14 @@ describe('skills', () => {
     expect(skillNames.filter((name) => !name.startsWith('qwik-'))).toEqual([]);
   });
 
-  test('GIVEN the Skill Selection table of AGENTS.md THEN it lists every skill folder and nothing else', () => {
+  test('GIVEN the Skill Selection table of `AGENTS.md` THEN it lists every skill folder and nothing else', () => {
     const table = read('AGENTS.md').split('### Skill Selection')[1].split('\n### ')[0];
     const rows = [...table.matchAll(/^\| `(qwik-[a-z0-9-]+)`/gm)].map((match) => match[1]);
 
     expect(rows.sort()).toEqual(skillNames);
   });
 
-  test('GIVEN a qwik- skill named in AGENTS.md, CONTRIBUTING.md or a skill THEN that skill exists', () => {
+  test('GIVEN a `qwik-` skill named in `AGENTS.md`, `CONTRIBUTING.md` or a skill THEN that skill exists', () => {
     const skillFiles = readdirSync(join(root, '.agents/skills'), { recursive: true })
       .map((path) => `.agents/skills/${path}`)
       .filter((path) => path.endsWith('.md'));
@@ -124,7 +124,7 @@ describe('skills', () => {
     expect(unknown).toEqual([]);
   });
 
-  test('GIVEN scripts/triage.ts THEN the qwik-triage skill it reads has both rule headings', () => {
+  test('GIVEN `scripts/triage.ts` THEN the `qwik-triage` skill it reads has both rule headings', () => {
     expect(read('scripts/triage.ts')).toContain("'.agents/skills/qwik-triage/SKILL.md'");
     const skill = read('.agents/skills/qwik-triage/SKILL.md');
 
@@ -134,7 +134,7 @@ describe('skills', () => {
 });
 
 describe('glossary', () => {
-  test('GIVEN a file in .agents/glossary THEN the README links to it', () => {
+  test('GIVEN a file in `.agents/glossary` THEN its `README.md` links to it', () => {
     const linked = [...read('.agents/glossary/README.md').matchAll(/\]\(([a-z-]+\.md)\)/g)].map(
       (match) => match[1]
     );
@@ -197,7 +197,7 @@ describe('glossary', () => {
     expect(stale).toEqual([]);
   });
 
-  test('GIVEN a glossary term in title-words.mjs THEN an entry has that term', () => {
+  test('GIVEN a glossary term in `title-words.mjs` THEN an entry has that term', () => {
     const terms = WORDS_TO_AVOID.flatMap((word) => word.glossaryTerm ?? []);
     const known = entries.map((entry) => entry.term);
 

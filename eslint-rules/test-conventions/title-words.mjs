@@ -9,7 +9,6 @@ const WORDS_TO_AVOID = [
   { pattern: /\b(re)?hydrat\w*/i, instead: 'resume: Qwik resumes, it does not hydrate' },
   { pattern: /\broute checks?\b/i, instead: '`q-route.json`' },
   { pattern: /\b(background|non-blocking) loaders?\b/i, instead: 'streamed `routeLoader$`' },
-  { pattern: /\bfull[- ]page (re)?loads?\b/i, instead: 'MPA navigation' },
   { pattern: /\b(client-side|soft) navigations?\b/i, instead: 'SPA navigation' },
 ];
 

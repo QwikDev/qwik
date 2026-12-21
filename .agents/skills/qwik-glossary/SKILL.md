@@ -21,8 +21,9 @@ skill points to it.
 ## Choosing Words
 
 - **Precise over general.** Use the exact Qwik or web term: `routeLoader$`, not "data"; the
-  `q-route.json` request, not "the request"; an MPA navigation, not "reloads the page"; a history
-  entry, not "a page in history"; a 403 response, not "an error"; a modulepreload, not "a link".
+  `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from the
+  server"; a history entry, not "a page in history"; a 403 response, not "an error"; a
+  modulepreload, not "a link".
 - **The source's own words.** Qwik's exports, as written (`useLocation()`, `<Link>`), and the web
   platform's words, as MDN and the HTML and HTTP specs use them (HTML document, history entry,
   response status, `beforeunload`).

@@ -3,7 +3,8 @@
 The words for Qwik Router in test names, plans, PR descriptions and issues.
 
 - Routes and navigation: [route](#route), [SPA navigation](#spa-navigation),
-  [MPA navigation](#mpa-navigation), [reload](#reload), [SPA refresh](#spa-refresh),
+  [MPA navigation](#mpa-navigation), [full page reload](#full-page-reload),
+  [SPA refresh](#spa-refresh),
   [the browser's Back button](#the-browsers-back-button-the-browsers-forward-button),
   [`<Link>`](#link), [hovering a `<Link>`](#hovering-a-link), [`nav()`](#nav-usenavigate),
   [`useLocation()`](#uselocation-isnavigating), [`usePreventNavigate$`](#usepreventnavigate)
@@ -39,15 +40,18 @@ The browser loads the next route as a new HTML document: after a plain `<a>` cli
 navigation over to the browser.
 
 - Say: MPA navigation.
-- Avoid: full page load, full-page reload, hard navigation, loads the page from the server.
+- Avoid: hard navigation, loads the page from the server; full page reload, which loads the
+  current URL again.
 - Example: `WHEN the q-route.json request for /item/1/ answers HTML THEN an MPA navigation opens /item/1/`
 
-### reload
+### full page reload
 
-The browser's reload (`page.reload()`): an MPA navigation to the same URL.
+The browser loads the current URL again as a new HTML document: its reload button,
+`location.reload()`, or `page.reload()` in a test.
 
-- Say: reloading /product/.
-- Avoid: refresh; reload for `nav()` or `<Link reload>`, which is an SPA refresh.
+- Say: full page reload; reloading /product/.
+- Avoid: refresh; reload for `nav()` or `<Link reload>`, which is an SPA refresh; MPA navigation,
+  which goes to a URL as a new document.
 
 ### SPA refresh
 
@@ -98,9 +102,9 @@ while an SPA navigation runs.
 
 ### `usePreventNavigate$`
 
-Registers a callback that can stop a navigation or ask the user first. For a reload or an MPA
-navigation, it has to answer at once, and the browser asks the user with its own beforeunload
-dialog.
+Registers a callback that can stop a navigation or ask the user first. For a full page reload or
+an MPA navigation, it has to answer at once, and the browser asks the user with its own
+beforeunload dialog.
 
 - Say: `usePreventNavigate$`; `usePreventNavigate$` blocks the navigation.
 - Avoid: guard, navigation guard, blocker.

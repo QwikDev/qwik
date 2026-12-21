@@ -138,11 +138,11 @@ ruleTester.run('title-words', titleWordsRule, {
       errors: [{ messageId: 'avoid', data: { word: 'route check', instead: '`q-route.json`' } }],
     },
     {
-      name: 'GIVEN "full-page reload" and "properly" in one title THEN it reports both',
-      code: "test('WHEN a full-page reload runs THEN the cart shows properly', () => {});",
+      name: 'GIVEN "client-side navigation" and "properly" in one title THEN it reports both',
+      code: "test('WHEN a client-side navigation runs THEN the cart shows properly', () => {});",
       errors: [
         { messageId: 'avoid', data: { word: 'properly', instead: 'what the reader sees or gets' } },
-        { messageId: 'avoid', data: { word: 'full-page reload', instead: 'MPA navigation' } },
+        { messageId: 'avoid', data: { word: 'client-side navigation', instead: 'SPA navigation' } },
       ],
     },
     {

@@ -74,9 +74,9 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
    navigation, each kind gets a block named by the kind alone: `SPA + MPA` for the tests both share,
    `SPA`, `MPA`. A shared test runs once per kind, with the kind in its title, so share only what
    each kind could break on its own. A test that no kind affects stays outside them and runs once.
-3. **Most critical first.** Order the big blocks by the harm a break would do: security and the flow
-   most users take, then what users see while they wait, then failures, then edge cases. Order the
-   tests inside a block the same way.
+3. **Critical path first.** Open with the flow the feature exists for: the most important part of its
+   code, and of the UX or DX/AX flow it serves. Then come its variants, then failures, then edge
+   cases. Order the big blocks this way, and the tests inside each one.
 4. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
    GIVEN: `GIVEN /A/, which shares its layout with /B/ and /C/`, not two GIVENs.
 5. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only

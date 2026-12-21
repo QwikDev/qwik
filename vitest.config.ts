@@ -51,6 +51,7 @@ export default defineConfig({
     include: [
       '**/*.spec.*',
       '**/*.unit.*',
+      '../eslint-rules/**/*.unit.*',
       '!*/(lib|dist|build|server|target)/**',
       '!**/node_modules/**',
       '!**/__snapshots__/**',

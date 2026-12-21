@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint';
 import noOnlyTests from 'eslint-plugin-no-only-tests';
 import { globalIgnores } from 'eslint/config';
 import { qwikLoopStyleRule } from './eslint-rules/qwik-loop-style.mjs';
+import { testConventionsPlugin } from './eslint-rules/test-conventions/index.mjs';
 // import { qwikEslint9Plugin } from 'eslint-plugin-qwik';
 
 const ignores = [
@@ -112,6 +113,22 @@ export default tseslint.config(
     files: ['packages/docs/**/*.{ts,tsx}'],
     rules: {
       'no-console': 'off',
+    },
+  },
+  {
+    files: ['**/*.{unit,spec,e2e}.{ts,tsx}'],
+    plugins: { 'qwik-tests': testConventionsPlugin },
+    rules: {
+      'qwik-tests/title-keywords': 'error',
+      'qwik-tests/title-words': 'error',
+      'qwik-tests/title-siblings': 'warn',
+    },
+  },
+  {
+    files: ['e2e/**/*.e2e.ts'],
+    plugins: { 'qwik-tests': testConventionsPlugin },
+    rules: {
+      'qwik-tests/tags': 'error',
     },
   },
   {

@@ -90,12 +90,24 @@ the `qwik-maintenance` skill says.
 
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
   the short name after it: `GIVEN route A, /navigation/by-url/A/, …`.
-- **Pointers**: a name that only tells the fixture's things apart, and stands for nothing in a real
-  app, is a capital letter, wherever it shows: a short name, a path, a label or a value. Write
-  `route A`, `/by-url/A/` and `'Page B'`, not `route a`, `/by-url/a/` or `'Page b'`, and build the
-  fixture with the same names. A name that says what its thing is stays a word: `/sign-in/`,
-  `?sort=new`. How many dimensions the pointers differ by sets their form, and the top GIVEN says
-  what each part stands for:
+- **Concrete or abstract**: ask whether the outcome would be the same with any other thing of its
+  kind.
+  - **No: use a concrete name.** What the thing is or does drives the outcome (`/sign-in/`
+    redirects signed-in users, `'Sign out'` is an endpoint), several things play different parts
+    (the product's blocking loader, the recommendations' streamed one), or the test follows a flow
+    users know, such as a sign-in or a form.
+  - **Yes: use a letter** (see Pointers). The thing is only another route, loader or component: the
+    one clicked second, a member of a chain or a loop. A concrete name would then raise a question
+    the title doesn't answer: in `/to-small/` or `/from/off/`, why small, and what is off?
+  - When a single property matters, put it in words on the letter, not `/to-data/`:
+    ``route B, whose blocking `routeLoader$` has not answered``.
+  - Keep one style per fixture. Among concrete routes, one that is only "another route" gets a
+    concrete name too: `'Item 1'`.
+- **Pointers**: a pointer is a capital letter wherever it shows: a short name, a path, a label or a
+  value. Write `route A`, `/by-url/A/` and `'Page B'`, not `route a`, `/by-url/a/` or `'Page b'`,
+  and build the fixture with the same names. When a shared fixture's path must stay and would raise
+  a question, leave it out of the title: the body has it. How many dimensions the pointers differ
+  by sets their form, and the top GIVEN says what each part stands for:
   - one dimension, a capital letter: `A`, `B`, `C`;
   - two, a capital letter and a number: `A1`, `A2`, `B1`, as in
     `GIVEN layouts A and B, with routes A1 and A2 under A, and B1 under B`;
@@ -111,9 +123,9 @@ the `qwik-maintenance` skill says.
   ids and status codes stay plain: ``WHEN the layout's 'Page B' `<Link>` to /order/7/ is clicked``.
 - **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
   ``route A's `q-route.json` request``, not ``the `q-route.json` request of route A``. Keep "of" or
-  "for" after a path: `the bundles of /navigation/to-small/`.
+  "for" after a path: `the bundles of /order/7/`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
-  ``GIVEN /navigation/from/off/, whose `<Link>`s open routes that share only the root layout with it``.
+  ``GIVEN route A, whose `<Link>`s open routes that share only the root layout with it``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
@@ -207,17 +219,17 @@ Once the bodies exist:
 ## Example
 
 ```ts
-test.describe('GIVEN /navigation/from/off/, whose `<Link>`s open routes that share only the root layout with it', () => {
-  test.describe('WHEN navigating to /navigation/to-data/, whose blocking `routeLoader$` has not answered', () => {
-    test.describe('WHEN navigating to /navigation/to-small/', () => {
-      test('THEN only /navigation/to-small/ renders, even once the `routeLoader$` answers', async ({
+test.describe('GIVEN route A, whose `<Link>`s open routes B, C and D, which share only the root layout with it', () => {
+  test.describe('WHEN navigating to route B, whose blocking `routeLoader$` has not answered', () => {
+    test.describe('WHEN navigating to route C', () => {
+      test('THEN only route C renders, even once the `routeLoader$` answers', async ({
         page,
       }) => {});
-      test('WHEN navigating to /navigation/to-tree/ before the bundles of /navigation/to-small/ arrive THEN only /navigation/to-tree/ renders', async ({
+      test("WHEN navigating to route D before route C's bundles arrive THEN only route D renders", async ({
         page,
       }) => {});
     });
-    test("WHEN the browser's Back button is pressed THEN only /navigation/from/off/ renders", async ({
+    test("WHEN the browser's Back button is pressed THEN only route A renders", async ({
       page,
     }) => {});
   });

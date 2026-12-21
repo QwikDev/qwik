@@ -34,19 +34,19 @@ points to it.
 
 ## Entries
 
-Each entry is a heading and two lines, nothing more:
+Each entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another
+nests under it, such as a prop under its component and a value under its prop:
 
 ```md
-### route
-
-✅ route; /product/
-❌ page; destination
+- `<Link>`: ✅ `<Link>` ❌ link; Link
+  - `<Link>` prefetch: ✅ `prefetchData`; `prefetchBundles` ❌ prefetch; preload
+    - `intent`: ✅ `intent` ❌ on hover; hover prefetch
 ```
 
 - ✅ lists the words to write; ❌ the words people used instead. Keep both to the words
   themselves: no variants, examples or definitions. An entry with nothing under ❌ doesn't belong.
 - ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
-  `MPA navigation`'s ❌.
+  MPA navigation's ❌.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
   navigation, request under `q-route.json` and the `q-loader` request.
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.

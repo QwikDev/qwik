@@ -55,8 +55,8 @@
   - simulated 3G: ✅ simulated 3G ❌ slow network; laggy; throttled
   - simulated 4G: ✅ simulated 4G ❌ slow network; throttled
 - CPU throttling
-  - CPU throttled to a low-tier mobile: ✅ CPU throttled to a low-tier mobile ❌ slow CPU; slow device; throttled
-  - CPU throttled to a mid-tier mobile: ✅ CPU throttled to a mid-tier mobile ❌ slow CPU; slow device; throttled
+  - CPU throttling calibrated to low-tier mobile: ✅ CPU throttling calibrated to low-tier mobile ❌ slow CPU; slow device; throttled
+  - CPU throttling calibrated to mid-tier mobile: ✅ CPU throttling calibrated to mid-tier mobile ❌ slow CPU; slow device; throttled
 - pointer
   - hover: ✅ hover; hovering ❌ mouseover; pointerenter
     - `mouseover`: ✅ `mouseover` ❌ hover; hovering

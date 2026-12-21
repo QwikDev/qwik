@@ -50,7 +50,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   ``WHEN 'Page B' is clicked and its `index.tsx` bundle still loads``. WHENs nest in time order.
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
-  order they happen: `THEN the URL returns to route A's, the action runs there, and route B never renders`.
+  order they happen: `THEN the URL returns to /A/, the action runs there, and /B/ never renders`.
 - A GIVEN never follows a WHEN. A state that matters later goes in the top GIVEN, or on the noun:
   ``WHEN 'Account', whose route sets no `cacheControl()`, is hovered``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
@@ -67,7 +67,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 ## Nesting
 
 1. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
-   GIVEN: `GIVEN route A, which shares its layout with routes B and C`, not two GIVENs.
+   GIVEN: `GIVEN /A/, which shares its layout with /B/ and /C/`, not two GIVENs.
 2. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only
    what it adds and never repeats its parent's words.
 3. **Siblings exclude each other.** Keep two `describe`s or tests side by side only for states or
@@ -88,8 +88,9 @@ how to look a word up and how to choose one: say `q-route.json`, not "route chec
 When the user or a review corrects a word in a title, update its glossary entry in the same turn, as
 the `qwik-maintenance` skill says.
 
-- **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
-  the short name after it: `GIVEN route A, /navigation/by-url/A/, …`.
+- **Routes**: write a route as its path, also when it is a letter: `/order/7/`, `/A/`, never
+  `route A`. Shorten a long path to its last part once the top GIVEN makes it clear:
+  `/navigation/by-url/A/` is `/A/`.
 - **Concrete or abstract**: ask whether the outcome would be the same with any other thing of its
   kind.
   - **No: use a concrete name.** What the thing is or does drives the outcome (`/sign-in/`
@@ -100,17 +101,17 @@ the `qwik-maintenance` skill says.
     one clicked second, a member of a chain or a loop. A concrete name would then raise a question
     the title doesn't answer: in `/to-small/` or `/from/off/`, why small, and what is off?
   - When a single property matters, put it in words on the letter, not `/to-data/`:
-    ``route B, whose blocking `routeLoader$` has not answered``.
+    ``/B/, whose blocking `routeLoader$` has not answered``.
   - Keep one style per fixture. Among concrete routes, one that is only "another route" gets a
     concrete name too: `'Item 1'`.
 - **Pointers**: a pointer is a capital letter wherever it shows: a short name, a path, a label or a
-  value. Write `route A`, `/by-url/A/` and `'Page B'`, not `route a`, `/by-url/a/` or `'Page b'`,
+  value. Write `/A/`, `'Page B'` and `layout A`, not `/a/`, `'Page b'` or `layout a`,
   and build the fixture with the same names. When a shared fixture's path must stay and would raise
   a question, leave it out of the title: the body has it. How many dimensions the pointers differ
   by sets their form, and the top GIVEN says what each part stands for:
   - one dimension, a capital letter: `A`, `B`, `C`;
   - two, a capital letter and a number: `A1`, `A2`, `B1`, as in
-    `GIVEN layouts A and B, with routes A1 and A2 under A, and B1 under B`;
+    `GIVEN layouts A and B, with /A1/ and /A2/ under A, and /B1/ under B`;
   - three, a capital letter, a number and a decimal: `A1.1`, `A1.2`, `A2.1`.
 - **Ids**: a name that stands for a record a real app would number, such as an order, an item or a
   product, stays a number, as its URL would: `/order/7/`, `'Order 7'`. The number tells the reader
@@ -122,10 +123,10 @@ the `qwik-maintenance` skill says.
   that covers the ids and string values of the test's own objects. Paths, URLs, labels, pointers,
   ids and status codes stay plain: ``WHEN the layout's 'Page B' `<Link>` to /order/7/ is clicked``.
 - **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
-  ``route A's `q-route.json` request``, not ``the `q-route.json` request of route A``. Keep "of" or
+  ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: `the bundles of /order/7/`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
-  ``GIVEN route A, whose `<Link>`s open routes that share only the root layout with it``.
+  ``GIVEN /A/, whose `<Link>`s open routes that share only the root layout with it``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
@@ -219,19 +220,15 @@ Once the bodies exist:
 ## Example
 
 ```ts
-test.describe('GIVEN route A, whose `<Link>`s open routes B, C and D, which share only the root layout with it', () => {
-  test.describe('WHEN navigating to route B, whose blocking `routeLoader$` has not answered', () => {
-    test.describe('WHEN navigating to route C', () => {
-      test('THEN only route C renders, even once the `routeLoader$` answers', async ({
-        page,
-      }) => {});
-      test("WHEN navigating to route D before route C's bundles arrive THEN only route D renders", async ({
+test.describe('GIVEN /A/, whose `<Link>`s open /B/, /C/ and /D/, which share only the root layout with it', () => {
+  test.describe('WHEN navigating to /B/, whose blocking `routeLoader$` has not answered', () => {
+    test.describe('WHEN navigating to /C/', () => {
+      test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({ page }) => {});
+      test('WHEN navigating to /D/ before the bundles of /C/ arrive THEN only /D/ renders', async ({
         page,
       }) => {});
     });
-    test("WHEN the browser's Back button is pressed THEN only route A renders", async ({
-      page,
-    }) => {});
+    test("WHEN the browser's Back button is pressed THEN only /A/ renders", async ({ page }) => {});
   });
 });
 ```
@@ -240,6 +237,6 @@ test.describe('GIVEN route A, whose `<Link>`s open routes B, C and D, which shar
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `describe('no answer')` › `keeps the current page when a blocking loader gets no answer: …`        | ``describe("GIVEN the product `routeLoader$`'s `q-loader` request is aborted")`` › `WHEN 'Product' is clicked THEN the home route stays on screen` |
 | `describe('prefetch')` › `a click shares the pending route check and blocking loader from a hover` | `describe("WHEN 'Account' is hovered")` › `WHEN 'Account' is clicked before the hover's requests answer THEN the click sends neither again`        |
-| `describe('GIVEN route A, …')` beside `describe('GIVEN route A, … and route C')`                   | one `describe('GIVEN route A, which shares its layout with routes B and C')`                                                                       |
+| `describe('GIVEN /A/, …')` beside `describe('GIVEN /A/, … and /C/')`                               | one `describe('GIVEN /A/, which shares its layout with /B/ and /C/')`                                                                              |
 | `describe('regression')` › `it('#5782')`                                                           | `GIVEN a signal that holds another signal WHEN a task swaps the inner signal THEN the parent and the child show the new value`                     |
 | `WHEN Back is pressed`, `WHEN 'To a page with a routeLoader$' is clicked`                          | `WHEN the browser's Back button is pressed`, `` WHEN navigating to a route with a `routeLoader$` ``                                                |

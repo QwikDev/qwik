@@ -2,7 +2,7 @@
 
 ## Browser
 
-- route: ✅ route; /product/ ❌ page; destination; target route
+- route: ✅ route; /product/; /A/ ❌ page; destination; target route; route A
   - route param: ✅ route param ❌ slug; path variable; URL param
   - search param: ✅ search param; `?sort=new` ❌ query param; query string
   - hash: ✅ hash; `#section` ❌ anchor

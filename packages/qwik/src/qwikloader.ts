@@ -264,7 +264,6 @@ const dispatch = (
   kebabName?: string,
   allowPreventDefault = true
 ) => {
-  let defer = false;
   if (kebabName) {
     if (allowPreventDefault && element.hasAttribute('preventdefault:' + kebabName)) {
       ev.preventDefault();
@@ -273,44 +272,25 @@ const dispatch = (
       ev.stopPropagation();
     }
   }
-  // The DOM renderer attaches qDispatchEvent to elements, call that if it exists. This bypasses QRL lookups.
+
+  // Only handlers in this dispatch wait for each other's results.
+  let pending: Promise<void> | undefined;
+  const invoke = (run: Task) => {
+    const result = pending ? pending.then(run) : run();
+    if (isPromise(result)) {
+      pending = result;
+    }
+  };
+
   const handlers = (element as QElement)._qDispatch?.[scopedKebabName];
   if (handlers) {
     if (typeof handlers === 'function') {
-      const run = () => handlers(ev, element);
-      if (defer) {
-        tasks.push(async () => {
-          const result = run();
-          if (isPromise(result)) {
-            await result;
-          }
-        });
-      } else {
-        const result = run();
-        if (isPromise(result)) {
-          defer = true;
-          tasks.push(() => result);
-        }
-      }
-    } else if (handlers.length) {
+      handlers(ev, element);
+    } else {
       for (let i = 0; i < handlers.length; i++) {
         const handler = handlers[i];
         if (handler) {
-          const run = () => handler(ev, element);
-          if (defer) {
-            tasks.push(async () => {
-              const result = run();
-              if (isPromise(result)) {
-                await result;
-              }
-            });
-          } else {
-            const result = run();
-            if (isPromise(result)) {
-              defer = true;
-              tasks.push(() => result);
-            }
-          }
+          invoke(() => handler(ev, element));
         }
       }
     }
@@ -328,6 +308,7 @@ const dispatch = (
     const qrls = attrValue.split('|');
     const waitForReady = waitForContainerReady(container);
     const isQErrorEvent = ev.type == 'qerror';
+    let defer = false;
     for (let i = 0; i < qrls.length; i++) {
       const qrl = qrls[i];
       const reqTime = performance.now();
@@ -371,28 +352,18 @@ const dispatch = (
           reportSyncError
         );
       // Sync handlers only exist once the container is ready, chunks can load meanwhile
-      const handler = waitForReady && !chunk ? undefined : resolve();
-      if (waitForReady) {
+      const waitForSync = waitForReady && !chunk;
+      const handler = waitForSync ? undefined : resolve();
+      if (waitForReady || isPromise(handler) || defer) {
         defer = true;
         tasks.push(async () => {
           // A cut-off page load may never send its container's sync handlers
-          const isContainerReady = await waitForReady;
-          await run(chunk ? await handler : await resolve(isContainerReady));
-        });
-      } else if (isPromise(handler)) {
-        defer = true;
-        tasks.push(() => handler.then(run));
-      } else if (defer) {
-        defer = true;
-        tasks.push(async () => {
-          await run(handler || (await resolve()));
+          const ready = waitForReady && (await waitForReady);
+          const resolved = waitForSync ? await resolve(ready) : await handler;
+          invoke(() => run(resolved));
         });
       } else {
-        const result = run(handler);
-        if (isPromise(result)) {
-          defer = true;
-          tasks.push(() => result);
-        }
+        invoke(() => run(handler));
       }
     }
   }

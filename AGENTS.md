@@ -150,6 +150,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change                                                          |
 | `qwik-test-coverage`         | Planning, naming, grouping or reviewing tests, or picking their level      |
+| `qwik-glossary`              | Adding or changing words in `.agents/glossary/`, or after a word is fixed  |
 | `qwik-issues`                | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |

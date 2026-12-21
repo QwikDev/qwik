@@ -21,6 +21,7 @@
   - `ctxKind`: ✅ `ctxKind` ❌ segment kind; extraction kind
   - stripped segment: ✅ stripped segment; `stripCtxName`; `stripEventHandlers` ❌ noop segment
   - empty segment: ✅ empty segment ❌ noop segment
+- chunk: ✅ chunk ❌ bundle; QRL chunk; segment
 - parent module: ✅ parent module ❌ root module; root; parent
   - moved declaration: ✅ moved declaration ❌ variable migration; migrated variable
   - auto-export: ✅ auto-export; `_auto_` export ❌ re-export
@@ -69,7 +70,7 @@
 - client build: ✅ client build; `target: 'client'` ❌ client bundle; browser build
 - SSR build: ✅ SSR build; server build; `target: 'ssr'` ❌ server bundle; SSR bundle
 - library build: ✅ library build; `target: 'lib'` ❌ lib mode; library mode
-- chunk: ✅ chunk ❌ bundle; QRL chunk; segment
+- bundle: ✅ bundle ❌ chunk; output file
   - `codeSplitting`: ✅ `codeSplitting` ❌ `manualChunks`; `advancedChunks`
 - tree shaking: ✅ tree shaking ❌ dead code elimination; DCE
 - Qwik library: ✅ Qwik library; `.qwik.mjs` ❌ vendor; `vendorRoots`; third-party library

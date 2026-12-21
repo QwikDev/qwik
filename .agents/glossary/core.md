@@ -185,7 +185,6 @@
 - browser
   - modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
     preload tag; bundlepreload
-    - low modulepreload: ✅ low modulepreload ❌ low-priority modulepreload; low priority
   - `fetchpriority`: ✅ `fetchpriority`; fetch priority ❌ high priority; low priority
 - round trip: ✅ round trip ❌ waterfall; roundtrip
   - cap: ✅ cap ❌ budget; limit; expected round trips

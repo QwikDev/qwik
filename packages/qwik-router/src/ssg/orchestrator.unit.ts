@@ -113,10 +113,14 @@ test('should render mixed-case static routes using their original spelling', asy
   assert.deepEqual(result.staticPaths, ['/api/AnySchema']);
 });
 
-test('should unescape mixed-case static routes that start with an underscore', async () => {
+test('should render mixed-case static routes that start with an underscore using their original spelling', async () => {
   const sys = createSystem({
     routes: {
       __drafts: {
+        _C: '_Drafts',
+        _I: async () => ({ default: () => null as any }),
+      },
+      ___drafts: {
         _C: '__Drafts',
         _I: async () => ({ default: () => null as any }),
       },
@@ -126,7 +130,7 @@ test('should unescape mixed-case static routes that start with an underscore', a
 
   const result = await mainThread(sys);
 
-  assert.deepEqual(result.staticPaths, ['/_Drafts']);
+  assert.deepEqual(result.staticPaths, ['/_Drafts', '/__Drafts']);
 });
 
 test('should prerender <dir>/404.html for each _4 / _E boundary', async () => {

@@ -142,7 +142,7 @@ function walkTrieKeys(
     node = match.value;
     const segment = node._P
       ? `${node._0 ?? ''}${params[node._P] ?? ''}${node._9 ?? ''}`
-      : unescapeStaticTrieKey(node._C ?? key);
+      : (node._C ?? unescapeStaticTrieKey(key));
     const segments = key === '_A' ? segment.split('/') : [segment];
     pathname = ensureSlash(pathname + segments.map(encodeURIComponent).join('/'));
     if (node._P) {

@@ -1155,15 +1155,26 @@ test('loadRoute — rewrite targets keep the original static segment casing for 
   assert.deepEqual(result.$loaderPaths$, { layoutLoader: '/api/AnySchema/' });
 });
 
-test('loadRoute — rewrite targets unescape mixed-case escaped static segments', async () => {
+test('loadRoute — rewrite targets keep the original casing of underscore-prefixed static segments', async () => {
   const routes: RouteData = {
-    __drafts: { _C: '__Drafts', _I: makeLoader(), _R: ['draftsLoader'] },
+    __drafts: { _C: '_Drafts', _I: makeLoader(), _R: ['draftsLoader'] },
     entwuerfe: { _G: '/__drafts' },
   };
 
   const result = await loadRoute(routes, false, '/entwuerfe');
   assert.isFalse(result.$notFound$);
   assert.deepEqual(result.$loaderPaths$, { draftsLoader: '/_Drafts/' });
+});
+
+test('loadRoute — rewrite targets preserve multiple leading underscores on static segments', async () => {
+  const routes: RouteData = {
+    ___drafts: { _C: '__Drafts', _I: makeLoader(), _R: ['doubleDraftsLoader'] },
+    entwuerfe: { _G: '/___drafts' },
+  };
+
+  const result = await loadRoute(routes, false, '/entwuerfe');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { doubleDraftsLoader: '/__Drafts/' });
 });
 
 // ─── Menu (_N) trie tests ───────────────────────────────────────────────────────

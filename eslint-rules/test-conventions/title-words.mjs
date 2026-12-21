@@ -1,6 +1,6 @@
 import { getTestCall, startsWithKeyword } from './test-calls.mjs';
 
-const WORDS_TO_AVOID = [
+export const WORDS_TO_AVOID = [
   {
     pattern: /\bshould\b/i,
     instead: 'the present tense: "THEN the panel opens"',
@@ -9,11 +9,20 @@ const WORDS_TO_AVOID = [
   {
     pattern: /\b(re)?hydrat\w*/i,
     instead: 'resume: Qwik resumes, it does not hydrate',
+    glossaryTerm: 'resume',
     unless: /\bReact\b/,
   },
-  { pattern: /\broute checks?\b/i, instead: '`q-route.json`' },
-  { pattern: /\b(background|non-blocking) loaders?\b/i, instead: 'streamed `routeLoader$`' },
-  { pattern: /\b(client-side|soft) navigations?\b/i, instead: 'SPA navigation' },
+  { pattern: /\broute checks?\b/i, instead: '`q-route.json`', glossaryTerm: '`q-route.json`' },
+  {
+    pattern: /\b(background|non-blocking) loaders?\b/i,
+    instead: 'streamed `routeLoader$`',
+    glossaryTerm: 'streamed `routeLoader$`',
+  },
+  {
+    pattern: /\b(client-side|soft) navigations?\b/i,
+    instead: 'SPA navigation',
+    glossaryTerm: 'SPA navigation',
+  },
 ];
 
 export const titleWordsRule = {

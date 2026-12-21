@@ -59,16 +59,13 @@ project's words.
    short subsection with a code example, comparing the choice with the others.
 6. **Plan**: the steps, with every test of the target design grouped in `describe` blocks, as a tree
    per test file in a code block: `✓` existing, `+` added, `~` changed, `-` removed. Existing tests
-   keep their real names unless a plain-English rename reads clearer (mark it `~`); new tests get
-   plain-English names that state the rule, then its most common concrete case, a named input and
-   what it gives: `keeps running after a failure: runAll([ok, throws, ok]) runs the third task`. A
-   test name stands on its own: it never points at another test
-   (`those chunks`, `them`, `also`). When tests share a subject, put them in a `describe` block that
-   names it. Write a changed test as `~ previous name -> new name`, or `~ name` when only its body
-   changes. A change may also regroup the file's old tests into more logical `describe`
-   blocks: do it in its own commit, before the change, without touching the test bodies, and write
-   a moved test as `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at
-   least one test, tagged with its ID.
+   keep their real names unless a rename reads clearer (mark it `~`); new tests get their names and
+   `describe` blocks from the `qwik-test-coverage` skill. Write a changed test as
+   `~ previous name -> new name`, or `~ name` when only its body changes. A change may also regroup
+   the file's old tests into more logical `describe` blocks: do it in its own commit, before the
+   change, without touching the test bodies, and write a moved test as
+   `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at least one test,
+   tagged with its ID.
    So does another solution's risk that could hit the chosen one too, or that a later change could
    bring back. With a comparative analysis, each use case the chosen options pass that a test can
    check, tagged with its ID (D1.2). Approving the plan approves these tests.
@@ -89,11 +86,10 @@ Test tree example, with B chosen:
 src/queue.unit.ts
 describe('runAll')
   ✓ runs every task
-  ~ waits for tasks -> waits for every task, even after one fails
   ~ stops when the queue is empty (moved from the top level)
-  + keeps the count right when a task throws: runAll([ok, throws]) counts 2 run and 1 failed (B1)
-  +⚠ runs tasks queued while running: a task queues another, runAll runs both (B2)
-  describe('a task that fails')
-    + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
-    + keeps running: runAll([ok, throws, ok]) runs the third task
+  +⚠ WHEN a task queues another while running THEN it runs both (B2)
+  describe('GIVEN the tasks [ok, throws, ok]')
+    ~ waits for tasks -> THEN it runs the third task
+    + THEN it counts 2 run and 1 failed (B1)
+    + THEN it returns the second task's error (A1)
 ```

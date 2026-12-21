@@ -149,6 +149,7 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
 | `qwik-plan`                  | Planning a change                                                          |
+| `qwik-test-coverage`         | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`                | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
@@ -197,7 +198,9 @@ When a change affects published packages, add a changeset under `.changeset/`.
 - Keep existing public API names unless the task is intentionally changing the API.
 - Name tests in their reader's words. End-feature tests use product terms, the ones the product's
   users would say. DX and code tests use the terms a typical developer and the codebase use (for
-  QRLs: `qrl` or `component qrl`, not `marker`).
+  QRLs: `qrl` or `component qrl`, not `marker`). Lay out and word test names with the
+  `qwik-test-coverage` skill, and use the words in `.agents/glossary/` for test names, plans, PRs
+  and issues.
 
 #### Control Flow
 

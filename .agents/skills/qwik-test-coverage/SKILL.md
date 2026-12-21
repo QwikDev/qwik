@@ -1,0 +1,196 @@
+---
+name: qwik-test-coverage
+description: Use when planning, writing, naming, grouping or reviewing tests in the Qwik repo, including picking a test's level, covering a feature's UX and DX flows, and writing describe and test titles.
+---
+
+# Qwik Test Coverage
+
+Use this skill to decide what to test, at which level, and how to name and group the tests. The words
+come from `.agents/glossary/`. `AGENTS.md` keeps the test-first workflow, `qwik-plan` keeps the
+test-tree notation (`✓ + ~ -`), and `qwik-e2e-verification` keeps how to run the e2e suites.
+
+New tests follow this skill. Existing tests keep their names for now.
+
+## Steps
+
+Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driven Development).
+
+### While planning
+
+1. **List the flows.** Write down the user flows (UX) and developer flows (DX) the change touches.
+   Walk the list under Categories and mark each one N/A or list its tests.
+2. **Pick each test's level** (see Levels).
+3. **Settle the fixture's words.** Reuse an existing fixture when one fits: read its routes,
+   layouts and components, and note each route's path and title, each `<Link>` and button label,
+   and which layouts the routes share. For a new fixture, decide those same things now. The names
+   use these words, never the test's constants (`TO_DATA`, `FROM.off`).
+4. **Lay out the tree** in GIVEN / WHEN / THEN (see Titles and Nesting), then run the Checks that
+   need no body.
+5. **Check for duplicates.** Two tests with the same GIVEN, WHEN and THEN are one test, even on
+   different fixtures: keep one. When an e2e test repeats a unit or spec test, keep the lower one.
+
+### While writing the tests
+
+6. **Build the fixture to match the names:** the same paths, titles, labels and layouts. If the
+   fixture has to differ, rename the tests in the same change.
+7. **Write each body to do what its title says,** and see it fail before the fix.
+8. **Check each title against its body:** every step it names happens, and every quoted label is
+   in a locator.
+
+## Titles
+
+Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path.
+
+- **GIVEN** is the state before the test acts: the open route, the user, the data, how the fixture
+  or the server is set up. `GIVEN a signed-in user`, `GIVEN the product routeLoader$ gets no answer`.
+- **WHEN** is anything that happens during the test: a user action, a code call (`nav()`,
+  `submit()`), or a server event the test controls. An action still in progress is a WHEN too:
+  `WHEN "Page b" is clicked and its route module still loads`. WHENs nest in time order.
+- **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
+  `THEN the panel should open`. It appears once, in the test title.
+- A GIVEN never follows a WHEN. A state that matters later goes in the top GIVEN, or on the noun:
+  `WHEN "Account", whose route sets no cacheControl(), is hovered`.
+- There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
+  says "and". A lowercase "and" inside a part is plain prose.
+- A test title holds the whole chain when no `describe` shares a part of it:
+  `GIVEN … WHEN … THEN …`.
+- A second WHEN after a THEN is a second step: `THEN …; WHEN … THEN …`. In e2e tests keep it in one
+  test, with one `test.step` per pair. Elsewhere, split it into two tests.
+- The top `describe` may name the subject without a keyword: the function in a unit file
+  (`describe('fetchRouteData')`), or an existing suite name. Unit tests may leave out the WHEN when
+  it is a plain call of that function:
+  `GIVEN the path //evil.test/ on https://site.test THEN it asks https://site.test//evil.test/q-route.json`.
+
+## Nesting
+
+1. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
+   GIVEN: `GIVEN route A, which shares its layout with routes B and C`, not two GIVENs.
+2. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only
+   what it adds and never repeats its parent's words.
+3. **Siblings exclude each other.** Keep two `describe`s or tests side by side only for states or
+   outcomes that can't both hold: `GIVEN its first item is disabled` and
+   `GIVEN no item is disabled`; `WHEN the q-route.json request gets no answer` and
+   `WHEN the q-route.json request answers`.
+4. A `describe` holds two or more tests.
+5. A GIVEN `describe` matches setup the code shares (a fixture, a helper, a `test.use`), so the
+   tree and the code read the same way.
+
+## Words
+
+Use the reader's words (`AGENTS.md`, Naming): e2e titles use what the user sees and Qwik's public
+API; unit titles use the code's own names. `.agents/glossary/` picks the word for each Qwik concept,
+one file per area: say `q-route.json`, not "route check"; "route", not "page"; `routeLoader$`,
+not "loader".
+
+- **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
+  the short name after it: `GIVEN route a, /navigation/by-url/a/, …`.
+- **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
+  `GIVEN /navigation/from/off/, whose <Link>s open routes that share only the root layout with it`.
+- **Labels**: quote on-page labels and text exactly as the locator spells them: `"Save this page"`,
+  `"Order 7"`. Quote only short names. When a label is a description, such as
+  "To a page with a routeLoader$", name the route it opens.
+- **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
+  quotes. Quotes mean a label on the page.
+- **Navigation**: say `navigating to X` when the GIVEN says how navigation happens and no sibling
+  test uses another trigger. Name the trigger where tests differ by it: a `<Link>` click, `nav()`,
+  the browser's Back button, a `<Form>` submit.
+- **Avoid**: internal nicknames (`guard` for `usePreventNavigate$`, `settle`, `prepared page`,
+  `posts` for a submit), test constants and ids, issue numbers (git history leads from a test to
+  its PR and issue), and vague words (`works`, `handles`, `correctly`, `properly`). No hydration
+  words (`AGENTS.md`).
+- **Precision**: give the values the reader can check (a path, a label, a status, a header). Leave
+  out what they can't see (hashes, internal ids).
+
+## Loops
+
+- The varying part sits in a GIVEN or a WHEN and shows in the title:
+  `WHEN the layout answers $body THEN it rejects with InvalidLoaderResponse`.
+- Vitest: use `test.for` or `describe.for` with `$name` placeholders. A `$` followed by a letter, a
+  digit, `$` or `.` is read as a placeholder: `server$.x` prints as `serverundefined`.
+- Playwright: put the variant in the title. Playwright stops the run when two tests in a file share
+  a title path.
+- Cases that test different rules are separate tests, not one loop.
+
+## Levels
+
+Test at the lowest level that can see the behavior.
+
+| Level                                                  | Use for                                                                          |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Unit (`*.unit.ts`)                                     | pure logic, parsers, request handlers, router state                              |
+| Spec (`*.spec.tsx` with `ssrRenderToDom`, `domRender`) | rendering, signals, tasks, resume, serialization                                 |
+| Vitest over HTTP or build output                       | SSR output, headers, SSG files, bundle contents                                  |
+| E2E (`*.e2e.ts`)                                       | real-browser behavior: navigation, history, network timing, chunk loading, focus |
+
+E2E tests cost the most. CI runs each `e2e/qwik-e2e` test in 6 setups: the TS optimizer on Ubuntu
+Chromium, Ubuntu Firefox, macOS WebKit and Windows Chromium, and the Rust optimizer on Ubuntu
+Chromium and Firefox.
+
+- Add an e2e test only for what a lower level can't see.
+- With the same setup and use case as an existing test, add the check to that test.
+- One user flow per test, its stages in `test.step`.
+- Run a variant (MPA and SPA navigation, JavaScript on and off) only where its outcome can differ.
+- Edge cases of a flow go down to unit or spec tests; the e2e test keeps the main path.
+
+## Categories
+
+Walk this list for every feature, and mark each one N/A or list its tests.
+
+- UX: navigation, history (Back, Forward), forms and actions, loading states, errors, slow or no
+  network, accessibility, keyboard.
+- DX: types, error and warning messages, dev server, build output and size, SSR and streaming,
+  serialization.
+
+Tag each e2e test with the categories it covers, in Playwright's `tag` option:
+`test('WHEN … THEN …', { tag: ['@history', '@network'] }, …)`. The tags and what each one means
+are in `eslint-rules/test-conventions/tags.mjs`; lint rejects any other. `@cross-browser` marks a
+test whose outcome can depend on the browser engine or the OS. Unit and spec tests take no tags:
+Vitest throws on a tag its config doesn't declare.
+
+Type assertions (`expectTypeOf`) don't fail in `vitest run`, `tsc.check` or `build.core.dev`. Check
+them with `tsc -p packages/qwik/tsconfig.json --noEmit`, or the router's tsconfig.
+
+## Checks
+
+On the planned tree:
+
+- Each joined path reads as one sentence: GIVEN, then WHEN, then THEN.
+- Siblings whose first three words match: nest the shared part, unless they exclude each other.
+- A matrix (timings × orders × outcomes): list its cells, then cover each one or say why a cell
+  can't differ.
+
+Once the bodies exist:
+
+- `pnpm lint.eslint` runs the rules in `eslint-rules/test-conventions/` on every title that starts
+  with GIVEN, WHEN or THEN. It fails on keywords out of order, a test with no THEN, and words to
+  avoid. It warns on siblings that start alike, since some of them exclude each other.
+- Print the tree the runner sees and read it again: `pnpm vitest list --no-static-parse <file>`,
+  or `pnpm playwright test --list --config <config> <file>`.
+
+## Example
+
+```ts
+test.describe('GIVEN /navigation/from/off/, whose <Link>s open routes that share only the root layout with it', () => {
+  test.describe('WHEN navigating to /navigation/to-data/, whose blocking routeLoader$ has not answered', () => {
+    test.describe('WHEN navigating to /navigation/to-small/', () => {
+      test('THEN only /navigation/to-small/ shows, even once the routeLoader$ answers', async ({
+        page,
+      }) => {});
+      test('WHEN navigating to /navigation/to-tree/ before the chunks of /navigation/to-small/ arrive THEN only /navigation/to-tree/ shows', async ({
+        page,
+      }) => {});
+    });
+    test("WHEN the browser's Back button is pressed THEN only /navigation/from/off/ shows", async ({
+      page,
+    }) => {});
+  });
+});
+```
+
+| Before                                                                                             | After                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `describe('no answer')` › `keeps the current page when a blocking loader gets no answer: …`        | `describe('GIVEN the product routeLoader$ gets no answer')` › `WHEN "Product" is clicked THEN the home route stays on screen`               |
+| `describe('prefetch')` › `a click shares the pending route check and blocking loader from a hover` | `describe('WHEN "Account" is hovered')` › `WHEN "Account" is clicked before the hover's requests answer THEN the click sends neither again` |
+| `describe('GIVEN route A, …')` beside `describe('GIVEN route A, … and route C')`                   | one `describe('GIVEN route A, which shares its layout with routes B and C')`                                                                |
+| `describe('regression')` › `it('#5782')`                                                           | `GIVEN a signal that holds another signal WHEN a task swaps the inner signal THEN the parent and the child show the new value`              |
+| `WHEN Back is pressed`, `WHEN "To a page with a routeLoader$" is clicked`                          | `WHEN the browser's Back button is pressed`, `WHEN navigating to a route with a routeLoader$`                                               |

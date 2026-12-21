@@ -35,12 +35,15 @@ points to it.
 ## Entries
 
 Each entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another
-nests under it, such as a prop under its component and a value under its prop:
+nests under it, such as a prop under its component and a value under its prop. Entries that share a
+mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or history:
 
 ```md
-- `<Link>`: ✅ `<Link>` ❌ link; Link
-  - `<Link>` prefetch: ✅ `prefetchData`; `prefetchBundles` ❌ prefetch; preload
-    - `intent`: ✅ `intent` ❌ on hover; hover prefetch
+- SPA
+  - SPA navigation: ✅ SPA navigation ❌ client-side navigation; navigation
+    - `<Link>`: ✅ `<Link>` ❌ link; Link
+      - `<Link>` prefetch: ✅ `prefetchData`; `prefetchBundles` ❌ prefetch; preload
+        - `intent`: ✅ `intent` ❌ on hover; hover prefetch
 ```
 
 - ✅ lists the words to write; ❌ the words people used instead. Keep both to the words

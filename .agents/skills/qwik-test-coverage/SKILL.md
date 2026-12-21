@@ -84,7 +84,7 @@ not "page"; `usePreventNavigate$`, not "guard".
 
 - **Precise terms**: use the exact Qwik or web term, never a general one: a `routeLoader$`, not
   "data"; the `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from
-  the server"; a history entry, not "a page in history"; a 403 response, not "an error"; a
+  the server"; a history entry, not "a page in history"; a 403 status code, not "an error"; a
   modulepreload, not "a link". The `qwik-maintenance` skill keeps these words.
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
   the short name after it: `GIVEN route a, /navigation/by-url/a/, …`.

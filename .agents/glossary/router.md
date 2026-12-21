@@ -20,7 +20,7 @@
 - view transition: ✅ view transition ❌ page transition; route animation
 - the beforeunload dialog: ✅ the beforeunload dialog ❌ confirm dialog; alert
 - service worker: ✅ service worker ❌ SW; worker
-- response status: ✅ response status ❌ error; error code
+- status code: ✅ status code ❌ response status; error; error code
 - headers: ✅ headers ❌ `.headers`
   - cookies
     - `Cookie`: ✅ `Cookie` ❌ request cookies; cookie header

@@ -59,11 +59,11 @@ it; the `qwik-test-coverage` skill points to it.
 
 - **Precise over general.** Use the exact Qwik or web term: `routeLoader$`, not "data"; the
   `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from the
-  server"; a history entry, not "a page in history"; a 403 response, not "an error"; a
+  server"; a history entry, not "a page in history"; a 403 status code, not "an error"; a
   modulepreload, not "a link".
 - **The source's own words.** Qwik's exports, as written (`useLocation()`, `<Link>`), and the web
   platform's words, as MDN and the HTML and HTTP specs use them (HTML document, history entry,
-  response status, `beforeunload`).
+  status code, `beforeunload`).
 - **The reader's words.** What the user sees for e2e tests (the browser's Back button, a label in
   quotes); API names for developer tests (`AGENTS.md`, Naming).
 - **One concept, one word.** When a word has several meanings, write the precise one instead, and

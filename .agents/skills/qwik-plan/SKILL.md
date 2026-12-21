@@ -93,3 +93,6 @@ describe('runAll')
     + THEN it counts 2 run and 1 failed (B1)
     + THEN it returns the second task's error (A1)
 ```
+
+Keep the trees in code blocks in the plan file. On GitHub, fold them as the `qwik-pull-request`
+skill's Test Trees section says.

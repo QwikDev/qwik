@@ -104,8 +104,6 @@
 ## SPA
 
 - Qwik Router: ✅ Qwik Router ❌ Qwik City; qwik-city
-  - `qwikRouter()`: ✅ `qwikRouter()` ❌ `qwikCity()`
-    - `strictLoaders`: ✅ `strictLoaders` ❌ strict mode
   - `<QwikRouterProvider>`: ✅ `<QwikRouterProvider>` ❌ `<QwikCityProvider>`
     - `viewTransition`: ✅ `viewTransition` ❌ transition flag
   - `useQwikRouter()`: ✅ `useQwikRouter()` ❌ router setup; router init; Qwik Router hook
@@ -136,7 +134,6 @@
 
 ## Server / RPC
 
-- adapter: ✅ adapter ❌ deployment target; server preset
 - middleware: ✅ middleware ❌ hook; interceptor; guard
   - `onRequest`: ✅ `onRequest` ❌ request hook; before hook
   - `onGet`: ✅ `onGet` ❌ GET handler; get hook
@@ -210,4 +207,24 @@
   - `valibot$`: ✅ `valibot$` ❌ valibot; Valibot schema
   - `validator$`: ✅ `validator$` ❌ custom validator; validate function
 - `server$`: ✅ `server$` function; server function ❌ RPC; server action
+
+## Build
+
+- `qwikRouter()`: ✅ `qwikRouter()` ❌ `qwikCity()`
+  - `strictLoaders`: ✅ `strictLoaders` ❌ strict mode
+- adapters
+  - adapter: ✅ adapter ❌ deployment target; server preset
+    - `viteAdapter()`: ✅ `viteAdapter()` ❌ base adapter
+    - `nodeServerAdapter()`: ✅ `nodeServerAdapter()`; Node adapter ❌ Express adapter; Node preset
+    - `bunServerAdapter()`: ✅ `bunServerAdapter()`; Bun adapter ❌ Bun preset
+    - `denoServerAdapter()`: ✅ `denoServerAdapter()`; Deno adapter ❌ Deno preset
+    - `cloudflarePagesAdapter()`: ✅ `cloudflarePagesAdapter()`; Cloudflare Pages adapter ❌ Cloudflare
+      Workers adapter
+    - `netlifyEdgeAdapter()`: ✅ `netlifyEdgeAdapter()`; Netlify Edge adapter ❌ Netlify Functions adapter
+    - `vercelEdgeAdapter()`: ✅ `vercelEdgeAdapter()`; Vercel Edge adapter ❌ Vercel serverless adapter
+    - `azureSwaAdapter()`: ✅ `azureSwaAdapter()`; Azure Static Web Apps adapter ❌ Azure Functions
+      adapter
+    - `cloudRunAdapter()`: ✅ `cloudRunAdapter()`; Cloud Run adapter ❌ GCP adapter
+    - `ssgAdapter()`: ✅ `ssgAdapter()`; `staticAdapter()` ❌ export adapter
+  - `createQwikRouter()`: ✅ `createQwikRouter()` ❌ `createQwikCity()`; server middleware factory
 - SSG: ✅ SSG; static generation; `onStaticGenerate` ❌ prerender; static export

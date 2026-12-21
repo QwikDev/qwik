@@ -15,7 +15,7 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
 - `CLAUDE.md`: the single line `@AGENTS.md`. Keep it that way so both agents read one file.
 - Skills: `.agents/skills/<name>/SKILL.md`, long notes in `references/`. Codex reads this folder;
   `.claude/skills` is a committed symlink to it for Claude Code.
-- Shared words: `.agents/glossary/<package>.md`, kept as Glossary below says.
+- Shared words: `.agents/glossary/general.md` and `<package>.md`, kept as Glossary below says.
 - Human setup: the AI Assistants section of `CONTRIBUTING.md`.
 
 ## Rule And Skill Workflow
@@ -49,10 +49,10 @@ When an agent uses a skill and current source contradicts it:
 
 ## Glossary
 
-`.agents/glossary/` picks the word to write for each concept, one file per Qwik package
-(`router.md`, …), in `##` sections by mechanism. Its `README.md` says where the words apply, how to
-look one up and how to choose one; `AGENTS.md` and the `qwik-test-coverage` and `qwik-docs` skills
-point to it.
+`.agents/glossary/` picks the word to write for each concept, in `general.md` for words every
+package shares and one file per Qwik package (`router.md`, …), in `##` sections by mechanism. Its
+`README.md` says where the words apply, how to look one up and how to choose one; `AGENTS.md` and
+the `qwik-test-coverage` and `qwik-docs` skills point to it.
 
 ### When To Update
 
@@ -97,8 +97,9 @@ a plain label with no ✅ or ❌, such as history:
   section, such as Browser under core.md's Preloading.
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
-- Put an entry in the file of the Qwik package whose tests use it. Browser and web platform words
-  go in a Browser section of that file, as `router.md` does for navigation.
+- Put an entry in the file of the Qwik package whose tests use it, or in `general.md` when every
+  package does: people, UX, DX and AX, releases. Browser and web platform words go in a Browser
+  section of that file, as `router.md` does for navigation.
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
 

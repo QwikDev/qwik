@@ -17,7 +17,7 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 
 ### While planning
 
-1. **List the flows.** Write down the user flows (UX) and developer flows (DX) the change touches.
+1. **List the flows.** Write down the UX flows and the DX/AX flows the change touches.
    Walk the list under Categories and mark each one N/A or list its tests.
 2. **Pick each test's level** (see Levels).
 3. **Settle the fixture's words.** Reuse an existing fixture when one fits: read its routes,
@@ -183,9 +183,9 @@ Chromium and Firefox.
 
 - Add an e2e test only for what a lower level can't see.
 - With the same setup and use case as an existing test, add the check to that test.
-- One user flow per test, its stages in `test.step`.
+- One UX flow per test, its stages in `test.step`.
 - Run a variant (MPA and SPA navigation, JavaScript on and off) only where its outcome can differ.
-- Edge cases of a flow go down to unit or spec tests; the e2e test keeps the main path.
+- Edge cases of a flow go down to unit or spec tests; the e2e test keeps the critical path.
 
 What a change must cover, whatever the level:
 

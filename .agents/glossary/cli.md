@@ -60,9 +60,3 @@
   - library built with Qwik 1: ✅ library built with Qwik 1; v1 library ❌ third-party library
   - overrides: ✅ overrides; `resolutions` ❌ redirects; aliases
   - dist-tag: ✅ dist-tag ❌ tag; npm tag
-
-## Releases
-
-- breaking change: ✅ breaking change; major ❌ behavior change; behavioral change
-- feature: ✅ feature; minor ❌ enhancement; improvement
-- bug fix: ✅ bug fix; patch ❌ fix; correction

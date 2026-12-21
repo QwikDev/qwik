@@ -173,10 +173,11 @@ prefix keeps the list unambiguous.
 
 ### Glossary
 
-`.agents/glossary/` picks the word to write for each Qwik and web concept, one file per package.
-Before you write a test name, a plan, a PR, an issue, a changeset, an error message or docs, read
-the file of the package you work on, and write in its words. For a single word, search the folder:
-a word to avoid sits under ❌ of the entry to write instead.
+`.agents/glossary/` picks the word to write for each Qwik and web concept: `general.md` for every
+package, then one file per package. Before you write a test name, a plan, a PR, an issue, a
+changeset, an error message or docs, read `general.md` and the file of the package you work on, and
+write in their words. For a single word, search the folder: a word to avoid sits under ❌ of the
+entry to write instead.
 
 ```bash
 grep -rin "<word>" .agents/glossary

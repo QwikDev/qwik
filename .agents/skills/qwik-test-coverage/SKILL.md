@@ -25,8 +25,9 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
    and which layouts the routes share. For a new fixture, decide those same things now. The names
    use these words, never the test's constants (`TO_DATA`, `FROM.off`). Rename a reused fixture's
    pointers, such as `/a/` or 'Page b', to the form under Words.
-4. **Lay out the tree** in GIVEN / WHEN / THEN (see Titles and Nesting), then run the Checks that
-   need no body.
+4. **Group the tests** (see Grouping): the paths, the axes, the grid, then the tree. Only then word
+   the titles in GIVEN / WHEN / THEN (see Titles), and run the Checks that need no body.
+   Existing tests are regrouped too: their files' order is history, not a design.
 5. **Check for duplicates.** Two tests with the same GIVEN, WHEN and THEN are one test, even on
    different fixtures: keep one. When an e2e test repeats a unit or spec test, keep the lower one.
 
@@ -64,30 +65,62 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   it is a plain call of that function:
   `GIVEN the path //evil.test/ on https://site.test THEN it asks https://site.test//evil.test/q-route.json`.
 
-## Nesting
+## Grouping
 
-1. **Say shared context once, as high as it holds.** What holds for every test of the file goes in a
-   top block, and what holds for some of them in the block around those. Nothing below repeats it.
-   The file name says only the subject: `navigation.e2e.ts`, whose top block is `SPA`, not
-   `spa-navigation.e2e.ts`. Tests of another kind can then join the file.
-2. **One block per kind, without GIVEN.** When tests cover kinds of one thing, such as SPA and MPA
-   navigation, each kind gets a block named by the kind alone: `SPA + MPA` for the tests both share,
-   `SPA`, `MPA`. A shared test runs once per kind, with the kind in its title, so share only what
-   each kind could break on its own. A test that no kind affects stays outside them and runs once.
-3. **Critical path first.** Open with the flow the feature exists for: the most important part of its
+The tree must show, on its own, what the feature does, which cases are covered and which are missing.
+Group by behavior, never by fixture, helper or the order the tests were written in. Do it before
+wording a single title:
+
+1. **Write each test as a path:** the start state, each event in the order it happens, the outcome.
+   Name each route by its part in that path: /A/ is the start, /B/ the first destination, /C/ the
+   next. The same part gets the same letter in every test.
+2. **Merge equal starts.** Tests whose paths begin with the same event share one `describe` for it.
+   Two blocks that open with the same event are one block. Keep two GIVENs only when the outcome
+   depends on the difference; otherwise widen one, and build one fixture for it:
+   `GIVEN /A/, /B/ and /C/, which share a layout`.
+3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
+   event is in, the second event, or how a request answers. Name that axis in a word or two. If you
+   can't, or if two things differ, regroup or add a level.
+4. **Draw the grid.** Put the two main axes in a table, one test per cell. An empty cell is a missing
+   test, or says why it can't differ. Two tests in one cell are duplicates: keep one.
+5. **Critical path first.** Open with the flow the feature exists for: the most important part of its
    code, and of the UX or DX/AX flow it serves. Then come its variants, then failures, then edge
-   cases. Order the big blocks this way, and the tests inside each one.
-4. **Widen first.** If an extra state doesn't change what the other tests see, put it in the shared
-   GIVEN: `GIVEN /A/, which shares its layout with /B/ and /C/`, not two GIVENs.
-5. **Nest when it would.** Move the shared part up into a parent `describe`. Each child says only
-   what it adds and never repeats its parent's words.
-6. **Siblings exclude each other.** Keep two `describe`s or tests side by side only for states or
-   outcomes that can't both hold: `GIVEN its first item is disabled` and
-   `GIVEN no item is disabled`; ``WHEN the `q-route.json` request is aborted`` and
-   ``WHEN the `q-route.json` request answers``. The kind blocks of rule 2 are the one exception.
-7. A `describe` holds two or more tests.
-8. A GIVEN `describe` matches setup the code shares (a fixture, a helper, a `test.use`), so the
-   tree and the code read the same way.
+   cases. The stages of one event stay in the order they happen.
+6. **Read the `describe` lines alone.** Without the tests, they must read as an outline of the
+   feature. A reader who looks for a case must find one place for it, not two.
+
+The grid of a second event during a navigation, and the tree it gives:
+
+| Second event      | `index.tsx` bundle still loads | components' bundles still load |
+| ----------------- | ------------------------------ | ------------------------------ |
+| navigating to /C/ | only /C/ renders               | only /C/ renders               |
+| Back button       | /A/ stays                      | /A/ renders                    |
+
+```
+describe("WHEN navigating to /B/")
+  + THEN /B/ renders
+  describe("WHEN its `index.tsx` bundle still loads")
+    + WHEN navigating to /C/ THEN only /C/ renders
+    + WHEN the browser's Back button is pressed THEN /A/ stays
+  describe("WHEN its components' bundles still load")
+    + WHEN navigating to /C/ THEN only /C/ renders
+    + WHEN the browser's Back button is pressed THEN /A/ renders
+```
+
+Within that tree:
+
+- **Shared context goes as high as it holds.** What holds for every test of the file goes in a top
+  block, and nothing below repeats it. The file name says only the subject: `navigation.e2e.ts`,
+  whose top block is `SPA`, not `spa-navigation.e2e.ts`.
+- **Kinds get a block without GIVEN:** `SPA + MPA` for the tests both share, `SPA`, `MPA`. A shared
+  test runs once per kind, with the kind in its title, so share only what each kind could break on
+  its own. A test that no kind affects stays outside them and runs once.
+- **Siblings exclude each other:** `GIVEN its first item is disabled` and
+  `GIVEN no item is disabled`; ``WHEN the `q-route.json` request is aborted`` and
+  ``WHEN the `q-route.json` request answers``. Kind blocks are the one exception.
+- **A `describe` holds two or more tests.**
+- **The code follows the tree:** the setup a `describe` names lives in it, as a helper, a
+  `beforeEach` or a `test.use`. When the code's setup suggests another grouping, change the setup.
 
 ## Words
 
@@ -217,8 +250,8 @@ On the planned tree:
 
 - Each joined path reads as one sentence: GIVEN, then WHEN, then THEN.
 - Siblings whose first three words match: nest the shared part, unless they exclude each other.
-- A matrix (timings × orders × outcomes): list its cells, then cover each one or say why a cell
-  can't differ.
+- Every `describe` passes the Grouping rules: no two blocks open with the same event, each level has
+  one axis, and each empty cell of the grid has a test or a reason.
 
 Once the bodies exist:
 
@@ -232,17 +265,22 @@ Once the bodies exist:
 
 ```ts
 test.describe('SPA', () => {
-  test.describe('GIVEN /A/, which shares only the root layout with /B/, /C/ and /D/', () => {
-    test.describe('WHEN navigating to /B/, whose blocking `routeLoader$` has not answered', () => {
-      test.describe('WHEN navigating to /C/', () => {
-        test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({ page }) => {});
-        test('WHEN navigating to /D/ before the bundles of /C/ arrive THEN only /D/ renders', async ({
+  test.describe('GIVEN /A/, /B/, /C/ and /D/, which share a layout', () => {
+    test.describe('WHEN navigating to /B/', () => {
+      test('THEN /B/ renders in 1 round trip', async ({ page }) => {});
+      test.describe('WHEN its blocking `routeLoader$` has not answered', () => {
+        test.describe('WHEN navigating to /C/', () => {
+          test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({
+            page,
+          }) => {});
+          test('WHEN navigating to /D/ before the bundles of /C/ arrive THEN only /D/ renders', async ({
+            page,
+          }) => {});
+        });
+        test("WHEN the browser's Back button is pressed THEN only /A/ renders", async ({
           page,
         }) => {});
       });
-      test("WHEN the browser's Back button is pressed THEN only /A/ renders", async ({
-        page,
-      }) => {});
     });
   });
 });

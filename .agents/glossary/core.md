@@ -171,6 +171,9 @@
   - prioritized preloads: ✅ prioritized preloads ❌ highest priority preloads; needed preloads;
     required preloads; high priority
   - idle preloads: ✅ idle preloads ❌ low-priority preloads; low priority
+- queue: ✅ queue ❌ buffer; backlog
+  - prioritized queue: ✅ prioritized queue ❌ high-priority queue; urgent queue
+  - idle queue: ✅ idle queue ❌ low-priority queue; background queue
 - eager preloads: ✅ eager preloads ❌ initial preloads; upfront preloads
   - Qwik core's preload: ✅ Qwik core's preload ❌ core preload link; core prefetch
   - Qwik Router's preload: ✅ Qwik Router's preload ❌ router preload link; router prefetch

@@ -126,19 +126,19 @@ the `qwik-maintenance` skill says.
   ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: `the bundles of /order/7/`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
-  `GIVEN /A/, with SPA navigation to routes that share only the root layout with it`.
+  `GIVEN /A/, which shares only the root layout with /B/ and /C/`.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
   description, such as 'To a page with a routeLoader$', name the route it opens.
 - **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
   quotes. Quotes mean a label on the page.
-- **Navigation**: say once, in the top GIVEN, whether the routes open by SPA or MPA navigation:
-  `GIVEN /A/, with SPA navigation to /B/, which shares its layout`. The titles under it say
-  `WHEN navigating to /B/`, not which `<Link>` or label is clicked. Name the trigger only where the
-  outcome depends on it: a hover before the click, `nav()`, the browser's Back button, a `<Form>`
-  submit. When all the tests of a file share one kind of navigation, its name says so too:
-  `spa-navigation.e2e.ts`.
+- **Navigation**: say once whether the routes open by SPA or MPA navigation. When all the tests of a
+  file share one kind, its name says it (`spa-navigation.e2e.ts`) and no title repeats it.
+  Otherwise the top GIVEN says it: `GIVEN SPA navigation between Home and /list/`. The titles then
+  say `WHEN navigating to /B/`, not which `<Link>` or label is clicked. Name the trigger only where
+  the outcome depends on it: a hover before the click, `nav()`, the browser's Back button, a
+  `<Form>` submit.
 - **Avoid**: internal nicknames (`guard` for `usePreventNavigate$`, `settle`, `prepared page`,
   `posts` for a submit), test constants and ids, issue numbers (git history leads from a test to
   its PR and issue), and vague words (`works`, `handles`, `correctly`, `properly`). No hydration
@@ -223,7 +223,7 @@ Once the bodies exist:
 ## Example
 
 ```ts
-test.describe('GIVEN /A/, with SPA navigation to /B/, /C/ and /D/, which share only the root layout with it', () => {
+test.describe('GIVEN /A/, which shares only the root layout with /B/, /C/ and /D/', () => {
   test.describe('WHEN navigating to /B/, whose blocking `routeLoader$` has not answered', () => {
     test.describe('WHEN navigating to /C/', () => {
       test('THEN only /C/ renders, even once the `routeLoader$` answers', async ({ page }) => {});

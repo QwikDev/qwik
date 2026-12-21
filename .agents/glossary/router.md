@@ -26,11 +26,11 @@
     - `.cacheControl()`: ✅ `ev.cacheControl()`
     - `.next()`: ✅ `ev.next()`
     - `.exit()`: ✅ `ev.exit()`
-  - `routeLoader$`: ✅ `routeLoader$`; loader ❌ data loader
+  - `routeLoader$`: ✅ `routeLoader$`; route loader; loader ❌ data loader
     - blocking `routeLoader$`: ✅ blocking `routeLoader$`; blocking loader ❌ loader
     - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`); streamed loader ❌ loader;
       background loader; non-blocking loader
     - `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data; request
-  - `routeAction$`: ✅ `routeAction$` ❌ server action; action; posts; dispatches
+  - `routeAction$`: ✅ `routeAction$`; route action; action ❌ server action; posts; dispatches
     - `<Form>`: ✅ `<Form>` ❌ Form; form
-  - `server$`: ✅ `server$` function ❌ RPC; endpoint; server action
+  - `server$`: ✅ `server$` function; server function ❌ RPC; endpoint; server action

@@ -47,8 +47,8 @@ mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or hi
 ```
 
 - ✅ lists the words to write, starting with the entry's own term, then any common synonym that is
-  just as precise (loader for `routeLoader$`); ❌ the words people used instead. Keep both to the
-  words themselves: no examples or definitions.
+  just as precise (route loader and loader for `routeLoader$`); ❌ the words people used instead.
+  Keep both to the words themselves: no examples or definitions.
 - An entry with nothing under ❌ doesn't belong, except the members of an API (`ev.redirect()`),
   which keep names matching the API.
 - ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of

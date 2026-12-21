@@ -21,7 +21,7 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
 ## Rule And Skill Workflow
 
 - For a new always-on policy, add or update a section under Rules in `AGENTS.md`. Keep it short:
-  every session loads it, and Codex stops reading `AGENTS.md` past 32 KiB.
+  every session loads it.
 - Keep a new durable lesson in the most specific skill or reference that future agents are likely
   to load. Keep package-specific details out of `AGENTS.md` unless they affect most tasks.
 - Add a lesson to a skill only when it generalizes to future tasks. Keep single-PR specifics (one
@@ -50,8 +50,9 @@ When an agent uses a skill and current source contradicts it:
 ## Glossary
 
 `.agents/glossary/` picks the word to write for each concept, one file per Qwik package
-(`router.md`, …), in `##` sections by mechanism. Test names, plans, PR descriptions and issues use
-it; the `qwik-test-coverage` skill points to it.
+(`router.md`, …), in `##` sections by mechanism. Its `README.md` says where the words apply, how to
+look one up and how to choose one; `AGENTS.md` and the `qwik-test-coverage` and `qwik-docs` skills
+point to it.
 
 ### When To Update
 
@@ -60,21 +61,9 @@ it; the `qwik-test-coverage` skill points to it.
 - **A public API is added, renamed or removed:** add, rename or remove its entry.
 - **Two words compete for one concept** in names or docs: ask the maintainer which one to keep, and
   add the other to ❌.
+- **No entry covers a concept:** choose its word by the Choosing Words rules of the glossary's
+  `README.md`, and add the entry.
 - **A package has no file yet:** add `<package>.md` and list it in `README.md`.
-
-### Choosing Words
-
-- **Precise over general.** Use the exact Qwik or web term: `routeLoader$`, not "data"; the
-  `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from the
-  server"; a history entry, not "a page in history"; a 403 status code, not "an error"; a
-  modulepreload, not "a link".
-- **The source's own words.** Qwik's exports, as written (`useLocation()`, `<Link>`), and the web
-  platform's words, as MDN and the HTML and HTTP specs use them (HTML document, history entry,
-  status code, `beforeunload`).
-- **The reader's words.** What the user sees for e2e tests (the browser's Back button, a label in
-  quotes); API names for developer tests.
-- **One concept, one word.** When a word has several meanings, write the precise one instead, and
-  add the vague one to ❌.
 
 ### Entries
 
@@ -116,22 +105,20 @@ a plain label with no ✅ or ❌, such as history:
 
 - A word that is wrong in every test title also goes in
   `eslint-rules/test-conventions/title-words.mjs`, with a case in its unit test.
-- The docs glossary (`packages/docs/src/components/glossary/glossary.data.ts`) teaches what things
-  are. When it uses another word, keep this glossary's word in names, and fix the docs when a change
-  touches that page.
+- `.agents/guidance.unit.ts` checks the entries' form, that their code terms exist in the source, and
+  that every public export has an entry. An export with no word to avoid goes on that file's skip
+  list instead.
 
 ## Verification
 
 ```bash
-ls .agents/skills/
-wc -c AGENTS.md
-pnpm prettier --check --ignore-path /dev/null AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
+pnpm vitest run .agents eslint-rules
+pnpm prettier --check AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
 git diff --check
-pnpm vitest run eslint-rules # when the lint word list changed
 ```
 
-`ls .agents/skills/` lists every skill folder. `wc -c` stays under 32768. `.prettierignore` skips
-dot-folders, so the check needs `--ignore-path /dev/null` to reach `.agents`.
+`.agents/guidance.unit.ts` checks that the Skill Selection table matches the skill folders, that
+every skill named in the guidance exists, and the glossary.
 
 ## Stop Conditions
 

@@ -49,7 +49,7 @@ compatibility override code.
 This is the canonical loop for nearly all framework work. Default to it; do not substitute broader
 commands:
 
-### getting started
+### Getting started
 
 ```bash
 pnpm i
@@ -89,6 +89,9 @@ pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --confi
 ```bash
 # for type-level verification when no focused test covers the change
 pnpm tsc.check
+
+# Lint and check formatting, as CI's Lint Package job does
+pnpm lint
 
 # update the API
 pnpm api.update
@@ -168,6 +171,17 @@ If a skill above is not loadable (for example in a checkout without symlinks), r
 Keep the `qwik-` prefix on skill names. Agents list them beside user and plugin skills, so the
 prefix keeps the list unambiguous.
 
+### Glossary
+
+`.agents/glossary/` picks the word to write for each Qwik and web concept, one file per package.
+Before you write a test name, a plan, a PR, an issue, a changeset, an error message or docs, read
+the file of the package you work on, and write in its words. For a single word, search the folder:
+a word to avoid sits under ❌ of the entry to write instead.
+
+```bash
+grep -rin "<word>" .agents/glossary
+```
+
 ### Changesets
 
 When a change affects published packages, add a changeset under `.changeset/`, one per patch,
@@ -197,13 +211,14 @@ never the internals.
 
 - Remember to keep your code DRY.
 - Do not leave debug logging or temporary names in the final diff.
-- Only add comments for crucial information that is not self-explanatory. Keep your comments constrained to 1 short sentence (10-ish words) maximum. Focus on explaning the why/issue rather than implementation details.
+- Only add comments for crucial information that is not self-explanatory. Keep your comments
+  constrained to 1 short sentence (10-ish words) maximum. Focus on explaining the why/issue rather
+  than implementation details.
 
 #### Naming
 
 - Keep existing public API names unless the task is intentionally changing the API.
-- Name, group and place tests with the `qwik-test-coverage` skill, and write test names, plans,
-  PRs and issues in the words of `.agents/glossary/`.
+- Name, group and place tests with the `qwik-test-coverage` skill, in the words of the glossary.
 
 #### Control Flow
 

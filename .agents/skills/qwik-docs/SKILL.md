@@ -39,6 +39,13 @@ Write Qwik docs for readers who are learning the concept while solving a concret
 - Keep examples small enough to scan, but complete enough to paste into a demo or fixture.
 - Link demos after the core explanation; do not make the link carry the explanation.
 
+## Words
+
+Write the docs in the words of `.agents/glossary/`; its `README.md` says how to look a word up. The
+docs describe what users write and see, so use those words for public APIs and behavior only. Never
+use internal names or APIs: underscore-prefixed exports, `q:` attributes, wire files and requests
+such as `q-route.json`, or runtime internals such as vnodes and cursors.
+
 ## Content Pattern
 
 For concept docs, use this shape unless the page has a better existing local pattern:

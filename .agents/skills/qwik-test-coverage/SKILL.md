@@ -50,7 +50,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   ``WHEN 'Page B' is clicked and the bundle of its `index.tsx` still loads``. WHENs nest in time order.
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
-  order they happen: `THEN the URL returns to route A's, the action runs there, and route B never shows`.
+  order they happen: `THEN the URL returns to route A's, the action runs there, and route B never renders`.
 - A GIVEN never follows a WHEN. A state that matters later goes in the top GIVEN, or on the noun:
   ``WHEN 'Account', whose route sets no `cacheControl()`, is hovered``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
@@ -84,6 +84,9 @@ Use the reader's words: e2e titles use what the user sees and Qwik's public API;
 the code's own names. `.agents/glossary/` picks the word for each concept, and its `README.md` says
 how to look a word up and how to choose one: say `q-route.json`, not "route check"; "route", not
 "page"; `usePreventNavigate$`, not "guard".
+
+When the user or a review corrects a word in a title, update its glossary entry in the same turn, as
+the `qwik-maintenance` skill says.
 
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
   the short name after it: `GIVEN route A, /navigation/by-url/A/, …`.
@@ -204,14 +207,14 @@ Once the bodies exist:
 test.describe('GIVEN /navigation/from/off/, whose `<Link>`s open routes that share only the root layout with it', () => {
   test.describe('WHEN navigating to /navigation/to-data/, whose blocking `routeLoader$` has not answered', () => {
     test.describe('WHEN navigating to /navigation/to-small/', () => {
-      test('THEN only /navigation/to-small/ shows, even once the `routeLoader$` answers', async ({
+      test('THEN only /navigation/to-small/ renders, even once the `routeLoader$` answers', async ({
         page,
       }) => {});
-      test('WHEN navigating to /navigation/to-tree/ before the chunks of /navigation/to-small/ arrive THEN only /navigation/to-tree/ shows', async ({
+      test('WHEN navigating to /navigation/to-tree/ before the bundles of /navigation/to-small/ arrive THEN only /navigation/to-tree/ renders', async ({
         page,
       }) => {});
     });
-    test("WHEN the browser's Back button is pressed THEN only /navigation/from/off/ shows", async ({
+    test("WHEN the browser's Back button is pressed THEN only /navigation/from/off/ renders", async ({
       page,
     }) => {});
   });

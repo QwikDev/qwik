@@ -6,6 +6,7 @@
   - route param: ✅ route param ❌ slug; path variable; URL param
   - search param: ✅ search param; `?sort=new` ❌ query param; query string
   - hash: ✅ hash; `#section` ❌ anchor
+  - route renders: ✅ route renders ❌ route shows; route appears; route displays
 - HTML document: ✅ HTML document ❌ page; HTML page
 - MPA navigation: ✅ MPA navigation ❌ hard navigation; loads the page from the server; navigation
 - full page reload: ✅ full page reload ❌ reload; refresh

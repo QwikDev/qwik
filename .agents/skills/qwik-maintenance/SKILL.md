@@ -1,6 +1,6 @@
 ---
 name: qwik-maintenance
-description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .agents/skills, .agents/glossary), adding or changing rules, skills or glossary words, when a review corrects a word in a test name, plan, PR or issue, keeping AI guidance from going stale, or updating assistant setup docs.
+description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .agents/skills, .agents/glossary), adding or changing rules, skills or glossary words, when the user or a review corrects a word in a test name, plan, PR or issue, keeping AI guidance from going stale, or updating assistant setup docs.
 ---
 
 # Qwik Maintenance
@@ -56,8 +56,9 @@ point to it.
 
 ### When To Update
 
-- **A review corrects a word** in a test name, plan, PR or issue: add the right word to ✅ and the
-  corrected one to ❌, in its entry or a new one.
+- **The user or a review corrects a word**, in chat or on GitHub, in a test name, plan, PR, issue or
+  docs: in the same turn and without being asked, add the right word to ✅ and the corrected one to
+  ❌, in its entry or a new one. Then fix the word everywhere else the current work uses it.
 - **A public API is added, renamed or removed:** add, rename or remove its entry.
 - **Two words compete for one concept** in names or docs: ask the maintainer which one to keep, and
   add the other to ❌.

@@ -129,8 +129,8 @@ Follow that bias:
 
 - If a skill or reference you used is stale, incomplete, or contradicted by current source, update
   it before finishing the task unless the user explicitly restricted the scope.
-- When a change adds, renames or removes a public API, or a review corrects a word, update
-  `.agents/glossary/` before finishing.
+- When a change adds, renames or removes a public API, or the user or a review corrects a word,
+  update `.agents/glossary/` in the same turn, without being asked.
 - For both, load the `qwik-maintenance` skill: it says where a lesson goes and how to write it.
 
 ### Skill Selection

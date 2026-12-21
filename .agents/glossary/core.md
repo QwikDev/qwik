@@ -162,24 +162,31 @@
 
 - JavaScript streaming: ✅ JavaScript streaming; JS streaming ❌ streaming; lazy loading;
   progressive hydration; partial hydration
-- the preloader: ✅ the preloader ❌ prefetcher; speculative module fetching
-  - `preloader`: ✅ `preloader` ❌ `prefetchStrategy`
-    - `preloader: false`: ✅ `preloader: false` ❌ `prefetchStrategy: null`
-    - `ssrPreloads`: ✅ `ssrPreloads` ❌ early preloading
-    - `maxIdlePreloads`: ✅ `maxIdlePreloads` ❌ `maxSimultaneousPreloads`; speculative preload
-      limit; limit
-  - bundle graph: ✅ bundle graph; `bundle-graph.json`; `bundleGraph` ❌ bundlegraph; module graph;
-    import graph; prefetch graph
-  - hint: ✅ hint ❌ preload request
-  - highest priority preload: ✅ highest priority preload ❌ needed preload; required preload;
-    high priority; preload
-  - speculative preload: ✅ speculative preload ❌ idle preload; low priority; prefetch; preload
-  - over-preloading: ✅ over-preloading ❌ overpreloading; over-prefetching
-  - under-preloading: ✅ under-preloading ❌ under-prefetching
-- modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
-  preload tag; bundlepreload
-  - low modulepreload: ✅ low modulepreload ❌ low-priority modulepreload; low priority
-- fetch priority: ✅ fetch priority; `fetchpriority` ❌ high priority; low priority
+- `preloader`: ✅ `preloader` ❌ `prefetchStrategy`
+  - `preloader: false`: ✅ `preloader: false` ❌ `prefetchStrategy: null`
+  - `ssrPreloads`: ✅ `ssrPreloads` ❌ early preloading
+  - `maxIdlePreloads`: ✅ `maxIdlePreloads` ❌ `maxSimultaneousPreloads`; speculative preload limit;
+    limit
+- speculative preloads: ✅ speculative preloads ❌ prefetch; preload
+  - prioritized preloads: ✅ prioritized preloads ❌ highest priority preloads; needed preloads;
+    required preloads; high priority
+  - idle preloads: ✅ idle preloads ❌ low-priority preloads; low priority
+- eager preloads: ✅ eager preloads ❌ initial preloads; upfront preloads
+  - Qwik core's preload: ✅ Qwik core's preload ❌ core preload link; core prefetch
+  - Qwik Router's preload: ✅ Qwik Router's preload ❌ router preload link; router prefetch
+  - the preloader's preload: ✅ the preloader's preload ❌ preloader preload link
+  - the bundle graph's preload: ✅ the bundle graph's preload ❌ bundle graph fetch
+  - qwikloader's preload: ✅ qwikloader's preload ❌ qwikloader preload link
+- bundle graph: ✅ bundle graph; `bundle-graph.json`; `bundleGraph` ❌ bundlegraph; module graph;
+  import graph; prefetch graph
+- hint: ✅ hint ❌ preload request
+- over-preloading: ✅ over-preloading ❌ overpreloading; over-prefetching
+- under-preloading: ✅ under-preloading ❌ under-prefetching
+- browser
+  - modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
+    preload tag; bundlepreload
+    - low modulepreload: ✅ low modulepreload ❌ low-priority modulepreload; low priority
+  - `fetchpriority`: ✅ `fetchpriority`; fetch priority ❌ high priority; low priority
 - round trip: ✅ round trip ❌ waterfall; roundtrip
   - cap: ✅ cap ❌ budget; limit; expected round trips
 - ongoing: ✅ ongoing; in flight ❌ pending; in progress

@@ -46,13 +46,16 @@ mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or hi
         - `intent`: ✅ `intent` ❌ on hover; hover prefetch
 ```
 
-- ✅ lists the words to write, starting with the entry's own term; ❌ the words people used
-  instead. Keep both to the words themselves: no variants, examples or definitions. An entry with
-  nothing under ❌ doesn't belong.
+- ✅ lists the words to write, starting with the entry's own term, then any common synonym that is
+  just as precise (loader for `routeLoader$`); ❌ the words people used instead. Keep both to the
+  words themselves: no examples or definitions.
+- An entry with nothing under ❌ doesn't belong, except the members of an API (`ev.redirect()`),
+  which keep names matching the API.
 - ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
   MPA navigation's ❌.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
-  navigation, request under `q-route.json` and the `q-loader` request.
+  navigation, request under `q-route.json` and the `q-loader` request, loader under blocking and
+  streamed `routeLoader$`.
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
 - Put an entry in the file of the layer that owns the term: the browser and the web platform in

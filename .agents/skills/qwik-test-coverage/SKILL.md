@@ -80,7 +80,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 Use the reader's words (`AGENTS.md`, Naming): e2e titles use what the user sees and Qwik's public
 API; unit titles use the code's own names. `.agents/glossary/` picks the word for each concept, one
 file per area (the `qwik-glossary` skill keeps it): say `q-route.json`, not "route check"; "route",
-not "page"; `routeLoader$`, not "loader".
+not "page"; `usePreventNavigate$`, not "guard".
 
 - **Precise terms**: use the exact Qwik or web term, never a general one: a `routeLoader$`, not
   "data"; the `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from

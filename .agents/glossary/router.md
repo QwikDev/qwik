@@ -18,11 +18,19 @@
 - `usePreventNavigate$`: ✅ `usePreventNavigate$` ❌ guard; navigation guard; blocker
 - server
   - middleware: ✅ middleware ❌ hook; interceptor; guard
-  - `routeLoader$`: ✅ `routeLoader$` ❌ loader; data loader
-    - blocking `routeLoader$`: ✅ blocking `routeLoader$` ❌ blocking loader
-    - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`) ❌ streamed loader;
+  - `ev`: ✅ `ev`; `requestEvent` ❌ event; context; ctx
+    - `.redirect()`: ✅ `ev.redirect()`
+    - `.error()`: ✅ `ev.error()`
+    - `.rewrite()`: ✅ `ev.rewrite()`
+    - `.status()`: ✅ `ev.status()`
+    - `.cacheControl()`: ✅ `ev.cacheControl()`
+    - `.next()`: ✅ `ev.next()`
+    - `.exit()`: ✅ `ev.exit()`
+  - `routeLoader$`: ✅ `routeLoader$`; loader ❌ data loader
+    - blocking `routeLoader$`: ✅ blocking `routeLoader$`; blocking loader ❌ loader
+    - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`); streamed loader ❌ loader;
       background loader; non-blocking loader
-    - `q-loader` request: ✅ the `q-loader` request ❌ loader request; data request; q-data; request
+    - `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data; request
   - `routeAction$`: ✅ `routeAction$` ❌ server action; action; posts; dispatches
     - `<Form>`: ✅ `<Form>` ❌ Form; form
   - `server$`: ✅ `server$` function ❌ RPC; endpoint; server action

@@ -49,7 +49,8 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   `submit()`), or a server event the test controls. An action still in progress is a WHEN too:
   ``WHEN 'Page B' is clicked and the bundle of its `index.tsx` still loads``. WHENs nest in time order.
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
-  `THEN the panel should open`. It appears once, in the test title.
+  `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
+  order they happen: `THEN the URL returns to route A's, the action runs there, and route B never shows`.
 - A GIVEN never follows a WHEN. A state that matters later goes in the top GIVEN, or on the noun:
   ``WHEN 'Account', whose route sets no `cacheControl()`, is hovered``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already

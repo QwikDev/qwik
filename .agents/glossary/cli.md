@@ -11,7 +11,6 @@
   - `qwik help`: ✅ `qwik help` ❌ `qwik --help`; `-h`
   - `qwik version`: ✅ `qwik version` ❌ `qwik --version`; `-v`
 - interactive mode: ✅ interactive mode ❌ interactive menu; wizard
-- command mode: ✅ command mode ❌ non-interactive mode; unattended creation
 
 ## Starters
 

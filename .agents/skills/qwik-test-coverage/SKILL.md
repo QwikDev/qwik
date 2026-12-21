@@ -84,7 +84,14 @@ how to look a word up and how to choose one: say `q-route.json`, not "route chec
 "page"; `usePreventNavigate$`, not "guard".
 
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
-  the short name after it: `GIVEN route a, /navigation/by-url/a/, …`.
+  the short name after it: `GIVEN route A, /navigation/by-url/a/, …`.
+- **Short names**: name the things of a fixture (routes, layouts, loaders, users) with capital
+  letters, never lowercase ones: `route A`, not `route a`. How many dimensions they differ by sets
+  the form, and the top GIVEN says what each part stands for:
+  - one dimension, a capital letter: `A`, `B`, `C`;
+  - two, a capital letter and a number: `A1`, `A2`, `B1`, as in
+    `GIVEN layouts A and B, with routes A1 and A2 under A, and B1 under B`;
+  - three, a capital letter, a number and a decimal: `A1.1`, `A1.2`, `A2.1`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
   `GIVEN /navigation/from/off/, whose <Link>s open routes that share only the root layout with it`.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:

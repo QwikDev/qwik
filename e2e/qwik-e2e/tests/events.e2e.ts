@@ -82,7 +82,7 @@ test.describe('events', () => {
   });
 
   test(`GIVEN "stoppropagation" is set as a attribute 
-        THEN it should stop propagation`, async ({ page }) => {
+        THEN it stops propagation`, async ({ page }) => {
     const stoppedPropagationButton = page.locator('#stop-propagation');
 
     const countPropagation = page.locator('#count-propagation');

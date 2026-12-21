@@ -12,5 +12,15 @@
 
 ### the browser's Back button
 
-✅ the browser's Back button; the browser's Forward button
+✅ the browser's Back button
 ❌ Back; "Back"; popstate
+
+### the browser's Forward button
+
+✅ the browser's Forward button
+❌ Forward; "Forward"; popstate
+
+### `<a>`
+
+✅ `<a>`
+❌ anchor; link

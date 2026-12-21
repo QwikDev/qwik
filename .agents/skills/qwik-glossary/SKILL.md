@@ -49,6 +49,7 @@ Each entry is a heading and two lines, nothing more:
   `MPA navigation`'s ❌.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA
   navigation, request under `q-route.json` and the `q-loader` request.
+- One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
 - Put an entry in the file of the layer that owns the term: the browser and the web platform in
   `browser.md`, a Qwik package's words in that package's file.

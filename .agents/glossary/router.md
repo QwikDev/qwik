@@ -17,8 +17,8 @@
 
 ### `<Link>`
 
-✅ `<Link>`; a plain `<a>`
-❌ link; Link; anchor
+✅ `<Link>`
+❌ link; Link
 
 ### hovering a `<Link>`
 
@@ -32,8 +32,13 @@
 
 ### `useLocation()`
 
-✅ `useLocation()`; `isNavigating`
-❌ route state; location store; pending navigation; in-flight navigation; settling
+✅ `useLocation()`
+❌ route state; location store
+
+### `isNavigating`
+
+✅ `isNavigating`
+❌ pending navigation; in-flight navigation; settling
 
 ### `usePreventNavigate$`
 
@@ -57,8 +62,13 @@
 
 ### `routeAction$`
 
-✅ `routeAction$`; `<Form>`
-❌ server action; action; posts; dispatches; Form
+✅ `routeAction$`
+❌ server action; action; posts; dispatches
+
+### `<Form>`
+
+✅ `<Form>`
+❌ Form; form
 
 ### `server$`
 

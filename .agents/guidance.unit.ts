@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const identifiers = (text: string) => text.match(/[A-Za-z_$][\w$]*/g) ?? [];
 const codeSpans = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
 

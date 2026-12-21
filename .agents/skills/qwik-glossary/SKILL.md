@@ -11,11 +11,11 @@ skill points to it.
 
 ## When To Update
 
-- **A review corrects a word** in a test name, plan, PR or issue: put the right word under Say and
-  the corrected one under Avoid, in its entry or a new one.
+- **A review corrects a word** in a test name, plan, PR or issue: add the right word to ✅ and the
+  corrected one to ❌, in its entry or a new one.
 - **A public API is added, renamed or removed:** add, rename or remove its entry.
 - **Two words compete for one concept** in names or docs: ask the maintainer which one to keep, and
-  list the other under Avoid.
+  add the other to ❌.
 - **An area has no file yet:** add `<area>.md` and list it in `README.md`.
 
 ## Choosing Words
@@ -30,26 +30,25 @@ skill points to it.
 - **The reader's words.** What the user sees for e2e tests (the browser's Back button, a label in
   quotes); API names for developer tests (`AGENTS.md`, Naming).
 - **One concept, one word.** When a word has several meanings, write the precise one instead, and
-  list the vague one under Avoid.
+  add the vague one to ❌.
 
 ## Entries
 
+Each entry is a heading and two lines, nothing more:
+
 ```md
-### <term, as it appears in a name>
+### route
 
-<One or two sentences: what it is.>
-
-- Say: <the forms to use>.
-- Avoid: <words people used for the same thing>.
-- Example: `<a test title that uses it>`
+✅ route; /product/
+❌ page; destination
 ```
 
-- Write API names as Qwik exports them, with their `$` and brackets.
-- List under Avoid only words someone used. They work as an index: an agent that thinks "route
-  check" finds the entry that says `q-route.json`.
-- Use lists, not tables: Prettier pads every table cell to the widest one in its column, so one long
-  cell rewrites every row.
-- Check every API name against the exports or the `*.api.md` reports on main before adding it.
+- ✅ lists the words to write, and a short example when the term needs one. ❌ lists only words
+  someone used instead; an agent that thinks "route check" finds the entry for `q-route.json`.
+- Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
+  exports or the `*.api.md` reports on main before adding it.
+- Leave out definitions and test titles: the docs explain the concepts, and the glossary only picks
+  words.
 
 ## Keeping Tools In Step
 

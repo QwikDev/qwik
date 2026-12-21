@@ -52,13 +52,12 @@
   - `@qwik-disable-next-line`: ✅ `@qwik-disable-next-line`; optimizer hint ❌
     `eslint-disable-next-line`; optimizer directive
 
-## Build
+## Vite
 
 - `qwikVite()`: ✅ `qwikVite()`; Qwik Vite plugin ❌ Qwik plugin; optimizer plugin; Vite plugin
   - `debug`: ✅ `debug`; debug build ❌ debug mode
   - `csr`: ✅ `csr`; CSR mode ❌ SPA mode
-- `qwikRolldown()`: ✅ `qwikRolldown()` ❌ `qwikRollup()`; Rollup plugin
-- dev server: ✅ dev server; Vite dev server; `vite dev` ❌ dev mode; serve mode; local server
+- dev server: ✅ dev server; dev mode; Vite dev server; `vite dev` ❌ serve mode; local server
   - HMR: ✅ HMR; hot module replacement; `devTools.hmr` ❌ hot reload; live reload; Fast Refresh
   - Click-to-Source: ✅ Click-to-Source; `devTools.clickToSource` ❌ Qwik inspector; dev inspector;
     click-to-component
@@ -70,9 +69,16 @@
 - client build: ✅ client build; `target: 'client'` ❌ client bundle; browser build
 - SSR build: ✅ SSR build; server build; `target: 'ssr'` ❌ server bundle; SSR bundle
 - library build: ✅ library build; `target: 'lib'` ❌ lib mode; library mode
+
+## Rolldown
+
+- `qwikRolldown()`: ✅ `qwikRolldown()` ❌ `qwikRollup()`; Rollup plugin
 - bundle: ✅ bundle ❌ chunk; output file
   - `codeSplitting`: ✅ `codeSplitting` ❌ `manualChunks`; `advancedChunks`
 - tree shaking: ✅ tree shaking ❌ dead code elimination; DCE
+
+## Build
+
 - Qwik library: ✅ Qwik library; `.qwik.mjs` ❌ vendor; `vendorRoots`; third-party library
 - server-only module: ✅ server-only module; `*.server.ts` ❌ server module; server file
 - `q-manifest.json`: ✅ `q-manifest.json`; client manifest; `QwikManifest` ❌ manifest; app manifest

@@ -2,7 +2,7 @@
 
 ## Browser
 
-- route: ✅ route; /product/; /A/ ❌ page; destination; target route; route A
+- route: ✅ route; `/product/`; `/A/`; `/Home/` ❌ page; destination; target route; route A; Home; the home route
   - route param: ✅ route param ❌ slug; path variable; URL param
   - search param: ✅ search param; `?sort=new` ❌ query param; query string
   - hash: ✅ hash; `#section` ❌ anchor
@@ -49,6 +49,7 @@
   - `Content-Type`: ✅ `Content-Type` ❌ MIME header; type header
   - `Content-Security-Policy`: ✅ `Content-Security-Policy`; CSP ❌ security header
 - network
+  - in-flight: ✅ in-flight ❌ has not answered; waits for its request; under way; still loads
   - offline: ✅ offline ❌ network down; disconnected
   - hangs: ✅ hangs; never answers ❌ no answer; gets no answer; stuck
   - times out: ✅ times out ❌ no answer; gets no answer
@@ -118,6 +119,7 @@
   - `QWIK_ROUTER_SCROLLER`: ✅ `QWIK_ROUTER_SCROLLER`; `_qRouterScroller` ❌ `QWIK_CITY_SCROLLER`;
     scroll container id
 - SPA navigation: ✅ SPA navigation ❌ client-side navigation; soft navigation; navigation
+  - the user navigates to: ✅ the user navigates to; navigating to ❌ an SPA navigation goes to; an SPA navigation starts
   - `<Link>`: ✅ `<Link>` ❌ link; Link
     - `<Link>` prefetch: ✅ `<Link>` prefetch ❌ prefetch; preload; the `prefetch` prop
       - `prefetchData`: ✅ `prefetchData` ❌ data prefetch; loader prefetch
@@ -136,6 +138,7 @@
   - `.prevUrl`: ✅ `.prevUrl` ❌ previous page; referrer
   - `.isNavigating`: ✅ `.isNavigating` ❌ pending navigation; in-flight navigation; settling
 - `usePreventNavigate$`: ✅ `usePreventNavigate$` ❌ guard; navigation guard; blocker
+  - checks `usePreventNavigate$`: ✅ checks `usePreventNavigate$` ❌ asks `usePreventNavigate$`; is asked about
 - document head: ✅ document head; `head` export; `useDocumentHead()` ❌ meta tags; page head
   - `<DocumentHeadTags>`: ✅ `<DocumentHeadTags>` ❌ head tags; meta tags
 
@@ -199,6 +202,7 @@
   - layout `routeLoader$`: ✅ layout `routeLoader$`; layout loader ❌ parent loader; parent page's
     loader
   - refetch: ✅ refetch ❌ reload; revalidate
+  - the `routeLoader$` redirects: ✅ the `routeLoader$` redirects ❌ answers a redirect; answers with a redirect
   - `.value`: ✅ `.value` ❌ loader data; result
   - `search`: ✅ `search` ❌ search-filtered; query dependencies
   - `serializationStrategy`: ✅ `serializationStrategy` ❌ serialize option

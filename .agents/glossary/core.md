@@ -207,7 +207,7 @@
 - under-preloading: ✅ under-preloading ❌ under-prefetching
 - round trip: ✅ round trip ❌ waterfall; roundtrip
   - cap: ✅ cap ❌ budget; limit; expected round trips
-- ongoing: ✅ ongoing; in flight ❌ pending; in progress
+- ongoing: ✅ ongoing; in-flight ❌ pending; in progress
 - gate: ✅ gate; request gate ❌ network throttling; interceptor
 - cold click: ✅ cold click ❌ first click; first interaction
 - warm click: ✅ warm click ❌ second click

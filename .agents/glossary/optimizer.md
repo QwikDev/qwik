@@ -2,7 +2,8 @@
 
 ## Optimizer
 
-- optimizer: ✅ optimizer; Qwik optimizer ❌ compiler; Qwik compiler
+- optimizer: ✅ optimizer; Qwik optimizer; transforms; emits ❌ compiler; Qwik compiler; compiles;
+  outputs
   - `createOptimizer()`: ✅ `createOptimizer()` ❌ optimizer instance; `new Optimizer()`
   - Rust optimizer: ✅ Rust optimizer; `@qwik.dev/optimizer` ❌ SWC optimizer; reference optimizer
     - NAPI binding: ✅ NAPI binding; native binding ❌ platform binding
@@ -15,21 +16,23 @@
   - `$` function: ✅ `$` function; `$`-suffixed function ❌ marker; marker function
     - custom `$` function: ✅ custom `$` function; `implicit$FirstArg()` ❌ custom marker; custom
       inlined function
-- segment: ✅ segment; QRL segment ❌ symbol; chunk; QRL chunk; hook
+- segment: ✅ segment; QRL segment; extracts ❌ symbol; chunk; QRL chunk; hook; splits out
   - symbol: ✅ symbol; symbol name ❌ segment; QRL name
     - symbol hash: ✅ symbol hash ❌ content hash
   - `ctxName`: ✅ `ctxName` ❌ hook name; marker name; callee name
   - `ctxKind`: ✅ `ctxKind` ❌ segment kind; extraction kind
-  - stripped segment: ✅ stripped segment; `stripCtxName`; `stripEventHandlers` ❌ noop segment
+  - stripped segment: ✅ stripped segment; `stripCtxName`; `stripEventHandlers`; strips ❌ noop
+    segment; removes; drops
   - empty segment: ✅ empty segment ❌ noop segment
 - chunk: ✅ chunk ❌ bundle; QRL chunk; segment
 - parent module: ✅ parent module ❌ root module; root; parent
-  - moved declaration: ✅ moved declaration ❌ variable migration; migrated variable
+  - moved declaration: ✅ moved declaration; moves ❌ variable migration; migrated variable; migrates
   - auto-export: ✅ auto-export; `_auto_` export ❌ re-export
 - captures: ✅ captures; captured variables ❌ closure; closed-over variables; closure variables;
-  lexical scope; scoped identifiers
-  - capture lifting: ✅ capture lifting; `q:p`; `q:ps` ❌ loop params; iteration item; hoisting
-- QRL hoisting: ✅ QRL hoisting ❌ hoisting
+  lexical scope; scoped identifiers; closes over
+  - capture lifting: ✅ capture lifting; `q:p`; `q:ps`; lifts ❌ loop params; iteration item;
+    hoisting; hoists
+- QRL hoisting: ✅ QRL hoisting; hoists ❌ hoisting; lifts
 - entry strategy: ✅ entry strategy; `entryStrategy` ❌ chunking strategy
   - `segment`: ✅ `segment` ❌ `hook`
   - `smart`: ✅ `smart` ❌ `component`
@@ -41,15 +44,16 @@
   - `mode: 'dev'`: ✅ `mode: 'dev'` ❌ dev mode; development mode
   - `mode: 'prod'`: ✅ `mode: 'prod'` ❌ prod mode; production mode
   - `mode: 'lib'`: ✅ `mode: 'lib'` ❌ lib mode; library mode
-- const replacement: ✅ const replacement ❌ const folding; folding
-- dead code elimination: ✅ dead code elimination; DCE ❌ tree shaking
+- const replacement: ✅ const replacement; replaces ❌ const folding; folding; folds
+- dead code elimination: ✅ dead code elimination; DCE; eliminates ❌ tree shaking; shakes
 - JSX transform
   - `_jsxSorted()`: ✅ `_jsxSorted()` ❌ `jsx()`; `createElement()`; `h()`
     - const props: ✅ const props; const-props bag ❌ immutable props; static props
     - var props: ✅ var props; var-props bag ❌ dynamic props
   - `_fnSignal()`: ✅ `_fnSignal()` ❌ derived signal
     - hoisted signal function: ✅ hoisted signal function; `_hfN` ❌ hoisting
-- optimizer diagnostic: ✅ optimizer diagnostic; `Diagnostic` ❌ lint error; compile error
+- optimizer diagnostic: ✅ optimizer diagnostic; `Diagnostic`; reports ❌ lint error; compile error;
+  raises; logs
   - `@qwik-disable-next-line`: ✅ `@qwik-disable-next-line`; optimizer hint ❌
     `eslint-disable-next-line`; optimizer directive
 
@@ -58,11 +62,14 @@
 - `qwikVite()`: ✅ `qwikVite()`; Qwik Vite plugin ❌ Qwik plugin; optimizer plugin; Vite plugin
   - `debug`: ✅ `debug`; debug build ❌ debug mode
   - `csr`: ✅ `csr`; CSR mode ❌ SPA mode
-- dev server: ✅ dev server; dev mode; Vite dev server; `vite dev` ❌ serve mode; local server
-  - HMR: ✅ HMR; hot module replacement; `devTools.hmr` ❌ hot reload; live reload; Fast Refresh
+- dev server: ✅ dev server; dev mode; Vite dev server; `vite dev`; starts; serves ❌ serve mode;
+  local server; boots; spins up
+  - HMR: ✅ HMR; hot module replacement; `devTools.hmr`; replaces ❌ hot reload; live reload; Fast
+    Refresh; hot reloads; refreshes
   - Click-to-Source: ✅ Click-to-Source; `devTools.clickToSource` ❌ Qwik inspector; dev inspector;
     click-to-component
-- preview server: ✅ preview server; `vite preview` ❌ preview mode; local server
+- preview server: ✅ preview server; `vite preview`; starts; serves ❌ preview mode; local server;
+  boots; spins up
 - production build: ✅ production build; `buildMode: 'production'` ❌ prod build; prod mode;
   production mode
 - development build: ✅ development build; `buildMode: 'development'` ❌ dev build; dev mode;
@@ -74,9 +81,9 @@
 ## Rolldown
 
 - `qwikRolldown()`: ✅ `qwikRolldown()` ❌ `qwikRollup()`; Rollup plugin
-- bundle: ✅ bundle ❌ chunk; output file
+- bundle: ✅ bundle; bundles; loads ❌ chunk; output file; ships; chunks
   - `codeSplitting`: ✅ `codeSplitting` ❌ `manualChunks`; `advancedChunks`
-- tree shaking: ✅ tree shaking ❌ dead code elimination; DCE
+- tree shaking: ✅ tree shaking; tree-shakes ❌ dead code elimination; DCE; eliminates
 
 ## Build
 

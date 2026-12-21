@@ -2,5 +2,5 @@
 
 ## Polling
 
-- `usePoll()`: ✅ `usePoll()` ❌ polling hook; `setInterval()`; `refetchInterval`
+- `usePoll()`: ✅ `usePoll()`; polls ❌ polling hook; `setInterval()`; `refetchInterval`; refetches
   - `expires`: ✅ `expires` ❌ poll interval; `interval`

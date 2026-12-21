@@ -85,6 +85,10 @@ a plain label with no ✅ or ❌, such as history:
 - ✅ lists the words to write, starting with the entry's own term, then any common synonym that is
   just as precise (route loader and loader for `routeLoader$`); ❌ the words people used instead.
   Keep both to the words themselves: no examples or definitions.
+- Nouns come first and verbs last, in ✅ and in ❌. A verb is what the entry does (a `routeLoader$`
+  redirects) or, when it does nothing itself, what someone does with it (clicks a `<Link>`). Write
+  it in the third person, and only for entries that titles use as an event.
+- When someone corrects a verb, add it to the entry of the noun it goes with, not as its own entry.
 - Every entry has a ❌; an entry with nothing to avoid doesn't belong.
 - ❌ never lists the term of an unrelated entry: `full page reload` has its own, so it stays out of
   MPA navigation's ❌. Two entries for one mechanism at different levels may list each other, so a

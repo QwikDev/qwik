@@ -23,6 +23,7 @@
 
 ## Releases
 
-- breaking change: ✅ breaking change; major ❌ behavior change; behavioral change
-- feature: ✅ feature; minor ❌ enhancement; improvement
-- bug fix: ✅ bug fix; patch ❌ fix; correction
+- breaking change: ✅ breaking change; major; breaks; removes ❌ behavior change; behavioral change;
+  changes
+- feature: ✅ feature; minor; adds ❌ enhancement; improvement; introduces; enhances
+- bug fix: ✅ bug fix; patch; fixes ❌ fix; correction; corrects; resolves

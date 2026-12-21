@@ -25,7 +25,7 @@ files and requests such as `q-route.json`, or runtime internals such as vnodes a
 
 Before you write, read the file of the package you work on. Always read `general.md` with it, and
 `core.md` too when you read `router.md`. Each entry is one bullet, `- term: ✅ words to write ❌ words
-to avoid`, nested under the term it belongs to.
+to avoid`, nested under the term it belongs to. Nouns come first and verbs last on both sides.
 
 For a single word, search every file. A word to avoid sits under ❌ of the entry to write instead:
 

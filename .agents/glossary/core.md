@@ -2,13 +2,14 @@
 
 ## Components
 
-- `component$`: ✅ `component$`; component ❌ normal component; regular component
-- inline component: ✅ inline component ❌ function component; functional component; inlined
-  wrapper; lightweight component
+- `component$`: ✅ `component$`; component; renders; re-renders ❌ normal component; regular
+  component; mounts; executes; shows
+- inline component: ✅ inline component ❌ function component; functional component; inlined wrapper;
+  lightweight component
 - props: ✅ props ❌ attrs; inputs; arguments
   - QRL prop: ✅ QRL prop ❌ custom event prop; function prop; `PropFunction`
   - `PropsOf`: ✅ `PropsOf` ❌ `HTMLAttributes`; `ComponentProps`
-- projection: ✅ projection; content projection ❌ transclusion; slotted content
+- projection: ✅ projection; content projection; projects ❌ transclusion; slotted content; slots
   - `<Slot>`: ✅ `<Slot>` ❌ slot; Slot; `<slot>`
     - named slot: ✅ named slot ❌ multi-slot projection
       - `q:slot`: ✅ `q:slot` ❌ `slot` attribute
@@ -34,19 +35,20 @@
 
 ## Reactivity
 
-- signal: ✅ signal ❌ observable; atom; state
+- signal: ✅ signal; changes; reads; writes ❌ observable; atom; state; fires; emits; notifies
   - `useSignal()`: ✅ `useSignal()` ❌ `useState()`; `$state`
   - `createSignal()`: ✅ `createSignal()` ❌ `signal()`
   - `isSignal()`: ✅ `isSignal()` ❌ `instanceof Signal`; signal check
   - `.untrackedValue`: ✅ `.untrackedValue` ❌ `.peek()`; untracked read
   - `.trigger()`: ✅ `.trigger()` ❌ `.force()`; force update
-- store: ✅ store ❌ reactive object; reactive proxy; state
+- store: ✅ store; changes; reads; writes ❌ reactive object; reactive proxy; state; fires; emits
   - `useStore()`: ✅ `useStore()` ❌ `reactive()`; `createStore()`
     - `deep`: ✅ `deep` ❌ deep watch; `shallowReactive()`
   - `unwrapStore()`: ✅ `unwrapStore()` ❌ `toRaw()`
   - `forceStoreEffects()`: ✅ `forceStoreEffects()` ❌ force update; `forceUpdate()`
 - `useConstant()`: ✅ `useConstant()` ❌ `useMemo()`; `useRef()`
-- `useComputed$()`: ✅ `useComputed$()`; computed ❌ `useMemo()`; `createMemo()`
+- `useComputed$()`: ✅ `useComputed$()`; computed; recomputes ❌ `useMemo()`; `createMemo()`;
+  re-evaluates; fires
   - async computed: ✅ async computed ❌ `useAsync$()`; `createAsync$()`; async signal
   - `ComputedSignal`: ✅ `ComputedSignal` ❌ `AsyncSignal`; `ReadonlySignal`
     - `.pending`: ✅ `.pending` ❌ `.loading`; loading; `isLoading`
@@ -58,39 +60,40 @@
   - `initial`: ✅ `initial` ❌ `initialData`; `placeholderData`
   - `clientOnly`: ✅ `clientOnly` ❌ `ssr: false`; browser only
 - `createComputed$()`: ✅ `createComputed$()` ❌ `computed()`; factory-made computed
-- `useTask$()`: ✅ `useTask$()`; task ❌ effect; `useEffect()`; watch; `useWatch$()`; `useMount$()`;
-  `useServerMount$()`; `useClientMount$()`
+- `useTask$()`: ✅ `useTask$()`; task; runs; re-runs ❌ effect; `useEffect()`; watch; `useWatch$()`;
+  `useMount$()`; `useServerMount$()`; `useClientMount$()`; fires; triggers; executes
   - `deferUpdates`: ✅ `deferUpdates` ❌ `blockRender`
-- `useVisibleTask$()`: ✅ `useVisibleTask$()`; visible task ❌ `useClientEffect$()`;
-  `useBrowserVisibleTask$()`; client effect; `onMount()`; `useEffect()`
+- `useVisibleTask$()`: ✅ `useVisibleTask$()`; visible task; runs; re-runs ❌ `useClientEffect$()`;
+  `useBrowserVisibleTask$()`; client effect; `onMount()`; `useEffect()`; fires; mounts
   - `strategy`: ✅ `strategy` ❌ loading strategy
     - `intersection-observer`: ✅ `intersection-observer` ❌ on visible
     - `document-ready`: ✅ `document-ready` ❌ eager mode; on load
     - `document-idle`: ✅ `document-idle` ❌ on idle; `requestIdleCallback()`
-- `track()`: ✅ `track()` ❌ dependency array; deps
-- `cleanup()`: ✅ `cleanup()` ❌ `onCleanup()`; `onDestroy()`
+- `track()`: ✅ `track()`; tracks ❌ dependency array; deps; watches; subscribes to
+- `cleanup()`: ✅ `cleanup()`; cleans up ❌ `onCleanup()`; `onDestroy()`; tears down; disposes
 - `untrack()`: ✅ `untrack()` ❌ `untracked()`
 - `useResource$()`: ✅ `useResource$()` ❌ `createResource()`
   - `<Resource>`: ✅ `<Resource>` ❌ Resource; `<Await>`
-- subscription: ✅ subscription ❌ effect; listener; observer
-- re-render: ✅ re-render ❌ rerender; re-execute; refresh
-- re-run: ✅ re-run ❌ rerun; re-execute
+- subscription: ✅ subscription; subscribes; unsubscribes ❌ effect; listener; observer; listens;
+  observes
+- re-render: ✅ re-render; re-renders ❌ rerender; re-execute; refresh; rerenders; refreshes
+- re-run: ✅ re-run; re-runs ❌ rerun; re-execute; reruns; re-executes
 
 ## Async and control flow
 
-- `<Pending>`: ✅ `<Pending>` ❌ `<Suspense>`; Suspense; pending boundary; loading boundary;
-  boundary; Pending
+- `<Pending>`: ✅ `<Pending>`; shows its `fallback$`; reveals its content ❌ `<Suspense>`; Suspense;
+  pending boundary; loading boundary; boundary; Pending; suspends; loads
   - `fallback$`: ✅ `fallback$` ❌ `fallback`; loading UI; spinner
   - `delay`: ✅ `delay` ❌ fallback delay; pause delay
-- `<Reveal>`: ✅ `<Reveal>` ❌ `<SuspenseList>`; reveal group; Reveal
+- `<Reveal>`: ✅ `<Reveal>`; reveals ❌ `<SuspenseList>`; reveal group; Reveal; unlocks; shows
   - `order`: ✅ `order` ❌ `revealOrder`; reveal order
     - `parallel`: ✅ `parallel` ❌ independent
     - `sequential`: ✅ `sequential` ❌ `forwards`
     - `reverse`: ✅ `reverse` ❌ `backwards`
     - `together`: ✅ `together` ❌ all at once
   - `collapsed`: ✅ `collapsed` ❌ `tail`
-- `<Catch>`: ✅ `<Catch>` ❌ `<ErrorBoundary>`; ErrorBoundary; `useErrorBoundary()`; error boundary;
-  boundary; Catch
+- `<Catch>`: ✅ `<Catch>`; catches; resets ❌ `<ErrorBoundary>`; ErrorBoundary; `useErrorBoundary()`;
+  error boundary; boundary; Catch; handles; recovers
   - `fallback$`: ✅ `fallback$` ❌ `fallback`; `fallbackRender`
     - `reset`: ✅ `reset` ❌ retry; `resetErrorBoundary`
     - `digest`: ✅ `digest` ❌ error code
@@ -107,7 +110,8 @@
 
 ## Events
 
-- event handler: ✅ event handler; `on…$` prop ❌ event listener; listener
+- event handler: ✅ event handler; `on…$` prop; runs ❌ event listener; listener; fires; triggers;
+  executes
   - `onClick$`: ✅ `onClick$` ❌ `onClick`; `@click`; click handler
   - event handler QRL: ✅ event handler QRL; handler QRL ❌ marker; event QRL
     - `event$()`: ✅ `event$()` ❌ `$()`; `useCallback()`
@@ -115,8 +119,8 @@
   - `q-e:` attribute: ✅ `q-e:` attribute ❌ `on:click`; event attribute
 - modifiers
   - `preventdefault:`: ✅ `preventdefault:` ❌ `preventDefault:`; prevent default; `.prevent`
-  - `stoppropagation:`: ✅ `stoppropagation:` ❌ `stopPropagation:`; stop propagation; stop
-    bubbling; `.stop`
+  - `stoppropagation:`: ✅ `stoppropagation:` ❌ `stopPropagation:`; stop propagation; stop bubbling;
+    `.stop`
   - `passive:`: ✅ `passive:` ❌ `.passive`; `|passive`
   - `capture:`: ✅ `capture:` ❌ `onClickCapture`; `.capture`
 - `sync$()`: ✅ `sync$()`; sync QRL ❌ synchronous event; synchronous handler; inline handler
@@ -129,7 +133,8 @@
 
 ## QRLs
 
-- QRL: ✅ QRL; qrl ❌ marker; lazy reference; lazy-loadable reference
+- QRL: ✅ QRL; qrl; resolves; loads ❌ marker; lazy reference; lazy-loadable reference; fetches;
+  imports
   - `$()`: ✅ `$()` ❌ marker function; `$` function; dollar sign
   - `qrl()`: ✅ `qrl()` ❌ QRL constructor; `new QRL()`
   - `inlinedQrl()`: ✅ `inlinedQrl()` ❌ inline QRL; eager QRL
@@ -141,11 +146,14 @@
 
 - resumability: ✅ resumability; resumable ❌ hydration; rehydration; partial hydration; progressive
   hydration
-- resume: ✅ resume; resuming ❌ hydrate; hydration; rehydration; boot; mount; wake up
+- resume: ✅ resume; resuming; resumes ❌ hydrate; hydration; rehydration; boot; mount; wake up;
+  hydrates; boots; mounts; wakes up
 - container: ✅ container ❌ root; root element
   - `q:container`: ✅ `q:container` ❌ container attribute; container state
-- serialization: ✅ serialization; serialize ❌ snapshot; dehydration; transfer state
-  - deserialization: ✅ deserialization; deserialize ❌ rehydration; restore
+- serialization: ✅ serialization; serialize; serializes ❌ snapshot; dehydration; transfer state;
+  dehydrates; snapshots
+  - deserialization: ✅ deserialization; deserialize; deserializes ❌ rehydration; restore;
+    rehydrates; restores
   - the state script: ✅ the state script; the `qwik/state` script ❌ `qwik/json`
   - `noSerialize()`: ✅ `noSerialize()` ❌ non-serializable; unserializable
     - `NoSerializeSymbol`: ✅ `NoSerializeSymbol` ❌ no-serialize flag; `transient`
@@ -160,14 +168,14 @@
   - `renderToStream()`: ✅ `renderToStream()` ❌ SSR; `renderToPipeableStream()`;
     `renderToReadableStream()`
   - `renderToString()`: ✅ `renderToString()` ❌ SSR; `renderToStringAsync()`
-- HTML streaming: ✅ HTML streaming ❌ streamed HTML; streaming
+- HTML streaming: ✅ HTML streaming; streams ❌ streamed HTML; streaming; pushes; flushes
   - OOOS: ✅ OOOS; out-of-order streaming ❌ out of order streaming; out-of-order rendering; streaming
   - in-order streaming: ✅ in-order streaming ❌ streaming
   - `<SSRStream>`: ✅ `<SSRStream>` ❌ stream component; async generator
   - `<SSRStreamBlock>`: ✅ `<SSRStreamBlock>` ❌ stream boundary; flush block
 - `<SSRRaw>`: ✅ `<SSRRaw>` ❌ raw HTML; unescaped HTML
 - `<SSRComment>`: ✅ `<SSRComment>` ❌ HTML comment; `<!-- -->`
-- backpatching: ✅ backpatching; backpatch ❌ DOM patch; attribute fix-up
+- backpatching: ✅ backpatching; backpatch; backpatches ❌ DOM patch; attribute fix-up; patches
   - `getQwikBackpatchExecutorScript()`: ✅ `getQwikBackpatchExecutorScript()`; backpatch executor ❌
     backpatch script; patch runner
 - client render: ✅ client render; client-rendered; CSR ❌ mount
@@ -180,9 +188,9 @@
 
 ## Preloading
 
-- JavaScript streaming: ✅ JavaScript streaming; JS streaming ❌ streaming; lazy loading;
-  progressive hydration; partial hydration
-- `preloader`: ✅ `preloader` ❌ `prefetchStrategy`
+- JavaScript streaming: ✅ JavaScript streaming; JS streaming ❌ streaming; lazy loading; progressive
+  hydration; partial hydration
+- `preloader`: ✅ `preloader`; preloads ❌ `prefetchStrategy`; prefetches
   - `preloader: false`: ✅ `preloader: false` ❌ `prefetchStrategy: null`
   - `ssrPreloads`: ✅ `ssrPreloads` ❌ early preloading
   - `maxIdlePreloads`: ✅ `maxIdlePreloads` ❌ `maxSimultaneousPreloads`; speculative preload limit;
@@ -191,7 +199,7 @@
   - prioritized preloads: ✅ prioritized preloads ❌ highest priority preloads; needed preloads;
     required preloads; high priority
   - idle preloads: ✅ idle preloads ❌ low-priority preloads; low priority
-- queue: ✅ queue ❌ buffer; backlog
+- queue: ✅ queue; queues; sends ❌ buffer; backlog; enqueues; flushes
   - prioritized queue: ✅ prioritized queue ❌ high-priority queue; urgent queue
   - idle queue: ✅ idle queue ❌ low-priority queue; background queue
 - eager preloads: ✅ eager preloads ❌ initial preloads; upfront preloads
@@ -200,28 +208,29 @@
   - the preloader's preload: ✅ the preloader's preload ❌ preloader preload link
   - the bundle graph's preload: ✅ the bundle graph's preload ❌ bundle graph fetch
   - qwikloader's preload: ✅ qwikloader's preload ❌ qwikloader preload link
-- bundle graph: ✅ bundle graph; `bundle-graph.json`; `bundleGraph` ❌ bundlegraph; module graph;
-  import graph; prefetch graph
+- bundle graph: ✅ bundle graph; `bundle-graph.json`; `bundleGraph`; fetches; reads ❌ bundlegraph;
+  module graph; import graph; prefetch graph; downloads
 - hint: ✅ hint ❌ preload request
 - over-preloading: ✅ over-preloading ❌ overpreloading; over-prefetching
 - under-preloading: ✅ under-preloading ❌ under-prefetching
 - round trip: ✅ round trip ❌ waterfall; roundtrip
   - cap: ✅ cap ❌ budget; limit; expected round trips
 - ongoing: ✅ ongoing; in-flight ❌ pending; in progress
-- gate: ✅ gate; request gate ❌ network throttling; interceptor
+- gate: ✅ gate; request gate; holds; releases ❌ network throttling; interceptor; blocks; pauses
 - cold click: ✅ cold click ❌ first click; first interaction
 - warm click: ✅ warm click ❌ second click
 - long task: ✅ long task ❌ jank; blocks the main thread
 
 ### Browser
 
-- modulepreload: ✅ modulepreload; `<link rel="modulepreload">` ❌ link; `<link>`; preload link;
-  preload tag; bundlepreload
+- modulepreload: ✅ modulepreload; `<link rel="modulepreload">`; modulepreloads ❌ link; `<link>`;
+  preload link; preload tag; bundlepreload; links to
 - `fetchpriority`: ✅ `fetchpriority`; fetch priority ❌ high priority; low priority
 
 ## qwikloader
 
-- qwikloader: ✅ qwikloader ❌ QwikLoader; Qwik loader; qwik-loader; event contract
+- qwikloader: ✅ qwikloader; dispatches ❌ QwikLoader; Qwik loader; qwik-loader; event contract;
+  fires; emits
   - event delegation: ✅ event delegation ❌ global listener; global events
   - `getQwikLoaderScript()`: ✅ `getQwikLoaderScript()` ❌ loader source; inline loader
 - lifecycle events
@@ -237,7 +246,7 @@
 
 ## Dev and errors
 
-- Qwik error code: ✅ Qwik error code ❌ error code
+- Qwik error code: ✅ Qwik error code; throws ❌ error code; raises
 - warning: ✅ warning; warns ❌ log; error
 
 ## Testing

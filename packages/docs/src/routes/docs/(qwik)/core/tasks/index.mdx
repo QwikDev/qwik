@@ -495,9 +495,15 @@ const Clock = component$<{ isRunning: Signal<boolean> }>(({ isRunning }) => {
 
 <Note>The [intersection observers](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API) will not run on components that are not considered visible such as `<audio />`.</Note>
 
-### Option `eagerness`
+### Option `strategy`
 
-At times it is desirable to run `useVisibleTask$()` eagerly as soon as the application is loaded in the browser. In that case, the `useVisibleTask$()` needs to run in eager mode. This is done by using the `{ strategy: 'document-ready' }`.
+The `strategy` option sets when `useVisibleTask$()` first runs:
+
+- `'intersection-observer'` (default): when the component becomes visible in the viewport.
+- `'document-ready'`: when the document is ready, whether the component is visible or not.
+- `'document-idle'`: when the document is ready and the browser is idle. Qwik waits with [`requestIdleCallback`](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestIdleCallback).
+
+At times it is desirable to run `useVisibleTask$()` as soon as the application is loaded in the browser. This is done by using `{ strategy: 'document-ready' }`.
 
 <CodeSandbox src="/src/routes/demo/tasks/use-visible-task-eager/index.tsx">
 ```tsx
@@ -543,7 +549,7 @@ const Clock = component$<{ isRunning: Signal<boolean> }>(({ isRunning }) => {
 
 ### Advanced: Time of running, and managing visibility with CSS
 
-Internally, `useVisibleTask$` is implemented by adding an attribute to the first rendered component (either the returned component or in the case of a Fragment, its first child).  With the standard `eagerness`, this means that if the first rendered component is hidden, the task will not run.
+Internally, `useVisibleTask$` is implemented by adding an attribute to the first rendered component (either the returned component or in the case of a Fragment, its first child).  With the default `strategy`, `'intersection-observer'`, this means that if the first rendered component is hidden, the task will not run.
 
 This means that you can use CSS to influence when the task runs. For example, if the task should only run on a mobile device, you can return a `<div class="md:invisible" />` (in the case of Tailwind CSS).
 

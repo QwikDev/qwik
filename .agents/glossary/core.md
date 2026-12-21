@@ -191,7 +191,6 @@
 - gate: ✅ gate; request gate ❌ network throttling; interceptor
 - cold click: ✅ cold click ❌ first click; first interaction
 - warm click: ✅ warm click ❌ second click
-- the click's result: ✅ the click's result ❌ output; completion marker; done
 - long task: ✅ long task ❌ jank; blocks the main thread
 
 ### Browser

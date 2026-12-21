@@ -12,8 +12,8 @@
 - cross-origin: ✅ cross-origin; external site; external URL ❌ external app
 - history
   - history entry: ✅ history entry ❌ page in history; history item
-  - the browser's Back button: ✅ the browser's Back button ❌ Back; "Back"; popstate
-  - the browser's Forward button: ✅ the browser's Forward button ❌ Forward; "Forward"; popstate
+  - the browser's Back button: ✅ the browser's Back button ❌ Back; 'Back'; popstate
+  - the browser's Forward button: ✅ the browser's Forward button ❌ Forward; 'Forward'; popstate
   - `popstate`: ✅ `popstate` ❌ Back; Forward
   - back/forward cache: ✅ back/forward cache; bfcache ❌ page cache
 - scroll restoration: ✅ scroll restoration ❌ scroll reset; scroll position

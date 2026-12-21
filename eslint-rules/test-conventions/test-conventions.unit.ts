@@ -44,13 +44,13 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
     },
     {
       name: 'GIVEN a test title with a second step after its THEN THEN it passes',
-      code: `test('WHEN "Save" is clicked THEN "Saving" shows; WHEN the action answers THEN "Saved" shows', () => {});`,
+      code: `test("WHEN 'Save' is clicked THEN 'Saving' shows; WHEN the action answers THEN 'Saved' shows", () => {});`,
     },
     {
       name: 'GIVEN a Playwright describe with options and a template title THEN it passes',
       code: `
         test.describe('GIVEN /cart/', { tag: '@forms' }, () => {
-          test(\`WHEN "\${label}" is clicked THEN the order shows\`, async () => {});
+          test(\`WHEN '\${label}' is clicked THEN the order shows\`, async () => {});
         });`,
     },
     {
@@ -60,8 +60,8 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
     {
       name: 'GIVEN a test.step title without a keyword inside a keyword test THEN it passes',
       code: `
-        test('WHEN "Pay" is clicked THEN the order shows', async () => {
-          await test.step('click "Pay"', async () => {});
+        test("WHEN 'Pay' is clicked THEN the order shows", async () => {
+          await test.step("click 'Pay'", async () => {});
         });`,
     },
   ],
@@ -114,20 +114,20 @@ ruleTester.run('title-words', titleWordsRule, {
   valid: [
     {
       name: 'GIVEN a keyword title in plain words THEN it passes',
-      code: `test('WHEN "Pay" is clicked THEN the order shows', () => {});`,
+      code: `test("WHEN 'Pay' is clicked THEN the order shows", () => {});`,
     },
     {
       name: 'GIVEN a hydration word about a React island THEN it passes',
       code: "test('WHEN the island becomes visible THEN React hydrates it', () => {});",
     },
     {
-      name: 'GIVEN a "should" title without keywords THEN it passes',
+      name: "GIVEN a 'should' title without keywords THEN it passes",
       code: "it('should render the cart', () => {});",
     },
   ],
   invalid: [
     {
-      name: 'GIVEN "should" in a keyword title THEN it asks for the present tense',
+      name: "GIVEN 'should' in a keyword title THEN it asks for the present tense",
       code: "test('WHEN a pen is added THEN the cart should grow', () => {});",
       errors: [
         {
@@ -137,12 +137,12 @@ ruleTester.run('title-words', titleWordsRule, {
       ],
     },
     {
-      name: 'GIVEN "route check" in a keyword title THEN it asks for q-route.json',
+      name: "GIVEN 'route check' in a keyword title THEN it asks for q-route.json",
       code: "test('WHEN the route check gets no answer THEN Home stays', () => {});",
       errors: [{ messageId: 'avoid', data: { word: 'route check', instead: '`q-route.json`' } }],
     },
     {
-      name: 'GIVEN "client-side navigation" and "properly" in one title THEN it reports both',
+      name: "GIVEN 'client-side navigation' and 'properly' in one title THEN it reports both",
       code: "test('WHEN a client-side navigation runs THEN the cart shows properly', () => {});",
       errors: [
         { messageId: 'avoid', data: { word: 'properly', instead: 'what the reader sees or gets' } },
@@ -150,7 +150,7 @@ ruleTester.run('title-words', titleWordsRule, {
       ],
     },
     {
-      name: 'GIVEN "hydration" in a keyword title THEN it asks for resume',
+      name: "GIVEN 'hydration' in a keyword title THEN it asks for resume",
       code: "test('WHEN hydration ends THEN the button works', () => {});",
       errors: [
         { messageId: 'avoid', data: { word: 'works', instead: 'what the reader sees or gets' } },
@@ -175,10 +175,10 @@ ruleTester.run('title-siblings', titleSiblingsRule, {
       name: 'GIVEN alike titles in different describes THEN it passes',
       code: `
         describe('GIVEN an empty cart', () => {
-          test('WHEN "Pay" is clicked THEN nothing happens', () => {});
+          test("WHEN 'Pay' is clicked THEN nothing happens", () => {});
         });
         describe('GIVEN a full cart', () => {
-          test('WHEN "Pay" is clicked THEN the order shows', () => {});
+          test("WHEN 'Pay' is clicked THEN the order shows", () => {});
         });`,
     },
     {
@@ -192,18 +192,18 @@ ruleTester.run('title-siblings', titleSiblingsRule, {
     {
       name: 'GIVEN two tests that start alike THEN it reports the second',
       code: `
-        test('WHEN "Product" is clicked THEN Home stays', () => {});
-        test('WHEN "Product" is clicked twice THEN the product shows', () => {});`,
-      errors: [{ messageId: 'sharedStart', data: { start: 'WHEN "Product" is clicked' } }],
+        test("WHEN 'Product' is clicked THEN Home stays", () => {});
+        test("WHEN 'Product' is clicked twice THEN the product shows", () => {});`,
+      errors: [{ messageId: 'sharedStart', data: { start: "WHEN 'Product' is clicked" } }],
     },
     {
       name: 'GIVEN a describe and a test that start alike THEN it reports the second',
       code: `
-        describe('WHEN "Save" is clicked', () => {
-          test('THEN "Saved" shows', () => {});
+        describe("WHEN 'Save' is clicked", () => {
+          test("THEN 'Saved' shows", () => {});
         });
-        test('WHEN "Save" is clicked twice THEN the action runs once', () => {});`,
-      errors: [{ messageId: 'sharedStart', data: { start: 'WHEN "Save" is clicked' } }],
+        test("WHEN 'Save' is clicked twice THEN the action runs once", () => {});`,
+      errors: [{ messageId: 'sharedStart', data: { start: "WHEN 'Save' is clicked" } }],
     },
   ],
 });
@@ -212,7 +212,7 @@ ruleTester.run('tags', testTagsRule, {
   valid: [
     {
       name: 'GIVEN a listed tag on a test THEN it passes',
-      code: `test('WHEN "Pay" is clicked THEN the order shows', { tag: '@cross-browser' }, async () => {});`,
+      code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@cross-browser' }, async () => {});`,
     },
     {
       name: 'GIVEN listed tags on a describe THEN it passes',
@@ -222,7 +222,7 @@ ruleTester.run('tags', testTagsRule, {
   invalid: [
     {
       name: 'GIVEN an unlisted tag THEN it reports it',
-      code: `test('WHEN "Pay" is clicked THEN the order shows', { tag: '@slow' }, async () => {});`,
+      code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@slow' }, async () => {});`,
       errors: [{ messageId: 'unknownTag', data: { tag: '@slow' } }],
     },
     {

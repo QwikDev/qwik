@@ -9,30 +9,84 @@
 - HTML document: ✅ HTML document ❌ page; HTML page
 - MPA navigation: ✅ MPA navigation ❌ hard navigation; loads the page from the server; navigation
 - full page reload: ✅ full page reload ❌ reload; refresh
+- cross-origin: ✅ cross-origin; external site; external URL ❌ external app
 - history
   - history entry: ✅ history entry ❌ page in history; history item
   - the browser's Back button: ✅ the browser's Back button ❌ Back; "Back"; popstate
   - the browser's Forward button: ✅ the browser's Forward button ❌ Forward; "Forward"; popstate
   - `popstate`: ✅ `popstate` ❌ Back; Forward
+  - back/forward cache: ✅ back/forward cache; bfcache ❌ page cache
 - scroll restoration: ✅ scroll restoration ❌ scroll reset; scroll position
 - view transition: ✅ view transition ❌ page transition; route animation
 - the beforeunload dialog: ✅ the beforeunload dialog ❌ confirm dialog; alert
-- headers: ✅ headers ❌ `.headers`
-  - `Cache-Control`: ✅ `Cache-Control` ❌ `.cacheControl()`; cache headers; caching
-  - `Set-Cookie`: ✅ `Set-Cookie` ❌ `.cookie`; cookie header
-  - `Location`: ✅ `Location` ❌ `.redirect()`; redirect header
+- service worker: ✅ service worker ❌ SW; worker
 - response status: ✅ response status ❌ error; error code
-- offline: ✅ offline ❌ network down; disconnected
+- headers: ✅ headers ❌ `.headers`
+  - cookies
+    - `Cookie`: ✅ `Cookie` ❌ request cookies; cookie header
+    - `Set-Cookie`: ✅ `Set-Cookie` ❌ `.cookie`; cookie header
+      - `HttpOnly`: ✅ `HttpOnly` ❌ server-only cookie; private cookie
+      - `Secure`: ✅ `Secure` ❌ HTTPS-only cookie
+      - `SameSite`: ✅ `SameSite` ❌ cross-site setting
+      - `Max-Age`: ✅ `Max-Age` ❌ cookie lifetime; TTL
+      - `Expires`: ✅ `Expires` ❌ expiry date
+    - `Vary: Cookie`: ✅ `Vary: Cookie` ❌ per-user cache; cache by cookie
+  - caching
+    - `Cache-Control`: ✅ `Cache-Control` ❌ `.cacheControl()`; cache headers; caching
+      - `public`: ✅ `public` ❌ CDN cache
+      - `private`: ✅ `private` ❌ user cache
+      - `no-store`: ✅ `no-store` ❌ no cache; uncached
+      - `no-cache`: ✅ `no-cache` ❌ uncached; don't cache
+      - `max-age`: ✅ `max-age` ❌ TTL; cache time
+      - `s-maxage`: ✅ `s-maxage` ❌ CDN TTL
+      - `stale-while-revalidate`: ✅ `stale-while-revalidate` ❌ SWR; background refresh
+      - `immutable`: ✅ `immutable` ❌ forever cache; never changes
+    - `Vary`: ✅ `Vary` ❌ cache key header
+    - `ETag`: ✅ `ETag` ❌ hash; version header
+    - `If-None-Match`: ✅ `If-None-Match` ❌ ETag check
+  - `Location`: ✅ `Location` ❌ `.redirect()`; redirect header
+  - `Content-Type`: ✅ `Content-Type` ❌ MIME header; type header
+  - `Content-Security-Policy`: ✅ `Content-Security-Policy`; CSP ❌ security header
+- network
+  - offline: ✅ offline ❌ network down; disconnected
+  - hangs: ✅ hangs; never answers ❌ no answer; gets no answer; stuck
+  - times out: ✅ times out ❌ no answer; gets no answer
+  - aborted: ✅ aborted ❌ no answer; gets no answer; dropped
+  - simulated 3G: ✅ simulated 3G ❌ slow network; laggy; throttled
+  - simulated 4G: ✅ simulated 4G ❌ slow network; throttled
+- CPU throttling
+  - CPU throttled to a low-tier mobile: ✅ CPU throttled to a low-tier mobile ❌ slow CPU; slow device; throttled
+  - CPU throttled to a mid-tier mobile: ✅ CPU throttled to a mid-tier mobile ❌ slow CPU; slow device; throttled
+- pointer
+  - hover: ✅ hover; hovering ❌ mouseover; pointerenter
+    - `mouseover`: ✅ `mouseover` ❌ hover; hovering
+    - `pointerenter`: ✅ `pointerenter` ❌ hover; hovering
+  - click: ✅ click; clicking ❌ pointerdown; mousedown
+    - `pointerdown`: ✅ `pointerdown` ❌ click; clicking
+- accessibility
+  - progressive enhancement: ✅ progressive enhancement ❌ graceful degradation; no-JS fallback
+    - JavaScript disabled: ✅ JavaScript disabled ❌ no-JS mode; SSR-only mode
+  - focus: ✅ focus; focusing ❌ tabbing to; selecting
+  - accessible name: ✅ accessible name ❌ label text; button text
+  - role: ✅ role ❌ element type; tag
+  - keyboard
+    - `Tab`: ✅ `Tab`; pressing `Tab` ❌ tabbing; hitting tab
+    - `Enter`: ✅ `Enter`; pressing `Enter` ❌ hitting enter; return key
+    - `Space`: ✅ `Space`; pressing `Space` ❌ spacebar
+    - `Escape`: ✅ `Escape`; pressing `Escape` ❌ Esc; hitting escape
+    - `ArrowDown`: ✅ `ArrowDown`; pressing `ArrowDown` ❌ down arrow
+    - `ArrowUp`: ✅ `ArrowUp`; pressing `ArrowUp` ❌ up arrow
+    - `keydown`: ✅ `keydown`; `onKeyDown$` ❌ keypress; key event
 - `<a>`: ✅ `<a>` ❌ anchor; link
-- hovering: ✅ hovering; hover ❌ mouseover; pointerenter
-  - `mouseover`: ✅ `mouseover` ❌ hover; hovering
-  - `pointerenter`: ✅ `pointerenter` ❌ hover; hovering
-- clicking: ✅ clicking; click ❌ pointerdown; mousedown
-  - `pointerdown`: ✅ `pointerdown` ❌ click; clicking
 
 ## Files
 
+- `root.tsx`: ✅ `root.tsx` ❌ app component; App.tsx
+- `entry.ssr`: ✅ `entry.ssr` ❌ server entry; bootstrap file
 - `index.tsx`: ✅ `index.tsx` ❌ page file; route component
+- `index.mdx`: ✅ `index.mdx` ❌ markdown page
+- `menu.md`: ✅ `menu.md` ❌ sidebar config; nav config
+  - `useContent()`: ✅ `useContent()` ❌ content hook; MDX data
 - layout: ✅ layout; `layout.tsx` ❌ shell; wrapper; parent page
   - named layout: ✅ named layout; `layout-narrow.tsx`; `index@narrow.tsx` ❌ layout variant;
     alternate layout
@@ -40,15 +94,25 @@
 - `[...rest]` folder: ✅ `[...rest]` folder; catch-all route ❌ splat; wildcard
 - `(group)` folder: ✅ `(group)` folder; route group ❌ hidden folder; pathless folder
 - `404.tsx`: ✅ `404.tsx`; 404 route ❌ not-found page; error page
+  - `useHttpStatus()`: ✅ `useHttpStatus()` ❌ status hook
 - plugin: ✅ plugin; `plugin@auth.ts` ❌ global middleware; server hook
 - endpoint: ✅ endpoint ❌ API route; server route
 - route module: ✅ route module ❌ route code; page chunk
+- base path: ✅ base path; `basePathname` ❌ base URL; root path
+- trailing slash: ✅ trailing slash ❌ end slash; slash suffix
 
 ## SPA
 
 - Qwik Router: ✅ Qwik Router ❌ Qwik City; qwik-city
+  - `qwikRouter()`: ✅ `qwikRouter()` ❌ `qwikCity()`
+    - `strictLoaders`: ✅ `strictLoaders` ❌ strict mode
   - `<QwikRouterProvider>`: ✅ `<QwikRouterProvider>` ❌ `<QwikCityProvider>`
+    - `viewTransition`: ✅ `viewTransition` ❌ transition flag
+  - `useQwikRouter()`: ✅ `useQwikRouter()` ❌ router setup; router init; Qwik Router hook
+  - `<QwikRouterMockProvider>`: ✅ `<QwikRouterMockProvider>` ❌ mock router; test provider
   - `<RouterOutlet>`: ✅ `<RouterOutlet>` ❌ outlet; router view
+  - `<ServiceWorkerRegister>`: ✅ `<ServiceWorkerRegister>` ❌ SW register
+  - `q:route`: ✅ `q:route` ❌ route attribute
 - SPA navigation: ✅ SPA navigation ❌ client-side navigation; soft navigation; navigation
   - `<Link>`: ✅ `<Link>` ❌ link; Link
     - `<Link>` prefetch: ✅ `<Link>` prefetch ❌ prefetch; preload; the `prefetch` prop
@@ -59,11 +123,14 @@
       - `commit`: ✅ `commit` ❌ on click
       - `off`: ✅ `off` ❌ prefetch off; no prefetch
     - `replaceState`: ✅ `replaceState` ❌ replace navigation
+    - `data-navigating`: ✅ `data-navigating` ❌ navigating class; pending link
   - `nav()`: ✅ `nav()`; `useNavigate()` ❌ navigate(); goto; router.push
   - `q-route.json`: ✅ `q-route.json` ❌ route check; server check; route resolution; request
 - SPA refresh: ✅ SPA refresh ❌ reload; refresh; forced navigation
 - `useLocation()`: ✅ `useLocation()` ❌ route state; location store
-  - `isNavigating`: ✅ `isNavigating` ❌ pending navigation; in-flight navigation; settling
+  - `.url`: ✅ `.url` ❌ `window.location`
+  - `.prevUrl`: ✅ `.prevUrl` ❌ previous page; referrer
+  - `.isNavigating`: ✅ `.isNavigating` ❌ pending navigation; in-flight navigation; settling
 - `usePreventNavigate$`: ✅ `usePreventNavigate$` ❌ guard; navigation guard; blocker
 - document head: ✅ document head; `head` export; `useDocumentHead()` ❌ meta tags; page head
 
@@ -72,15 +139,24 @@
 - adapter: ✅ adapter ❌ deployment target; server preset
 - middleware: ✅ middleware ❌ hook; interceptor; guard
   - `onRequest`: ✅ `onRequest` ❌ request hook; before hook
+  - `onGet`: ✅ `onGet` ❌ GET handler; get hook
+  - `onPost`: ✅ `onPost` ❌ POST handler; post hook
+  - `onPut`: ✅ `onPut` ❌ PUT handler
+  - `onPatch`: ✅ `onPatch` ❌ PATCH handler
+  - `onDelete`: ✅ `onDelete` ❌ DELETE handler
+  - `onHead`: ✅ `onHead` ❌ HEAD handler
+  - `onOptions`: ✅ `onOptions` ❌ OPTIONS handler; CORS handler
 - `ev`: ✅ `ev`; `requestEvent` ❌ event; context; ctx
   - `getRequestEvent()`: ✅ `getRequestEvent()` ❌ AsyncLocalStorage; current request
   - `.redirect()`: ✅ `.redirect()` ❌ navigate; forward; `Location`
   - `.error()`: ✅ `.error()` ❌ fails; errors out; rejects
   - `.rewrite()`: ✅ `.rewrite()` ❌ internal redirect; proxy; alias
+    - rewrite target: ✅ rewrite target ❌ rewritten route
   - `.status()`: ✅ `.status()` ❌ response code; HTTP code
   - `.cacheControl()`: ✅ `.cacheControl()` ❌ cache headers; caching; `Cache-Control`
   - `.next()`: ✅ `.next()` ❌ continue; pass through
-  - `.exit()`: ✅ `.exit()` ❌ abort; stop; return early
+  - `.exit()`: ✅ `.exit()` ❌ stop; return early; bail out
+  - `.exited`: ✅ `.exited` ❌ finished; done
   - `.headers`: ✅ `.headers` ❌ request headers; headers
   - `.cookie`: ✅ `.cookie` ❌ document.cookie; `Set-Cookie`
   - `.json()`: ✅ `.json()` ❌ `Response.json()`; json helper
@@ -90,7 +166,9 @@
   - `.getWritableStream()`: ✅ `.getWritableStream()` ❌ response stream; res.write
   - `.headersSent`: ✅ `.headersSent` ❌ response sent; committed
   - `.url`: ✅ `.url` ❌ `request.url`
+  - `.originalUrl`: ✅ `.originalUrl` ❌ pre-rewrite URL
   - `.pathname`: ✅ `.pathname` ❌ path
+  - `.basePathname`: ✅ `.basePathname` ❌ base URL
   - `.params`: ✅ `.params` ❌ path params; slugs
   - `.query`: ✅ `.query` ❌ `url.searchParams`; query string
   - `.method`: ✅ `.method` ❌ verb; HTTP verb
@@ -108,16 +186,25 @@
     background loader; non-blocking loader
   - immutable `routeLoader$`: ✅ immutable `routeLoader$`; immutable loader ❌ static loader; cached
     loader
-  - `search` option: ✅ `search` ❌ search-filtered; query dependencies
+  - layout `routeLoader$`: ✅ layout `routeLoader$`; layout loader ❌ parent loader; parent page's
+    loader
+  - refetch: ✅ refetch ❌ reload; revalidate
+  - `.value`: ✅ `.value` ❌ loader data; result
+  - `search`: ✅ `search` ❌ search-filtered; query dependencies
+  - `serializationStrategy`: ✅ `serializationStrategy` ❌ serialize option
   - `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data; request
+    - `X-Qwik-Redirect`: ✅ `X-Qwik-Redirect` ❌ redirect flag
 - `routeAction$`: ✅ `routeAction$`; route action; action ❌ server action; posts; dispatches
   - `globalAction$`: ✅ `globalAction$`; global action ❌ shared action; app action
+  - `invalidate`: ✅ `invalidate` ❌ revalidate; reload list
   - `<Form>`: ✅ `<Form>` ❌ Form; form
     - SPA submission: ✅ SPA submission ❌ ajax submit; client submit
     - native submission: ✅ native submission; `<Form reloadDocument>` ❌ form post; regular submit
-  - `action.submit()`: ✅ `action.submit()` ❌ dispatch; trigger
-  - `isRunning`: ✅ `isRunning` ❌ pending; loading; submitting
-  - `action.value`: ✅ `action.value` ❌ result; response
+    - `onSubmitCompleted$`: ✅ `onSubmitCompleted$` ❌ onSuccess; after submit
+    - `spaReset`: ✅ `spaReset` ❌ form reset
+  - `.submit()`: ✅ `.submit()` ❌ dispatch; trigger
+  - `.isRunning`: ✅ `.isRunning` ❌ pending; loading; submitting
+  - `.value`: ✅ `.value` ❌ result; response
   - `fail()`: ✅ `fail()` ❌ validation error; error
 - validation
   - `zod$`: ✅ `zod$` ❌ zod; Zod schema

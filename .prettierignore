@@ -4,6 +4,7 @@
 *.
 pnpm-lock.yaml
 .*
+!.agents
 !.eslintrc.cjs
 !.prettierignore
 !.prettierrc.json

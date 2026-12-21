@@ -53,13 +53,21 @@ with the form's headings, in this order, and title it `[🐞] …`:
 
 ```md
 ### Area
+
 ### Versions
+
 ### Problem
+
 ### Current and expected behavior
+
 ### Minimal reproduction
+
 ### Steps to reproduce
+
 ### Priority you'd give it
+
 ### Will you open a PR?
+
 ### Environment
 ```
 

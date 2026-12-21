@@ -24,7 +24,7 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
    layouts and components, and note each route's path and title, each `<Link>` and button label,
    and which layouts the routes share. For a new fixture, decide those same things now. The names
    use these words, never the test's constants (`TO_DATA`, `FROM.off`). Rename a reused fixture's
-   pointers, such as `/42/` or 'Page b', to the form under Words.
+   pointers, such as `/a/` or 'Page b', to the form under Words.
 4. **Lay out the tree** in GIVEN / WHEN / THEN (see Titles and Nesting), then run the Checks that
    need no body.
 5. **Check for duplicates.** Two tests with the same GIVEN, WHEN and THEN are one test, even on
@@ -86,16 +86,19 @@ how to look a word up and how to choose one: say `q-route.json`, not "route chec
 
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
   the short name after it: `GIVEN route A, /navigation/by-url/A/, …`.
-- **Pointers**: a name that only tells things apart, and says nothing about them, is a capital
-  letter, wherever it shows: a short name, a path, an id, a label or a value. Write `route A`,
-  `/order/A/` and `'Page B'`, not `route a`, `/order/7/` or `'Page b'`, and build the fixture with
-  the same names. A name that says what its thing is stays a word: `/sign-in/`, `?sort=new`. How
-  many dimensions the pointers differ by sets their form, and the top GIVEN says what each part
-  stands for:
+- **Pointers**: a name that only tells the fixture's things apart, and stands for nothing in a real
+  app, is a capital letter, wherever it shows: a short name, a path, a label or a value. Write
+  `route A`, `/by-url/A/` and `'Page B'`, not `route a`, `/by-url/a/` or `'Page b'`, and build the
+  fixture with the same names. A name that says what its thing is stays a word: `/sign-in/`,
+  `?sort=new`. How many dimensions the pointers differ by sets their form, and the top GIVEN says
+  what each part stands for:
   - one dimension, a capital letter: `A`, `B`, `C`;
   - two, a capital letter and a number: `A1`, `A2`, `B1`, as in
     `GIVEN layouts A and B, with routes A1 and A2 under A, and B1 under B`;
   - three, a capital letter, a number and a decimal: `A1.1`, `A1.2`, `A2.1`.
+- **Ids**: a name that stands for a record a real app would number, such as an order, an item or a
+  product, stays a number, as its URL would: `/order/7/`, `'Order 7'`. The number tells the reader
+  that the segment is a param of a dynamic route.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
   `GIVEN /navigation/from/off/, whose <Link>s open routes that share only the root layout with it`.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:

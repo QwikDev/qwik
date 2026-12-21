@@ -37,6 +37,7 @@
 - signal: ✅ signal ❌ observable; atom; state
   - `useSignal()`: ✅ `useSignal()` ❌ `useState()`; `$state`
   - `createSignal()`: ✅ `createSignal()` ❌ `signal()`
+  - `isSignal()`: ✅ `isSignal()` ❌ `instanceof Signal`; signal check
   - `.untrackedValue`: ✅ `.untrackedValue` ❌ `.peek()`; untracked read
   - `.trigger()`: ✅ `.trigger()` ❌ `.force()`; force update
 - store: ✅ store ❌ reactive object; reactive proxy; state
@@ -109,6 +110,7 @@
 - event handler: ✅ event handler; `on…$` prop ❌ event listener; listener
   - `onClick$`: ✅ `onClick$` ❌ `onClick`; `@click`; click handler
   - event handler QRL: ✅ event handler QRL; handler QRL ❌ marker; event QRL
+    - `event$()`: ✅ `event$()` ❌ `$()`; `useCallback()`
   - `Event` object: ✅ `Event` object ❌ `QwikMouseEvent`; `NativeMouseEvent`; synthetic event
   - `q-e:` attribute: ✅ `q-e:` attribute ❌ `on:click`; event attribute
 - modifiers
@@ -129,8 +131,11 @@
 
 - QRL: ✅ QRL; qrl ❌ marker; lazy reference; lazy-loadable reference
   - `$()`: ✅ `$()` ❌ marker function; `$` function; dollar sign
+  - `qrl()`: ✅ `qrl()` ❌ QRL constructor; `new QRL()`
+  - `inlinedQrl()`: ✅ `inlinedQrl()` ❌ inline QRL; eager QRL
   - component qrl: ✅ component qrl ❌ marker
 - lazy execution: ✅ lazy execution ❌ lazy loading; lazy-loaded; lazy hydration
+- `worker$()`: ✅ `worker$()`; worker function ❌ `new Worker()`; background thread
 
 ## Resumability
 
@@ -143,6 +148,10 @@
   - deserialization: ✅ deserialization; deserialize ❌ rehydration; restore
   - the state script: ✅ the state script; the `qwik/state` script ❌ `qwik/json`
   - `noSerialize()`: ✅ `noSerialize()` ❌ non-serializable; unserializable
+    - `NoSerializeSymbol`: ✅ `NoSerializeSymbol` ❌ no-serialize flag; `transient`
+  - `useSerializer$()`: ✅ `useSerializer$()`; serializer signal ❌ custom serializer; `toJSON()`
+    - `createSerializer$()`: ✅ `createSerializer$()` ❌ `useSerializer$()`; `serializer()`
+  - `SerializerSymbol`: ✅ `SerializerSymbol` ❌ serialize method; `toJSON()`
 - vnode: ✅ vnode; VNode ❌ vNode; fiber
 
 ## Rendering
@@ -154,9 +163,20 @@
 - HTML streaming: ✅ HTML streaming ❌ streamed HTML; streaming
   - OOOS: ✅ OOOS; out-of-order streaming ❌ out of order streaming; out-of-order rendering; streaming
   - in-order streaming: ✅ in-order streaming ❌ streaming
+  - `<SSRStream>`: ✅ `<SSRStream>` ❌ stream component; async generator
+  - `<SSRStreamBlock>`: ✅ `<SSRStreamBlock>` ❌ stream boundary; flush block
+- `<SSRRaw>`: ✅ `<SSRRaw>` ❌ raw HTML; unescaped HTML
+- `<SSRComment>`: ✅ `<SSRComment>` ❌ HTML comment; `<!-- -->`
 - backpatching: ✅ backpatching; backpatch ❌ DOM patch; attribute fix-up
+  - `getQwikBackpatchExecutorScript()`: ✅ `getQwikBackpatchExecutorScript()`; backpatch executor ❌
+    backpatch script; patch runner
 - client render: ✅ client render; client-rendered; CSR ❌ mount
   - `render()`: ✅ `render()` ❌ mount
+- `SkipRender`: ✅ `SkipRender` ❌ skip re-render; bail out
+- `<RenderOnce>`: ✅ `<RenderOnce>` ❌ static subtree; `v-once`
+- locale: ✅ locale ❌ language; lang
+  - `getLocale()`: ✅ `getLocale()` ❌ current language; `navigator.language`
+  - `withLocale()`: ✅ `withLocale()` ❌ locale context; set locale
 
 ## Preloading
 
@@ -203,13 +223,36 @@
 
 - qwikloader: ✅ qwikloader ❌ QwikLoader; Qwik loader; qwik-loader; event contract
   - event delegation: ✅ event delegation ❌ global listener; global events
+  - `getQwikLoaderScript()`: ✅ `getQwikLoaderScript()` ❌ loader source; inline loader
 - lifecycle events
   - `qinit`: ✅ `qinit`; `document:onQInit$` ❌ init event; `DOMContentLoaded`; on load
   - `qresume`: ✅ `qresume`; `document:onQResume$` ❌ resume event; hydrated
   - `qidle`: ✅ `qidle`; `document:onQIdle$` ❌ idle event; `requestIdleCallback()`; on idle
   - `qvisible`: ✅ `qvisible`; `onQVisible$` ❌ visible event; `IntersectionObserver`; in the viewport
 
+## Insights
+
+- `<Insights>`: ✅ `<Insights>` ❌ analytics script; tracking component
+- `qwikInsights()`: ✅ `qwikInsights()`; Insights Vite plugin ❌ Insights plugin; analytics plugin
+
 ## Dev and errors
 
 - Qwik error code: ✅ Qwik error code ❌ error code
 - warning: ✅ warning; warns ❌ log; error
+
+## Testing
+
+- unit test: ✅ unit test ❌ unit spec
+- spec test: ✅ spec test ❌ component test; integration test
+  - `ssrRenderToDom()`: ✅ `ssrRenderToDom()` ❌ SSR mode; server test
+  - `domRender()`: ✅ `domRender()` ❌ CSR mode; DOM mode
+  - `trigger()`: ✅ `trigger()` ❌ `fireEvent()`; `dispatchEvent()`
+  - `waitForDrain()`: ✅ `waitForDrain()` ❌ `flush()`; `nextTick()`
+  - `expectDOM()`: ✅ `expectDOM()` ❌ HTML compare; `toMatchInlineSnapshot()`
+  - `createDOM()`: ✅ `createDOM()` ❌ test DOM; `jsdom`
+  - `createDocument()`: ✅ `createDocument()` ❌ mock document; `jsdom`
+  - `ElementFixture`: ✅ `ElementFixture` ❌ test element; mock host
+  - `emulateExecutionOfQwikFuncs()`: ✅ `emulateExecutionOfQwikFuncs()` ❌ run inline scripts
+  - `vnode_fromJSX()`: ✅ `vnode_fromJSX()` ❌ JSX to vnode
+  - `walkJSX()`: ✅ `walkJSX()` ❌ JSX traversal
+- e2e test: ✅ e2e test; end-to-end test ❌ E2E spec; browser test

@@ -83,6 +83,7 @@
 
 - `root.tsx`: ✅ `root.tsx` ❌ app component; App.tsx
 - `entry.ssr`: ✅ `entry.ssr` ❌ server entry; bootstrap file
+  - `createRenderer()`: ✅ `createRenderer()` ❌ render function; renderer factory
 - `index.tsx`: ✅ `index.tsx` ❌ page file; route component
 - `index.mdx`: ✅ `index.mdx` ❌ markdown page
 - `menu.md`: ✅ `menu.md` ❌ sidebar config; nav config
@@ -99,7 +100,9 @@
 - endpoint: ✅ endpoint ❌ API route; server route
 - route module: ✅ route module ❌ route code; page chunk
 - base path: ✅ base path; `basePathname` ❌ base URL; root path
+  - `getBasePathname()`: ✅ `getBasePathname()` ❌ `import.meta.env.BASE_URL`; base URL getter
 - trailing slash: ✅ trailing slash ❌ end slash; slash suffix
+  - `getTrailingSlash()`: ✅ `getTrailingSlash()` ❌ slash setting; trailing slash flag
 
 ## SPA
 
@@ -107,10 +110,13 @@
   - `<QwikRouterProvider>`: ✅ `<QwikRouterProvider>` ❌ `<QwikCityProvider>`
     - `viewTransition`: ✅ `viewTransition` ❌ transition flag
   - `useQwikRouter()`: ✅ `useQwikRouter()` ❌ router setup; router init; Qwik Router hook
-  - `<QwikRouterMockProvider>`: ✅ `<QwikRouterMockProvider>` ❌ mock router; test provider
+  - `<QwikRouterMockProvider>`: ✅ `<QwikRouterMockProvider>` ❌ `<QwikCityMockProvider>`; mock router;
+    test provider
   - `<RouterOutlet>`: ✅ `<RouterOutlet>` ❌ outlet; router view
   - `<ServiceWorkerRegister>`: ✅ `<ServiceWorkerRegister>` ❌ SW register
-  - `q:route`: ✅ `q:route` ❌ route attribute
+  - `q:route`: ✅ `q:route`; `Q_ROUTE` ❌ route attribute
+  - `QWIK_ROUTER_SCROLLER`: ✅ `QWIK_ROUTER_SCROLLER`; `_qRouterScroller` ❌ `QWIK_CITY_SCROLLER`;
+    scroll container id
 - SPA navigation: ✅ SPA navigation ❌ client-side navigation; soft navigation; navigation
   - `<Link>`: ✅ `<Link>` ❌ link; Link
     - `<Link>` prefetch: ✅ `<Link>` prefetch ❌ prefetch; preload; the `prefetch` prop
@@ -131,6 +137,7 @@
   - `.isNavigating`: ✅ `.isNavigating` ❌ pending navigation; in-flight navigation; settling
 - `usePreventNavigate$`: ✅ `usePreventNavigate$` ❌ guard; navigation guard; blocker
 - document head: ✅ document head; `head` export; `useDocumentHead()` ❌ meta tags; page head
+  - `<DocumentHeadTags>`: ✅ `<DocumentHeadTags>` ❌ head tags; meta tags
 
 ## Server / RPC
 
@@ -146,16 +153,22 @@
 - `ev`: ✅ `ev`; `requestEvent` ❌ event; context; ctx
   - `getRequestEvent()`: ✅ `getRequestEvent()` ❌ AsyncLocalStorage; current request
   - `.redirect()`: ✅ `.redirect()` ❌ navigate; forward; `Location`
+    - `RedirectMessage`: ✅ `RedirectMessage` ❌ redirect error; redirect exception
   - `.error()`: ✅ `.error()` ❌ fails; errors out; rejects
+    - `ServerError`: ✅ `ServerError` ❌ server exception; error response
+    - `getErrorHtml()`: ✅ `getErrorHtml()` ❌ error template; error page
   - `.rewrite()`: ✅ `.rewrite()` ❌ internal redirect; proxy; alias
     - rewrite target: ✅ rewrite target ❌ rewritten route
+    - `RewriteMessage`: ✅ `RewriteMessage` ❌ rewrite error; rewrite exception
   - `.status()`: ✅ `.status()` ❌ response code; HTTP code
   - `.cacheControl()`: ✅ `.cacheControl()` ❌ cache headers; caching; `Cache-Control`
   - `.next()`: ✅ `.next()` ❌ continue; pass through
   - `.exit()`: ✅ `.exit()` ❌ stop; return early; bail out
+    - `AbortMessage`: ✅ `AbortMessage` ❌ exit exception; stop signal
   - `.exited`: ✅ `.exited` ❌ finished; done
   - `.headers`: ✅ `.headers` ❌ request headers; headers
   - `.cookie`: ✅ `.cookie` ❌ document.cookie; `Set-Cookie`
+    - `mergeHeadersCookies()`: ✅ `mergeHeadersCookies()` ❌ cookie merge; append cookies
   - `.json()`: ✅ `.json()` ❌ `Response.json()`; json helper
   - `.text()`: ✅ `.text()` ❌ `new Response()`
   - `.html()`: ✅ `.html()` ❌ `new Response()`
@@ -189,7 +202,9 @@
   - `.value`: ✅ `.value` ❌ loader data; result
   - `search`: ✅ `search` ❌ search-filtered; query dependencies
   - `serializationStrategy`: ✅ `serializationStrategy` ❌ serialize option
-  - `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data; request
+  - loader cache: ✅ loader cache; `clearLoaderCache()` ❌ data cache; loader memo
+  - the `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data;
+    request
 - `routeAction$`: ✅ `routeAction$`; route action; action ❌ server action; posts; dispatches
   - `globalAction$`: ✅ `globalAction$`; global action ❌ shared action; app action
   - `invalidate`: ✅ `invalidate` ❌ revalidate; reload list
@@ -207,14 +222,18 @@
   - `valibot$`: ✅ `valibot$` ❌ valibot; Valibot schema
   - `validator$`: ✅ `validator$` ❌ custom validator; validate function
 - `server$`: ✅ `server$` function; server function ❌ RPC; server action
+- SSR cache: ✅ SSR cache; `clearSsrCache()` ❌ page cache; HTML cache
 
 ## Build
 
 - `qwikRouter()`: ✅ `qwikRouter()` ❌ `qwikCity()`
   - `strictLoaders`: ✅ `strictLoaders` ❌ strict mode
+  - `getRouterConfig()`: ✅ `getRouterConfig()`; `QwikRouterConfig` ❌ `qwikCityPlan`; route manifest
+    - `getRoutes()`: ✅ `getRoutes()` ❌ route list; route table
 - adapters
   - adapter: ✅ adapter ❌ deployment target; server preset
     - `viteAdapter()`: ✅ `viteAdapter()` ❌ base adapter
+    - `extendConfig()`: ✅ `extendConfig()` ❌ `mergeConfig()`; config merge
     - `nodeServerAdapter()`: ✅ `nodeServerAdapter()`; Node adapter ❌ Express adapter; Node preset
     - `bunServerAdapter()`: ✅ `bunServerAdapter()`; Bun adapter ❌ Bun preset
     - `denoServerAdapter()`: ✅ `denoServerAdapter()`; Deno adapter ❌ Deno preset
@@ -227,4 +246,8 @@
     - `cloudRunAdapter()`: ✅ `cloudRunAdapter()`; Cloud Run adapter ❌ GCP adapter
     - `ssgAdapter()`: ✅ `ssgAdapter()`; `staticAdapter()` ❌ export adapter
   - `createQwikRouter()`: ✅ `createQwikRouter()` ❌ `createQwikCity()`; server middleware factory
+    - `requestHandler()`: ✅ `requestHandler()` ❌ request listener; fetch handler
 - SSG: ✅ SSG; static generation; `onStaticGenerate` ❌ prerender; static export
+  - `runSsg()`: ✅ `runSsg()` ❌ SSG script; prerender run
+  - `generate()`: ✅ `generate()` ❌ `generateStatic()`; SSG build
+  - `startWorker()`: ✅ `startWorker()`; SSG worker ❌ render worker; worker thread

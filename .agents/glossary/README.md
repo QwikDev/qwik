@@ -10,6 +10,7 @@ mechanism:
 - [qwikify.md](qwikify.md): Qwik React, with the React words its tests use.
 - [cli.md](cli.md): `create-qwik` and the `qwik` CLI, with the starter and migration words their
   tests use.
+- [utils.md](utils.md): `@qwik.dev/utils`, the less common helpers.
 
 ## Where It Applies
 

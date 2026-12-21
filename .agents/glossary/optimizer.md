@@ -3,6 +3,7 @@
 ## Optimizer
 
 - optimizer: ✅ optimizer; Qwik optimizer ❌ compiler; Qwik compiler
+  - `createOptimizer()`: ✅ `createOptimizer()` ❌ optimizer instance; `new Optimizer()`
   - Rust optimizer: ✅ Rust optimizer; `@qwik.dev/optimizer` ❌ SWC optimizer; reference optimizer
     - NAPI binding: ✅ NAPI binding; native binding ❌ platform binding
     - WASM binding: ✅ WASM binding ❌ wasm build
@@ -83,6 +84,7 @@
 - server-only module: ✅ server-only module; `*.server.ts` ❌ server module; server file
 - `q-manifest.json`: ✅ `q-manifest.json`; client manifest; `QwikManifest` ❌ manifest; app manifest
   - `getClientManifest()`: ✅ `getClientManifest()` ❌ `@qwik-client-manifest`
+  - `resolveManifest()`: ✅ `resolveManifest()`; `ResolvedManifest` ❌ manifest lookup; load manifest
   - `mapping`: ✅ `mapping` ❌ `symbolMapper`
 - build constants
   - `isServer`: ✅ `isServer` ❌ `typeof window === 'undefined'`; `import.meta.env.SSR`

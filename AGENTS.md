@@ -134,7 +134,9 @@ Follow that bias:
 - Write those notes **prescriptively** — the invariants to keep, the traps that cause false passes,
   where things live, and how to verify — rather than describing how the code currently works. Omit "don't do X" prohibitions for anything a test already enforces; the
   suite is the guardrail, so reserve notes for what it can't self-enforce.
-- When updating guidance, load the `qwik-guidance-maintenance` skill.
+- When a change adds, renames or removes a public API, or a review corrects a word, update
+  `.agents/glossary/` before finishing.
+- When updating guidance or the glossary, load the `qwik-maintenance` skill.
 
 ### Skill Selection
 
@@ -147,10 +149,9 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-optimizer-development` | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
-| `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
+| `qwik-maintenance`           | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
 | `qwik-plan`                  | Planning a change                                                          |
 | `qwik-test-coverage`         | Planning, naming, grouping or reviewing tests, or picking their level      |
-| `qwik-glossary`              | Adding or changing words in `.agents/glossary/`, or after a word is fixed  |
 | `qwik-issues`                | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |

@@ -79,13 +79,13 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 
 Use the reader's words (`AGENTS.md`, Naming): e2e titles use what the user sees and Qwik's public
 API; unit titles use the code's own names. `.agents/glossary/` picks the word for each concept, one
-file per Qwik package (the `qwik-glossary` skill keeps it): say `q-route.json`, not "route check"; "route",
+file per Qwik package (the `qwik-maintenance` skill keeps it): say `q-route.json`, not "route check"; "route",
 not "page"; `usePreventNavigate$`, not "guard".
 
 - **Precise terms**: use the exact Qwik or web term, never a general one: a `routeLoader$`, not
   "data"; the `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from
   the server"; a history entry, not "a page in history"; a 403 response, not "an error"; a
-  modulepreload, not "a link". The `qwik-glossary` skill keeps these words.
+  modulepreload, not "a link". The `qwik-maintenance` skill keeps these words.
 - **Routes**: by path or by on-screen title. Give a long path a short name in the top GIVEN and use
   the short name after it: `GIVEN route a, /navigation/by-url/a/, …`.
 - **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:

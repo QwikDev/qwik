@@ -1,15 +1,52 @@
 ---
-name: qwik-glossary
-description: Use when adding, changing or removing words in .agents/glossary/, when a review corrects a word in a test name, plan, PR or issue, or when two words compete for one Qwik or web concept.
+name: qwik-maintenance
+description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .agents/skills, .agents/glossary), adding or changing rules, skills or glossary words, when a review corrects a word in a test name, plan, PR or issue, keeping AI guidance from going stale, or updating assistant setup docs.
 ---
 
-# Qwik Glossary
+# Qwik Maintenance
+
+Use this skill for `AGENTS.md`, `.agents/skills/**`, `.agents/glossary/**`, the AI Assistants
+section of `CONTRIBUTING.md`, and rule-vs-skill questions. Also use it at the end of a code task
+when source inspection proves a loaded skill, reference or glossary entry is stale.
+
+## Source Map
+
+- Repo-wide guidance and always-on rules: root `AGENTS.md`, edited by hand.
+- `CLAUDE.md`: the single line `@AGENTS.md`. Keep it that way so both agents read one file.
+- Skills: `.agents/skills/<name>/SKILL.md`, long notes in `references/`. Codex reads this folder;
+  `.claude/skills` is a committed symlink to it for Claude Code.
+- Shared words: `.agents/glossary/<package>.md`, kept as Glossary below says.
+- Human setup: the AI Assistants section of `CONTRIBUTING.md`.
+
+## Rule And Skill Workflow
+
+- For a new always-on policy, add or update a section under Rules in `AGENTS.md`. Keep it short:
+  every session loads it, and Codex stops reading `AGENTS.md` past 32 KiB.
+- For package-specific details, update the package skill or a directly linked reference.
+- For long notes, add a `references/` file only when progressive disclosure keeps the skill body
+  smaller and clearer.
+- For a new skill, add its folder under `.agents/skills/` with a `qwik-` name and a
+  trigger-oriented `description`, and add a row to the Skill Selection table in `AGENTS.md`.
+- Treat command execution policy as a separate native format from prose guidance. Do not translate
+  `AGENTS.md` guidance into command-policy files just because the target tool calls them "rules".
+
+## Freshness Workflow
+
+When an agent uses a skill and current source contradicts it:
+
+1. Finish the user's product-code task first unless the guidance defect blocks the task.
+2. Update the narrowest file that was wrong.
+3. Prefer replacing stale details over appending another long lesson.
+4. Keep history-derived guidance behavioral and durable.
+5. Mention the guidance update in the final response so reviewers know why the guidance changed.
+
+## Glossary
 
 `.agents/glossary/` picks the word to write for each concept, one file per Qwik package
-(`router.md`, …), in `##` sections by mechanism. Test names, plans, PR descriptions and issues use it; the `qwik-test-coverage` skill
-points to it.
+(`router.md`, …), in `##` sections by mechanism. Test names, plans, PR descriptions and issues use
+it; the `qwik-test-coverage` skill points to it.
 
-## When To Update
+### When To Update
 
 - **A review corrects a word** in a test name, plan, PR or issue: add the right word to ✅ and the
   corrected one to ❌, in its entry or a new one.
@@ -18,7 +55,7 @@ points to it.
   add the other to ❌.
 - **A package has no file yet:** add `<package>.md` and list it in `README.md`.
 
-## Choosing Words
+### Choosing Words
 
 - **Precise over general.** Use the exact Qwik or web term: `routeLoader$`, not "data"; the
   `q-route.json` request, not "the request"; an MPA navigation, not "loads the page from the
@@ -32,7 +69,7 @@ points to it.
 - **One concept, one word.** When a word has several meanings, write the precise one instead, and
   add the vague one to ❌.
 
-## Entries
+### Entries
 
 Entries that share a mechanism go under one `##` section, such as Browser, SPA or Server / RPC. Each
 entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another nests
@@ -66,7 +103,7 @@ a plain label with no ✅ or ❌, such as history:
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
 
-## Keeping Tools In Step
+### Keeping Tools In Step
 
 - A word that is wrong in every test title also goes in
   `eslint-rules/test-conventions/title-words.mjs`, with a case in its unit test.
@@ -77,6 +114,17 @@ a plain label with no ✅ or ❌, such as history:
 ## Verification
 
 ```bash
-pnpm prettier --check --ignore-path /dev/null .agents
-pnpm vitest run eslint-rules
+ls .agents/skills/
+wc -c AGENTS.md
+pnpm prettier --check --ignore-path /dev/null AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
+git diff --check
+pnpm vitest run eslint-rules # when the lint word list changed
 ```
+
+`ls .agents/skills/` lists every skill folder. `wc -c` stays under 32768. `.prettierignore` skips
+dot-folders, so the check needs `--ignore-path /dev/null` to reach `.agents`.
+
+## Stop Conditions
+
+- Stop if a proposed rule duplicates detailed skill content instead of summarizing durable policy.
+- Stop if current Claude Code or Codex docs contradict the Source Map, and update it first.

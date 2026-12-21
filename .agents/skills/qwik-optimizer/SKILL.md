@@ -1,5 +1,5 @@
 ---
-name: qwik-optimizer-development
+name: qwik-optimizer
 description: Use when modifying or reviewing the Qwik optimizer under packages/optimizer, Rust transform code, WASM/NAPI bindings, optimizer snapshots, or optimizer-facing runtime behavior.
 ---
 
@@ -18,7 +18,7 @@ Use this skill for `packages/optimizer/**` and Rust optimizer work. Keep the rep
    source-text heuristics.
 4. Use Rust-focused verification first; use `pnpm build.rust` only when a full binding/WASM rebuild
    is required. It is the only build step that needs the Rust toolchain and `wasm-pack`.
-5. If a runtime/core change is also involved, load `qwik-core-development` for that slice.
+5. If a runtime/core change is also involved, load `qwik-core` for that slice.
 
 ## Source Map
 

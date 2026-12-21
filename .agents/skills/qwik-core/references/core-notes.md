@@ -1,6 +1,6 @@
 # Qwik Core Notes
 
-Use this reference only after loading `qwik-core-development` and only for core runtime work that
+Use this reference only after loading `qwik-core` and only for core runtime work that
 needs more detail than the skill body. Keep it current when source changes make a note stale.
 
 ## Maintainer Bias From History
@@ -306,7 +306,7 @@ pnpm api.update
 ```
 
 For when an e2e test is worth it, see the `qwik-test-coverage` skill; to run one, load
-`qwik-e2e-verification`.
+`qwik-e2e`.
 
 Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.
 

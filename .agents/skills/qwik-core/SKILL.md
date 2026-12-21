@@ -1,5 +1,5 @@
 ---
-name: qwik-core-development
+name: qwik-core
 description: Use when modifying or reviewing Qwik core package code under packages/qwik, especially reactive primitives, signals, VNodes, cursor behavior, QRLs, optimizer-facing runtime behavior, or Qwik core tests.
 ---
 
@@ -16,7 +16,7 @@ Use this skill for `packages/qwik/**` work. Keep the normal repo-wide instructio
 4. Run the closest focused Vitest file with `pnpm vitest run <path>`. After editing
    `packages/qwik/src/testing/`, run `pnpm build.core.dev` before testing Router consumers.
    Core tests resolve `@qwik.dev/core/testing` to source, but Router tests use the last build.
-5. If touching Rust optimizer code, load `qwik-optimizer-development` instead of treating the change as TypeScript-only.
+5. If touching Rust optimizer code, load `qwik-optimizer` instead of treating the change as TypeScript-only.
 
 ## When to Load Detailed Notes
 

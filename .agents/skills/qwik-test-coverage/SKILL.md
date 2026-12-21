@@ -7,7 +7,7 @@ description: Use when planning, writing, naming, grouping or reviewing tests in 
 
 Use this skill to decide what to test, at which level, and how to name and group the tests. The words
 come from `.agents/glossary/`. `AGENTS.md` keeps the test-first workflow, `qwik-plan` keeps the
-test-tree notation (`✓ + ~ -`), and `qwik-e2e-verification` keeps how to run the e2e suites.
+test-tree notation (`✓ + ~ -`), and `qwik-e2e` keeps how to run the e2e suites.
 
 New tests follow this skill. Existing tests keep their names for now.
 

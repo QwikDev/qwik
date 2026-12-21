@@ -1,5 +1,5 @@
 ---
-name: qwik-e2e-verification
+name: qwik-e2e
 description: Use when creating, modifying, debugging, or running Qwik Playwright e2e tests under e2e/, including router, adapters, docs, CLI, and React integration suites.
 ---
 

@@ -70,5 +70,5 @@ Do not use `--project chromium` with `e2e/qwik-e2e/playwright.config.ts`; this c
 ## Stop Conditions
 
 - Stop and inspect the generated API workflow before hand-editing any `*.api.md` file.
-- Stop and switch to `qwik-e2e-verification` when most of the work is Playwright setup/debugging.
+- Stop and switch to `qwik-e2e` when most of the work is Playwright setup/debugging.
 - Stop and run `pnpm api.update` if exported router API changed.

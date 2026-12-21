@@ -42,7 +42,7 @@
       - `stale-while-revalidate`: ✅ `stale-while-revalidate` ❌ SWR; background refresh
       - `immutable`: ✅ `immutable` ❌ forever cache; never changes
     - `Vary`: ✅ `Vary` ❌ cache key header
-    - `ETag`: ✅ `ETag` ❌ hash; version header
+    - `ETag`: ✅ `ETag` ❌ version header
     - `If-None-Match`: ✅ `If-None-Match` ❌ ETag check
   - `Location`: ✅ `Location` ❌ `.redirect()`; redirect header
   - `Content-Type`: ✅ `Content-Type` ❌ MIME header; type header
@@ -177,7 +177,7 @@
   - `.locale()`: ✅ `.locale()` ❌ language; lang
   - `.platform`: ✅ `.platform` ❌ runtime context
   - `.env`: ✅ `.env` ❌ process.env
-  - `.sharedMap`: ✅ `.sharedMap` ❌ locals; context; store
+  - `.sharedMap`: ✅ `.sharedMap` ❌ locals; context
   - `.clientConn`: ✅ `.clientConn` ❌ client IP; remote address
   - `.signal`: ✅ `.signal` ❌ abort controller
 - `routeLoader$`: ✅ `routeLoader$`; route loader; loader ❌ data loader
@@ -193,7 +193,6 @@
   - `search`: ✅ `search` ❌ search-filtered; query dependencies
   - `serializationStrategy`: ✅ `serializationStrategy` ❌ serialize option
   - `q-loader` request: ✅ the `q-loader` request; loader request ❌ data request; q-data; request
-    - `X-Qwik-Redirect`: ✅ `X-Qwik-Redirect` ❌ redirect flag
 - `routeAction$`: ✅ `routeAction$`; route action; action ❌ server action; posts; dispatches
   - `globalAction$`: ✅ `globalAction$`; global action ❌ shared action; app action
   - `invalidate`: ✅ `invalidate` ❌ revalidate; reload list
@@ -211,7 +210,4 @@
   - `valibot$`: ✅ `valibot$` ❌ valibot; Valibot schema
   - `validator$`: ✅ `validator$` ❌ custom validator; validate function
 - `server$`: ✅ `server$` function; server function ❌ RPC; server action
-- HTML streaming: ✅ HTML streaming ❌ streamed HTML; streaming
-  - OOOS: ✅ OOOS; out-of-order streaming ❌ out of order streaming; out-of-order rendering; streaming
-  - in-order streaming: ✅ in-order streaming ❌ streaming
 - SSG: ✅ SSG; static generation; `onStaticGenerate` ❌ prerender; static export

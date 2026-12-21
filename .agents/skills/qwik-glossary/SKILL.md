@@ -5,8 +5,8 @@ description: Use when adding, changing or removing words in .agents/glossary/, w
 
 # Qwik Glossary
 
-`.agents/glossary/` picks the word to write for each concept, one file per area (`browser.md`,
-`router.md`, …). Test names, plans, PR descriptions and issues use it; the `qwik-test-coverage` skill
+`.agents/glossary/` picks the word to write for each concept, one file per Qwik package
+(`router.md`, …), in `##` sections by mechanism. Test names, plans, PR descriptions and issues use it; the `qwik-test-coverage` skill
 points to it.
 
 ## When To Update
@@ -16,7 +16,7 @@ points to it.
 - **A public API is added, renamed or removed:** add, rename or remove its entry.
 - **Two words compete for one concept** in names or docs: ask the maintainer which one to keep, and
   add the other to ❌.
-- **An area has no file yet:** add `<area>.md` and list it in `README.md`.
+- **A package has no file yet:** add `<package>.md` and list it in `README.md`.
 
 ## Choosing Words
 
@@ -34,16 +34,18 @@ points to it.
 
 ## Entries
 
-Each entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another
-nests under it, such as a prop under its component and a value under its prop. Entries that share a
-mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or history:
+Entries that share a mechanism go under one `##` section, such as Browser, SPA or Server. Each
+entry is one bullet: the term, then ✅ and ❌ on the same line. A term that belongs to another nests
+under it, such as a prop under its component and a value under its prop; a smaller group nests under
+a plain label with no ✅ or ❌, such as history:
 
 ```md
-- SPA
-  - SPA navigation: ✅ SPA navigation ❌ client-side navigation; navigation
-    - `<Link>`: ✅ `<Link>` ❌ link; Link
-      - `<Link>` prefetch: ✅ `<Link>` prefetch; `prefetchData`; `prefetchBundles` ❌ prefetch; preload
-        - `intent`: ✅ `intent` ❌ on hover; hover prefetch
+## SPA
+
+- SPA navigation: ✅ SPA navigation ❌ client-side navigation; navigation
+  - `<Link>`: ✅ `<Link>` ❌ link; Link
+    - `<Link>` prefetch: ✅ `<Link>` prefetch; `prefetchData`; `prefetchBundles` ❌ prefetch; preload
+      - `intent`: ✅ `intent` ❌ on hover; hover prefetch
 ```
 
 - ✅ lists the words to write, starting with the entry's own term, then any common synonym that is
@@ -57,8 +59,8 @@ mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or hi
   streamed `routeLoader$`.
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
-- Put an entry in the file of the layer that owns the term: the browser and the web platform in
-  `browser.md`, a Qwik package's words in that package's file.
+- Put an entry in the file of the Qwik package whose tests use it. Browser and web platform words
+  go in a Browser section of that file, as `router.md` does for navigation.
 - Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
   exports or the `*.api.md` reports on main before adding it.
 

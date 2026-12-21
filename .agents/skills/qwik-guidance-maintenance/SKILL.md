@@ -15,7 +15,7 @@ inspection proves a loaded skill or reference is stale.
 - `CLAUDE.md`: the single line `@AGENTS.md`. Keep it that way so both agents read one file.
 - Skills: `.agents/skills/<name>/SKILL.md`, long notes in `references/`. Codex reads this folder;
   `.claude/skills` is a committed symlink to it for Claude Code.
-- Shared words: `.agents/glossary/<area>.md`, kept with the `qwik-glossary` skill.
+- Shared words: `.agents/glossary/<package>.md`, kept with the `qwik-glossary` skill.
 - Human setup: the AI Assistants section of `CONTRIBUTING.md`.
 
 ## Rule And Skill Workflow

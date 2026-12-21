@@ -154,7 +154,7 @@
 - HTML streaming: ✅ HTML streaming ❌ streamed HTML; streaming
   - OOOS: ✅ OOOS; out-of-order streaming ❌ out of order streaming; out-of-order rendering; streaming
   - in-order streaming: ✅ in-order streaming ❌ streaming
-- backpatching: ✅ backpatching; backpatch ❌ patch
+- backpatching: ✅ backpatching; backpatch ❌ DOM patch; attribute fix-up
 - client render: ✅ client render; client-rendered; CSR ❌ mount
   - `render()`: ✅ `render()` ❌ mount
 

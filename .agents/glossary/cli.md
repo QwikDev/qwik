@@ -57,7 +57,12 @@
   - rescope: ✅ rescope ❌ package rename; rename
   - codemod: ✅ codemod ❌ migration; transform
   - v1 behavior: ✅ v1 behavior ❌ compat mode; legacy mode
-  - behavior change: ✅ behavior change ❌ behavioral change; breaking change
   - library built with Qwik 1: ✅ library built with Qwik 1; v1 library ❌ third-party library
   - overrides: ✅ overrides; `resolutions` ❌ redirects; aliases
   - dist-tag: ✅ dist-tag ❌ tag; npm tag
+
+## Releases
+
+- breaking change: ✅ breaking change; major ❌ behavior change; behavioral change
+- feature: ✅ feature; minor ❌ enhancement; improvement
+- bug fix: ✅ bug fix; patch ❌ fix; correction

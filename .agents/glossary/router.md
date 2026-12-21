@@ -4,7 +4,7 @@
 - SPA
   - SPA navigation: ✅ SPA navigation ❌ client-side navigation; soft navigation; navigation
     - `<Link>`: ✅ `<Link>` ❌ link; Link
-      - `<Link>` prefetch: ✅ `prefetchData`; `prefetchBundles` ❌ prefetch; preload; the `prefetch`
+      - `<Link>` prefetch: ✅ `<Link>` prefetch; `prefetchData`; `prefetchBundles` ❌ prefetch; preload; the `prefetch`
         prop
         - `intent`: ✅ `intent` ❌ on hover; hover prefetch
         - `visible`: ✅ `visible` ❌ in the viewport

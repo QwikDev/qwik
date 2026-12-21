@@ -42,12 +42,13 @@ mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or hi
 - SPA
   - SPA navigation: ✅ SPA navigation ❌ client-side navigation; navigation
     - `<Link>`: ✅ `<Link>` ❌ link; Link
-      - `<Link>` prefetch: ✅ `prefetchData`; `prefetchBundles` ❌ prefetch; preload
+      - `<Link>` prefetch: ✅ `<Link>` prefetch; `prefetchData`; `prefetchBundles` ❌ prefetch; preload
         - `intent`: ✅ `intent` ❌ on hover; hover prefetch
 ```
 
-- ✅ lists the words to write; ❌ the words people used instead. Keep both to the words
-  themselves: no variants, examples or definitions. An entry with nothing under ❌ doesn't belong.
+- ✅ lists the words to write, starting with the entry's own term; ❌ the words people used
+  instead. Keep both to the words themselves: no variants, examples or definitions. An entry with
+  nothing under ❌ doesn't belong.
 - ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
   MPA navigation's ❌.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA

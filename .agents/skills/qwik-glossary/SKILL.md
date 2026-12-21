@@ -49,8 +49,7 @@ mechanism nest under a plain label with no ✅ or ❌, such as SPA, server or hi
 - ✅ lists the words to write, starting with the entry's own term, then any common synonym that is
   just as precise (route loader and loader for `routeLoader$`); ❌ the words people used instead.
   Keep both to the words themselves: no examples or definitions.
-- An entry with nothing under ❌ doesn't belong, except the members of an API (`ev.redirect()`),
-  which keep names matching the API.
+- Every entry has a ❌; an entry with nothing to avoid doesn't belong.
 - ❌ never lists a term that has its own entry: `full page reload` has one, so it stays out of
   MPA navigation's ❌.
 - Broad words go under ❌ of each precise entry they stand in for: navigation under SPA and MPA

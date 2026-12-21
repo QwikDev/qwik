@@ -19,13 +19,13 @@
 - server
   - middleware: ✅ middleware ❌ hook; interceptor; guard
   - `ev`: ✅ `ev`; `requestEvent` ❌ event; context; ctx
-    - `.redirect()`: ✅ `ev.redirect()`
-    - `.error()`: ✅ `ev.error()`
-    - `.rewrite()`: ✅ `ev.rewrite()`
-    - `.status()`: ✅ `ev.status()`
-    - `.cacheControl()`: ✅ `ev.cacheControl()`
-    - `.next()`: ✅ `ev.next()`
-    - `.exit()`: ✅ `ev.exit()`
+    - `.redirect()`: ✅ `.redirect()` ❌ navigate; forward
+    - `.error()`: ✅ `.error()` ❌ fails; errors out; rejects
+    - `.rewrite()`: ✅ `.rewrite()` ❌ internal redirect; proxy; alias
+    - `.status()`: ✅ `.status()` ❌ response code; HTTP code
+    - `.cacheControl()`: ✅ `.cacheControl()` ❌ cache headers; caching
+    - `.next()`: ✅ `.next()` ❌ continue; pass through
+    - `.exit()`: ✅ `.exit()` ❌ abort; stop; return early
   - `routeLoader$`: ✅ `routeLoader$`; route loader; loader ❌ data loader
     - blocking `routeLoader$`: ✅ blocking `routeLoader$`; blocking loader ❌ loader
     - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`); streamed loader ❌ loader;

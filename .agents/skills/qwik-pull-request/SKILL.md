@@ -73,6 +73,6 @@ skip both steps.
 ## Outside Contributors
 
 When the user has no write access and the change would be `P1` or `P2` by the PR lines of
-`.github/priority-labels.md`, warn them before opening the PR: the team will likely close or redo
-it. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
+`.github/priority-labels.md`, warn them before starting the work: the team will likely close or
+redo the PR. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
 user still wants it.

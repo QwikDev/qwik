@@ -77,7 +77,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 
 ## Words
 
-Use the reader's words (`AGENTS.md`, Naming): e2e titles use what the user sees and Qwik's public
+Use the reader's words: e2e titles use what the user sees and Qwik's public
 API; unit titles use the code's own names. `.agents/glossary/` picks the word for each concept, one
 file per Qwik package (the `qwik-maintenance` skill keeps it): say `q-route.json`, not "route check"; "route",
 not "page"; `usePreventNavigate$`, not "guard".
@@ -117,7 +117,8 @@ not "page"; `usePreventNavigate$`, not "guard".
 
 ## Levels
 
-Test at the lowest level that can see the behavior.
+Test at the lowest level that can see the behavior, and put unit and spec tests next to the code
+they test.
 
 | Level                                                  | Use for                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -135,6 +136,12 @@ Chromium and Firefox.
 - One user flow per test, its stages in `test.step`.
 - Run a variant (MPA and SPA navigation, JavaScript on and off) only where its outcome can differ.
 - Edge cases of a flow go down to unit or spec tests; the e2e test keeps the main path.
+
+What a change must cover, whatever the level:
+
+- Serialization, resume, streaming or a loader protocol: test both the writer and the reader.
+- Compatibility behavior: test both the current API and the deprecated one it still accepts.
+- Rust optimizer transforms: use the optimizer's fixtures and snapshots.
 
 ## Categories
 

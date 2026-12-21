@@ -34,13 +34,10 @@ Do not load the reference for simple docs, package metadata, formatting, or unre
 
 - Prefer existing Qwik runtime patterns over new abstractions.
 - Keep state ownership explicit. For serialized or streamed data, update emit and consume paths
-  together and add a round-trip or regression test.
-- Preserve compatibility deliberately. If deprecated input remains accepted, test both deprecated and
-  current behavior.
+  together.
 - Use `$`-suffixed functions and `$()` in tests when a QRL boundary is expected.
 - Avoid manual QRL construction unless nearby code already does it for the same reason.
-- Keep tests focused and close to the behavior that changed; add e2e coverage only when browser,
-  streaming, navigation, or integration timing is the behavior under test.
+- Pick test levels with the `qwik-test-coverage` skill.
 - If the change affects public API, run `pnpm api.update` after the focused tests pass.
 - Vitest does not check `expectTypeOf`, and `pnpm tsc.check` excludes `packages/qwik/src`. Prove type
   tests there with `pnpm exec tsc --noEmit -p packages/qwik/tsconfig.json`.

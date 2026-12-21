@@ -125,18 +125,10 @@ Follow that bias:
 ### Guidance Freshness
 
 - If a skill or reference you used is stale, incomplete, or contradicted by current source, update
-  `AGENTS.md` or the skill before finishing the task unless the user explicitly restricted the
-  scope.
-- Keep new durable lessons in the most specific skill or reference that future agents are likely to
-  load. Do not add package-specific details to these always-on rules unless they affect most tasks.
-- Only add a lesson to a skill when it generalizes to future tasks. Keep single-PR specifics (one
-  module's protocol, one fix's mechanics) in the code and its tests, not in a skill.
-- Write those notes **prescriptively** — the invariants to keep, the traps that cause false passes,
-  where things live, and how to verify — rather than describing how the code currently works. Omit "don't do X" prohibitions for anything a test already enforces; the
-  suite is the guardrail, so reserve notes for what it can't self-enforce.
+  it before finishing the task unless the user explicitly restricted the scope.
 - When a change adds, renames or removes a public API, or a review corrects a word, update
   `.agents/glossary/` before finishing.
-- When updating guidance or the glossary, load the `qwik-maintenance` skill.
+- For both, load the `qwik-maintenance` skill: it says where a lesson goes and how to write it.
 
 ### Skill Selection
 
@@ -167,7 +159,9 @@ prefix keeps the list unambiguous.
 
 ### Changesets
 
-When a change affects published packages, add a changeset under `.changeset/`.
+When a change affects published packages, add a changeset under `.changeset/`, one per patch,
+minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
+never the internals.
 
 - Use `patch` for bug fixes: focus on the issue rather than the solution.
 - `minor` for new features: explain the new feature.
@@ -193,16 +187,12 @@ When a change affects published packages, add a changeset under `.changeset/`.
 - Remember to keep your code DRY.
 - Do not leave debug logging or temporary names in the final diff.
 - Only add comments for crucial information that is not self-explanatory. Keep your comments constrained to 1 short sentence (10-ish words) maximum. Focus on explaning the why/issue rather than implementation details.
-- Write one changeset per patch/minor/major change. Keep the changeset message constrained to 1 short sentence or 2 maximum, focused on the bug fix, feature or breaking changes. Don't explain the internals or implementation details.
 
 #### Naming
 
 - Keep existing public API names unless the task is intentionally changing the API.
-- Name tests in their reader's words. End-feature tests use product terms, the ones the product's
-  users would say. DX and code tests use the terms a typical developer and the codebase use (for
-  QRLs: `qrl` or `component qrl`, not `marker`). Lay out and word test names with the
-  `qwik-test-coverage` skill, and use the words in `.agents/glossary/` for test names, plans, PRs
-  and issues.
+- Name, group and place tests with the `qwik-test-coverage` skill, and write test names, plans,
+  PRs and issues in the words of `.agents/glossary/`.
 
 #### Control Flow
 
@@ -258,13 +248,7 @@ Use test-driven development for behavior changes and bug fixes.
 
 #### Test Selection
 
-- Prefer unit/spec tests next to the changed code.
-- Use optimizer fixtures and snapshots for Rust transform behavior.
-- Use e2e tests only when the behavior depends on a real browser, navigation, streaming, SSR/CSR
-  integration, adapter behavior, or fixture app wiring.
-- For serialization, resume, streaming, or loader protocol changes, test both the writer and the
-  reader path.
-- For compatibility behavior, test both the current API path and the supported deprecated path.
+Pick each test's level, and what it must cover, with the `qwik-test-coverage` skill.
 
 #### Exceptions
 
@@ -278,10 +262,8 @@ is resolved.
 
 ### Outside Contributors
 
-When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see
-`.github/priority-labels.md`), warn them before starting: the team will likely close or redo such a
-PR. Offer an issue with a minimal reproduction instead, as the `qwik-issues` skill describes.
-A security problem never goes in a public issue or PR: report it privately, as `SECURITY.md` says.
+When the user has no write access to QwikDev/qwik, follow the Outside Contributors section of the
+`qwik-pull-request` skill before starting a fix or feature.
 
 ### Boundaries
 

@@ -22,6 +22,13 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
 
 - For a new always-on policy, add or update a section under Rules in `AGENTS.md`. Keep it short:
   every session loads it, and Codex stops reading `AGENTS.md` past 32 KiB.
+- Keep a new durable lesson in the most specific skill or reference that future agents are likely
+  to load. Keep package-specific details out of `AGENTS.md` unless they affect most tasks.
+- Add a lesson to a skill only when it generalizes to future tasks. Keep single-PR specifics (one
+  module's protocol, one fix's mechanics) in the code and its tests.
+- Write lessons prescriptively: the invariants to keep, the traps that cause false passes, where
+  things live, and how to verify, rather than how the code works today. Leave out "don't do X" for
+  anything a test already enforces.
 - For package-specific details, update the package skill or a directly linked reference.
 - For long notes, add a `references/` file only when progressive disclosure keeps the skill body
   smaller and clearer.
@@ -65,7 +72,7 @@ it; the `qwik-test-coverage` skill points to it.
   platform's words, as MDN and the HTML and HTTP specs use them (HTML document, history entry,
   status code, `beforeunload`).
 - **The reader's words.** What the user sees for e2e tests (the browser's Back button, a label in
-  quotes); API names for developer tests (`AGENTS.md`, Naming).
+  quotes); API names for developer tests.
 - **One concept, one word.** When a word has several meanings, write the precise one instead, and
   add the vague one to ❌.
 

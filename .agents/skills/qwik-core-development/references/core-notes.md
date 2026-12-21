@@ -305,8 +305,7 @@ pnpm build.core.dev
 pnpm api.update
 ```
 
-Use e2e only when unit/spec tests cannot cover the behavior, such as real browser event timing,
-streaming, navigation, or integration with fixture apps. For Qwik e2e, load
+For when an e2e test is worth it, see the `qwik-test-coverage` skill; to run one, load
 `qwik-e2e-verification`.
 
 Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.

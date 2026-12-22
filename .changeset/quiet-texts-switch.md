@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: signal text in JSX no longer keeps old subscriptions after a rerender, which could show the value of a signal it stopped reading
+fix: signal text and attributes no longer show the value of a signal they stopped reading, and text no longer adds a subscription on every rerender

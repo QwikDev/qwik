@@ -97,7 +97,11 @@ import {
 } from './vnode-utils';
 import { isObjectEmpty } from '../shared/utils/objects';
 import { EMPTY_OBJ } from '../shared/utils/flyweight';
-import { setInlineComponentData } from '../shared/cursor/chore-execution';
+import {
+  getNodePropData,
+  setInlineComponentData,
+  setNodeDiffPayload,
+} from '../shared/cursor/chore-execution';
 import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
@@ -447,7 +451,7 @@ function diff(
             }
             if (!hasUnwrappedSignal) {
               const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
-              clearChildSignal(diffContext, vHost);
+              clearBinding(diffContext, vHost, EffectProperty.VNODE);
               descend(
                 diffContext,
                 resolveSignalAndDescend(diffContext, () =>
@@ -464,7 +468,7 @@ function diff(
           } else if (isPromise(diffContext.$jsxValue$)) {
             expectVirtual(diffContext, VirtualType.Awaited, null);
             const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
-            clearChildSignal(diffContext, vHost);
+            clearBinding(diffContext, vHost, EffectProperty.VNODE);
             diffContext.$asyncQueue$.push(diffContext.$jsxValue$, vHost);
           }
         } else if (diffContext.$jsxValue$ === (SkipRender as JSXChildren)) {
@@ -483,11 +487,17 @@ function diff(
   }
 }
 
-/** The previous signal child would otherwise keep overwriting its replacement. */
-function clearChildSignal(diffContext: DiffContext, vHost: VNode) {
-  const effect = vHost[_EFFECT_BACK_REF]?.get(EffectProperty.VNODE);
-  if (effect) {
-    clearEffectSubscription(diffContext.$container$, effect);
+/** The replaced signal, or its queued update, would otherwise overwrite the new value. */
+function clearBinding(diffContext: DiffContext, vnode: VNode, property: string) {
+  const effect = vnode[_EFFECT_BACK_REF]?.get(property);
+  if (!effect) {
+    return;
+  }
+  clearEffectSubscription(diffContext.$container$, effect);
+  if (property === EffectProperty.VNODE) {
+    setNodeDiffPayload(vnode, null);
+  } else {
+    getNodePropData(vnode)?.delete(property);
   }
 }
 
@@ -1376,15 +1386,12 @@ const patchProperty = (
     }
   }
 
-  const currentEffect = vnode[_EFFECT_BACK_REF]?.get(key);
   if (isSignal(value)) {
     const unwrappedSignal = value instanceof WrappedSignalImpl ? value.$unwrapIfSignal$() : value;
-    if (currentEffect?.backRef?.has(unwrappedSignal)) {
+    if (vnode[_EFFECT_BACK_REF]?.get(key)?.backRef?.has(unwrappedSignal)) {
       return;
     }
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
 
     const vHost = vnode as ElementVNode;
     value = resolveSignalValue(
@@ -1395,9 +1402,7 @@ const patchProperty = (
       diffContext.$subscriptionData$.$var$
     );
   } else {
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
   }
 
   if (isPromise(value)) {

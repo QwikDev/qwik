@@ -478,6 +478,49 @@ describe.each([
       await trigger(document.body, '#switch', 'click');
       expect(p.textContent).toBe('1');
     });
+
+    it('should not apply a queued update from a signal it no longer reads', async () => {
+      const Cmp = component$(() => {
+        const a = useSignal(0);
+        const b = useSignal(100);
+        const useA = useSignal(true);
+        const current = useA.value ? a : b;
+        const signalOrPromise = useA.value ? a : Promise.resolve('resolved');
+        const signalOrString = useA.value ? a : 'static';
+        return (
+          <>
+            <button
+              onClick$={() => {
+                useA.value = false;
+                a.value++;
+              }}
+            ></button>
+            <p title={'t' + current.value}>{current.value}</p>
+            <pre title={signalOrString as string}>{current.value + 1}</pre>
+            <span>{signalOrPromise}</span>
+          </>
+        );
+      });
+
+      const { document } = await render(<Cmp />, { debug });
+      await trigger(document.body, 'button', 'click');
+
+      const p = document.querySelector('p')!;
+      const pre = document.querySelector('pre')!;
+      expect({
+        text: p.textContent,
+        derivedText: pre.textContent,
+        promise: document.querySelector('span')!.textContent,
+        attribute: p.getAttribute('title'),
+        staticAttribute: pre.getAttribute('title'),
+      }).toEqual({
+        text: '100',
+        derivedText: '101',
+        promise: 'resolved',
+        attribute: 't100',
+        staticAttribute: 'static',
+      });
+    });
   });
 
   describe('derived', () => {

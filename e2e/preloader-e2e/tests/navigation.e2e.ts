@@ -90,10 +90,11 @@ const DOCS_LAYOUT_SOURCES = [
   'src/routes/navigation/shell/docs/layout.tsx_',
   'src/components/fixtures/navigation/docs-sidebar.tsx',
 ];
+const URL_BANNER = 'src/components/fixtures/navigation/url-banner.tsx';
 const BY_URL_LAYOUT_SOURCES = [
   'src/routes/navigation/by-url/layout.tsx_',
   'src/components/fixtures/navigation/by-url-links.tsx',
-  'src/components/fixtures/navigation/url-banner.tsx',
+  URL_BANNER,
 ];
 const NAV_PAGE = 'src/components/fixtures/navigation/nav-page.tsx';
 
@@ -574,6 +575,23 @@ test.describe('layout that renders from the URL', () => {
     expectOneRoundTrip(roundTrips);
     await expect(page.getByTestId('url-banner')).toHaveText('on page b');
     await expect(page).toHaveTitle('by url, page b');
+  });
+
+  test("the banner's chunk goes out in the same round trip as the new page's chunks", async ({
+    page,
+  }) => {
+    const banner = page.getByTestId('url-banner');
+    const { roundTrips } = await navigateFrom(
+      page,
+      BY_URL_A,
+      () => page.getByTestId('link-by-url-b').click(),
+      async () => (await banner.textContent()) === 'on page b'
+    );
+    await attachRoundTrips('round-trips.txt', roundTrips);
+    expect(roundTripsOf(roundTrips, holdsLayoutSegments([URL_BANNER]))).toEqual([
+      roundTripOf(roundTrips, holdsPageChunk(BY_URL_B)),
+    ]);
+    expectOneRoundTrip(roundTrips);
   });
 
   for (const phase of ['module', 'render'] as const) {

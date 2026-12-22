@@ -15,6 +15,7 @@ import {
   _getContextContainer,
   _injectAsyncSignalValue,
   _invoke,
+  _preloadReaders,
   _resolveContextWithoutSequentialScope,
   _verifySerializable,
   SerializerSymbol,
@@ -794,7 +795,7 @@ export function prepareRouteLoaders(
     const id = loader.__id;
     const hash = loader.__qrl.getHash();
     const path = (page.loaderPaths[id] = paths?.[id] || paths?.[hash] || pageUrl.pathname);
-    const shared = loaderSignals.has(id);
+    const shared = loaderSignals.get(id);
     const isLoadedFor = (source: LoaderPage) =>
       (source.loaderPaths[hash] ||
         source.loaderPaths[id] ||
@@ -806,6 +807,9 @@ export function prepareRouteLoaders(
     const prefetch = prefetches?.get(loader);
     let request = current.loaders.get(id);
     if (!keep) {
+      if (shared && signal) {
+        _preloadReaders(shared);
+      }
       const load =
         signal &&
         (() => fetchLoaderRequest(id, page, ctx, loader.__search, signal, false, prefetch));

@@ -1,6 +1,8 @@
 import {
+  vnode_getProp,
   vnode_insertFragment,
   vnode_isDescendantOf,
+  vnode_isVNode,
   vnode_remove,
   vnode_setProp,
 } from './vnode-utils';
@@ -18,8 +20,10 @@ import { addCursor, type Cursor } from '../shared/cursor/cursor';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import { blockEarlyCommit, getCursorData } from '../shared/cursor/cursor-props';
 import { resumeCursor } from '../shared/cursor/cursor-queue';
+import { requestPreload } from '../preloader/bridge';
+import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { Container } from '../shared/types';
-import { QTargetElement } from '../shared/utils/markers';
+import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
 import type { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
@@ -274,6 +278,46 @@ export class PendingView {
     }
   }
 }
+
+const preloadCode = (container: Container, effects: Effects) => {
+  if (!effects) {
+    return;
+  }
+  for (const { consumer } of effects) {
+    let qrl: QRLInternal | null | undefined;
+    if (isTask(consumer)) {
+      qrl = consumer.$qrl$;
+    } else if (consumer instanceof ComputedSignalImpl) {
+      qrl = consumer.$computeQrl$;
+    } else if (vnode_isVNode(consumer)) {
+      qrl = vnode_getProp(consumer, OnRenderProp, container.$getObjectById$);
+    }
+    if (qrl?.$chunk$) {
+      requestPreload(qrl.$chunk$, 1);
+    }
+    if (consumer instanceof SignalImpl) {
+      preloadCode(container, consumer.$effects$);
+    }
+  }
+};
+
+/**
+ * Requests the code that a change of `source` runs, so the change does not wait for it later.
+ *
+ * @internal
+ */
+export const _preloadReaders = (source: object) => {
+  // shortcut: includes readers of the page that goes away, skip them if they slow the next one
+  if (source instanceof SignalImpl) {
+    return preloadCode(source.$container$!, source.$effects$);
+  }
+  const store = getStoreHandler(source as StoreTarget);
+  if (store?.$effects$) {
+    for (const effects of store.$effects$.values()) {
+      preloadCode(store.$container$!, effects);
+    }
+  }
+};
 
 /** @internal */
 export const _openView = (container: Container, onClose: (shown: boolean) => void): PendingView => {

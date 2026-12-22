@@ -54,6 +54,7 @@ import {
   _getContextContainer,
   _getDomContainer,
   _openView,
+  _preloadReaders,
   _waitOn,
   _waitUntilRendered,
   unwrapStore,
@@ -756,6 +757,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         prefetchRoute(dest, false, 1, manifestHash, true, prevUrl);
         if (!isSamePath(dest, prevUrl)) {
           prefetchRoute(prevUrl, false, LEFT_PAGE_PRIORITY, manifestHash, true, dest);
+          // The layouts that stay show the new location too.
+          _preloadReaders(routeLocation);
         }
       }
 

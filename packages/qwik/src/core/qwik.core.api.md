@@ -1001,6 +1001,9 @@ export const PrefetchServiceWorker: (opts: {
 }) => JSXOutput;
 
 // @internal
+export const _preloadReaders: (source: object) => void;
+
+// @internal
 export function _preprocessState(data: unknown[], container: DeserializeContainer, segmentId?: string, startIndex?: number): void;
 
 // @public

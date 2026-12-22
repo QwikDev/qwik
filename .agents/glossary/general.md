@@ -59,7 +59,7 @@ areas count for AX too.
 
 ## Releases
 
-- breaking change: ✅ breaking change; major ❌ behavior change; behavioral change; changes; breaks;
-  removes
-- feature: ✅ feature; minor; feat ❌ enhancement; improvement; adds; introduces; enhances
+- breaking change: ✅ breaking change; major; breaks; removes ❌ behavior change; behavioral change;
+  changes
+- feature: ✅ feature; minor; feat; adds ❌ enhancement; improvement; introduces; enhances
 - bug fix: ✅ bug fix; patch; fix; fixes ❌ correction; corrects; resolves

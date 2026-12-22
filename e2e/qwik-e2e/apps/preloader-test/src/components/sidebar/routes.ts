@@ -347,6 +347,11 @@ export const routes = [
   },
   {
     group: 'navigation',
+    href: '/navigation/from/rewritten/',
+    label: 'from (rewritten URL)',
+  },
+  {
+    group: 'navigation',
     href: '/navigation/shell/home/',
     label: 'nested layouts',
   },

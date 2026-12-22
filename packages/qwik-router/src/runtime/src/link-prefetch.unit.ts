@@ -132,6 +132,18 @@ describe('link prefetch observer', () => {
     cleanup();
   });
 
+  it('resolves the route of a visible link that rendered no route name: <a href="/pretty/" data-q-prefetch="b"> calls prefetchRoute(/pretty/)', () => {
+    const anchor = createAnchor('http://localhost/pretty/', 'b');
+
+    const cleanup = createObserver();
+    MockIntersectionObserver.instances[0].trigger(anchor);
+
+    expect(preloadRouteBundlesMock).not.toHaveBeenCalled();
+    expect(prefetchRouteMock).toHaveBeenCalledTimes(1);
+    expectPrefetchRouteCall(0, '/pretty/', false, 0.5);
+    cleanup();
+  });
+
   it('a visible link hints its route and every layout its attribute lists', () => {
     const underNewLayouts = createAnchor('http://localhost/docs/intro/', 'b', '/docs/intro');
     underNewLayouts.setAttribute('data-q-layouts', 'DocsLayout GuideLayout');

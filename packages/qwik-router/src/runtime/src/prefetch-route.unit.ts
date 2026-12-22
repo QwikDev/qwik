@@ -67,4 +67,30 @@ describe('prefetchLoaderData', () => {
     const fetchedIds = fetchRouteLoaderDataMock.mock.calls.map(([id]: unknown[]) => id);
     expect(fetchedIds).toEqual(['a']);
   });
+
+  it('marks every loader request as a prefetch: a route with loaders a and b sends two requests with isPrefetch', () => {
+    prefetchLoaderData(
+      createLoadedRoute([createLoader('a'), createLoader('b')]),
+      new URL('http://localhost/next/'),
+      manifestHash
+    );
+
+    const prefetchFlags = fetchRouteLoaderDataMock.mock.calls.map(
+      ([, , , opts]: unknown[]) => (opts as { isPrefetch?: boolean }).isPrefetch
+    );
+    expect(prefetchFlags).toEqual([true, true]);
+  });
+
+  it('requests the loaders of a rewritten route under the visible URL: /pretty/ rewritten to /next/ requests under /pretty/', () => {
+    const pretty = new URL('http://localhost/pretty/');
+
+    prefetchLoaderData(createLoadedRoute([createLoader('a')]), pretty, manifestHash, true);
+
+    expect(fetchRouteLoaderDataMock).toHaveBeenCalledWith(
+      'a',
+      '/pretty/',
+      manifestHash,
+      expect.objectContaining({ pageUrl: pretty })
+    );
+  });
 });

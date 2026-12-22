@@ -50,6 +50,8 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
+type Effects = Set<EffectSubscription> | undefined;
+
 /** Keep both sides of a subscription in sync. */
 export function addEffect(
   source: EffectBackRef,
@@ -59,6 +61,21 @@ export function addEffect(
   effects.add(effect);
   (effect.backRef ||= new Set()).add(source);
   return effects;
+}
+
+export function moveEffects(
+  copy: EffectBackRef,
+  target: EffectBackRef,
+  from: Effects,
+  to: Effects
+) {
+  if (from) {
+    for (const effect of from) {
+      effect.backRef!.delete(copy);
+      to = addEffect(target, effect, to);
+    }
+  }
+  return to;
 }
 
 export const getEffectSerializationContainer = (

@@ -39,7 +39,7 @@ import { isPromise } from '../utils/promises';
 import type { ValueOrPromise } from '../utils/types';
 import { assertDefined, assertFalse } from '../error/assert';
 import type { Container } from '../types';
-import { VNodeFlags } from '../../client/types';
+import { type ClientContainer, VNodeFlags } from '../../client/types';
 import { isDev, isServer } from '@qwik.dev/core/build';
 import {
   addCursorBoundary,
@@ -371,7 +371,8 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {
-  if (!getOwnCursorBoundary(vNode)) {
+  const previous = (container as ClientContainer).$pendingView$?.$previous$;
+  if (vNode !== previous && !getOwnCursorBoundary(vNode)) {
     return false;
   }
 

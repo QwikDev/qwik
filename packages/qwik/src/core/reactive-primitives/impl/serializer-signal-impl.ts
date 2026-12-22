@@ -1,3 +1,4 @@
+import type { ClientContainer } from '../../client/types';
 import { qwikDebugToString } from '../../debug';
 import type { QRLInternal } from '../../shared/qrl/qrl-class';
 import type { Container } from '../../shared/types';
@@ -33,6 +34,11 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
     );
   }
   $didInitialize$: boolean = false;
+  declare $hostElement$: unknown;
+
+  $copy$() {
+    return new SerializerSignalImpl<T, S>(this.$container$, this.$computeQrl$ as any);
+  }
 
   $computeIfNeeded$() {
     if (this.$flags$ & ComputedSignalFlags.CHECK) {
@@ -51,6 +57,8 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
     const currentValue =
       this.$untrackedValue$ === NEEDS_COMPUTATION ? initial : this.$untrackedValue$;
 
+    // A pending view has to know for whom this computes.
+    this.$hostElement$ = (this.$container$ as ClientContainer | null)?.$pendingView$?.$getReader$();
     const untrackedValue = trackSignal(
       () =>
         this.$didInitialize$

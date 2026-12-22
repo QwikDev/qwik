@@ -70,6 +70,19 @@ boolean
 </td><td>
 
 </td></tr>
+<tr><td>
+
+[$hostElement$](#_serializersignalimpl-_hostelement_)
+
+</td><td>
+
+</td><td>
+
+unknown
+
+</td><td>
+
+</td></tr>
 </tbody></table>
 
 <table><thead><tr><th>
@@ -88,6 +101,15 @@ Description
 <tbody><tr><td>
 
 [$computeIfNeeded$()](#_serializersignalimpl-_computeifneeded_)
+
+</td><td>
+
+</td><td>
+
+</td></tr>
+<tr><td>
+
+[$copy$()](#_serializersignalimpl-_copy_)
 
 </td><td>
 
@@ -224,10 +246,26 @@ $computeIfNeeded$(): void;
 
 void
 
+<h2 id="_serializersignalimpl-_copy_">$copy$</h2>
+
+```typescript
+$copy$(): SerializerSignalImpl<T, S>;
+```
+
+**Returns:**
+
+[SerializerSignalImpl](#_serializersignalimpl)&lt;T, S&gt;
+
 <h2 id="_serializersignalimpl-_didinitialize_">$didInitialize$</h2>
 
 ```typescript
 $didInitialize$: boolean;
+```
+
+<h2 id="_serializersignalimpl-_hostelement_">$hostElement$</h2>
+
+```typescript
+$hostElement$: unknown;
 ```
 
 <h2 id="computedsignal-abort">abort</h2>

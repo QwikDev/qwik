@@ -1,5 +1,6 @@
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
 import type { DomContainer } from '../../client/dom-container';
+import type { ClientContainer } from '../../client/types';
 import { qwikDebugToString } from '../../debug';
 import { modulepreloadAtLowPriority } from '../../preloader/bridge';
 import { assertTrue } from '../../shared/error/assert';
@@ -36,6 +37,7 @@ import {
   addEffect,
   getEffectSerializationContainer,
   invalidateDerived,
+  moveEffects,
   pullSourcesIfCheck,
   scheduleEffects,
   throwIfQRLNotResolved,
@@ -46,6 +48,9 @@ import { Brand, brandClass } from '../../shared/utils/brand';
 const DEBUG = false;
 // eslint-disable-next-line no-console
 const log = (...args: any[]) => console.log('COMPUTED SIGNAL', ...args.map(qwikDebugToString));
+
+const isSettled = (copy: ComputedSignalImpl<any, any>) =>
+  !(copy.$flags$ & ComputedSignalFlags.DIRTY_FLAGS) && !copy.$current$?.$promise$;
 
 /** Retains job metadata and also serves as the argument for CTX_ARG compute functions */
 export class Job<T> implements ComputeCtx<T> {
@@ -199,6 +204,58 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     if (options.clientOnly) {
       // clientOnly can never resolve during SSR, so it must be async from the start
       this.$flags$ |= AsyncSignalFlags.CLIENT_ONLY | AsyncSignalFlags.ASYNC_MODE;
+    }
+  }
+
+  /** The same computation, without the value and the subscribers. */
+  $copy$(): ComputedSignalImpl<T, any> {
+    return new ComputedSignalImpl<T, any>(
+      this.$container$,
+      this.$computeQrl$,
+      this.$flags$ | ComputedSignalFlags.INVALID,
+      { concurrency: this.$concurrency$, timeout: this.$timeoutMs$ }
+    );
+  }
+
+  /** Detach old dependencies before any source publishes its new value. */
+  $prepareMerge$(copy: ComputedSignalImpl<T, any>) {
+    if (!isSettled(copy)) {
+      return;
+    }
+    this.abort();
+    clearAllEffects(this.$container$!, this);
+    const sources = (this[_EFFECT_BACK_REF] = copy[_EFFECT_BACK_REF]);
+    if (sources) {
+      for (const effect of sources.values()) {
+        effect.consumer = this;
+      }
+    }
+  }
+
+  override $merge$(copy: ComputedSignalImpl<T, any>, inPlace = false) {
+    if (this.$disposed$) {
+      return copy.$dispose();
+    }
+    const settled = isSettled(copy);
+    if (settled) {
+      super.$merge$(copy);
+      this.untrackedError = copy.$untrackedError$;
+      this.$current$ = copy.$current$;
+      this.$flags$ = copy.$flags$;
+    } else {
+      this.$effects$ = moveEffects(copy, this, copy.$effects$, this.$effects$);
+      this.untrackedPending = !!copy.$untrackedPending$;
+    }
+    this.$loadingEffects$ = moveEffects(copy, this, copy.$loadingEffects$, this.$loadingEffects$);
+    this.$errorEffects$ = moveEffects(copy, this, copy.$errorEffects$, this.$errorEffects$);
+    if (!settled) {
+      // Only an in-place update may keep the previous value.
+      if (copy.$current$ && !inPlace) {
+        this.$untrackedValue$ = copy.$untrackedValue$;
+      }
+      // shortcut: a computed that still loads runs again, move its job when that repeats a request
+      copy.$dispose();
+      this.invalidate(copy.$info$);
     }
   }
 
@@ -578,7 +635,11 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     if (container) {
       clearEffectSubscription(container, subscriber);
     }
-    const ctx = newInvokeContext();
+    // A pending view has to know for whom this computes.
+    const ctx = newInvokeContext(
+      undefined,
+      (container as ClientContainer | null)?.$pendingView$?.$getReader$()
+    );
     const isOnServer = qTest ? isServerPlatform() : isServer;
     ctx.$container$ =
       (isOnServer && __EXPERIMENTAL__.pendingBoundary

@@ -5,7 +5,7 @@ import { tryGetInvokeContext } from '../../use/use-core';
 import { isObject, isSerializableObject } from '../../shared/utils/types';
 import type { Container } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
-import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
+import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
 import {
   STORE_ALL_PROPS,
   STORE_HANDLER,
@@ -105,6 +105,19 @@ export const getOrCreateStore = <T extends object>(
   }
   return obj;
 };
+
+export function mergeStore(store: StoreTarget, copy: StoreTarget) {
+  const values = getStoreTarget(copy)!;
+  Object.assign(store, values);
+  const copied = getStoreHandler(copy)!.$effects$;
+  if (copied) {
+    const target = getStoreTarget(store)!;
+    const effects = (getStoreHandler(store)!.$effects$ ||= new Map());
+    for (const [key, from] of copied) {
+      effects.set(key, moveEffects(values, target, from, effects.get(key))!);
+    }
+  }
+}
 
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;

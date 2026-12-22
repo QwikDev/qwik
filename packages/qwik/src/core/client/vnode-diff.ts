@@ -871,6 +871,14 @@ function cleanupSideBuffer(diffContext: DiffContext) {
   diffContext.$vCurrent$ = null;
 }
 
+function removeChild(diffContext: DiffContext, vNode: VNode) {
+  const container = diffContext.$container$;
+  if (!container.$pendingView$?.$keep$(vNode)) {
+    cleanup(container, diffContext.$journal$, vNode, diffContext.$cursor$);
+    vnode_remove(diffContext.$journal$, diffContext.$vParent$, vNode, true);
+  }
+}
+
 function removeUnmatchedSiblings(diffContext: DiffContext, sideBuffer: Map<VNode, number>) {
   const vParent = diffContext.$vParent$;
   for (const [vNode, matchState] of sideBuffer) {
@@ -881,8 +889,7 @@ function removeUnmatchedSiblings(diffContext: DiffContext, sideBuffer: Map<VNode
     }
     sideBuffer.delete(vNode);
     if (isStillChild && !(vNode.flags & VNodeFlags.Deleted)) {
-      cleanup(diffContext.$container$, diffContext.$journal$, vNode, diffContext.$cursor$);
-      vnode_remove(diffContext.$journal$, vParent, vNode, true);
+      removeChild(diffContext, vNode);
     }
   }
 }
@@ -991,10 +998,9 @@ function expectNoMore(diffContext: DiffContext) {
       const toRemove = diffContext.$vCurrent$;
       diffContext.$vCurrent$ = peekNextSiblingWithinBoundary(diffContext, diffContext.$vCurrent$);
       if (diffContext.$vParent$ === toRemove.parent) {
-        cleanup(diffContext.$container$, diffContext.$journal$, toRemove, diffContext.$cursor$);
         // If we are diffing projection than the parent is not the parent of the node.
         // If that is the case we don't want to remove the node from the parent.
-        vnode_remove(diffContext.$journal$, diffContext.$vParent$, toRemove, true);
+        removeChild(diffContext, toRemove);
       }
     }
   }
@@ -1605,12 +1611,7 @@ function expectComponent(diffContext: DiffContext, component: Function) {
          * cleanup run. Now we found it and want to reuse it, so we need to mark it as not deleted.
          */
         (host as VirtualVNode).flags &= ~VNodeFlags.Deleted;
-        markVNodeDirty(
-          diffContext.$container$,
-          host as VirtualVNode,
-          ChoreBits.COMPONENT,
-          diffContext.$cursor$
-        );
+        renderComponent(diffContext, host, ChoreBits.COMPONENT);
       }
     }
     descendContentToProject(diffContext, jsxNode.children, host);
@@ -1654,13 +1655,18 @@ function expectComponent(diffContext: DiffContext, component: Function) {
         jsxNode.props as Props | null,
         diffContext.$scopedStyleIdPrefix$
       );
-      markVNodeDirty(
-        diffContext.$container$,
-        host,
-        ChoreBits.INLINE_COMPONENT,
-        diffContext.$cursor$
-      );
+      renderComponent(diffContext, host, ChoreBits.INLINE_COMPONENT);
     }
+  }
+}
+
+function renderComponent(diffContext: DiffContext, host: VNode, chore: ChoreBits) {
+  const container = diffContext.$container$;
+  if (
+    host !== diffContext.$vNewNode$ ||
+    !container.$pendingView$?.$render$(diffContext.$vEndParent$!, host, chore)
+  ) {
+    markVNodeDirty(container, host, chore, diffContext.$cursor$);
   }
 }
 

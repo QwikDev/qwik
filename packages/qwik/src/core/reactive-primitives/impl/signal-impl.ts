@@ -6,7 +6,7 @@ import type { Container } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
 import { tryGetInvokeContext } from '../../use/use-core';
-import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
+import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
 import type { Signal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
@@ -42,6 +42,12 @@ export class SignalImpl<T = any> implements Signal<T> {
   /** @deprecated Use `trigger()` instead */
   force() {
     scheduleEffects(this.$container$, this, this.$effects$);
+  }
+
+  /** Publish to existing readers before attaching the new ones. */
+  $merge$(copy: SignalImpl<T>, _inPlace?: boolean) {
+    this.value = copy.$untrackedValue$;
+    this.$effects$ = moveEffects(copy, this, copy.$effects$, this.$effects$);
   }
 
   // We need this to be getter/setter so subclasses can override them

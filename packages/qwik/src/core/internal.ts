@@ -119,6 +119,11 @@ export {
   invoke as _invoke,
   newInvokeContext as _newInvokeContext,
 } from './use/use-core';
+export {
+  _openView,
+  _usePendingOutlet,
+  type PendingView as _PendingView,
+} from './client/pending-view';
 export { useLexicalScope } from './use/use-lexical-scope.public';
 export { isTask as _isTask, scheduleTask as _task, Task as _Task } from './use/use-task';
 export { _captures, _capturesObj } from './shared/qrl/qrl-class';

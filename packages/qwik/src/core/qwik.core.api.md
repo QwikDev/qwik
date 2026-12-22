@@ -97,6 +97,8 @@ export interface ClientContainer extends _Container {
     $locale$: string;
     $peekObjectById$(id: number): unknown;
     // (undocumented)
+    $pendingView$: _PendingView | null;
+    // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
     document: _QDocument;
@@ -181,6 +183,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $computeQrl$: S;
     // (undocumented)
     $concurrency$: number | undefined;
+    $copy$(): _ComputedSignalImpl<T, any>;
     // Warning: (ae-forgotten-export) The symbol "Job" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
@@ -202,7 +205,10 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $jobs$: Job<T>[] | undefined;
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
+    // (undocumented)
+    $merge$(copy: _ComputedSignalImpl<T, any>, inPlace?: boolean): void;
     $ownerSeq$: unknown[] | number | undefined;
+    $prepareMerge$(copy: _ComputedSignalImpl<T, any>): void;
     $pull$(): void;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
@@ -453,6 +459,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     $instanceHash$: string;
     // (undocumented)
     $peekObjectById$(id: number): unknown;
+    // (undocumented)
+    $pendingView$: _PendingView | null;
     // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
@@ -929,6 +937,9 @@ export interface OnVisibleTaskOptions {
     strategy?: VisibleTaskStrategy;
 }
 
+// @internal (undocumented)
+export const _openView: (container: _Container, onClose: (shown: boolean) => void) => _PendingView;
+
 // @public (undocumented)
 export const Pending: Component<PendingProps>;
 
@@ -937,6 +948,39 @@ export type PendingProps = {
     fallback$?: QRL<() => JSXOutput>;
     delay?: number;
 };
+
+// @internal
+export class _PendingView {
+    // (undocumented)
+    $close$(shown: boolean): void;
+    // (undocumented)
+    readonly $container$: ClientContainer;
+    // (undocumented)
+    $contains$(vNode: _VNode): boolean;
+    $copies$: Map<object, any>;
+    $failed$(host: _VNode | null): void;
+    // Warning: (ae-forgotten-export) The symbol "Cursor" needs to be exported by the entry point index.d.ts
+    $flushed$(cursor: Cursor): void;
+    $getReader$(ctx?: InvokeContext | undefined): _VNode | undefined;
+    $isReader$(): boolean;
+    $keep$(vNode: _VNode): boolean;
+    // (undocumented)
+    readonly $onClose$: (shown: boolean) => void;
+    $owner$: _VNode | null;
+    $ownSignals$: Set<unknown>;
+    $previous$: _VNode | null;
+    // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
+    $render$(owner: _VNode, vNode: _VNode, chore: ChoreBits): boolean;
+    $root$: _VNode | null;
+    // Warning: (ae-forgotten-export) The symbol "Effects" needs to be exported by the entry point index.d.ts
+    $splitReaders$(effects: Effects): void;
+    constructor($container$: ClientContainer, $onClose$: (shown: boolean) => void);
+    cancel(): void;
+    show(): void;
+    split<T>(target: Signal<T>): _ComputedSignalInternal<T>;
+    // (undocumented)
+    split<T extends object>(target: T, values: Partial<T>): void;
+}
 
 // @alpha @deprecated (undocumented)
 export const PrefetchGraph: (_opts?: {
@@ -1330,7 +1374,11 @@ export class _SerializerSignalImpl<T, S> extends _ComputedSignalImpl<T> {
     // (undocumented)
     $computeIfNeeded$(): void;
     // (undocumented)
+    $copy$(): _SerializerSignalImpl<T, S>;
+    // (undocumented)
     $didInitialize$: boolean;
+    // (undocumented)
+    $hostElement$: unknown;
     // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_Container" which is marked as @internal
     // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_QRLInternal" which is marked as @internal
     constructor(container: _Container | null, argQrl: _QRLInternal<SerializerArg<T, S>>);
@@ -1432,6 +1480,7 @@ export class _SignalImpl<T = any> implements Signal<T> {
     // (undocumented)
     $container$: _Container | null;
     $effects$: undefined | Set<_EffectSubscription>;
+    $merge$(copy: _SignalImpl<T>, _inPlace?: boolean): void;
     $subscribe$(): void;
     // (undocumented)
     $untrackedValue$: T;
@@ -2270,6 +2319,9 @@ export type UseOnOptions = UseOnOptionsBase & ({
 // @public
 export const useOnWindow: <T extends KnownEventNames>(event: T | T[], eventQrl: EventQRL<T>, options?: UseOnOptions) => void;
 
+// @internal
+export const _usePendingOutlet: () => void;
+
 // @public @deprecated
 export const useResource$: <T>(qrl: ResourceFn<T>, opts?: ResourceOptions | undefined) => ResourceReturn<T>;
 
@@ -2386,8 +2438,6 @@ export abstract class _VNode implements BackRef {
     // (undocumented)
     [_EFFECT_BACK_REF]: Map<any, any> | undefined;
     constructor(flags: _VNodeFlags, parent: _VNode | null, previousSibling: _VNode | null | undefined, nextSibling: _VNode | null | undefined, props: Props | null);
-    // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     dirty: ChoreBits;
     // (undocumented)

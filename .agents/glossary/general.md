@@ -7,7 +7,7 @@
   - consumer: ✅ consumer; developer consuming the Qwik API or a Qwik library ❌ user; library user;
     customer
   - contributor: ✅ contributor; outside contributor ❌ community member; external developer
-  - maintainer: ✅ maintainer; Qwik maintainer ❌ core team member; owner
+  - maintainer: ✅ maintainer; Qwik maintainer; core team member ❌ owner
 - agent: ✅ agent; coding agent ❌ bot; AI; LLM
 
 ## Experience

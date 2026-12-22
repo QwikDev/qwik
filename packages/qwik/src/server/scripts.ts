@@ -36,11 +36,6 @@ export function getQwikPrefetchWorkerScript(opts: { debug?: boolean } = {}) {
 }
 
 /**
- * Provides the `backpatch-executor.js` executor script as a string.
- *
- * @public
- */
-/**
  * Scope an executor body in an IIFE. The executors are inlined as classic scripts, and `var`
  * declarations hoist past a bare `if` block onto `window`; once minified, two executors can declare
  * the same short name for different constants (e.g. `t` for the out-of-order template selector and
@@ -49,6 +44,11 @@ export function getQwikPrefetchWorkerScript(opts: { debug?: boolean } = {}) {
  */
 const wrapExecutor = (script: string) => `(function(){${script}\n})();`;
 
+/**
+ * Provides the `backpatch-executor.js` executor script as a string.
+ *
+ * @public
+ */
 export function getQwikBackpatchExecutorScript(opts: { debug?: boolean } = {}) {
   return wrapExecutor(
     opts.debug ? QWIK_BACKPATCH_EXECUTOR_DEBUG : QWIK_BACKPATCH_EXECUTOR_MINIFIED

@@ -2,7 +2,7 @@ import { globalAction$, routeLoader$, type DocumentHead } from '@qwik.dev/router
 import { component$ } from '@qwik.dev/core';
 import { SecretForm } from './login';
 
-export const useDateLoader = routeLoader$(() => new Date());
+export const useDateLoader = routeLoader$(() => new Date(), { blocking: true });
 
 export const useOtherAction = globalAction$(() => {
   return {

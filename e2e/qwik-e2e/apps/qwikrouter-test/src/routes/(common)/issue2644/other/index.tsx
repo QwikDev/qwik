@@ -2,9 +2,12 @@ import { Form, routeAction$, routeLoader$ } from '@qwik.dev/router';
 import { component$ } from '@qwik.dev/core';
 import { SESSION_COOKIE, getSessionData } from '../session-data';
 
-export const useGetData = routeLoader$(({ cookie }) => {
-  return getSessionData(cookie.get(SESSION_COOKIE)?.value);
-});
+export const useGetData = routeLoader$(
+  ({ cookie }) => {
+    return getSessionData(cookie.get(SESSION_COOKIE)?.value);
+  },
+  { blocking: true }
+);
 
 export const useOtherAction = routeAction$((form, { cookie }) => {
   const data = getSessionData(cookie.get(SESSION_COOKIE)?.value);

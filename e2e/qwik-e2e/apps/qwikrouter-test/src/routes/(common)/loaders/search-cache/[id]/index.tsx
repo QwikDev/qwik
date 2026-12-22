@@ -12,6 +12,7 @@ export const useSearchCacheLoader = routeLoader$(
   },
   {
     search: ['keep'],
+    blocking: true,
   }
 );
 

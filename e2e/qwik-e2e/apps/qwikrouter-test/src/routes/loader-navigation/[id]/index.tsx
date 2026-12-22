@@ -10,6 +10,7 @@ export const useChildData = routeLoader$(
   },
   {
     id: 'navigation-dynamic-child',
+    blocking: true,
   }
 );
 

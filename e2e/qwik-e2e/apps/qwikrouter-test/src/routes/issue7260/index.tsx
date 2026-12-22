@@ -1,19 +1,22 @@
 import { component$, useSignal, useTask$ } from '@qwik.dev/core';
 import { routeLoader$, Form, routeAction$, server$ } from '@qwik.dev/router';
 
-export const useDadJoke = routeLoader$(async () => {
-  return Math.random() > 0.5
-    ? {
-        id: '1',
-        status: 200,
-        joke: 'Joke A',
-      }
-    : {
-        id: '2',
-        status: 200,
-        joke: 'Joke B',
-      };
-});
+export const useDadJoke = routeLoader$(
+  async () => {
+    return Math.random() > 0.5
+      ? {
+          id: '1',
+          status: 200,
+          joke: 'Joke A',
+        }
+      : {
+          id: '2',
+          status: 200,
+          joke: 'Joke B',
+        };
+  },
+  { blocking: true }
+);
 
 export const useJokeVoteAction = routeAction$((props) => {
   // eslint-disable-next-line no-console

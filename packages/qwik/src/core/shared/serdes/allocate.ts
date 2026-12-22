@@ -19,7 +19,7 @@ import { componentQrl } from '../component.public';
 import { qError, QError } from '../error/error';
 import { JSXNodeImpl } from '../jsx/jsx-node';
 import { createPropsProxy } from '../jsx/props-proxy';
-import type { QRLInternal } from '../qrl/qrl-class';
+import { _capturesObj, restoreQrlCaptures, setCaptures, type QRLInternal } from '../qrl/qrl-class';
 import { registerSingleton } from '../singletons';
 import type { DeserializeContainer } from '../types';
 import { _UNINITIALIZED } from '../utils/constants';
@@ -66,6 +66,25 @@ export const endDeserialization = (
   if (ownsPendingStoreTargets) {
     container.$pendingStoreTargets$!.clear();
     container.$pendingStoreTargets$ = undefined;
+    restoreCollectedTaskCaptures(container);
+  }
+};
+
+const restoreCollectedTaskCaptures = (container: DeserializeContainer) => {
+  const collectedTasks = container.$collectedTasks$;
+  if (!collectedTasks || container.$isRestoringTasks$) {
+    return;
+  }
+  container.$isRestoringTasks$ = true;
+  const runningCaptures = _capturesObj._;
+  try {
+    for (let i = 0; i < collectedTasks.length; i++) {
+      restoreQrlCaptures(collectedTasks[i].$qrl$);
+    }
+  } finally {
+    container.$collectedTasks$ = undefined;
+    container.$isRestoringTasks$ = false;
+    setCaptures(runningCaptures);
   }
 };
 

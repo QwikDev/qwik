@@ -3,6 +3,7 @@ import { assertDefined } from '../shared/error/assert';
 import { importedSymbols, isServerPlatform } from '../shared/platform/platform';
 import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { QRL } from '../shared/qrl/qrl.public';
+import { noteMissingCode } from '../shared/qrl/double-run';
 import type { Container, SerializationStrategy } from '../shared/types';
 import { isOutOfOrderSegmentContainer } from '../shared/utils/container';
 import { SerializerSymbol } from '../shared/serdes/verify';
@@ -48,7 +49,9 @@ export const throwIfQRLNotResolved = (qrl: QRL, container: Container | null) => 
     // that the QRL is resolved.
     // When we re-create the signal from serialization (we don't create the signal
     // using useMethod) it is OK to not resolve it until the graph is marked as dirty.
-    throw qrl.resolve();
+    const loading = qrl.resolve();
+    isDev && noteMissingCode(loading, qrl);
+    throw loading;
   }
 };
 

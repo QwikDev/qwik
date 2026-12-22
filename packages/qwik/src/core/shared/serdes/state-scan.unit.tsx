@@ -22,7 +22,7 @@ import { StoreFlags } from '../../reactive-primitives/types';
 import { _fnSignal } from '../qrl/inlined-fn';
 import { inlinedQrl } from '../qrl/qrl';
 import { BinaryStateReader } from './binary-state';
-import { _typeIdNames, TypeIds } from './constants';
+import { TypeIds } from './constants';
 import { SERIALIZER_PROXY_UNWRAP, wrapBinaryStateProxy } from './deser-proxy';
 import { preprocessState } from './preprocess-state';
 import { _createDeserializeContainer, _deserialize } from './serdes.public';
@@ -32,7 +32,6 @@ import {
   scanQrlText,
   scanRoot,
   setPageStateCursor,
-  SKIPPED_ITEMS,
   type RootScan,
   type StateCursor,
 } from './state-scan';
@@ -200,14 +199,8 @@ describe('server-written state', () => {
     });
   });
 
-  describe('the skip table', () => {
-    it('has an entry for every type: each TypeIds value is in SKIPPED_ITEMS', () => {
-      for (let type = 0; type < _typeIdNames.length; type++) {
-        expect(type in SKIPPED_ITEMS, _typeIdNames[type]).toBe(true);
-      }
-    });
-
-    it("follows a payload item no entry names: an extra item in a computed's payload holding a root lists that root", () => {
+  describe('the payload items a scan follows', () => {
+    it("follows an item it doesn't know: an extra item in a computed's payload holding a root lists that root", () => {
       const data = [
         TypeIds.ComputedSignal,
         [
@@ -233,7 +226,7 @@ describe('server-written state', () => {
       expect(scanRoot(jsonCursor(data), 0).$refs$).toEqual([3]);
     });
 
-    it("skips the items an entry names: a computed's owner, item 3, is not listed", () => {
+    it("skips a signal's owner: item 3 of a computed is not listed", () => {
       const data = [
         TypeIds.ComputedSignal,
         [TypeIds.QRL, '1#1', TypeIds.Constant, 0, TypeIds.Plain, 2, TypeIds.RootRef, '3'],
@@ -420,6 +413,26 @@ describe('where a live value came from', () => {
     async (_form, page) => {
       const shared = { n: 1 };
       const state = await page([{ box: { shared } }, shared]);
+
+      expect(rootOf.get(state[0].box)).toBe(0);
+    }
+  );
+
+  it.each(pages)(
+    'records an inline value holding only a QRL: a box { save } inside root 0 maps to 0, on %s state',
+    async (_form, page) => {
+      const save = inlinedQrl(() => 1, 'save_qrl');
+      const state = await page([{ box: { save } }]);
+
+      expect(rootOf.get(state[0].box)).toBe(0);
+    }
+  );
+
+  it.each(pages)(
+    'records an inline value holding an object two roots share: a box { shared } inside root 0 maps to 0, on %s state',
+    async (_form, page) => {
+      const shared = { n: 1 };
+      const state = await page([{ box: { shared } }, { again: shared }]);
 
       expect(rootOf.get(state[0].box)).toBe(0);
     }

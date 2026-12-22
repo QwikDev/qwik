@@ -3,7 +3,7 @@ import { StoreFlags } from '../../reactive-primitives/types';
 import { QError, qError } from '../error/error';
 import type { DeserializeContainer } from '../types';
 import { allocate } from './allocate';
-import { _constants, Constants, isPlainDataType, TypeIds } from './constants';
+import { _constants, Constants, isPlainDataType, ownerItemIndex, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import { inflateRestored } from './inflate';
 import { ItemKind, type StateCursor } from './state-scan';
@@ -684,8 +684,12 @@ export class BinaryStateReader implements StateCursor {
   }
 
   /** Reads the items of the array ending at the current position into `target`. */
-  private $restoreItems$(container: DeserializeContainer, target: unknown[]): void {
-    for (let i = target.length - 1; i >= 0; i--) {
+  private $restoreItems$(
+    container: DeserializeContainer,
+    target: unknown[],
+    count = target.length
+  ): void {
+    for (let i = count - 1; i >= 0; i--) {
       target[i] = this.$restore$(container, -1, true);
     }
   }
@@ -694,7 +698,12 @@ export class BinaryStateReader implements StateCursor {
   private $fill$(container: DeserializeContainer, target: unknown, typeId: TypeIds): void {
     this.$pos$--; // ArrayEnd
     const values: unknown[] = Array(this.$openArray$());
-    this.$restoreItems$(container, values);
+    let count = values.length;
+    if (count && count - 1 === ownerItemIndex(typeId)) {
+      const isOwnerSerialized = this.$next$() === ItemKind.Root;
+      values[--count] = isOwnerSerialized ? this.$id$ : -1;
+    }
+    this.$restoreItems$(container, values, count);
     const resume = this.$pos$;
     inflateRestored(container, target, typeId, values);
     this.$seek$(resume);

@@ -2,7 +2,7 @@ import type { VNodeRefId } from '../../client/vnode-utils';
 import { Brand, hasBrand } from '../utils/brand';
 import { parseRootDeltas, splitQrlText } from '../qrl/capture-deltas';
 import type { DeserializeContainer } from '../types';
-import { Constants, TypeIds } from './constants';
+import { Constants, ownerItemIndex, TypeIds } from './constants';
 import { beginRootRestore, endRootRestore, getRootScan, noteRoot, pageStates } from './page-state';
 
 export const enum ItemKind {
@@ -35,61 +35,8 @@ export type RootScan = {
   $hosts$: unknown[];
 };
 
-export const SKIPPED_ITEMS = {
-  [TypeIds.Plain]: [],
-  [TypeIds.RootRef]: [],
-  [TypeIds.ForwardRef]: [],
-  [TypeIds.Constant]: [],
-  [TypeIds.Array]: [],
-  [TypeIds.Object]: [],
-  [TypeIds.URL]: [],
-  [TypeIds.Date]: [],
-  [TypeIds.Regex]: [],
-  [TypeIds.QRL]: [],
-  [TypeIds.VNode]: [],
-  [TypeIds.RefVNode]: [],
-  [TypeIds.BigInt]: [],
-  [TypeIds.URLSearchParams]: [],
-  [TypeIds.ForwardRefs]: null,
-  [TypeIds.TemporalDuration]: [],
-  [TypeIds.TemporalInstant]: [],
-  [TypeIds.TemporalPlainDate]: [],
-  [TypeIds.TemporalPlainDateTime]: [],
-  [TypeIds.TemporalPlainMonthDay]: [],
-  [TypeIds.TemporalPlainTime]: [],
-  [TypeIds.TemporalPlainYearMonth]: [],
-  [TypeIds.TemporalZonedDateTime]: [],
-  [TypeIds.Error]: [],
-  [TypeIds.Promise]: [],
-  [TypeIds.Set]: [],
-  [TypeIds.Map]: [],
-  [TypeIds.Uint8Array]: [],
-  // [qrl, flags, index, host]
-  [TypeIds.Task]: [1, 2, 3],
-  [TypeIds.Component]: null,
-  [TypeIds.Signal]: [],
-  // [func, args, flags, host, ...effects]
-  [TypeIds.WrappedSignal]: [0, 2, 3],
-  // [qrl, effects, value, owner]
-  [TypeIds.ComputedSignal]: [3],
-  // [qrl, effects, loadingEffects, errorEffects, error, flags, value, concurrency, timeout, owner]
-  [TypeIds.AsyncSignal]: [4, 5, 7, 8, 9],
-  [TypeIds.SerializerSignal]: [3],
-  // [target, flags, effects, ...innerStores]
-  [TypeIds.Store]: [1],
-  [TypeIds.FormData]: [],
-  // [type, key, varProps, constProps, children, toSort]
-  [TypeIds.JSXNode]: [0, 1, 5],
-  // [owner, varProps, constProps, effects, omitChildren]
-  [TypeIds.PropsProxy]: [0, 4],
-  [TypeIds.SubscriptionData]: [],
-  // [consumer, property, data]: `scanRoot` reads the consumer
-  [TypeIds.EffectSubscription]: [2],
-  [TypeIds.SubscriptionPatch]: [],
-  [TypeIds.SubscriptionDataConstTrue]: [],
-  [TypeIds.SubscriptionDataConstFalse]: [],
-  [TypeIds.EffectSubscriptionNoData]: [],
-} satisfies Record<TypeIds, readonly number[] | null>;
+const skippedItemIndex = (type: TypeIds): number =>
+  type === TypeIds.Component ? 0 : ownerItemIndex(type);
 
 const walkItem = (cursor: StateCursor, scan: RootScan, kind: ItemKind): void => {
   if (kind === ItemKind.Root) {
@@ -106,17 +53,11 @@ const walkItem = (cursor: StateCursor, scan: RootScan, kind: ItemKind): void => 
 };
 
 const walkTyped = (cursor: StateCursor, scan: RootScan, type: TypeIds, count: number): void => {
-  const skipped: readonly number[] | null = SKIPPED_ITEMS[type];
+  const skipped = skippedItemIndex(type);
   const isEffect = type === TypeIds.EffectSubscription || type === TypeIds.EffectSubscriptionNoData;
-  if (skipped && !skipped.length && !isEffect) {
-    for (let i = count; i > 0; i--) {
-      walkItem(cursor, scan, cursor.$next$());
-    }
-    return;
-  }
   let isComponent = false;
   for (let i = count - 1; i >= 0; i--) {
-    if (!skipped || skipped.includes(i)) {
+    if (i === skipped) {
       cursor.$skipItem$();
       continue;
     }

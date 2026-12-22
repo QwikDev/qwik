@@ -172,6 +172,18 @@ const PLAIN_DATA_TYPES = /*#__PURE__*/ new Set<TypeIds>([
 
 export const isPlainDataType = (typeId: TypeIds): boolean => PLAIN_DATA_TYPES.has(typeId);
 
+export const ownerItemIndex = (typeId: TypeIds): number => {
+  switch (typeId) {
+    case TypeIds.ComputedSignal:
+    case TypeIds.SerializerSignal:
+      return 3;
+    case TypeIds.AsyncSignal:
+      return 9;
+    default:
+      return -1;
+  }
+};
+
 // Used for dumpState, make sure they are in sync with TypeIds
 export const _typeIdNames = [
   'Plain',

@@ -510,7 +510,7 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   };
 
   $peekObjectById$(id: number): unknown {
-    return peekRestoredRoot(this.$rawStateData$, id);
+    return peekRestoredRoot(this.$stateData$, id);
   }
 
   $getForwardRef$(id: number): number | string | undefined {

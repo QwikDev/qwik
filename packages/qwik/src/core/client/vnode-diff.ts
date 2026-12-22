@@ -447,6 +447,7 @@ function diff(
             }
             if (!hasUnwrappedSignal) {
               const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+              clearChildSignal(diffContext, vHost);
               descend(
                 diffContext,
                 resolveSignalAndDescend(diffContext, () =>
@@ -462,10 +463,9 @@ function diff(
             }
           } else if (isPromise(diffContext.$jsxValue$)) {
             expectVirtual(diffContext, VirtualType.Awaited, null);
-            diffContext.$asyncQueue$.push(
-              diffContext.$jsxValue$,
-              diffContext.$vNewNode$ || diffContext.$vCurrent$
-            );
+            const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+            clearChildSignal(diffContext, vHost);
+            diffContext.$asyncQueue$.push(diffContext.$jsxValue$, vHost);
           }
         } else if (diffContext.$jsxValue$ === (SkipRender as JSXChildren)) {
           // do nothing, we are skipping this node
@@ -480,6 +480,14 @@ function diff(
     }
   } finally {
     diffContext.$isCreationMode$ = previousCreationMode;
+  }
+}
+
+/** The previous signal child would otherwise keep overwriting its replacement. */
+function clearChildSignal(diffContext: DiffContext, vHost: VNode) {
+  const effect = vHost[_EFFECT_BACK_REF]?.get(EffectProperty.VNODE);
+  if (effect) {
+    clearEffectSubscription(diffContext.$container$, effect);
   }
 }
 
@@ -1986,12 +1994,11 @@ function areArgumentsEqual(oldArgs: any[] | undefined, newArgs: any[] | undefine
   return true;
 }
 
-function containsWrappedSignal(data: unknown[], signal: Signal<any>): boolean {
+function containsWrappedSignal(data: Set<unknown>, signal: Signal<any>): boolean {
   if (!(signal instanceof WrappedSignalImpl)) {
     return false;
   }
-  for (let i = 0; i < data.length; i++) {
-    const item = data[i];
+  for (const item of data) {
     if (item instanceof WrappedSignalImpl && areWrappedSignalsEqual(item, signal)) {
       return true;
     }

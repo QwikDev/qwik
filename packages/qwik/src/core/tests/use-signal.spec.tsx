@@ -372,6 +372,112 @@ describe.each([
 
       (globalThis as any).signal = undefined;
     });
+
+    it('should not add subscribers when the component rerenders', async () => {
+      (globalThis as any).signal = undefined;
+
+      const Child = component$(({ x }: { x: SignalType<number> }) => {
+        const own = useSignal(0);
+        const n = own.value;
+        return (
+          <button id="own" title={'t' + x.value} onClick$={() => own.value++}>
+            {n} {x.value + 1}
+          </button>
+        );
+      });
+      const Parent = component$(() => {
+        const x = useSignal(0);
+        return (
+          <>
+            <button
+              id="x"
+              onClick$={() => {
+                (globalThis as any).signal = x;
+                x.value++;
+              }}
+            ></button>
+            <Child x={x} />
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug });
+      const button = document.querySelector('#own')!;
+
+      await trigger(document.body, '#x', 'click');
+      // the attribute and the text
+      expect((globalThis as any).signal.$effects$).toHaveLength(2);
+
+      for (let i = 0; i < 3; i++) {
+        await trigger(document.body, '#own', 'click');
+        expect((globalThis as any).signal.$effects$).toHaveLength(2);
+      }
+
+      await trigger(document.body, '#x', 'click');
+      expect(button.textContent).toBe('3 3');
+      expect(button.getAttribute('title')).toBe('t2');
+
+      (globalThis as any).signal = undefined;
+    });
+
+    it('should not update text from a signal it no longer reads', async () => {
+      const Cmp = component$(() => {
+        const a = useSignal(0);
+        const b = useSignal(100);
+        const useA = useSignal(true);
+        const current = useA.value ? a : b;
+        return (
+          <>
+            <button id="switch" onClick$={() => (useA.value = !useA.value)}></button>
+            <button id="a" onClick$={() => a.value++}></button>
+            <p>{current.value}</p>
+            <pre>{current.value + 1}</pre>
+          </>
+        );
+      });
+
+      const { document } = await render(<Cmp />, { debug });
+      const text = () => [
+        document.querySelector('p')!.textContent,
+        document.querySelector('pre')!.textContent,
+      ];
+
+      await trigger(document.body, '#switch', 'click');
+      expect(text()).toEqual(['100', '101']);
+
+      await trigger(document.body, '#a', 'click');
+      expect(text()).toEqual(['100', '101']);
+
+      await trigger(document.body, '#switch', 'click');
+      expect(text()).toEqual(['1', '2']);
+    });
+
+    it('should not overwrite a promise with the signal it replaced', async () => {
+      const Cmp = component$(() => {
+        const a = useSignal(0);
+        const showSignal = useSignal(true);
+        const child = showSignal.value ? a : Promise.resolve('resolved');
+        return (
+          <>
+            <button id="switch" onClick$={() => (showSignal.value = !showSignal.value)}></button>
+            <button id="a" onClick$={() => a.value++}></button>
+            <p>{child}</p>
+          </>
+        );
+      });
+
+      const { document } = await render(<Cmp />, { debug });
+      const p = document.querySelector('p')!;
+
+      await trigger(document.body, '#switch', 'click');
+      expect(p.textContent).toBe('resolved');
+
+      await trigger(document.body, '#a', 'click');
+      expect(p.textContent).toBe('resolved');
+
+      await trigger(document.body, '#switch', 'click');
+      expect(p.textContent).toBe('1');
+    });
   });
 
   describe('derived', () => {

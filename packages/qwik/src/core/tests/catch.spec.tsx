@@ -975,6 +975,34 @@ describe('Catch + fallback$', () => {
         expect(inOrder.html).not.toContain('qO(');
       });
 
+      it('a Catch around Pending leaves no unresolved placeholders when nothing throws', async () => {
+        const Ready = component$<{ id: string }>((props) => {
+          const pending = delay(1).then(() => (
+            <span id={props.id}>ready</span>
+          )) as Promise<JSXOutput>;
+          return <>{pending}</>;
+        });
+        const { html, document } = await streamAndResume(
+          <main>
+            {[1, 2, 3].map((n) => (
+              <Catch fallback$={fb(`fb-${n}`)}>
+                <Pending fallback$={() => <span>loading</span>}>
+                  <Ready id={`ready-${n}`} />
+                </Pending>
+              </Catch>
+            ))}
+          </main>,
+          OOOS
+        );
+
+        expect(html).toContain('qO(');
+        for (let i = 0; i < 3; i++) {
+          const n = i + 1;
+          expect(document.querySelector(`#ready-${n}`)?.textContent).toBe('ready');
+        }
+        expect(document.querySelectorAll('template[q\\:r]')).toHaveLength(0);
+      });
+
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {
         const { document } = await streamAndResume(
           <main>

@@ -108,13 +108,16 @@ export const installOutOfOrderExecutor = (doc: Document) => {
       return null;
     }
     const revealHost = getResultParent(scope, boundaryId);
-    const placeholder = revealHost ? getPlaceholderTemplate(revealHost, boundaryId) : null;
-    const parent = placeholder ? placeholder.parentNode : null;
-    if (!placeholder || !revealHost || !parent) {
+    if (!revealHost) {
       return null;
     }
-    parent.insertBefore(resolved.content, placeholder);
-    placeholder.remove();
+    const placeholder = getPlaceholderTemplate(revealHost, boundaryId);
+    if (placeholder) {
+      placeholder.parentNode!.insertBefore(resolved.content, placeholder);
+      placeholder.remove();
+    } else {
+      revealHost.appendChild(resolved.content);
+    }
     resolved.remove();
     return [revealHost, revealHost.previousElementSibling] as OutOfOrderEntry;
   };

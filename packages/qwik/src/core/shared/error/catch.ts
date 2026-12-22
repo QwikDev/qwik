@@ -13,7 +13,6 @@ import {
   QErrorFallbackHost,
   QFallbackSlot,
   QSlot,
-  QPendingResolved,
   QPendingResultParent,
 } from '../utils/markers';
 import { qTest } from '../utils/qdev';
@@ -270,7 +269,6 @@ const SSRErrorFallbackRenderer = /*#__PURE__*/ createInternalServerComponent<
       );
     };
     store.$emitFallback$ = noSerialize(streamFallback);
-    ssr.write(`<template ${QPendingResolved}="${boundaryId}"></template>`);
     if (store.error !== undefined) {
       return streamFallback(store.error);
     }

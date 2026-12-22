@@ -30,6 +30,7 @@ import {
   Slot,
   useTask$,
   useSignal,
+  useStyles$,
   useStylesScoped$,
   useStore,
   Fragment as Signal,
@@ -100,6 +101,8 @@ const ssrRenderPendingStream = (
 
 const loading = '<div style="display:contents"><span>Loading...</span></div>';
 const OOOS_SCOPED_STYLE = `.ooos-scoped { color: red; }`;
+const OOOS_RED_STYLE = '.x{color:red}';
+const OOOS_BLUE_STYLE = '.x{color:blue}';
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -919,6 +922,56 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
 
     expect(shellHtml).toContain('Shared style');
     expect(shellHtml).toMatch(/<style q:style="[^"]+"/);
+  });
+
+  it('should apply a global style once when sibling segments share it', async () => {
+    const Red = component$(() => {
+      useStyles$(OOOS_RED_STYLE);
+      return <p class="x">Red</p>;
+    });
+    const Blue = component$(() => {
+      useStyles$(OOOS_BLUE_STYLE);
+      return <p class="x">Blue</p>;
+    });
+    const resolvers: (() => void)[] = [];
+    const deferred = (content: JSXOutput) =>
+      new Promise<JSXOutput>((resolve) => resolvers.push(() => resolve(content)));
+    const first = deferred(<Red />);
+    const second = deferred(<Blue />);
+    const third = deferred(<Red />);
+    const First = component$(() => <>{first}</>);
+    const Second = component$(() => <>{second}</>);
+    const Third = component$(() => <>{third}</>);
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(
+      <main>
+        <Pending>
+          <First />
+        </Pending>
+        <Pending>
+          <Second />
+        </Pending>
+        <Pending>
+          <Third />
+        </Pending>
+      </main>,
+      chunks
+    );
+    await delay(10);
+    for (let i = 0; i < resolvers.length; i++) {
+      resolvers[i]();
+      await delay(10);
+    }
+    const { document } = await renderPromise;
+
+    const styles = Array.from(document.querySelectorAll('style')).map((style) => style.textContent);
+    expect(styles.filter(Boolean)).toEqual([OOOS_RED_STYLE, OOOS_BLUE_STYLE]);
+    expect(Array.from(document.querySelectorAll('p.x')).map((p) => p.textContent)).toEqual([
+      'Red',
+      'Blue',
+      'Red',
+    ]);
   });
 
   it('should emit the out-of-order executor only once for multiple segments', async () => {

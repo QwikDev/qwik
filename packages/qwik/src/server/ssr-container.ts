@@ -1165,8 +1165,21 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     this.openElement('style', null, {
       [QStyle]: styleId,
     });
-    this.write(content);
+    this.writeStyleContent(styleId, content);
     this.closeElement();
+  }
+
+  protected writeStyleContent(_styleId: string, content: string): void {
+    this.write(content);
+  }
+
+  /** Returns false when the page already has this style. */
+  $claimStyle$(styleId: string): boolean {
+    if (this.styleIds.has(styleId)) {
+      return false;
+    }
+    this.styleIds.add(styleId);
+    return true;
   }
 
   $deferRootPlaceholder$(scriptNode: JSXNodeInternal<string>): boolean {
@@ -2236,6 +2249,11 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     this.subscriptionPatchRecords.length = 0;
   }
 
+  protected override writeStyleContent(styleId: string, content: string): void {
+    this.size += content.length;
+    (this.writer as StringBufferSegmentWriter).writeStyle(styleId, content);
+  }
+
   override $includesSegment$(ownerId: number | undefined): boolean {
     return ownerId === undefined || ownerId === Number(this.vnodeSegment);
   }
@@ -2352,7 +2370,9 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
         this.$outOfOrderState$ = OutOfOrderSegmentState.EarlyFinalized;
       }
       return {
-        html: renderSSRChunks(segment.htmlChunks, rootIdMap),
+        html: renderSSRChunks(segment.htmlChunks, rootIdMap, (styleId) =>
+          rootContainer.$claimStyle$(styleId)
+        ),
         scripts: segment.writer.toString(rootIdMap),
       };
     } finally {

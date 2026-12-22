@@ -273,6 +273,8 @@ const OWNED_SIGNALS: Record<string, () => { readonly value: unknown }> = {
   'a serializer signal': () => useSerializer$({ ...passThrough, initial: 1 }),
 };
 
+const unseen = () => (globalThis as any).unseen as { readonly value: number };
+
 let qErrors: unknown[] = [];
 let consoleError: ReturnType<typeof vi.spyOn>;
 
@@ -1228,5 +1230,78 @@ describe('state the browser made or changed', () => {
 
       expect(log()).toEqual(['render', 'render', 'click', 10]);
     });
+  });
+});
+
+describe('the error logged in development when a run starts twice', () => {
+  beforeEach(() => {
+    const code = heldQrl('s_unseen', () => 10);
+    vi.stubGlobal('unseen', createComputedQrl(code.qrl));
+    setTimeout(code.release, 20);
+  });
+
+  it('names a handler and the computed it read: a click on save reading a computed only window holds logs that save ran twice', async () => {
+    const App = component$(() => {
+      const isSaved = useSignal(false);
+      const save = $(() => {
+        log().push('save');
+        log().push(unseen().value);
+        isSaved.value = true;
+      });
+      return <button onClick$={save}>save</button>;
+    });
+    const { document } = await ssrRenderToDom(<App />);
+
+    await trigger(document.body, 'button', 'click');
+
+    expect(log()).toEqual(['save', 'save', 10]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0][0]).toMatch(/save\S* ran twice: it read s_unseen/);
+  });
+
+  it('names a task and the computed it read: a task on query reading a computed only window holds logs that the task ran twice', async () => {
+    const App = component$(() => {
+      const query = useSignal('');
+      useTask$(({ track }) => {
+        if (track(query)) {
+          log().push('task');
+          log().push(unseen().value);
+        }
+      });
+      return <button onClick$={() => (query.value = 'shoes')}>search</button>;
+    });
+    const { document } = await ssrRenderToDom(<App />);
+
+    await trigger(document.body, 'button', 'click');
+    await delay(30);
+
+    expect(log()).toEqual(['task', 'task', 10]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0][0]).toMatch(/useTask\S* ran twice: it read s_unseen/);
+  });
+
+  it('says nothing about a promise the app throws: a handler that throws its own promise runs twice and logs no error', async () => {
+    const App = component$(() => {
+      const session = useSignal('');
+      return (
+        <button
+          onClick$={() => {
+            log().push('save');
+            if (!session.value) {
+              throw delay(5).then(() => (session.value = 'open'));
+            }
+          }}
+        >
+          save
+        </button>
+      );
+    });
+    const { document } = await ssrRenderToDom(<App />);
+
+    await trigger(document.body, 'button', 'click');
+    await delay(10);
+
+    expect(log()).toEqual(['save', 'save']);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });

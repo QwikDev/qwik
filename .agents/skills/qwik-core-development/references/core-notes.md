@@ -346,6 +346,8 @@ A handler, a task and a component's diff run only once the logic they can reach 
   before the read, or a second run doesn't show.
 - To prove a click runs once, click a second button while the first click still waits: a lone click
   also waits for what its own restore starts, so it passes with the search broken.
+- In development, `shared/qrl/double-run.ts` logs an error when a handler or a task starts again
+  because a computed's code was missing. Treat that error as a bug in the search or the restore path.
 
 ## Focused Verification
 

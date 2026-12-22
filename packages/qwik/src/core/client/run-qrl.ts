@@ -9,7 +9,7 @@ import {
 import { assertQrl, isSyncQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
 import { ITERATION_ITEM_MULTI, ITERATION_ITEM_SINGLE } from '../shared/utils/markers';
-import { retryOnPromise } from '../shared/utils/promises';
+import { retryOnPromise, safeCall } from '../shared/utils/promises';
 import type { ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { invokeApply, newInvokeContextFromDOM, type InvokeContext } from '../use/use-core';
@@ -17,6 +17,7 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
+import { logDoubleRun } from '../shared/qrl/double-run';
 import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 import { collectComputedLoads } from '../shared/serdes/loading-holder';
 import { startFromValues } from '../shared/qrl/reachable-code';
@@ -89,11 +90,23 @@ export function runEventHandlerQRL(
       dispatchQrlImportError(element, err);
     }
   };
+  let thrown: unknown;
   const run = () =>
     retryOnPromise(
       () => {
         // Check if the host element was deleted while waiting for the promise to resolve
         if (!(hostElement.flags & VNodeFlags.Deleted)) {
+          if (isDev) {
+            logDoubleRun(thrown, handler);
+            return safeCall(
+              () => invokeApply(ctx, realHandler, [event, element]),
+              (result) => result,
+              (error) => {
+                thrown = error;
+                throw error;
+              }
+            );
+          }
           return invokeApply(ctx, realHandler, [event, element]);
         }
       },

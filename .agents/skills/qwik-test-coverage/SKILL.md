@@ -31,10 +31,9 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 
 ### While writing the tests
 
-6. **Build one small fixture per GIVEN,** or per first WHEN where there is none, in a folder of its
-   own, with only what its tests name: the same paths, titles, labels and layouts. Don't add a piece
-   to it for the tests of another one. If it has to differ from the names, rename the tests in the
-   same change.
+6. **Build one small fixture per top GIVEN,** in a folder of its own, with what its tests name and
+   nothing else: the same paths, titles, labels and layouts. A nested GIVEN adds its piece to that
+   fixture. If the fixture has to differ from the names, rename the tests in the same change.
 7. **Write each body to do what its title says,** and see it fail before the fix.
 8. **Check each title against its body:** every step it names happens, and every quoted label is
    in a locator.
@@ -45,15 +44,16 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 
 - **GIVEN** says what is already there: the nouns (the routes, the user, the data, the server), and
   what each one is or always does:
-  ``GIVEN `/settings/`, whose `onGet` redirects guests to `/login/` ``.
-  - **One reason per GIVEN.** Every test below needs all of it, so the reader sees at a glance why it
-    is there. A piece that only some of them need goes in a GIVEN of its own with those tests, next
-    to this one or nested in it.
-  - **Leave out what a WHEN already says.** ``WHEN the user navigates from `/A/` to `/B/` `` shows two
-    routes: only one with something special needs a GIVEN, such as
-    ``GIVEN `/B/`, with a blocking `routeLoader$` ``. A piece the user acts on goes in the WHEN that
-    uses it: ``WHEN the user submits a `<Form>` on `/A/` ``.
-  - **When it needs several items, say how many, and separate them with semicolons**, each followed
+  ``GIVEN two routes: `/settings/`, whose `onGet` redirects guests to `/login/`; `/login/` ``.
+  - **Leave nothing out.** A GIVEN names every route, plain ones too, and every piece that a WHEN or
+    a THEN below it names or depends on: a layout, a `<Form>`, a `routeLoader$`, an option that
+    changes the outcome. Write ``GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$` ``, not
+    ``GIVEN `/B/`, with a blocking `routeLoader$` ``: a reader must be able to build the fixture from
+    the titles alone.
+  - **Keep it small by splitting it.** Every test below a GIVEN needs all of it. What only some of
+    them need goes in a nested GIVEN, after the tests that do without it: ``GIVEN a third route, `/C/` ``,
+    ``GIVEN a `<Form>` on `/A/` ``.
+  - **When it has several items, say how many, and separate them with semicolons**, each followed
     by what belongs to it:
     ``GIVEN two routes: `/A/`, with a blocking `routeLoader$`; `/B/`, with a streamed one``. In
     ``GIVEN `/A/` and `/B/`, a route with a streamed `routeLoader$` ``, the reader can't tell whether
@@ -68,8 +68,8 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
   order they happen: ``THEN the URL returns to `/A/`, the action runs there, and `/B/` never renders``.
-- A GIVEN never follows a WHEN. What only a later WHEN needs goes on its noun:
-  ``WHEN the user navigates to `/D/`, which `usePreventNavigate$` blocks``.
+- A GIVEN never follows a WHEN. What only a later WHEN needs still goes in a GIVEN above the first
+  one: ``GIVEN a third route, `/C/` WHEN the user navigates from `/A/` to `/B/`, then to `/C/` ``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
   says "and". A lowercase "and" inside a part is plain prose.
 - A test title holds the whole chain when no `describe` shares a part of it:
@@ -92,8 +92,7 @@ wording a single title:
    the next. The same part gets the same letter in every test.
 2. **Merge equal starts.** Tests whose paths begin with the same event share one `describe` for it.
    Two blocks that open with the same event under one GIVEN are one block. The same event may sit
-   under two GIVENs, each with the tests that need it: never widen a GIVEN, or its fixture, to merge
-   them.
+   under two GIVENs, each with the tests that need it: never widen a GIVEN to merge them.
 3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
    event is in, the second event, or how a request answers. Name that axis in a word or two. If you
    can't, or if two things differ, regroup or add a level.
@@ -111,18 +110,19 @@ The grid of a navigation to `/B/`, and the tree it gives:
 
 |                                            | its `index.tsx` bundle is in-flight | its components' bundles are in-flight |
 | ------------------------------------------ | ----------------------------------- | ------------------------------------- |
-| the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                    |
 | the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                         |
+| the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                    |
 
 ```
-describe("WHEN the user navigates from `/A/` to `/B/`")
-  + THEN `/B/` renders
-  describe("WHEN its `index.tsx` bundle is in-flight")
-    + WHEN the user navigates to `/C/` THEN only `/C/` renders
-    + WHEN the user presses the browser's Back button THEN `/A/` stays
-  describe("WHEN its components' bundles are in-flight")
-    + WHEN the user navigates to `/C/` THEN only `/C/` renders
-    + WHEN the user presses the browser's Back button THEN `/A/` renders
+describe("GIVEN two routes: `/A/`; `/B/`")
+  describe("WHEN the user navigates from `/A/` to `/B/`")
+    + THEN `/B/` renders
+    + WHEN its `index.tsx` bundle is in-flight, and the user presses the browser's Back button THEN `/A/` stays
+    + WHEN its components' bundles are in-flight, and the user presses the browser's Back button THEN `/A/` renders
+  describe("GIVEN a third route, `/C/`")
+    describe("WHEN the user navigates from `/A/` to `/B/`")
+      + WHEN its `index.tsx` bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN its components' bundles are in-flight, and the user navigates to `/C/` THEN only `/C/` renders
 ```
 
 Within that tree:
@@ -136,7 +136,8 @@ Within that tree:
   its own. A test that no kind affects stays outside them and runs once.
 - **Siblings exclude each other:** `GIVEN its first item is disabled` and
   `GIVEN no item is disabled`; ``WHEN the `q-route.json` request is aborted`` and
-  ``WHEN the `q-route.json` request answers``. Kind blocks are the one exception.
+  ``WHEN the `q-route.json` request answers``. Kind blocks are an exception, and so are nested GIVENs
+  that each add a piece.
 - **A `describe` holds two or more tests.**
 - **The code follows the tree:** the setup a `describe` names lives in it, as a helper, a
   `beforeEach` or a `test.use`. When the code's setup suggests another grouping, change the setup.
@@ -160,7 +161,7 @@ the `qwik-maintenance` skill says.
   - **A letter**: the thing is only another route, loader or component. If the reader has to ask why
     it has its name, it needs a letter.
   - When a single property matters, put it in words on the letter:
-    ``GIVEN `/B/`, with a blocking `routeLoader$` ``.
+    `` `/B/`, with a blocking `routeLoader$` ``.
 - **Pointers**: a pointer is a capital letter wherever it shows: a short name, a path, a label or a
   value. Write `/A/`, `'Page B'` and `layout A`, not `/a/`, `'Page b'` or `layout a`,
   and build the fixture with the same names. When the routes also differ by layout, add a number, and
@@ -180,7 +181,7 @@ the `qwik-maintenance` skill says.
   ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: ``the bundles of `/order/7/` ``.
 - **Layouts**: when an outcome depends on them, the GIVEN says which layout the routes share:
-  ``GIVEN a layout with a `routeLoader$`, which `/A/` and `/B/` share``.
+  ``GIVEN a layout with a `routeLoader$`, shared by two routes: `/A/`; `/B/` ``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
@@ -262,7 +263,8 @@ On the planned tree:
 
 - Each joined path reads as one sentence: GIVEN, then WHEN, then THEN. It names everything it
   points at: no "that request" that only a sibling explains.
-- Every test under a GIVEN needs every piece in it.
+- Every route and piece that a WHEN or a THEN names is in a GIVEN above it, and every test under a
+  GIVEN needs all of it.
 - Siblings whose first three words match: nest the shared part, unless they exclude each other.
 - Every `describe` passes the Grouping rules: no two blocks under one GIVEN open with the same event,
   and each level has one axis.
@@ -286,21 +288,19 @@ Once the bodies exist:
 
 ```ts
 test.describe('SPA', () => {
-  test.describe('GIVEN `/B/`, with a blocking `routeLoader$`', () => {
+  test.describe('GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$`', () => {
     test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
       test('THEN `/B/` renders in 1 round trip', async ({ page }) => {});
       test.describe('WHEN its `q-loader` request is in-flight', () => {
-        test.describe('WHEN the user navigates to `/C/`', () => {
-          test('THEN only `/C/` renders', async ({ page }) => {});
-          test('WHEN the user navigates to `/D/` before `/C/` renders THEN only `/D/` renders', async ({
-            page,
-          }) => {});
-        });
+        test('THEN the URL is `/B/`, and `/A/` stays on screen', async ({ page }) => {});
         test("WHEN the user presses the browser's Back button THEN `/A/` stays", async ({
           page,
         }) => {});
       });
     });
+    test('GIVEN a third route, `/C/` WHEN the user navigates from `/A/` to `/B/`, then to `/C/` before `/B/` renders THEN only `/C/` renders', async ({
+      page,
+    }) => {});
   });
 });
 ```

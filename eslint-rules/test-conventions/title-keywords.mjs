@@ -14,8 +14,7 @@ export const titleKeywordsRule = {
     },
     messages: {
       start: 'Start this title with GIVEN, WHEN or THEN, like the describe blocks around it.',
-      givenAfterWhen:
-        "A GIVEN can't come after a WHEN or a THEN: move the state up into a GIVEN describe, or onto a noun.",
+      givenAfterWhen: "A GIVEN can't come after a WHEN or a THEN: move it above the first WHEN.",
       thenAfterThen:
         'Two THENs in a row: join the outcomes with "and", or put the WHEN that leads to the second one between them.',
       thenInDescribe: 'THEN goes in the test title, not in a describe.',

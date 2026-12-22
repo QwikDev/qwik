@@ -93,6 +93,70 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
+  test('GIVEN a nested GIVEN THEN its tests join the grid of the block above it', () => {
+    const tree = `
+cart.e2e.ts
+describe("GIVEN a cart with a \`<Form>\`")
+  describe("WHEN the user submits the \`<Form>\`")
+    describe("WHEN its request is in-flight")
+      + WHEN the user submits again THEN one request goes out
+    describe("WHEN its request has answered")
+      + WHEN the user submits again THEN two requests go out
+  describe("GIVEN a counter in the cart")
+    describe("WHEN the user submits the \`<Form>\`")
+      + ×2 WHEN its request <is in-flight | has answered> WHEN the user clicks the counter THEN it goes up`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | its request is in-flight | its request has answered |
+| --- | --- | --- |
+| the user submits again | one request goes out | two requests go out |
+| the user clicks the counter | it goes up | it goes up |
+`.trim()
+    );
+  });
+
+  test('GIVEN a title that joins several steps THEN each step gets its own place in the grid', () => {
+    const tree = `
+cart.e2e.ts
+describe("GIVEN a cart with a \`<Form>\`")
+  describe("WHEN the user submits the \`<Form>\`")
+    + WHEN its request is in-flight, and the user clicks 'Cancel' THEN the cart stays
+    + WHEN its request has answered, and the user clicks 'Cancel' THEN \`/A/\` renders
+  + WHEN the user submits the \`<Form>\`, its request is in-flight, and the user signs out THEN \`/login/\` renders
+describe("GIVEN an empty cart")
+  describe("WHEN the user opens the menu")
+    + WHEN the user clicks 'Cancel' THEN the menu closes
+    + WHEN the user signs out THEN the menu closes
+  + WHEN the user opens the menu, then navigates to \`/B/\` THEN \`/B/\` renders
+  describe("WHEN the user presses \`Tab\`")
+    + WHEN the user clicks 'Cancel' THEN the cart stays
+    + THEN the menu opens
+  + WHEN the user presses \`Tab\`, then navigates to \`/B/\` THEN \`/B/\` renders`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | its request is in-flight | its request has answered |
+| --- | --- | --- |
+| the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
+| the user signs out | \`/login/\` renders |  |
+
+\`cart.e2e.ts\` › GIVEN an empty cart
+
+|  | the user opens the menu | the user presses \`Tab\` |
+| --- | --- | --- |
+| nothing else |  | the menu opens |
+| the user clicks 'Cancel' | the menu closes | the cart stays |
+| the user signs out | the menu closes |  |
+| the user navigates to \`/B/\` | \`/B/\` renders | \`/B/\` renders |
+`.trim()
+    );
+  });
+
   test('GIVEN moments that share no action THEN it prints no grid', () => {
     const tree = `
 cart.e2e.ts

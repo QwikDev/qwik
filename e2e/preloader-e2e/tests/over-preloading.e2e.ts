@@ -44,7 +44,7 @@ const holdsCoreBindHandler = (file: string) =>
   );
 
 const NEEDS_THE_BRANCH_AHEAD =
-  'on main, a render chunk asked at the highest priority brings every chunk its code can make, both sides of each condition included';
+  'on main, a render chunk asked as a prioritized preload brings every chunk its code can make, both sides of each condition included';
 
 const componentChunksFetchedAtPageLoad = async (page: Page, fixture: Fixture) => {
   const requests: string[] = [];

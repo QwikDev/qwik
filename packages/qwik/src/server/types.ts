@@ -39,7 +39,7 @@ export interface PreloaderOptions {
    * resource downloads. Furthermore, if a bundle suddenly becomes more likely, it will have to wait
    * longer to be preloaded.
    *
-   * Highest priority bundles (what a running QRL needs, with its static imports) will always be
+   * Prioritized bundles (what a running QRL needs, with its static imports) will always be
    * preloaded immediately, no limit.
    *
    * `0` stops the preloader from starting speculative preloads in the browser. An interaction that

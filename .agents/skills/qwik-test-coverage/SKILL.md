@@ -21,9 +21,9 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 1. **List the flows.** Write down the UX flows and the DX/AX flows the change touches.
    Walk the list under Categories and mark each one N/A or list its tests.
 2. **Pick each test's level** (see Levels).
-3. **Settle the fixture's words.** From the flows, decide each route's path and title, each `<Link>`
-   and button label, and which layouts the routes share, in the form under Words. Reuse an existing
-   fixture only when its names already say the same.
+3. **Settle the words.** From the flows, decide each route's path and title, each `<Link>` and
+   button label, and which layouts the routes share, in the form under Words. Ignore the existing
+   fixtures: a fixture is made for its tests, never the tests for a fixture.
 4. **Group the tests** (see Grouping): the paths, the axes, the grid, then the tree. Only then word
    the titles in GIVEN / WHEN / THEN (see Titles), and run the Checks that need no body.
 5. **Check for duplicates.** Two tests with the same GIVEN, WHEN and THEN are one test, even on
@@ -31,8 +31,10 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 
 ### While writing the tests
 
-6. **Build the fixture to match the names:** the same paths, titles, labels and layouts. If the
-   fixture has to differ, rename the tests in the same change.
+6. **Build one small fixture per GIVEN,** or per first WHEN where there is none, in a folder of its
+   own, with only what its tests name: the same paths, titles, labels and layouts. Don't add a piece
+   to it for the tests of another one. If it has to differ from the names, rename the tests in the
+   same change.
 7. **Write each body to do what its title says,** and see it fail before the fix.
 8. **Check each title against its body:** every step it names happens, and every quoted label is
    in a locator.
@@ -43,16 +45,19 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 
 - **GIVEN** says what is already there: the nouns (the routes, the user, the data, the server), and
   what each one is or always does:
-  ``GIVEN `/settings/`, whose `onGet` redirects guests to `/login/` ``. Name every piece the tests below
-  need. A GIVEN that only groups others, such as ``GIVEN routes whose `onGet` redirects``, leaves the
-  pieces to its children.
-  - **Say how many there are, and separate the items with semicolons**: one item per route, layout or
-    user, followed by what belongs to it. Write
-    ``GIVEN two routes: `/A/`, with no `routeLoader$`; `/B/`, with a streamed one``. In
+  ``GIVEN `/settings/`, whose `onGet` redirects guests to `/login/` ``.
+  - **One reason per GIVEN.** Every test below needs all of it, so the reader sees at a glance why it
+    is there. A piece that only some of them need goes in a GIVEN of its own with those tests, next
+    to this one or nested in it.
+  - **Leave out what a WHEN already says.** ``WHEN the user navigates from `/A/` to `/B/` `` shows two
+    routes: only one with something special needs a GIVEN, such as
+    ``GIVEN `/B/`, with a blocking `routeLoader$` ``. A piece the user acts on goes in the WHEN that
+    uses it: ``WHEN the user submits a `<Form>` on `/A/` ``.
+  - **When it needs several items, say how many, and separate them with semicolons**, each followed
+    by what belongs to it:
+    ``GIVEN two routes: `/A/`, with a blocking `routeLoader$`; `/B/`, with a streamed one``. In
     ``GIVEN `/A/` and `/B/`, a route with a streamed `routeLoader$` ``, the reader can't tell whether
     that is two routes or three.
-  - **List only what an outcome below depends on.** If the reader would ask why a piece is there, say
-    what it's for or leave it out.
 - **WHEN** says who does what. Start with who or what acts, then the verb: the user, the server, a
   request, a code call (`nav()` runs). WHENs nest in time order.
 - **A state goes by where it comes from.** One that is already there is a GIVEN:
@@ -63,8 +68,8 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
   order they happen: ``THEN the URL returns to `/A/`, the action runs there, and `/B/` never renders``.
-- A GIVEN never follows a WHEN. What matters only later still goes in the GIVEN above, or on the noun:
-  ``WHEN the user hovers the `<Link>` to `/B/`, which sets no `cacheControl()` ``.
+- A GIVEN never follows a WHEN. What only a later WHEN needs goes on its noun:
+  ``WHEN the user navigates to `/D/`, which `usePreventNavigate$` blocks``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
   says "and". A lowercase "and" inside a part is plain prose.
 - A test title holds the whole chain when no `describe` shares a part of it:
@@ -86,10 +91,9 @@ wording a single title:
    Name each route by its part in that path: `/A/` is the start, `/B/` the first destination, `/C/`
    the next. The same part gets the same letter in every test.
 2. **Merge equal starts.** Tests whose paths begin with the same event share one `describe` for it.
-   Two blocks that open with the same event under one GIVEN are one block. Write one GIVEN per
-   context, with its events below. Keep two GIVENs only when the outcome depends on the difference:
-   the same event may then sit under both. Otherwise widen one, and build one fixture for it:
-   ``GIVEN three routes: `/A/`; `/B/`, with a streamed `routeLoader$`; `/C/` ``.
+   Two blocks that open with the same event under one GIVEN are one block. The same event may sit
+   under two GIVENs, each with the tests that need it: never widen a GIVEN, or its fixture, to merge
+   them.
 3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
    event is in, the second event, or how a request answers. Name that axis in a word or two. If you
    can't, or if two things differ, regroup or add a level.
@@ -111,15 +115,14 @@ The grid of a navigation to `/B/`, and the tree it gives:
 | the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                         |
 
 ```
-describe("GIVEN three routes: `/A/`; `/B/`, with components in bundles of their own; `/C/`")
-  describe("WHEN the user navigates from `/A/` to `/B/`")
-    + THEN `/B/` renders
-    describe("WHEN its `index.tsx` bundle is in-flight")
-      + WHEN the user navigates to `/C/` THEN only `/C/` renders
-      + WHEN the user presses the browser's Back button THEN `/A/` stays
-    describe("WHEN its components' bundles are in-flight")
-      + WHEN the user navigates to `/C/` THEN only `/C/` renders
-      + WHEN the user presses the browser's Back button THEN `/A/` renders
+describe("WHEN the user navigates from `/A/` to `/B/`")
+  + THEN `/B/` renders
+  describe("WHEN its `index.tsx` bundle is in-flight")
+    + WHEN the user navigates to `/C/` THEN only `/C/` renders
+    + WHEN the user presses the browser's Back button THEN `/A/` stays
+  describe("WHEN its components' bundles are in-flight")
+    + WHEN the user navigates to `/C/` THEN only `/C/` renders
+    + WHEN the user presses the browser's Back button THEN `/A/` renders
 ```
 
 Within that tree:
@@ -176,8 +179,8 @@ the `qwik-maintenance` skill says.
 - **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
   ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: ``the bundles of `/order/7/` ``.
-- **Layouts**: when an outcome depends on them, the top GIVEN says which layout the routes share:
-  ``GIVEN a layout with a `routeLoader$`; under it, two routes: `/A/`; `/B/` ``.
+- **Layouts**: when an outcome depends on them, the GIVEN says which layout the routes share:
+  ``GIVEN a layout with a `routeLoader$`, which `/A/` and `/B/` share``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
@@ -259,6 +262,7 @@ On the planned tree:
 
 - Each joined path reads as one sentence: GIVEN, then WHEN, then THEN. It names everything it
   points at: no "that request" that only a sibling explains.
+- Every test under a GIVEN needs every piece in it.
 - Siblings whose first three words match: nest the shared part, unless they exclude each other.
 - Every `describe` passes the Grouping rules: no two blocks under one GIVEN open with the same event,
   and each level has one axis.
@@ -282,7 +286,7 @@ Once the bodies exist:
 
 ```ts
 test.describe('SPA', () => {
-  test.describe('GIVEN four routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`; `/D/`', () => {
+  test.describe('GIVEN `/B/`, with a blocking `routeLoader$`', () => {
     test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
       test('THEN `/B/` renders in 1 round trip', async ({ page }) => {});
       test.describe('WHEN its `q-loader` request is in-flight', () => {

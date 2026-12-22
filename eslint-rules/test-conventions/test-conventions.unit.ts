@@ -2,7 +2,6 @@ import { RuleTester } from 'eslint';
 import { describe, it } from 'vitest';
 import { testTagsRule } from './tags.mjs';
 import { titleKeywordsRule } from './title-keywords.mjs';
-import { titleSiblingsRule } from './title-siblings.mjs';
 import { titleWordsRule } from './title-words.mjs';
 
 RuleTester.describe = describe;
@@ -159,51 +158,6 @@ ruleTester.run('title-words', titleWordsRule, {
           data: { word: 'hydration', instead: 'resume: Qwik resumes, it does not hydrate' },
         },
       ],
-    },
-  ],
-});
-
-ruleTester.run('title-siblings', titleSiblingsRule, {
-  valid: [
-    {
-      name: 'GIVEN siblings whose first three words differ THEN it passes',
-      code: `
-        test('WHEN a pen is added THEN the cart holds one item', () => {});
-        test('WHEN a lamp is added THEN the cart holds one item', () => {});`,
-    },
-    {
-      name: 'GIVEN alike titles in different `describe`s THEN it passes',
-      code: `
-        describe('GIVEN an empty cart', () => {
-          test("WHEN 'Pay' is clicked THEN nothing happens", () => {});
-        });
-        describe('GIVEN a full cart', () => {
-          test("WHEN 'Pay' is clicked THEN the order shows", () => {});
-        });`,
-    },
-    {
-      name: 'GIVEN siblings that start alike but have no keyword THEN it passes',
-      code: `
-        test('adds a pen to the cart', () => {});
-        test('adds a pen to the order', () => {});`,
-    },
-  ],
-  invalid: [
-    {
-      name: 'GIVEN two tests that start alike THEN it reports the second',
-      code: `
-        test("WHEN 'Product' is clicked THEN Home stays", () => {});
-        test("WHEN 'Product' is clicked twice THEN the product shows", () => {});`,
-      errors: [{ messageId: 'sharedStart', data: { start: "WHEN 'Product' is clicked" } }],
-    },
-    {
-      name: 'GIVEN a `describe` and a test that start alike THEN it reports the second',
-      code: `
-        describe("WHEN 'Save' is clicked", () => {
-          test("THEN 'Saved' shows", () => {});
-        });
-        test("WHEN 'Save' is clicked twice THEN the action runs once", () => {});`,
-      errors: [{ messageId: 'sharedStart', data: { start: "WHEN 'Save' is clicked" } }],
     },
   ],
 });

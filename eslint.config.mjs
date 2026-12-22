@@ -121,7 +121,6 @@ export default tseslint.config(
     rules: {
       'qwik-tests/title-keywords': 'error',
       'qwik-tests/title-words': 'error',
-      'qwik-tests/title-siblings': 'warn',
     },
   },
   {

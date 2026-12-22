@@ -47,7 +47,7 @@ import {
   resolvers,
   toRootId,
 } from './allocate';
-import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, TypeIds } from './constants';
+import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, ownerItemIndex, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
 import { collectComputedLoads, loadingHolder } from './loading-holder';
@@ -187,12 +187,9 @@ function* inflateIterator(
   }
   const serializedPayload =
     __EXPERIMENTAL__.pendingBoundary && container.$streamingObjectRefs$ ? data : undefined;
-  if (
-    typeId === TypeIds.ComputedSignal ||
-    typeId === TypeIds.AsyncSignal ||
-    typeId === TypeIds.SerializerSignal
-  ) {
-    keepOwnerSeqAsRootId(container, typeId, data as unknown[]);
+  const ownerItem = ownerItemIndex(typeId);
+  if (ownerItem >= 0) {
+    keepOwnerSeqAsRootId(container, ownerItem, data as unknown[]);
   }
   // Restore the complex data, special case for Array
   if (typeId !== TypeIds.Array && Array.isArray(data)) {
@@ -632,10 +629,10 @@ export function inflateWrappedSignalValue(signal: WrappedSignalImpl<unknown>) {
  */
 function keepOwnerSeqAsRootId(
   container: DeserializeContainer,
-  typeId: TypeIds,
+  ownerItem: number,
   data: unknown[]
 ): void {
-  const ownerAt = (typeId === TypeIds.AsyncSignal ? 9 : 3) * 2;
+  const ownerAt = ownerItem * 2;
   if (data.length <= ownerAt) {
     return;
   }

@@ -28,7 +28,8 @@ import { useSequentialScope } from './use-sequential-scope';
 import { cleanupAsyncDestroyable } from './utils/destroyable';
 import { cleanupFn, trackFn } from './utils/tracker';
 import { Brand, brandClass, hasBrand } from '../shared/utils/brand';
-import { isBrowser } from '@qwik.dev/core/build';
+import { isBrowser, isDev } from '@qwik.dev/core/build';
+import { logDoubleRun } from '../shared/qrl/double-run';
 import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /** @internal */
@@ -264,6 +265,7 @@ const runTaskNow = (task: Task, container: Container, host: HostElement): ValueO
             if (isCurrent() && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
+              isDev && !isServerPlatform() && logDoubleRun(err, task.$qrl$);
               return runTaskNow(task, container, host);
             }
           }, handleRunError);

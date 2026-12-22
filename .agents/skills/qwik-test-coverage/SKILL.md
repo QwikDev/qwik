@@ -26,11 +26,11 @@ refactor pass of their own now and then.
 Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path. A top
 `describe` may instead name a kind (`SPA`, `MPA`, `SPA + MPA`) or the function under test.
 
-- **GIVEN** names what is already there: the routes, the user, the data, the server. It says what
-  its tests need, and a nested GIVEN adds what only some of them need:
-  ``GIVEN a layout with two components, shared by two routes with one component each: `/A/`; `/B/` ``,
-  then ``GIVEN a third route with one component, `/C/` ``. Say how many there are, and separate
-  several items with semicolons.
+- **GIVEN** names what is already there: the routes, the user, the data, the server. It mentions
+  everything the tests below it use, in concrete words, and a nested GIVEN adds what only some of
+  them use: ``GIVEN two routes: `/A/`, with a counter; `/B/`, with a `<Form>` ``, then
+  ``GIVEN a third route, `/C/` ``. Say how many there are, and separate several items with
+  semicolons.
 - **WHEN** says who does what, or the state a user's action leads to:
   ``WHEN the user navigates from `/A/` to `/B/` ``, then
   ``WHEN its `q-route.json` request is in-flight``.
@@ -61,20 +61,20 @@ The tree must show, on its own, what the feature does, which cases are covered a
 
 The grid of a navigation to `/B/`, and the tree it gives:
 
-|                                            | its `index.tsx` bundle is in-flight | its component's bundle is in-flight |
+|                                            | its `q-loader` request is in-flight | its component's bundle is in-flight |
 | ------------------------------------------ | ----------------------------------- | ----------------------------------- |
 | the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                       |
 | the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                  |
 
 ```
-describe("GIVEN two routes with one component each: `/A/`; `/B/`")
+describe("GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$`")
   describe("WHEN the user navigates from `/A/` to `/B/`")
     + THEN `/B/` renders
-    + WHEN its `index.tsx` bundle is in-flight, and the user presses the browser's Back button THEN `/A/` stays
+    + WHEN its `q-loader` request is in-flight, and the user presses the browser's Back button THEN `/A/` stays
     + WHEN its component's bundle is in-flight, and the user presses the browser's Back button THEN `/A/` renders
-  describe("GIVEN a third route with one component, `/C/`")
+  describe("GIVEN a third route, `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
-      + WHEN its `index.tsx` bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN its `q-loader` request is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
       + WHEN its component's bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
 ```
 

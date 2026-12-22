@@ -717,13 +717,17 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         DEBUG && log('Promise resolved', value);
         // we leave error as-is until result
 
-        // Note that these assignments run setters
-        this.untrackedError = undefined;
+        // Note that these assignments run setters. Write the value before
+        // clearing the error: clearing the error schedules its subscribers
+        // synchronously, and a subscriber reading `.value` while the old
+        // value is still NEEDS_COMPUTATION would throw NOT_READY, unwinding
+        // into the catch below before the value is written.
         /**
          * Use SignalImpl.value instead of this.value to persist invalid state, so that invalidation
          * during computation recomputes
          */
         super.value = value;
+        this.untrackedError = undefined;
       }
     } catch (err) {
       running.$computationSettled$ = true;

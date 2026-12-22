@@ -36,12 +36,23 @@ export function getQwikPrefetchWorkerScript(opts: { debug?: boolean } = {}) {
 }
 
 /**
+ * Scope an executor body in an IIFE. The executors are inlined as classic scripts, and `var`
+ * declarations hoist past a bare `if` block onto `window`; once minified, two executors can declare
+ * the same short name for different constants (e.g. `t` for the out-of-order template selector and
+ * for the backpatch data selector), corrupting each other. An IIFE keeps every executor's locals
+ * private; `qO`/`qErr` still publish through `globalThis`.
+ */
+const wrapExecutor = (script: string) => `(function(){${script}\n})();`;
+
+/**
  * Provides the `backpatch-executor.js` executor script as a string.
  *
  * @public
  */
 export function getQwikBackpatchExecutorScript(opts: { debug?: boolean } = {}) {
-  return opts.debug ? QWIK_BACKPATCH_EXECUTOR_DEBUG : QWIK_BACKPATCH_EXECUTOR_MINIFIED;
+  return wrapExecutor(
+    opts.debug ? QWIK_BACKPATCH_EXECUTOR_DEBUG : QWIK_BACKPATCH_EXECUTOR_MINIFIED
+  );
 }
 
 export function getQwikOutOfOrderExecutorScript(opts: { debug?: boolean } = {}) {
@@ -54,10 +65,10 @@ export function getQwikOutOfOrderExecutorScript(opts: { debug?: boolean } = {}) 
   // OOOS uses classic scripts so qO() can run synchronously in stream order. Wrap the
   // whole executor so multiple streamed containers can include it without redeclaring
   // top-level consts; the first installed executor services every container.
-  return `if(!globalThis.qO||globalThis.qO.d!==document){${script}\n}`;
+  return `if(!globalThis.qO||globalThis.qO.d!==document){${wrapExecutor(script)}\n}`;
 }
 
 export function getQwikErrorSwapExecutorScript(opts: { debug?: boolean } = {}) {
   const script = opts.debug ? QWIK_ERROR_SWAP_EXECUTOR_DEBUG : QWIK_ERROR_SWAP_EXECUTOR_MINIFIED;
-  return `if(!globalThis.qErr||globalThis.qErr.d!==document){${script}\n}`;
+  return `if(!globalThis.qErr||globalThis.qErr.d!==document){${wrapExecutor(script)}\n}`;
 }

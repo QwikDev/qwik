@@ -312,8 +312,12 @@ A handler, a task and a component's diff run only once the logic they can reach 
 - The search and the waits read QRL text through `splitQrlText` (`shared/qrl/capture-deltas.ts`).
   The restore path in `serdes/allocate.ts` still parses it by itself.
 - The search (`shared/qrl/reachable-code.ts`) reads the page's state through `StateCursor`
-  (`shared/serdes/state-scan.ts`) and never restores anything. A new serialized type or payload item
-  needs its `SKIPPED_ITEMS` entry; a new state form only needs a cursor. Before a DOM update it
+  (`shared/serdes/state-scan.ts`) and never restores anything. It follows every payload item except
+  a component's render function and a signal's owner (`ownerItemIndex`), so a new type or item needs
+  no entry there. A new type needs its row in `READS_BY_TYPE` (`tests/code-before-run.spec.tsx`),
+  or the type check fails; leave the row empty only when an app can't read a value held by that
+  type. A new state form needs a cursor, and must keep a signal's owner as a root id when it restores
+  the signal, or a click waits for every computed of that component. Before a DOM update it
   lists logic only: the update can't read the render functions of the components subscribed to what
   it finds, and looking them up on every render makes a list's re-render cost its length squared.
 - The search stops at state whose code is loaded (`$loaded$` on the page state), so a warm run
@@ -340,6 +344,8 @@ A handler, a task and a component's diff run only once the logic they can reach 
   handler runner loads early in core's import cycle.
 - Spec tests that need code to arrive late use `tests/held-code.ts`; a handler must log a marker
   before the read, or a second run doesn't show.
+- To prove a click runs once, click a second button while the first click still waits: a lone click
+  also waits for what its own restore starts, so it passes with the search broken.
 
 ## Focused Verification
 

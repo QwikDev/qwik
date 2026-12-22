@@ -17,12 +17,14 @@ import {
   type QRL,
   type ReadonlySignal,
 } from '@qwik.dev/core';
+import { _fnSignal, _jsxSorted } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { holdCodeOf } from './held-code';
 import { VNodeFlags } from '../client/types';
 import { qrl } from '../shared/qrl/qrl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay } from '../shared/utils/promises';
+import { TypeIds } from '../shared/serdes/constants';
 import { computedsMadeBy, getPageState } from '../shared/serdes/page-state';
 
 const log = () => (globalThis as any).log as unknown[];
@@ -57,7 +59,213 @@ const clickAsQwikLoader = (button: Element) => {
   return handler.apply(captures, [new Event('click'), button]) as Promise<unknown> | undefined;
 };
 
+type HeldRead = [
+  what: string,
+  hold: (total: ReadonlySignal<number>) => unknown,
+  read: (held: any) => unknown,
+];
+
+const Item = component$((_props: { total?: unknown }) => <p>item</p>);
+
 const passThrough = { deserialize: (data: any) => data, serialize: (data: any) => data };
+
+const READS_BY_TYPE = {
+  [TypeIds.Plain]: [],
+  [TypeIds.RootRef]: [],
+  [TypeIds.ForwardRef]: [],
+  [TypeIds.Constant]: [],
+  [TypeIds.Array]: [['a computed in an array', (total) => [total], (held) => held[0].value]],
+  [TypeIds.Object]: [
+    ['a computed in an object', (total) => ({ total }), (held) => held.total.value],
+  ],
+  [TypeIds.URL]: [],
+  [TypeIds.Date]: [],
+  [TypeIds.Regex]: [],
+  [TypeIds.QRL]: [
+    ['a computed a QRL captures', (computed) => $(() => computed.value), (held) => held()],
+  ],
+  [TypeIds.VNode]: [],
+  [TypeIds.RefVNode]: [],
+  [TypeIds.BigInt]: [],
+  [TypeIds.URLSearchParams]: [],
+  [TypeIds.ForwardRefs]: [],
+  [TypeIds.TemporalDuration]: [],
+  [TypeIds.TemporalInstant]: [],
+  [TypeIds.TemporalPlainDate]: [],
+  [TypeIds.TemporalPlainDateTime]: [],
+  [TypeIds.TemporalPlainMonthDay]: [],
+  [TypeIds.TemporalPlainTime]: [],
+  [TypeIds.TemporalPlainYearMonth]: [],
+  [TypeIds.TemporalZonedDateTime]: [],
+  [TypeIds.Error]: [
+    [
+      'a computed on an error',
+      (total) => Object.assign(new Error('failed'), { total }),
+      (held) => held.total.value,
+    ],
+  ],
+  [TypeIds.Promise]: [
+    [
+      'a computed a promise resolves to',
+      (total) => Promise.resolve({ total }),
+      async (held) => (await held).total.value,
+    ],
+  ],
+  [TypeIds.Set]: [
+    ['a computed in a Set', (total) => new Set([total]), (held) => [...held][0].value],
+  ],
+  [TypeIds.Map]: [
+    [
+      'a computed in a Map',
+      (total) => new Map([['total', total]]),
+      (held) => held.get('total').value,
+    ],
+  ],
+  [TypeIds.Uint8Array]: [],
+  [TypeIds.Task]: [],
+  [TypeIds.Component]: [],
+  [TypeIds.Signal]: [
+    ['a computed in a signal', (total) => useSignal({ total }), (held) => held.value.total.value],
+  ],
+  [TypeIds.WrappedSignal]: [
+    [
+      'a computed through a wrapped signal',
+      (total) => _fnSignal((p0: typeof total) => p0.value, [total], 'p0.value'),
+      (held) => held.value,
+    ],
+  ],
+  [TypeIds.ComputedSignal]: [
+    [
+      'a computed another computed made',
+      () => {
+        const maker = useComputed$(() => {
+          const total = createComputed$(() => 2);
+          return { made: total };
+        });
+        void maker.value;
+        return maker;
+      },
+      (held) => held.value.made.value,
+    ],
+  ],
+  [TypeIds.AsyncSignal]: [
+    [
+      'a computed an async signal made',
+      () => {
+        const maker = useComputed$(async () => {
+          const total = createComputed$(() => 2);
+          return { made: total };
+        });
+        void maker.value;
+        return maker;
+      },
+      (held) => held.value.made.value,
+    ],
+  ],
+  [TypeIds.SerializerSignal]: [
+    [
+      'a serializer signal',
+      () => {
+        const total = useSerializer$({ ...passThrough, initial: 2 });
+        return total;
+      },
+      (held) => held.value,
+    ],
+    [
+      'a computed in the data of a serializer signal',
+      () => {
+        const maker = useSerializer$(() => {
+          const total = createComputed$(() => 2);
+          return { ...passThrough, initial: { made: total } };
+        });
+        void maker.value;
+        return maker;
+      },
+      (held) => held.value.made.value,
+    ],
+  ],
+  [TypeIds.Store]: [
+    ['a computed in a store', (total) => useStore({ total }), (held) => held.total.value],
+    [
+      'a computed deep in a store',
+      (total) => useStore({ row: { total } }),
+      (held) => held.row.total.value,
+    ],
+  ],
+  [TypeIds.FormData]: [],
+  [TypeIds.JSXNode]: [
+    [
+      'a computed in the const props of a JSX node',
+      (total) => _jsxSorted(Item, null, { total }, null, 0, null),
+      (held) => held.props.total.value,
+    ],
+    [
+      'a computed in the var props of a JSX node',
+      (total) => _jsxSorted(Item, { total }, null, null, 0, null),
+      (held) => held.props.total.value,
+    ],
+    [
+      'a computed in the children of a JSX node',
+      (total) => <p>{total}</p>,
+      (held) => held.children.value,
+    ],
+  ],
+  [TypeIds.PropsProxy]: [
+    [
+      'a computed in const props',
+      (total) => _jsxSorted(Item, null, { total }, null, 0, null).props,
+      (held) => held.total.value,
+    ],
+    [
+      'a computed in var props',
+      (total) => _jsxSorted(Item, { total }, null, null, 0, null).props,
+      (held) => held.total.value,
+    ],
+  ],
+  [TypeIds.SubscriptionData]: [],
+  [TypeIds.EffectSubscription]: [],
+  [TypeIds.SubscriptionPatch]: [],
+  [TypeIds.SubscriptionDataConstTrue]: [],
+  [TypeIds.SubscriptionDataConstFalse]: [],
+  [TypeIds.EffectSubscriptionNoData]: [],
+} satisfies Record<TypeIds, HeldRead[]>;
+
+const HELD_READS: HeldRead[] = Object.values(READS_BY_TYPE).flat();
+
+const HeldContext = createContextId<{ held: unknown }>('held-by-type');
+
+const HeldReaders = component$((props: { read: number }) => {
+  const context = useContext(HeldContext);
+  return (
+    <>
+      <button
+        id="a"
+        onClick$={async () => {
+          log().push('a');
+          log().push(await HELD_READS[props.read][2](context.held));
+        }}
+      >
+        a
+      </button>
+      <button
+        id="b"
+        onClick$={async () => {
+          log().push('b');
+          log().push(await HELD_READS[props.read][2](context.held));
+        }}
+      >
+        b
+      </button>
+    </>
+  );
+});
+
+const HeldPage = component$((props: { read: number }) => {
+  const count = useSignal(1);
+  const total = useComputed$(() => count.value * 2);
+  useContextProvider(HeldContext, { held: HELD_READS[props.read][1](total) });
+  return <HeldReaders read={props.read} />;
+});
 
 const OWNED_SIGNALS: Record<string, () => { readonly value: unknown }> = {
   'a computed': () => useComputed$(() => 1),
@@ -466,6 +674,24 @@ describe('server-written state', () => {
 
       expect(logWhileThemeLoads).toEqual(['click', 4]);
     });
+
+    it.each(HELD_READS.map(([what], read) => [what, read] as const))(
+      'runs a click that reads %s once: clicks on a then b, made while its code loads, log once each',
+      async (_what, read) => {
+        const { document } = await ssrRenderToDom(<HeldPage read={read} />);
+        heldCode = holdCodeOf((symbol) => symbol.includes('total'));
+
+        const clicks = [
+          trigger(document.body, '#a', 'click'),
+          trigger(document.body, '#b', 'click'),
+        ];
+        await delay(5);
+        heldCode.release();
+        await Promise.all(clicks);
+
+        expect(log().sort()).toEqual([2, 2, 'a', 'b']);
+      }
+    );
 
     it.each(Object.keys(OWNED_SIGNALS))(
       'waits for nothing else the component holds: a click reading only %s logs at once while other, a computed of the same component, still loads',

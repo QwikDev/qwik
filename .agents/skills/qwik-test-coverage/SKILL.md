@@ -5,92 +5,59 @@ description: Use when planning, writing, naming, grouping or reviewing tests in 
 
 # Qwik Test Coverage
 
-Use this skill to decide what to test, at which level, and how to name and group the tests. The words
-come from `.agents/glossary/`. `AGENTS.md` keeps the test-first workflow, `qwik-plan` keeps the
-test-tree notation (`✓ + ~ -`), and `qwik-e2e` keeps how to run the e2e suites.
+Use this skill to decide what to test, at which level, and how to name and group the tests.
+`AGENTS.md` keeps the test-first workflow, `qwik-plan` keeps the test-tree notation (`✓ + ~ -`), and
+`qwik-e2e` keeps how to run the e2e suites.
 
 This skill is only about new tests. Take no name and no grouping from the existing ones: they get a
 refactor pass of their own now and then.
 
 ## Steps
 
-Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driven Development).
-
-### While planning
-
-1. **List the flows.** Write down the UX flows and the DX/AX flows the change touches.
-   Walk the list under Categories and mark each one N/A or list its tests.
+1. **List the flows** the change touches, for UX and for DX/AX (see Categories).
 2. **Pick each test's level** (see Levels).
-3. **Settle the words.** From the flows, decide each route's path and title, each `<Link>` and
-   button label, and which layouts the routes share, in the form under Words. Ignore the existing
-   fixtures: a fixture is made for its tests, never the tests for a fixture.
-4. **Group the tests** (see Grouping): the paths, the axes, the grid, then the tree. Only then word
-   the titles in GIVEN / WHEN / THEN (see Titles), and run the Checks that need no body.
-5. **Check for duplicates.** Two tests with the same GIVEN, WHEN and THEN are one test, even on
-   different fixtures: keep one. When an e2e test repeats a unit or spec test, keep the lower one.
-
-### While writing the tests
-
-6. **Build one small fixture per top GIVEN,** in a folder of its own, with what its tests name and
-   nothing else: the same paths, titles, labels and layouts. A nested GIVEN adds its piece to that
-   fixture. If the fixture has to differ from the names, rename the tests in the same change.
-7. **Write each body to do what its title says,** and see it fail before the fix.
-8. **Check each title against its body:** every step it names happens, and every quoted label is
-   in a locator.
+3. **Group the tests, then write their titles** (see Grouping and Titles), before any test body.
+4. **Make a small fixture for each top GIVEN,** with only what its tests need. A fixture is made for
+   its tests, never the tests for a fixture.
+5. **Write each body to do what its title says,** and see it fail before the fix.
 
 ## Titles
 
-Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path.
+Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path. A top
+`describe` may instead name a kind (`SPA`, `MPA`, `SPA + MPA`) or the function under test.
 
 - **GIVEN** names what is already there: the routes, the user, the data, the server. It says what
   its tests need, and a nested GIVEN adds what only some of them need:
   ``GIVEN a layout with two components, shared by two routes with one component each: `/A/`; `/B/` ``,
   then ``GIVEN a third route with one component, `/C/` ``. Say how many there are, and separate
   several items with semicolons.
-- **WHEN** says who does what. Start with who or what acts, then the verb: the user, the server, a
-  request, a code call (`nav()` runs). WHENs nest in time order.
-- **A state goes by where it comes from.** One that is already there is a GIVEN:
-  ``GIVEN `/sign-out/`, an endpoint``, not `WHEN the route is an endpoint`. One that a user's action or
-  flow leads to is a WHEN, nested under that action: ``WHEN the user navigates from `/A/` to `/B/` ``,
-  then ``WHEN its `q-route.json` request is in-flight``, not
-  ``GIVEN a navigation to `/B/` that is in-flight``.
-- **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
-  `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
-  order they happen: ``THEN the URL returns to `/A/`, the action runs there, and `/B/` never renders``.
-- There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
-  says "and". A lowercase "and" inside a part is plain prose.
-- A test title holds the whole chain when no `describe` shares a part of it:
-  `GIVEN … WHEN … THEN …`.
-- A second WHEN after a THEN is a second step: `THEN …; WHEN … THEN …`. In e2e tests keep it in one
-  test, with one `test.step` per pair. Elsewhere, split it into two tests.
-- The top `describe`s may name a kind (`SPA`), or the subject without a keyword, such as the function
-  in a unit file (`describe('fetchRouteData')`). Unit tests may leave out the WHEN when it is a plain
-  call of that function:
-  ``GIVEN the path `//evil.test/` on `https://site.test` THEN the request goes to `https://site.test//evil.test/q-route.json` ``.
+- **WHEN** says who does what, or the state a user's action leads to:
+  ``WHEN the user navigates from `/A/` to `/B/` ``, then
+  ``WHEN its `q-route.json` request is in-flight``.
+- **THEN** says what the reader sees or gets, in the present tense. A flow goes on with another WHEN
+  and THEN: ``THEN `/B/` renders; WHEN the user presses the browser's Back button THEN `/A/` renders``.
+- **Names** are capital letters, in the order they come up: `/A/`, then `/B/`. Use a concrete name
+  only when it explains itself (`/login/`), and a number when a real app would number the thing
+  (`/order/7/`). A route goes by its path, never "route A".
+- **Words** are the reader's, as `.agents/glossary/` picks them: what the user sees and the public
+  API in e2e tests, the code's own names in unit tests. Code names go in backticks, and on-screen
+  labels in single quotes.
+- **Details**: give those that change the outcome or that the reader can check, such as a status
+  code. Leave out the rest, such as which `<Link>` the user clicks.
 
 ## Grouping
 
 The tree must show, on its own, what the feature does, which cases are covered and which are missing.
-Group by behavior, never by fixture, helper or the order the tests were written in. Do it before
-wording a single title:
 
-1. **Write each test as a path:** the start state, each event in the order it happens, the outcome.
-   Name each route by its part in that path: `/A/` is the start, `/B/` the first destination, `/C/`
-   the next. The same part gets the same letter in every test.
-2. **Merge equal starts.** Tests under one GIVEN whose paths begin with the same event share one
-   `describe` for it.
-3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
-   event is in, the second event, or how a request answers. Name that axis in a word or two. If you
-   can't, or if two things differ, regroup or add a level.
-4. **Draw the grid:** what the user does, by when they do it. One row per action, one column per
-   moment, one test per cell. An empty cell is a gap: add the test, or say why it can't happen or
-   can't differ. Two tests in one cell are duplicates: keep one. The same action gets the same words
-   at every moment.
-5. **Critical path first.** Open with the flow the feature exists for: the most important part of its
-   code, and of the UX or DX/AX flow it serves. Then come its variants, then failures, then edge
-   cases. The stages of one event stay in the order they happen.
-6. **Read the `describe` lines alone.** Without the tests, they must read as an outline of the
-   feature. A reader who looks for a case must find one place for it, not two.
+- **Group by behavior,** never by fixture, helper or the order the tests were written in.
+- **One axis per level:** the children of a `describe` differ by one thing, such as when the user
+  acts, or how a request answers.
+- **Say shared context once,** as high as it holds. The file name says the subject
+  (`navigation.e2e.ts`), its top `describe` the kind (`SPA`), and nothing below repeats them.
+- **Critical path first,** then its variants, then failures, then edge cases.
+- **Draw the grid:** one row per action, one column per moment, one test per cell. An empty cell is a
+  gap: add the test, or say why it can't happen or can't differ. Two tests in one cell are
+  duplicates: keep one.
 
 The grid of a navigation to `/B/`, and the tree it gives:
 
@@ -111,90 +78,6 @@ describe("GIVEN two routes with one component each: `/A/`; `/B/`")
       + WHEN its component's bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
 ```
 
-Within that tree:
-
-- **Shared context goes as high as it holds.** What holds for every test of the file goes in a top
-  block, and nothing below repeats it, in the same words or implied: under `SPA`, a user navigates,
-  they don't start an SPA navigation. The file name says only the subject: `navigation.e2e.ts`,
-  whose top block is `SPA`, not `spa-navigation.e2e.ts`.
-- **Kinds get a block without GIVEN:** `SPA + MPA` for the tests both share, `SPA`, `MPA`. A shared
-  test runs once per kind, with the kind in its title, so share only what each kind could break on
-  its own. A test that no kind affects stays outside them and runs once.
-- **Siblings exclude each other:** `GIVEN its first item is disabled` and
-  `GIVEN no item is disabled`; ``WHEN the `q-route.json` request is aborted`` and
-  ``WHEN the `q-route.json` request answers``. Kind blocks are an exception, and so are nested GIVENs
-  that each add a piece.
-- **A `describe` holds two or more tests.**
-- **The code follows the tree:** the setup a `describe` names lives in it, as a helper, a
-  `beforeEach` or a `test.use`. When the code's setup suggests another grouping, change the setup.
-
-## Words
-
-Use the reader's words: e2e titles use what the user sees and Qwik's public API; unit titles use
-the code's own names. `.agents/glossary/` picks the word for each concept, and its `README.md` says
-how to look a word up and how to choose one: say `q-route.json`, not "route check"; "route", not
-"page"; `usePreventNavigate$`, not "guard".
-
-When the user or a review corrects a word in a title, update its glossary entry in the same turn, as
-the `qwik-maintenance` skill says.
-
-- **Routes**: always write a route as its path, with its slashes and in backticks: `/order/7/`, `/A/`,
-  `/Home/`, never "route A", "Home" or "the home route". URLs, search params and hashes go in
-  backticks too: `?sort=new`. Leave out the test app's base path (`/qwikrouter-test/…`).
-- **Concrete or abstract**: use a letter (see Pointers), unless a concrete name explains itself.
-  - **Concrete**: what the thing is or does drives the outcome, and its name says so: `/login/`,
-    `/settings/` (guests are redirected), `/sign-out/` (an endpoint), `/missing/` (no route).
-  - **A letter**: the thing is only another route, loader or component. If the reader has to ask why
-    it has its name, it needs a letter.
-  - When a single property matters, put it in words on the letter:
-    `` `/B/`, with a blocking `routeLoader$` ``.
-- **Pointers**: a pointer is a capital letter wherever it shows: a short name, a path, a label or a
-  value. Write `/A/`, `'Page B'` and `layout A`, not `/a/`, `'Page b'` or `layout a`,
-  and build the fixture with the same names. When the routes also differ by layout, add a number, and
-  say in the top GIVEN what each part stands for:
-  ``GIVEN two layouts: A, with `/A1/` and `/A2/`; B, with `/B1/` ``. Two URLs of one dynamic route keep
-  its shape: `/B/1/` and `/B/2/`, from `/B/[id]/`.
-- **Ids**: a name that stands for a record a real app would number, such as an order, an item or a
-  product, stays a number, as its URL would: `/order/7/`, `'Order 7'`. The number tells the reader
-  that the segment is a param of a dynamic route.
-- **Code names**: put every name the code defines in backticks, as the code writes it: API names
-  (`<Link>`, `routeLoader$`), functions and members (`nav()`, `isNavigating`), constants and
-  literals (`{ r: '/login/' }`, `search: []`), and attributes, headers, events and file names
-  (`data-navigating`, `Cache-Control: no-store`, `beforeunload`, `q-route.json`). In unit tests
-  that covers the ids and string values of the test's own objects. Labels, pointers that aren't
-  routes and status codes stay plain: ``WHEN the user hovers the `<Link>` to `/order/7/`, then clicks 'Save'``.
-- **Possessives**: write `its component's bundle`, not `the bundle of its component`, and
-  ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
-  "for" after a path: ``the bundles of `/order/7/` ``.
-- **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
-  `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
-  title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
-  description, such as 'To a page with a routeLoader$', name the route it opens. When a button exists
-  only for the test, such as 'Refresh shared', say what the click does instead:
-  ``WHEN the user refetches the layout's `routeLoader$` ``.
-- **Browser controls**: `the browser's Back button`, `the browser's Forward button`, without
-  quotes. Quotes mean a label on the page.
-- **Navigation**: write ``WHEN the user navigates to `/B/` ``.
-  Leave out which `<Link>` or label is clicked. Name the trigger only where the outcome depends on
-  it: a hover before the click, `nav()`, the browser's Back button, a `<Form>` submit.
-- **Avoid**: internal nicknames (`guard` for `usePreventNavigate$`, `settle`, `prepared page`,
-  `posts` for a submit), test constants and ids, issue numbers (git history leads from a test to
-  its PR and issue), and vague words (`works`, `handles`, `correctly`, `properly`). No hydration
-  words (the `qwik-docs` skill).
-- **Precision**: give the values the reader can check (a path, a label, a status, a header). Leave
-  out what they can't see (hashes, internal ids).
-
-## Loops
-
-- The varying part sits in a GIVEN or a WHEN and shows in the title:
-  `` WHEN the layout answers $body THEN it rejects with `InvalidLoaderResponse` ``.
-- Vitest: use `test.for` or `describe.for` with `$name` placeholders. A `$` followed by a letter, a
-  digit, `$` or `.` is read as a placeholder: `server$.x` prints as `serverundefined`.
-- Playwright: put the variant in the title. Playwright stops the run when two tests in a file share
-  a title path. Join the title's parts with `+`: in a template literal, each backtick of a code
-  name would need a backslash.
-- Cases that test different rules are separate tests, not one loop.
-
 ## Levels
 
 Test at the lowest level that can see the behavior, and put unit and spec tests next to the code
@@ -207,17 +90,11 @@ they test.
 | Vitest over HTTP or build output                       | SSR output, headers, SSG files, bundle contents                                  |
 | E2E (`*.e2e.ts`)                                       | real-browser behavior: navigation, history, network timing, chunk loading, focus |
 
-E2E tests cost the most. CI runs each `e2e/qwik-e2e` test in 6 setups: the TS optimizer on Ubuntu
-Chromium, Ubuntu Firefox, macOS WebKit and Windows Chromium, and the Rust optimizer on Ubuntu
-Chromium and Firefox.
+E2E tests cost the most: CI runs each `e2e/qwik-e2e` test in 6 setups. Keep them for the critical
+path of a flow, with one flow per test and its stages in `test.step`. Run a variant (SPA and MPA,
+JavaScript on and off) only where its outcome can differ.
 
-- Add an e2e test only for what a lower level can't see.
-- Checks that share a setup and a use case go in one test.
-- One UX flow per test, its stages in `test.step`.
-- Run a variant (MPA and SPA navigation, JavaScript on and off) only where its outcome can differ.
-- Edge cases of a flow go down to unit or spec tests; the e2e test keeps the critical path.
-
-What a change must cover, whatever the level:
+Whatever the level:
 
 - Serialization, resume, streaming or a loader protocol: test both the writer and the reader.
 - Compatibility behavior: test both the current API and the deprecated one it still accepts.
@@ -232,39 +109,23 @@ Walk this list for every feature, and mark each one N/A or list its tests.
 - DX: types, error and warning messages, dev server, build output and size, SSR and streaming,
   serialization.
 
-Tag each e2e test with the categories it covers, in Playwright's `tag` option:
-`test('WHEN … THEN …', { tag: ['@history', '@network'] }, …)`. The tags and what each one means
-are in `eslint-rules/test-conventions/tags.mjs`; lint rejects any other. `@cross-browser` marks a
-test whose outcome can depend on the browser engine or the OS. Unit and spec tests take no tags:
-Vitest throws on a tag its config doesn't declare.
-
-Type assertions (`expectTypeOf`) don't fail in `vitest run`, `tsc.check` or `build.core.dev`. Check
-them with `tsc -p packages/qwik/tsconfig.json --noEmit`, or the router's tsconfig.
+Tag each e2e test with the categories it covers, from `eslint-rules/test-conventions/tags.mjs`:
+`test('WHEN … THEN …', { tag: ['@history', '@network'] }, …)`.
 
 ## Checks
 
-On the planned tree:
-
-- Each joined path reads as one sentence: GIVEN, then WHEN, then THEN. It names everything it
-  points at: no "that request" that only a sibling explains.
-- Siblings whose first three words match: nest the shared part, unless they exclude each other.
-- Every `describe` passes the Grouping rules: no two blocks under one GIVEN open with the same event,
-  and each level has one axis.
-- Each empty cell of the grids has a reason. This prints a grid for every event with several moments
-  that share an action; `(+2)` counts the tests nested below a cell:
+- Read the tree again: each path reads as one sentence, and the `describe` lines alone read as an
+  outline of the feature.
+- Print its grids, and give each empty cell a test or a reason:
 
   ```bash
   node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md
   ```
 
-Once the bodies exist:
-
-- `pnpm lint.eslint` runs the rules in `eslint-rules/test-conventions/` on every title that starts
-  with GIVEN, WHEN or THEN. It fails on keywords out of order, a test with no THEN, and words to
-  avoid. It warns on siblings that start alike, since some of them exclude each other.
-- Print the tree the runner sees and read it again: `pnpm vitest list --no-static-parse <file>`,
-  or `pnpm playwright test --list --config <config> <file>`. Pipe either into `test-grid.mjs` for the
-  grids of the tests as they are.
+- Once the bodies exist, run `pnpm lint.eslint`, which checks every title that starts with GIVEN,
+  WHEN or THEN. Then print the tree the runner sees and read it again:
+  `pnpm vitest list --no-static-parse <file>`, or
+  `pnpm playwright test --list --config <config> <file>`. `test-grid.mjs` reads both.
 
 ## Example
 

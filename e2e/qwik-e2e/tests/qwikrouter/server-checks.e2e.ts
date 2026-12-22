@@ -779,6 +779,7 @@ test.describe('a non-blocking loader', () => {
     try {
       await page.locator('#server-checks-product-link').click();
       await expect(page.locator('#server-checks-recommendations-loading')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('q:route', /\/server-checks\/product$/);
       await page.locator('#server-checks-order-link').click();
       await expect(page.locator('#server-checks-error')).toBeVisible();
       await expect(page).toHaveURL(base + 'product/');
@@ -1399,10 +1400,20 @@ test.describe('the page that stays', () => {
     await expect(page).toHaveURL(base);
   });
 
+  test('requests a streamed loader from the destination on its first render', async ({ page }) => {
+    await openPage(page);
+    const request = page.waitForRequest(loaderRequests('server-checks-streamed'));
+    await page.getByRole('link', { name: 'Streamed page' }).click();
+    expect(new URL((await request).url()).pathname).toContain(base + 'streamed/q-loader-');
+    await expect(page.locator('#server-checks-streamed')).toHaveText('Streamed value');
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+  });
+
   test('keeps its forms working while a streamed loader is read outside <Pending>', async ({
     page,
   }) => {
     await openPage(page);
+    await ignoreAbort(page, 'q-loader-server-checks-streamed.');
     const { requested } = await holdRequest(page, loaderRequests('server-checks-streamed'));
     await page.getByRole('link', { name: 'Streamed page' }).click();
     const loader = await requested;
@@ -1413,12 +1424,17 @@ test.describe('the page that stays', () => {
         { timeout: 5000 }
       );
       await page.locator('#server-checks-save').click();
-      test.fail(true, 'The visible form stops submitting while the next page suspends.');
       expect(new URL((await posted).url()).pathname).toBe(base);
       await expect(page.locator('#server-checks-saved')).toHaveText('saved');
+      await expect(page).toHaveURL(base);
     } finally {
       await loader.continue();
     }
+    const response = await loader.request().response();
+    expect(await response?.finished()).toBeNull();
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+    await expect(page.locator('#server-checks-saved')).toHaveText('saved');
+    await expect(page).toHaveURL(base);
   });
 
   test('posts its forms to its own URL: with the check of /sign-in/ held, a form on the home page is posted to the home page and shows its result', async ({

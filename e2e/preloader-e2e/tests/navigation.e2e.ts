@@ -576,11 +576,8 @@ test.describe('layout that renders from the URL', () => {
     await expect(page).toHaveTitle('by url, page b');
   });
 
-  for (const [phase, target] of [
-    ['module', BY_URL_A],
-    ['render', BY_URL_B],
-  ] as const) {
-    test(`the shared form posts to ${target.path} while B waits for its ${phase}`, async ({
+  for (const phase of ['module', 'render'] as const) {
+    test(`the shared form posts to page A and stops the navigation while B waits for its ${phase}`, async ({
       page,
     }) => {
       const { gate, ongoing } = await holdPageB(page, phase);
@@ -596,19 +593,16 @@ test.describe('layout that renders from the URL', () => {
           request.method() === 'POST' && new URL(request.url()).searchParams.has('qaction')
       );
       await page.getByRole('button', { name: 'Save this page' }).click();
-      expect(new URL((await posted).url()).pathname).toBe(target.path);
-      if (phase === 'module') {
-        await expect(form).toHaveAttribute('data-completed-path', target.path);
-        await expectResult(page, BY_URL_A);
-        expect(pathOf(page)).toBe(target.path);
-      }
+      expect(new URL((await posted).url()).pathname).toBe(BY_URL_A.path);
+      await expect(form).toHaveAttribute('data-completed-path', BY_URL_A.path);
+      await expectResult(page, BY_URL_A);
+      expect(pathOf(page)).toBe(BY_URL_A.path);
 
       await releaseEverything(page, gate, ongoing);
-      await expectResult(page, target);
-      expect(pathOf(page)).toBe(target.path);
-      await expect(form).toHaveAttribute('data-completed-path', target.path);
-      await expect(page.getByTestId('saved-path')).toHaveText(target.path);
-      await expect(fixtureRoot(page, phase === 'module' ? BY_URL_B : BY_URL_A)).toBeHidden();
+      await expectResult(page, BY_URL_A);
+      expect(pathOf(page)).toBe(BY_URL_A.path);
+      await expect(page.getByTestId('saved-path')).toHaveText(BY_URL_A.path);
+      await expect(fixtureRoot(page, BY_URL_B)).toBeHidden();
     });
   }
 

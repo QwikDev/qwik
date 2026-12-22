@@ -53,12 +53,12 @@ import {
 import {
   _getContextContainer,
   _getDomContainer,
-  _hasStoreEffects,
+  _openView,
   _waitOn,
   _waitUntilRendered,
-  forceStoreEffects,
   unwrapStore,
   type _ComputedSignalInternal,
+  type _PendingView,
   type ClientContainer,
   type ValueOrPromise,
 } from '@qwik.dev/core/internal';
@@ -203,12 +203,15 @@ type Page = LoaderPage & {
   prevUrl?: URL;
   route?: LoadedRoute;
   response?: PageResponse;
+  historyIndex?: number;
 };
 
 type RouterState = {
+  /** The visible page. */
   current: Page;
+  /** Renders until it can replace the visible page, also when a newer navigation is pending. */
+  next?: { page: Page; nav: Navigation; view: _PendingView; closed: Promise<void> };
   loaderSignals: RouteLoaderState;
-  historyIndex?: number;
   pending?: Navigation;
   actionController?: AbortController;
   guard?: { controller: AbortController; preparation?: NavigationPreparation; popstate: boolean };
@@ -451,8 +454,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         current: Object.assign(resumeLoaderPage(routeLoaderCtx, url), {
           rewrittenTo: serverRewrite,
           response: serverResponse,
+          historyIndex: isBrowser
+            ? popstate
+              ? window._qRouterIndex
+              : getHistoryIndex()
+            : undefined,
         }),
-        historyIndex: isBrowser ? (popstate ? window._qRouterIndex : getHistoryIndex()) : undefined,
       };
       if (url.href !== routeLocation.url.href) {
         routeLocation.url = url;
@@ -460,11 +467,21 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     }
     const router = state.router;
 
+    /** The page that the address bar belongs to. */
+    const latestPage = () => router.next?.page ?? router.current;
+
+    /** How the address bar got an entry for a page that is not visible yet. */
+    const unseenEntry = (nav?: Navigation) =>
+      pendingTarget(nav)?.route.historyEntry ??
+      (router.next?.nav.target.route.historyEntry && 'replaced');
+
     const startNavigation: Navigate = async (path, opt) => {
       if ((path as unknown) === REFRESH_HEAD) {
         return updateHead();
       }
       if ((path as unknown) === RUN_PENDING_ACTION) {
+        // The form belongs to the visible page.
+        router.next?.view.cancel();
         const action = actionState.untrackedValue;
         return action && runAction(router.current, action);
       }
@@ -512,7 +529,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         active && active.phase !== 'preparing' && active.phase !== 'settling'
           ? active.target.route
           : undefined;
-      const current = router.current;
+      const current = latestPage();
       const lastDest = target?.dest ?? current.url;
       const dest =
         path === undefined
@@ -555,11 +572,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
 
       if (stay) {
         if (isBrowser && (!active || changed)) {
-          const entry = pendingTarget(active)?.route.historyEntry;
+          const entry = unseenEntry(active);
           if (type === 'link' && dest.href !== location.href) {
             history[entry ? 'replaceState' : 'pushState'](null, '', dest);
           }
-          (target ?? router).historyIndex = getHistoryIndex();
+          (target ?? current).historyIndex = getHistoryIndex();
           restoreScroll(type, dest, new URL(location.href), getScroller(), getScrollHistory());
           if (popstate) {
             window._qRouterScrollEnabled = true;
@@ -572,8 +589,13 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           }
           if (isSamePath(lastDest, current.url)) {
             current.url = dest;
-            routeLocation.url = dest;
-            updateHead();
+            const updateLocation = () => {
+              if (router.current === current) {
+                routeLocation.url = current.url;
+                updateHead();
+              }
+            };
+            router.next ? router.next.closed.then(updateLocation) : updateLocation();
           }
         }
 
@@ -621,10 +643,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
               }
               // The earlier navigation may have failed while Back waited.
               const route = pendingTarget(router.pending)?.route;
-              restoreHistory(
-                route?.dest ?? router.current.url,
-                route?.historyIndex ?? router.historyIndex
-              );
+              const page = latestPage();
+              restoreHistory(route?.dest ?? page.url, route?.historyIndex ?? page.historyIndex);
             }
             if (!prevents && !signal.aborted && !pending && !popstate) {
               throw guardError;
@@ -641,7 +661,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         if (!isSameOrigin(url, lastDest)) {
           if (isBrowser) {
-            if (replaceState || popstate || pendingTarget(router.pending)?.route.historyEntry) {
+            if (replaceState || popstate || unseenEntry(router.pending)) {
               location.replace(url.href);
             } else {
               location.href = url.href;
@@ -695,7 +715,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
 
     const preparePageNavigation = async (pending: Navigation) => {
       const { route, controller } = pending.target;
-      const prevUrl = routeLocation.url;
+      const prevUrl = router.current.url;
       const { type, dest, forceReload, replaceState } = route;
       const previous = router.pending;
       if (previous !== pending) {
@@ -710,7 +730,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         : undefined;
       if (isBrowser && previous !== pending && type === 'link' && !forceReload) {
         // WebKit needs the first history change during the user gesture.
-        const entry = pendingTarget(previous)?.route.historyEntry;
+        const entry = unseenEntry(previous);
         window._qRouterScrollEnabled = false;
         clearTimeout(window._qRouterScrollDebounce);
         saveScrollHistory(currentScrollState(getScroller()));
@@ -754,22 +774,28 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       if (router.guard && !router.guard.preparation) {
         cancelGuard();
       }
-      const dest = router.current.url;
-      if (route.type === 'popstate' || pending.phase === 'redirecting') {
+      const { url: dest, historyIndex } = latestPage();
+      if (
+        route.type === 'popstate' ||
+        pending.phase === 'redirecting' ||
+        pending.phase === 'settling'
+      ) {
         // A newer history traversal may have displaced the redirect.
-        restoreHistory(dest, router.historyIndex);
+        restoreHistory(dest, historyIndex);
       } else if (route.historyEntry && route.historyIndex === getHistoryIndex()) {
-        if (route.historyEntry === 'pushed') {
+        if (route.historyEntry === 'pushed' && historyIndex === undefined) {
           history.back();
         } else {
-          history.replaceState(null, '', dest);
+          // The entry of a page that never showed can lie in between.
+          restoreHistory(dest, historyIndex);
         }
       }
       window._qRouterScrollEnabled = true;
       routeLocation.error = error;
-      routeLocation.isNavigating = false;
       pendingTarget(pending)?.controller.abort();
-      router.pending = undefined;
+      // An earlier page can still be rendering.
+      router.pending = router.next?.nav;
+      routeLocation.isNavigating = !!router.pending;
       pending.resolvePrepared();
       pending.resolveFinished();
     };
@@ -799,8 +825,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         internalState.navCount++;
         internalState.currentTransition?.skipTransition();
         noAnswer(pending);
-        routeLocation.isNavigating = true;
       }
+      routeLocation.isNavigating = true;
       // Let the interrupted Back guard restore history.
       router.guard?.controller.abort();
       const navCount = internalState.navCount;
@@ -872,7 +898,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         route: navigation,
         controller: { signal },
       } = pending.target;
-      const prevUrl = routeLocation.url;
+      const prevUrl = router.current.url;
       let loadedRoute: LoadedRoute;
       const trackUrl = new URL(navigation.dest);
 
@@ -999,7 +1025,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const page = Object.assign(prepared.page, {
         route: loadedRoute,
         rewrittenTo,
-        prevUrl: isSamePath(trackUrl, prevUrl) ? routeLocation.prevUrl : prevUrl,
+        prevUrl: isSamePath(trackUrl, prevUrl) ? unwrapStore(routeLocation).prevUrl : prevUrl,
       });
       const head = await readHead(page, pending.navCount);
       if (signal.aborted || pending.navCount !== internalState.navCount) {
@@ -1055,10 +1081,10 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     };
 
     const updateHead = async () => {
-      const { current } = router;
+      const page = latestPage();
       const { navCount } = internalState;
-      const head = await readHead(current, navCount);
-      if (head && current === router.current && navCount === internalState.navCount) {
+      const head = await readHead(page, navCount);
+      if (head && page === latestPage() && navCount === internalState.navCount) {
         assignDocumentHead(documentHead, head);
       }
     };
@@ -1127,46 +1153,65 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           clientNavigate(window, navType, prevUrl, trackUrl, replaceState);
         }
         nav.phase = 'settling';
-        router.current = page;
-        router.historyIndex =
+        page.historyIndex =
           navigation.historyEntry || navType === 'popstate'
             ? navigation.historyIndex
             : getHistoryIndex();
-        const route = page.route;
+        const { route } = page;
         const modules = route.$mods$ as ContentModule[];
-        commitPageLoaders(router, routeLoaderCtx, page);
+        let close!: () => void;
+        const closed = new Promise<void>((resolve) => (close = resolve));
+        const view = _openView(container, (shown) => {
+          router.next = undefined;
+          if (shown) {
+            router.current = page;
+            container.element.setAttribute?.(Q_ROUTE, route.$routeName$);
+          } else {
+            nav.target.controller.abort();
+            // The outlet still shows these modules.
+            contentInternal.untrackedValue = previousModules;
+            assignDocumentHead(documentHead, previousHead);
+            if (router.pending === nav) {
+              internalState.currentTransition?.skipTransition();
+              noAnswer(nav);
+            }
+          }
+          finalizePageLoaders(router, routeLoaderCtx);
+          close();
+        });
+        const previousModules = contentInternal.untrackedValue;
+        const previousHead = { ...unwrapStore(documentHead) };
+        router.next = { page, nav, view, closed };
+        commitPageLoaders(router, routeLoaderCtx, page, view);
         // A redirecting loader can itself be waiting for preparation.
         nav.resolvePrepared();
         // A cached child can read its loaders immediately.
         await startLoaders(loaders).catch(() => {});
-        if (router.current !== page) {
+        if (router.next?.view !== view) {
           return;
         }
         if (head) {
           assignDocumentHead(documentHead, head);
         }
-        // Let the new page read its location before notifying retained layouts.
-        const target = unwrapStore(routeLocation);
-        const next = { prevUrl: page.prevUrl, url: trackUrl, params: route.$params$ };
-        const changed = (['prevUrl', 'url', 'params'] as const).filter(
-          (key) => target[key] !== next[key] && _hasStoreEffects(routeLocation, key)
-        );
-        Object.assign(target, next);
+        view.split(routeLocation, {
+          prevUrl: page.prevUrl,
+          url: page.url,
+          params: route.$params$,
+        });
+        view.split(content, {
+          headings: (modules[modules.length - 1] as PageModule).headings,
+          menu: route.$menu$,
+        });
+        view.split(actionState, { value: undefined });
+        view.split(httpStatus, {
+          value: route.$notFound$
+            ? { status: 404, message: 'Not Found' }
+            : { status: 200, message: 'OK' },
+        });
         contentInternal.value = noSerialize(modules);
-        actionState.value = undefined;
-        content.headings = (modules[modules.length - 1] as PageModule).headings;
-        content.menu = route.$menu$;
-        httpStatus.value = route.$notFound$
-          ? { status: 404, message: 'Not Found' }
-          : { status: 200, message: 'OK' };
         await _waitUntilRendered(container);
-        if (router.current === page) {
-          container.element.setAttribute?.(Q_ROUTE, route.$routeName$);
-          finalizePageLoaders(router, routeLoaderCtx);
-          for (const key of changed) {
-            forceStoreEffects(routeLocation, key);
-          }
-        }
+        // A custom shell can omit RouterOutlet.
+        view.show();
       };
       const navigate = () => (navigatePromise ??= render());
 
@@ -1197,7 +1242,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (currentTransition && internalState.currentTransition === currentTransition) {
           internalState.currentTransition = undefined;
         }
-        if (nav.navCount !== internalState.navCount) {
+        if (router.pending !== nav) {
           return;
         }
         const scrollState = currentScrollState(scroller);
@@ -1206,7 +1251,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         callRestoreScrollOnDocument();
 
         refreshLinkPrefetchObserver(manifestHash);
-        if (routeLocation.error) {
+        if (routeLocation.error && nav.navCount === internalState.navCount) {
           routeLocation.error = undefined;
         }
         whenRouteLoadersSettled(router.loaderSignals, container).then(() => {

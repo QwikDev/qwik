@@ -16,3 +16,8 @@ export function normalizeRequestUrl(url: string, base: string) {
     base
   );
 }
+
+// The request handler reads the origin from `request.url`, not from `ServerRequestEvent.url`.
+export function withPublicOrigin(request: Request, url: URL) {
+  return new URL(request.url).origin === url.origin ? request : new Request(url, request);
+}

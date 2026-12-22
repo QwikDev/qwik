@@ -12,12 +12,46 @@
 
 ## Experience
 
+UX, DX and AX each list the areas that a plan or a test tree covers when a change touches them. The
+lists are open. What happens inside an area has its precise words in the package files: an SPA
+navigation, not a navigation. Agents read the same types, logs and errors as developers, so the DX
+areas count for AX too.
+
 - UX: ✅ UX; user experience ❌ usability; UI
   - UX flow: ✅ UX flow ❌ user flow; user journey
+  - navigation: ✅ navigation ❌ routing; page change
+  - history: ✅ history ❌ back stack
+  - form: ✅ form ❌ input screen
+  - loading state: ✅ loading state ❌ pending UI; spinner
+  - error state: ✅ error state ❌ failure screen; crash
+  - slow network: ✅ slow network ❌ bad connection; poor connection; laggy
+  - no network: ✅ no network; offline ❌ network down; disconnected
+  - code size: ✅ code size; bundle size ❌ payload; weight; footprint
+  - waterfall: ✅ waterfall; request waterfall ❌ request chain; cascade
+  - low-end device: ✅ low-end device ❌ slow device; weak device; old phone
+  - memory leak: ✅ memory leak; leaks ❌ memory growth; memory bloat
+  - long task: ✅ long task ❌ jank; blocks the main thread
+  - flicker: ✅ flicker; flickers ❌ flash; blink
+  - layout shift: ✅ layout shift; shifts ❌ content jump; jumps
+  - accessibility: ✅ accessibility ❌ a11y
+  - keyboard: ✅ keyboard ❌ hotkeys; tabbing
 - DX: ✅ DX; developer experience ❌ ergonomics
   - DX flow: ✅ DX flow ❌ developer flow; developer journey
+  - mental model: ✅ mental model ❌ paradigm; way of thinking
+  - types: ✅ types; type inference ❌ typings; TS support
+  - gotcha: ✅ gotcha ❌ pitfall; footgun; trap
+  - dev server: ✅ dev server ❌ serve mode
+  - build output: ✅ build output ❌ artifacts; dist files
+  - log: ✅ log; logs ❌ console output; prints
+  - debugging: ✅ debugging; debugs ❌ troubleshooting; investigates
 - AX: ✅ AX; agent experience ❌ AI experience
   - AX flow: ✅ AX flow ❌ agent flow; agent workflow
+  - docs for agents: ✅ docs for agents; `llms.txt` ❌ AI docs; LLM docs
+  - MCP server: ✅ MCP server; MCP tool ❌ AI integration; agent plugin
+  - guessed API: ✅ guessed API; guesses ❌ hallucination; made-up API
+  - feedback loop: ✅ feedback loop ❌ trial and error; iteration loop
+  - token cost: ✅ token cost ❌ context usage; verbosity
+  - non-interactive command: ✅ non-interactive command ❌ headless command; silent mode
 - critical path: ✅ critical path ❌ happy path; main path; golden path
 - edge case: ✅ edge case ❌ corner case
 

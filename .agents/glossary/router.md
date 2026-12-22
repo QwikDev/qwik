@@ -57,9 +57,8 @@
     has not answered; waits for its request; under way; still loads; gets no answer; stuck; dropped
     - aborted request: ✅ aborted request ❌ failed request; cancelled request; dropped request; lost
       request
-  - offline: ✅ offline ❌ network down; disconnected
-  - simulated 3G: ✅ simulated 3G ❌ slow network; laggy; throttled
-  - simulated 4G: ✅ simulated 4G ❌ slow network; throttled
+  - simulated 3G: ✅ simulated 3G ❌ 3G; throttled
+  - simulated 4G: ✅ simulated 4G ❌ 4G; throttled
 - CPU throttling
   - CPU throttling calibrated to low-tier mobile: ✅ CPU throttling calibrated to low-tier mobile ❌
     slow CPU; slow device; throttled

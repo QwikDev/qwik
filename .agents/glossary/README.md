@@ -30,7 +30,7 @@ to avoid`, nested under the term it belongs to. Nouns come first and verbs last 
 For a single word, search every file. A word to avoid sits under ❌ of the entry to write instead:
 
 ```bash
-grep -rin "waterfall" .agents/glossary
+grep -rin "jank" .agents/glossary
 ```
 
 ## Choosing Words

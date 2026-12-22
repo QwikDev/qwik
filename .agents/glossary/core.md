@@ -219,7 +219,6 @@
 - gate: ✅ gate; request gate; holds; releases ❌ network throttling; interceptor; blocks; pauses
 - cold click: ✅ cold click ❌ first click; first interaction
 - warm click: ✅ warm click ❌ second click
-- long task: ✅ long task ❌ jank; blocks the main thread
 
 ### Browser
 

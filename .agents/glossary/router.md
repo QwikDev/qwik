@@ -55,6 +55,8 @@
 - network
   - request: ✅ request; sends; answers; is in-flight; hangs; times out; is aborted ❌ call; fires;
     has not answered; waits for its request; under way; still loads; gets no answer; stuck; dropped
+    - aborted request: ✅ aborted request ❌ failed request; cancelled request; dropped request; lost
+      request
   - offline: ✅ offline ❌ network down; disconnected
   - simulated 3G: ✅ simulated 3G ❌ slow network; laggy; throttled
   - simulated 4G: ✅ simulated 4G ❌ slow network; throttled
@@ -148,6 +150,12 @@
     navigation; settling; turns on; settles
 - `usePreventNavigate$`: ✅ `usePreventNavigate$`; checks; allows; blocks; holds; throws ❌ guard;
   navigation guard; blocker; asks; is asked; prevents; lets through
+  - allowed navigation: ✅ allowed navigation; is allowed ❌ approved navigation; confirmed
+    navigation; passes
+  - blocked navigation: ✅ blocked navigation; is blocked ❌ prevented navigation; cancelled
+    navigation; refused navigation; rejected navigation
+  - held navigation: ✅ held navigation; is held ❌ deferred navigation; paused navigation; pending
+    navigation; waiting navigation
 - document head: ✅ document head; `head` export; `useDocumentHead()`; updates ❌ meta tags; page
   head; patches
   - `<DocumentHeadTags>`: ✅ `<DocumentHeadTags>` ❌ head tags; meta tags
@@ -209,6 +217,8 @@
   - blocking `routeLoader$`: ✅ blocking `routeLoader$`; blocking loader ❌ loader
   - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`); streamed loader ❌
     loader; background loader; non-blocking loader
+    - late redirect: ✅ late redirect; redirects after its route renders ❌ streamed redirect; delayed
+      redirect; redirect after commit
   - immutable `routeLoader$`: ✅ immutable `routeLoader$`; immutable loader ❌ static loader; cached
     loader
   - layout `routeLoader$`: ✅ layout `routeLoader$`; layout loader ❌ parent loader; parent page's

@@ -24,7 +24,8 @@ refactor pass of their own now and then.
 ## Titles
 
 Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path. A top
-`describe` may instead name a kind (`SPA`, `MPA`, `SPA + MPA`) or the function under test.
+`describe` may instead name a kind (`SPA`, `MPA`, `SPA + MPA`) or the function under test. Each title
+names what it talks about: "it" and "its" only stand for something earlier in the same title.
 
 - **GIVEN** names what is already there: the routes, the user, the data, the server. It mentions
   everything the tests below it use, in concrete words, and a nested GIVEN adds what only some of
@@ -33,7 +34,7 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
   semicolons.
 - **WHEN** says who does what, or the state a user's action leads to:
   ``WHEN the user navigates from `/A/` to `/B/` ``, then
-  ``WHEN its `q-route.json` request is in-flight``.
+  ``WHEN the `q-route.json` request for `/B/` is in-flight``.
 - **THEN** says what the reader sees or gets, in the present tense. A flow goes on with another WHEN
   and THEN: ``THEN `/B/` renders; WHEN the user presses the browser's Back button THEN `/A/` renders``.
 - **Names** are capital letters, in the order they come up: `/A/`, then `/B/`. Use a concrete name
@@ -61,21 +62,21 @@ The tree must show, on its own, what the feature does, which cases are covered a
 
 The grid of a navigation to `/B/`, and the tree it gives:
 
-|                                            | its `q-loader` request is in-flight | its component's bundle is in-flight |
-| ------------------------------------------ | ----------------------------------- | ----------------------------------- |
-| the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                       |
-| the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                  |
+|                                            | the `q-loader` request for `/B/` is in-flight | the component's bundle for `/B/` is in-flight |
+| ------------------------------------------ | --------------------------------------------- | --------------------------------------------- |
+| the user presses the browser's Back button | `/A/` stays                                   | `/A/` renders                                 |
+| the user navigates to `/C/`                | only `/C/` renders                            | only `/C/` renders                            |
 
 ```
 describe("GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$`")
   describe("WHEN the user navigates from `/A/` to `/B/`")
     + THEN `/B/` renders
-    + WHEN its `q-loader` request is in-flight, and the user presses the browser's Back button THEN `/A/` stays
-    + WHEN its component's bundle is in-flight, and the user presses the browser's Back button THEN `/A/` renders
+    + WHEN the `q-loader` request for `/B/` is in-flight, and the user presses the browser's Back button THEN `/A/` stays
+    + WHEN the component's bundle for `/B/` is in-flight, and the user presses the browser's Back button THEN `/A/` renders
   describe("GIVEN a third route, `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
-      + WHEN its `q-loader` request is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
-      + WHEN its component's bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN the `q-loader` request for `/B/` is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN the component's bundle for `/B/` is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
 ```
 
 ## Levels
@@ -134,7 +135,7 @@ test.describe('SPA', () => {
   test.describe('GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$`', () => {
     test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
       test('THEN `/B/` renders in 1 round trip', async ({ page }) => {});
-      test.describe('WHEN its `q-loader` request is in-flight', () => {
+      test.describe('WHEN the `q-loader` request for `/B/` is in-flight', () => {
         test('THEN the URL is `/B/`, and `/A/` stays on screen', async ({ page }) => {});
         test("WHEN the user presses the browser's Back button THEN `/A/` stays", async ({
           page,

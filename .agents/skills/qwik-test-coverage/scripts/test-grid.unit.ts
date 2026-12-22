@@ -9,7 +9,7 @@ const printGrid = (input: string) =>
 const grid = `
 \`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
 
-|  | its request is in-flight | its request has answered |
+|  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | nothing else | 'Saving' shows | 'Saved' shows |
 | the user submits again | one request goes out |  |
@@ -23,11 +23,11 @@ describe('test-grid.mjs', () => {
 cart.e2e.ts
 describe("SPA")
   describe("WHEN the user submits the \`<Form>\`")
-    describe("WHEN its request is in-flight")
+    describe("WHEN the submit request is in-flight")
       + THEN 'Saving' shows
       +⚠ WHEN the user submits again THEN one request goes out
       ~ goes back -> WHEN the user presses the browser's Back button THEN the cart stays
-    describe("WHEN its request has answered")
+    describe("WHEN the submit request has answered")
       ✓ THEN 'Saved' shows
       - WHEN the user submits again THEN two requests go out
       +❌ WHEN the user presses the browser's Back button THEN \`/A/\` renders
@@ -41,8 +41,8 @@ describe("SPA")
     { runner: 'Vitest', file: 'cart.e2e.ts', separator: ' > ' },
   ])('GIVEN the list $runner prints THEN it prints the same grid', ({ file, separator }) => {
     const submits = [file, 'SPA', 'WHEN the user submits the `<Form>`'];
-    const inFlight = [...submits, 'WHEN its request is in-flight'];
-    const answered = [...submits, 'WHEN its request has answered'];
+    const inFlight = [...submits, 'WHEN the submit request is in-flight'];
+    const answered = [...submits, 'WHEN the submit request has answered'];
     const list = [
       [...inFlight, "THEN 'Saving' shows"],
       [...inFlight, 'WHEN the user submits again THEN one request goes out'],
@@ -60,16 +60,16 @@ describe("SPA")
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
-  describe("×2 WHEN its <request | bundle> is in-flight")
+  describe("×2 WHEN the submit <request | bundle> is in-flight")
     + ×2 WHEN the user <presses \`Escape\` | clicks 'Cancel'> THEN the cart stays
-  describe("WHEN its request has answered")
+  describe("WHEN the submit request has answered")
     + WHEN the user clicks 'Cancel' THEN \`/A/\` renders`;
 
     expect(printGrid(tree)).toBe(
       `
 \`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
 
-|  | its request is in-flight<br>its bundle is in-flight | its request has answered |
+|  | the submit request is in-flight<br>the submit bundle is in-flight | the submit request has answered |
 | --- | --- | --- |
 | the user presses \`Escape\` | the cart stays |  |
 | the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
@@ -81,11 +81,11 @@ describe("WHEN the user submits the \`<Form>\`")
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
-  describe("WHEN its request is in-flight")
+  describe("WHEN the submit request is in-flight")
     describe("WHEN the user navigates to \`/B/\`")
       + THEN only \`/B/\` renders; WHEN the user presses the browser's Back button THEN the cart renders
       + WHEN the request then fails THEN \`/B/\` stays
-  describe("WHEN its request has answered")
+  describe("WHEN the submit request has answered")
     + WHEN the user navigates to \`/B/\` THEN \`/B/\` renders`;
 
     expect(printGrid(tree)).toContain(
@@ -98,19 +98,19 @@ describe("WHEN the user submits the \`<Form>\`")
 cart.e2e.ts
 describe("GIVEN a cart with a \`<Form>\`")
   describe("WHEN the user submits the \`<Form>\`")
-    describe("WHEN its request is in-flight")
+    describe("WHEN the submit request is in-flight")
       + WHEN the user submits again THEN one request goes out
-    describe("WHEN its request has answered")
+    describe("WHEN the submit request has answered")
       + WHEN the user submits again THEN two requests go out
   describe("GIVEN a counter in the cart")
     describe("WHEN the user submits the \`<Form>\`")
-      + ×2 WHEN its request <is in-flight | has answered> WHEN the user clicks the counter THEN it goes up`;
+      + ×2 WHEN the submit request <is in-flight | has answered> WHEN the user clicks the counter THEN it goes up`;
 
     expect(printGrid(tree)).toBe(
       `
 \`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
 
-|  | its request is in-flight | its request has answered |
+|  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | the user submits again | one request goes out | two requests go out |
 | the user clicks the counter | it goes up | it goes up |
@@ -123,9 +123,9 @@ describe("GIVEN a cart with a \`<Form>\`")
 cart.e2e.ts
 describe("GIVEN a cart with a \`<Form>\`")
   describe("WHEN the user submits the \`<Form>\`")
-    + WHEN its request is in-flight, and the user clicks 'Cancel' THEN the cart stays
-    + WHEN its request has answered, and the user clicks 'Cancel' THEN \`/A/\` renders
-  + WHEN the user submits the \`<Form>\`, its request is in-flight, and the user signs out THEN \`/login/\` renders
+    + WHEN the submit request is in-flight, and the user clicks 'Cancel' THEN the cart stays
+    + WHEN the submit request has answered, and the user clicks 'Cancel' THEN \`/A/\` renders
+  + WHEN the user submits the \`<Form>\`, the submit request is in-flight, and the user signs out THEN \`/login/\` renders
 describe("GIVEN an empty cart")
   describe("WHEN the user opens the menu")
     + WHEN the user clicks 'Cancel' THEN the menu closes
@@ -140,7 +140,7 @@ describe("GIVEN an empty cart")
       `
 \`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
 
-|  | its request is in-flight | its request has answered |
+|  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
 | the user signs out | \`/login/\` renders |  |
@@ -161,10 +161,10 @@ describe("GIVEN an empty cart")
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
-  describe("WHEN its request is in-flight")
+  describe("WHEN the submit request is in-flight")
     + THEN 'Saving' shows
     + WHEN the user submits again THEN one request goes out
-  describe("WHEN its request has answered")
+  describe("WHEN the submit request has answered")
     + THEN 'Saved' shows
     + WHEN the user signs out THEN \`/login/\` renders`;
 

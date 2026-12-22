@@ -42,22 +42,11 @@ Test names come first, in the plan, before any test body (`AGENTS.md`, Test Driv
 
 Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order along the path.
 
-- **GIVEN** says what is already there: the nouns (the routes, the user, the data, the server), and
-  what each one is or always does:
-  ``GIVEN two routes: `/settings/`, whose `onGet` redirects guests to `/login/`; `/login/` ``.
-  - **Leave nothing out.** A GIVEN names every route, plain ones too, and every piece that a WHEN or
-    a THEN below it names or depends on: a layout, a `<Form>`, a `routeLoader$`, an option that
-    changes the outcome. Write ``GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$` ``, not
-    ``GIVEN `/B/`, with a blocking `routeLoader$` ``: a reader must be able to build the fixture from
-    the titles alone.
-  - **Keep it small by splitting it.** Every test below a GIVEN needs all of it. What only some of
-    them need goes in a nested GIVEN, after the tests that do without it: ``GIVEN a third route, `/C/` ``,
-    ``GIVEN a `<Form>` on `/A/` ``.
-  - **When it has several items, say how many, and separate them with semicolons**, each followed
-    by what belongs to it:
-    ``GIVEN two routes: `/A/`, with a blocking `routeLoader$`; `/B/`, with a streamed one``. In
-    ``GIVEN `/A/` and `/B/`, a route with a streamed `routeLoader$` ``, the reader can't tell whether
-    that is two routes or three.
+- **GIVEN** names what is already there: the routes, the user, the data, the server. It says what
+  its tests need, and a nested GIVEN adds what only some of them need:
+  ``GIVEN a layout with two components, shared by two routes with one component each: `/A/`; `/B/` ``,
+  then ``GIVEN a third route with one component, `/C/` ``. Say how many there are, and separate
+  several items with semicolons.
 - **WHEN** says who does what. Start with who or what acts, then the verb: the user, the server, a
   request, a code call (`nav()` runs). WHENs nest in time order.
 - **A state goes by where it comes from.** One that is already there is a GIVEN:
@@ -68,8 +57,6 @@ Every `describe` and test title starts with GIVEN, WHEN or THEN, in that order a
 - **THEN** is what the reader sees or gets, in the present tense: `THEN the panel opens`, not
   `THEN the panel should open`. It appears once, in the test title. Several outcomes go in the
   order they happen: ``THEN the URL returns to `/A/`, the action runs there, and `/B/` never renders``.
-- A GIVEN never follows a WHEN. What only a later WHEN needs still goes in a GIVEN above the first
-  one: ``GIVEN a third route, `/C/` WHEN the user navigates from `/A/` to `/B/`, then to `/C/` ``.
 - There is no AND keyword. A child `describe` starts with GIVEN or WHEN again; the nesting already
   says "and". A lowercase "and" inside a part is plain prose.
 - A test title holds the whole chain when no `describe` shares a part of it:
@@ -90,9 +77,8 @@ wording a single title:
 1. **Write each test as a path:** the start state, each event in the order it happens, the outcome.
    Name each route by its part in that path: `/A/` is the start, `/B/` the first destination, `/C/`
    the next. The same part gets the same letter in every test.
-2. **Merge equal starts.** Tests whose paths begin with the same event share one `describe` for it.
-   Two blocks that open with the same event under one GIVEN are one block. The same event may sit
-   under two GIVENs, each with the tests that need it: never widen a GIVEN to merge them.
+2. **Merge equal starts.** Tests under one GIVEN whose paths begin with the same event share one
+   `describe` for it.
 3. **One axis per level.** The children of a `describe` differ by one thing: the stage the first
    event is in, the second event, or how a request answers. Name that axis in a word or two. If you
    can't, or if two things differ, regroup or add a level.
@@ -108,21 +94,21 @@ wording a single title:
 
 The grid of a navigation to `/B/`, and the tree it gives:
 
-|                                            | its `index.tsx` bundle is in-flight | its components' bundles are in-flight |
-| ------------------------------------------ | ----------------------------------- | ------------------------------------- |
-| the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                         |
-| the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                    |
+|                                            | its `index.tsx` bundle is in-flight | its component's bundle is in-flight |
+| ------------------------------------------ | ----------------------------------- | ----------------------------------- |
+| the user presses the browser's Back button | `/A/` stays                         | `/A/` renders                       |
+| the user navigates to `/C/`                | only `/C/` renders                  | only `/C/` renders                  |
 
 ```
-describe("GIVEN two routes: `/A/`; `/B/`")
+describe("GIVEN two routes with one component each: `/A/`; `/B/`")
   describe("WHEN the user navigates from `/A/` to `/B/`")
     + THEN `/B/` renders
     + WHEN its `index.tsx` bundle is in-flight, and the user presses the browser's Back button THEN `/A/` stays
-    + WHEN its components' bundles are in-flight, and the user presses the browser's Back button THEN `/A/` renders
-  describe("GIVEN a third route, `/C/`")
+    + WHEN its component's bundle is in-flight, and the user presses the browser's Back button THEN `/A/` renders
+  describe("GIVEN a third route with one component, `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
       + WHEN its `index.tsx` bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
-      + WHEN its components' bundles are in-flight, and the user navigates to `/C/` THEN only `/C/` renders
+      + WHEN its component's bundle is in-flight, and the user navigates to `/C/` THEN only `/C/` renders
 ```
 
 Within that tree:
@@ -177,11 +163,9 @@ the `qwik-maintenance` skill says.
   (`data-navigating`, `Cache-Control: no-store`, `beforeunload`, `q-route.json`). In unit tests
   that covers the ids and string values of the test's own objects. Labels, pointers that aren't
   routes and status codes stay plain: ``WHEN the user hovers the `<Link>` to `/order/7/`, then clicks 'Save'``.
-- **Possessives**: write `its components' bundles`, not `the bundles of its components`, and
+- **Possessives**: write `its component's bundle`, not `the bundle of its component`, and
   ``the layout's `q-loader` request``, not ``the `q-loader` request of the layout``. Keep "of" or
   "for" after a path: ``the bundles of `/order/7/` ``.
-- **Layouts**: when an outcome depends on them, the GIVEN says which layout the routes share:
-  ``GIVEN a layout with a `routeLoader$`, shared by two routes: `/A/`; `/B/` ``.
 - **Labels**: quote on-page labels and text exactly as the locator spells them, in single quotes:
   `'Save this page'`, `'Order 7'`. Never put a double quote in a title: Prettier then wraps the
   title in double quotes, and no quote needs a backslash. Quote only short names. When a label is a
@@ -263,8 +247,6 @@ On the planned tree:
 
 - Each joined path reads as one sentence: GIVEN, then WHEN, then THEN. It names everything it
   points at: no "that request" that only a sibling explains.
-- Every route and piece that a WHEN or a THEN names is in a GIVEN above it, and every test under a
-  GIVEN needs all of it.
 - Siblings whose first three words match: nest the shared part, unless they exclude each other.
 - Every `describe` passes the Grouping rules: no two blocks under one GIVEN open with the same event,
   and each level has one axis.

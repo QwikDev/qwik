@@ -1,0 +1,109 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+
+const script = fileURLToPath(new URL('./test-grid.mjs', import.meta.url));
+const printGrid = (input: string) =>
+  execFileSync(process.execPath, [script], { input, encoding: 'utf8' }).trim();
+
+const grid = `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | its request is in-flight | its request has answered |
+| --- | --- | --- |
+| nothing else | 'Saving' shows | 'Saved' shows |
+| the user submits again | one request goes out |  |
+| the user presses the browser's Back button | the cart stays | \`/A/\` renders |
+`.trim();
+
+describe('test-grid.mjs', () => {
+  test('GIVEN a plan tree THEN it prints a row per action and a column per moment, with an empty cell where no test is planned', () => {
+    const tree = `
+\`\`\`
+cart.e2e.ts
+describe("SPA")
+  describe("WHEN the user submits the \`<Form>\`")
+    describe("WHEN its request is in-flight")
+      + THEN 'Saving' shows
+      +⚠ WHEN the user submits again THEN one request goes out
+      ~ goes back -> WHEN the user presses the browser's Back button THEN the cart stays
+    describe("WHEN its request has answered")
+      ✓ THEN 'Saved' shows
+      - WHEN the user submits again THEN two requests go out
+      + WHEN the user presses the browser's Back button THEN \`/A/\` renders
+\`\`\``;
+
+    expect(printGrid(tree)).toBe(grid);
+  });
+
+  test.for([
+    { runner: 'Playwright', file: '  [chromium] › cart.e2e.ts:3:5', separator: ' › ' },
+    { runner: 'Vitest', file: 'cart.e2e.ts', separator: ' > ' },
+  ])('GIVEN the list $runner prints THEN it prints the same grid', ({ file, separator }) => {
+    const submits = [file, 'SPA', 'WHEN the user submits the `<Form>`'];
+    const inFlight = [...submits, 'WHEN its request is in-flight'];
+    const answered = [...submits, 'WHEN its request has answered'];
+    const list = [
+      [...inFlight, "THEN 'Saving' shows"],
+      [...inFlight, 'WHEN the user submits again THEN one request goes out'],
+      [...inFlight, "WHEN the user presses the browser's Back button", 'THEN the cart stays'],
+      [...answered, "THEN 'Saved' shows"],
+      [...answered, "WHEN the user presses the browser's Back button THEN `/A/` renders"],
+    ].map((path) => path.join(separator));
+
+    expect(printGrid(['Listing tests:', ...list, 'Total: 5 tests in 1 file'].join('\n'))).toBe(
+      grid
+    );
+  });
+
+  test('GIVEN variants THEN each action gets its own row, and moments with the same outcomes share a column', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  describe("×2 WHEN its <request | bundle> is in-flight")
+    + ×2 WHEN the user <presses \`Escape\` | clicks 'Cancel'> THEN the cart stays
+  describe("WHEN its request has answered")
+    + WHEN the user clicks 'Cancel' THEN \`/A/\` renders`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | its request is in-flight<br>its bundle is in-flight | its request has answered |
+| --- | --- | --- |
+| the user presses \`Escape\` | the cart stays |  |
+| the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
+`.trim()
+    );
+  });
+
+  test('GIVEN more tests under an action THEN its cell keeps the first outcome and counts the others', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  describe("WHEN its request is in-flight")
+    describe("WHEN the user navigates to \`/B/\`")
+      + THEN only \`/B/\` renders; WHEN the user presses the browser's Back button THEN the cart renders
+      + WHEN the request then fails THEN \`/B/\` stays
+  describe("WHEN its request has answered")
+    + WHEN the user navigates to \`/B/\` THEN \`/B/\` renders`;
+
+    expect(printGrid(tree)).toContain(
+      '| the user navigates to `/B/` | only `/B/` renders … (+1) | `/B/` renders |'
+    );
+  });
+
+  test('GIVEN moments that share no action THEN it prints no grid', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  describe("WHEN its request is in-flight")
+    + THEN 'Saving' shows
+    + WHEN the user submits again THEN one request goes out
+  describe("WHEN its request has answered")
+    + THEN 'Saved' shows
+    + WHEN the user signs out THEN \`/login/\` renders`;
+
+    expect(printGrid(tree)).toBe('');
+  });
+});

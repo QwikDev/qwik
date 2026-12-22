@@ -29,6 +29,7 @@ import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core
 import { describe, expect, it } from 'vitest';
 import type { ComputedSignal, ReadonlySignal } from '../reactive-primitives/signal.public';
 import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
 import { EffectProperty, NEEDS_COMPUTATION } from '../reactive-primitives/types';
 import { delay } from '../shared/utils/promises';
@@ -1605,4 +1606,30 @@ describe.each([
       expect(submit().disabled).toBe(false);
     }
   );
+});
+
+it('unsubscribes a component that retried after reading a pending value', async () => {
+  const count = createSignal(1);
+  const Child = component$(() => {
+    const data = useComputed$(async () => 7);
+    const value = data.value + count.value;
+    return <p id="result">{value}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document } = await domRender(<Parent />);
+  expect(document.getElementById('result')?.textContent).toBe('8');
+  expect((count as SignalImpl<number>).$effects$?.size).toBe(1);
+  await trigger(document.body, '#remove', 'click');
+  expect(document.getElementById('result')).toBeNull();
+  expect((count as SignalImpl<number>).$effects$?.size).toBe(0);
 });

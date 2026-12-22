@@ -561,8 +561,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
     this.$flags$ &= ~ComputedSignalFlags.INVALID;
     running.$computationSettled$ = true;
-    this.untrackedError = undefined;
-    super.value = result;
+    this.$publishSettledValue$(result);
   }
 
   /**
@@ -716,14 +715,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
 
         DEBUG && log('Promise resolved', value);
         // we leave error as-is until result
-
-        // Note that these assignments run setters
-        this.untrackedError = undefined;
-        /**
-         * Use SignalImpl.value instead of this.value to persist invalid state, so that invalidation
-         * during computation recomputes
-         */
-        super.value = value;
+        this.$publishSettledValue$(value);
       }
     } catch (err) {
       running.$computationSettled$ = true;
@@ -745,6 +737,27 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       } else {
         this.untrackedPending = false;
       }
+    }
+  }
+
+  /**
+   * Publishes a settled value and clears the error without letting a subscriber observe a
+   * half-settled state. Both fields are written first and only then are value and error subscribers
+   * notified, so a re-entering reader never sees a stale error with the new value (the value getter
+   * throws the error first) or a cleared error with the old value still NEEDS_COMPUTATION. Writes
+   * the private fields directly, like `SignalImpl.value` does, to persist invalid state so that
+   * invalidation during computation recomputes.
+   */
+  $publishSettledValue$(value: T): void {
+    const valueChanged = this.$untrackedValue$ !== value;
+    const hadError = this.$untrackedError$ !== undefined;
+    this.$untrackedValue$ = value;
+    this.$untrackedError$ = undefined;
+    if (valueChanged) {
+      scheduleEffects(this.$container$, this, this.$effects$);
+    }
+    if (hadError) {
+      scheduleEffects(this.$container$, this, this.$errorEffects$);
     }
   }
 

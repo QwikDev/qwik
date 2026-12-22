@@ -292,6 +292,90 @@ describe('async computed', () => {
     });
   });
 
+  it('should keep a retried async value when an error subscriber reads .value on settle', async () => {
+    await withContainer(async () => {
+      const dep = createSignal(0);
+      const signal = createComputed$(async () => {
+        const shouldFail = dep.value === 0;
+        await delay(1);
+        if (shouldFail) {
+          throw new Error('first attempt failed');
+        }
+        return 'ok';
+      }) as unknown as ComputedSignalImpl<string>;
+
+      await retryOnPromise(() => signal.pending);
+      await signal.promise();
+      expect(signal.error?.message).toBe('first attempt failed');
+
+      // A child computed reads `error ? 'failed' : value`, like a component
+      // rendering `resource.error ? [] : resource.value`, and an effect
+      // observes the child so clearing the error pulls it synchronously
+      // during settle.
+      const seen: string[] = [];
+      const child = createComputed$(() => {
+        seen.push('compute');
+        return signal.error ? 'failed' : signal.value;
+      }) as ComputedSignalImpl<string>;
+      effect$(() => {
+        seen.push(child.value);
+      });
+      expect(seen).toEqual(['compute', 'failed']);
+
+      // Retry: when the computation settles, the value must be written
+      // before the error is cleared, or the child re-enters .value while it
+      // is still NEEDS_COMPUTATION and has to compute a second time.
+      dep.value = 1;
+      await signal.promise();
+
+      expect(signal.error).toBeUndefined();
+      expect(signal.value).toBe('ok');
+      expect(child.value).toBe('ok');
+      expect(seen).toEqual(['compute', 'failed', 'compute', 'ok']);
+    });
+  });
+
+  it('should keep a value-only child through success, rejection and a successful retry', async () => {
+    await withContainer(async () => {
+      const dep = createSignal(0);
+      const signal = createComputed$(async () => {
+        const mode = dep.value;
+        await delay(1);
+        if (mode === 1) {
+          throw new Error('attempt failed');
+        }
+        return mode === 0 ? 'first' : 'second';
+      }) as unknown as ComputedSignalImpl<string>;
+
+      await retryOnPromise(() => signal.pending);
+      await signal.promise();
+
+      // The child reads only `.value`, like a component rendering the
+      // computed directly; an effect observes it so it is pulled
+      // synchronously when the source settles.
+      const seen: string[] = [];
+      const child = createComputed$(() => signal.value) as ComputedSignalImpl<string>;
+      effect$(() => {
+        seen.push(child.value);
+      });
+      expect(seen).toEqual(['first']);
+
+      dep.value = 1;
+      await signal.promise();
+      expect(signal.error?.message).toBe('attempt failed');
+
+      dep.value = 2;
+      await signal.promise();
+
+      expect(signal.error).toBeUndefined();
+      expect(signal.value).toBe('second');
+      // Writing the value before clearing the error would still notify
+      // the child while the stale error is stored, and its `.value` read
+      // would throw that error. The child must recover.
+      expect(child.value).toBe('second');
+    });
+  });
+
   it.each(['oops', null, undefined, 0, false, ''])(
     'normalizes a non-Error sync failure: %j',
     async (reason) => {

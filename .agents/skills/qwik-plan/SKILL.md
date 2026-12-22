@@ -80,6 +80,10 @@ risk or use case, and next to a test only when the test itself is the doubt. Lis
 in a **Review first** line under the plan's title. Keep them few: if everything is marked, nothing
 is.
 
+In a tree of tests for code that already exists, mark a test that fails with ❌ in the same place,
+and end it with what happens today: `+❌ WHEN the user clicks the counter THEN it goes up (today, it
+does not)`.
+
 Test tree example, with B chosen:
 
 ```

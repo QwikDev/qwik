@@ -30,7 +30,7 @@ describe("SPA")
     describe("WHEN its request has answered")
       ✓ THEN 'Saved' shows
       - WHEN the user submits again THEN two requests go out
-      + WHEN the user presses the browser's Back button THEN \`/A/\` renders
+      +❌ WHEN the user presses the browser's Back button THEN \`/A/\` renders
 \`\`\``;
 
     expect(printGrid(tree)).toBe(grid);

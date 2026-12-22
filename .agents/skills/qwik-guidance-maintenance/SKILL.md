@@ -44,11 +44,12 @@ When an agent uses a skill and current source contradicts it:
 ```bash
 ls .agents/skills/
 wc -c AGENTS.md
-pnpm prettier --check AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
+pnpm prettier --check --ignore-path /dev/null AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
 git diff --check
 ```
 
-`ls .agents/skills/` lists every skill folder. `wc -c` stays under 32768.
+`ls .agents/skills/` lists every skill folder. `wc -c` stays under 32768. `.prettierignore` skips
+dot-folders, so the check needs `--ignore-path /dev/null` to reach `.agents`.
 
 ## Stop Conditions
 

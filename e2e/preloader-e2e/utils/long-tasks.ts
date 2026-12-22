@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 const LONG_TASK_MS = 50;
+const PRELOADER_LIMIT_MS = LONG_TASK_MS / 2;
 const MID_TIER_PHONE_INDEX = 400;
 const SLOW_NETWORK = {
   offline: false,
@@ -197,11 +198,7 @@ export const findLongTasks = (
 };
 
 export const longTasksFromThePreloader = (tasks: LongTask[]) =>
-  tasks.filter(
-    (task) =>
-      task.preloaderMs >= LONG_TASK_MS ||
-      (task.preloaderMs > 0 && task.durationMs - task.preloaderMs < LONG_TASK_MS)
-  );
+  tasks.filter((task) => task.preloaderMs >= PRELOADER_LIMIT_MS);
 
 export const traceLongTasks = async (
   browser: Browser,

@@ -13,7 +13,9 @@ Use this skill for `packages/qwik/**` work. Keep the normal repo-wide instructio
 2. Read the smallest relevant source and tests before making changes.
 3. Find the invariant that must stay true across SSR, resume, client render, and serialization when
    the touched code crosses those boundaries.
-4. After implementation changes, immediately run the closest focused Vitest file with `pnpm vitest run <path>`. Do not use `pnpm test.unit`.
+4. Run the closest focused Vitest file with `pnpm vitest run <path>`. After editing
+   `packages/qwik/src/testing/`, run `pnpm build.core.dev` before testing Router consumers.
+   Core tests resolve `@qwik.dev/core/testing` to source, but Router tests use the last build.
 5. If touching Rust optimizer code, load `qwik-optimizer-development` instead of treating the change as TypeScript-only.
 
 ## When to Load Detailed Notes

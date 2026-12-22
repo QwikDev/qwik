@@ -97,7 +97,11 @@ import {
 } from './vnode-utils';
 import { isObjectEmpty } from '../shared/utils/objects';
 import { EMPTY_OBJ } from '../shared/utils/flyweight';
-import { setInlineComponentData } from '../shared/cursor/chore-execution';
+import {
+  getNodePropData,
+  setInlineComponentData,
+  setNodeDiffPayload,
+} from '../shared/cursor/chore-execution';
 import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
@@ -447,6 +451,7 @@ function diff(
             }
             if (!hasUnwrappedSignal) {
               const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+              clearBinding(diffContext, vHost, EffectProperty.VNODE);
               descend(
                 diffContext,
                 resolveSignalAndDescend(diffContext, () =>
@@ -462,10 +467,9 @@ function diff(
             }
           } else if (isPromise(diffContext.$jsxValue$)) {
             expectVirtual(diffContext, VirtualType.Awaited, null);
-            diffContext.$asyncQueue$.push(
-              diffContext.$jsxValue$,
-              diffContext.$vNewNode$ || diffContext.$vCurrent$
-            );
+            const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+            clearBinding(diffContext, vHost, EffectProperty.VNODE);
+            diffContext.$asyncQueue$.push(diffContext.$jsxValue$, vHost);
           }
         } else if (diffContext.$jsxValue$ === (SkipRender as JSXChildren)) {
           // do nothing, we are skipping this node
@@ -480,6 +484,20 @@ function diff(
     }
   } finally {
     diffContext.$isCreationMode$ = previousCreationMode;
+  }
+}
+
+/** The replaced signal, or its queued update, would otherwise overwrite the new value. */
+function clearBinding(diffContext: DiffContext, vnode: VNode, property: string) {
+  const effect = vnode[_EFFECT_BACK_REF]?.get(property);
+  if (!effect) {
+    return;
+  }
+  clearEffectSubscription(diffContext.$container$, effect);
+  if (property === EffectProperty.VNODE) {
+    setNodeDiffPayload(vnode, null);
+  } else {
+    getNodePropData(vnode)?.delete(property);
   }
 }
 
@@ -1212,8 +1230,11 @@ function registerEventHandlers(
 
   const isQVisible = scopedKebabName === QwikLoaderScanEvent.qvisible;
   // window, document and qvisible events need attrs so qwik loader can find them
-  // TODO only do these when not already present
   if (key.charAt(2) !== 'e' || isQVisible) {
+    // Write once a handler exists: rewriting re-fires qinit/qidle.
+    if (vnode_getProp(vnode, key, null) !== null || !element._qDispatch?.[scopedKebabName]) {
+      return;
+    }
     vnode_setAttr(diffContext.$journal$, vnode, key, '');
   }
   if (
@@ -1365,15 +1386,12 @@ const patchProperty = (
     }
   }
 
-  const currentEffect = vnode[_EFFECT_BACK_REF]?.get(key);
   if (isSignal(value)) {
     const unwrappedSignal = value instanceof WrappedSignalImpl ? value.$unwrapIfSignal$() : value;
-    if (currentEffect?.backRef?.has(unwrappedSignal)) {
+    if (vnode[_EFFECT_BACK_REF]?.get(key)?.backRef?.has(unwrappedSignal)) {
       return;
     }
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
 
     const vHost = vnode as ElementVNode;
     value = resolveSignalValue(
@@ -1384,9 +1402,7 @@ const patchProperty = (
       diffContext.$subscriptionData$.$var$
     );
   } else {
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
   }
 
   if (isPromise(value)) {
@@ -1983,12 +1999,11 @@ function areArgumentsEqual(oldArgs: any[] | undefined, newArgs: any[] | undefine
   return true;
 }
 
-function containsWrappedSignal(data: unknown[], signal: Signal<any>): boolean {
+function containsWrappedSignal(data: Set<unknown>, signal: Signal<any>): boolean {
   if (!(signal instanceof WrappedSignalImpl)) {
     return false;
   }
-  for (let i = 0; i < data.length; i++) {
-    const item = data[i];
+  for (const item of data) {
     if (item instanceof WrappedSignalImpl && areWrappedSignalsEqual(item, signal)) {
       return true;
     }

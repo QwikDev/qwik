@@ -1799,10 +1799,10 @@ describe('shared-serialization', () => {
       const restored = state[0] as ComputedSignalImpl<number>;
       // the seq is root 1; a restored root would have become Plain
       expect(restored.$ownerSeq$).toBe(1);
-      expect(peekRestoredRoot(data, 1)).toBeUndefined();
+      expect(peekRestoredRoot(state, 1)).toBeUndefined();
       expect(data[2]).toBe(TypeIds.Array);
       const restoredSeq = state[1];
-      expect(peekRestoredRoot(data, 1)).toBe(restoredSeq);
+      expect(peekRestoredRoot(state, 1)).toBe(restoredSeq);
     });
     it('restores the owner seq root id of an AsyncSignal', async () => {
       const owned = createAsyncSignal(inlinedQrl(() => Promise.resolve(1), 'owned', []));

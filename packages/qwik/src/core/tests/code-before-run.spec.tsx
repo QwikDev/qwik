@@ -9,6 +9,7 @@ import {
   useComputed$,
   useComputedQrl,
   useConstant,
+  useSerializer$,
   useSignal,
   useStore,
   useTask$,
@@ -54,6 +55,14 @@ const clickAsQwikLoader = (button: Element) => {
   const [, symbol, captures] = button.getAttribute('q-e:click')!.split('#');
   const handler = (globalThis as any).__qrl_back_channel__.get(symbol);
   return handler.apply(captures, [new Event('click'), button]) as Promise<unknown> | undefined;
+};
+
+const passThrough = { deserialize: (data: any) => data, serialize: (data: any) => data };
+
+const OWNED_SIGNALS: Record<string, () => { readonly value: unknown }> = {
+  'a computed': () => useComputed$(() => 1),
+  'an async signal': () => useComputed$(async () => 1),
+  'a serializer signal': () => useSerializer$({ ...passThrough, initial: 1 }),
 };
 
 let qErrors: unknown[] = [];
@@ -457,6 +466,45 @@ describe('server-written state', () => {
 
       expect(logWhileThemeLoads).toEqual(['click', 4]);
     });
+
+    it.each(Object.keys(OWNED_SIGNALS))(
+      'waits for nothing else the component holds: a click reading only %s logs at once while other, a computed of the same component, still loads',
+      async (kind) => {
+        const Page = component$((props: { kind: string }) => {
+          const count = useSignal(1);
+          const other = useComputed$(() => count.value * 2);
+          const owned = OWNED_SIGNALS[props.kind]();
+          void owned.value;
+          const isMany = count.value > 1;
+          return (
+            <>
+              <button
+                id="read"
+                onClick$={() => {
+                  log().push('click');
+                  log().push(owned.value);
+                }}
+              >
+                {isMany ? 'many' : 'one'}
+              </button>
+              <button id="other" onClick$={() => log().push(other.value)}>
+                other
+              </button>
+            </>
+          );
+        });
+        const { document } = await ssrRenderToDom(<Page kind={kind} />);
+        heldCode = holdCodeOf((symbol) => symbol.includes('other'));
+
+        const clicking = trigger(document.body, '#read', 'click');
+        await delay(5);
+        const logWhileOtherLoads = log().slice();
+        heldCode.release();
+        await clicking;
+
+        expect(logWhileOtherLoads).toEqual(['click', 1]);
+      }
+    );
   });
 
   describe('failed loads', () => {

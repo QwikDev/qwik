@@ -113,6 +113,64 @@ describe('resolve-request-handler', () => {
   });
 
   describe('page middleware for q-loader requests', () => {
+    it.each([false, true])(
+      'runs guards for a layout loader request (plugin target: %s)',
+      async (pluginTarget) => {
+        const makeLoader = (id: string) =>
+          Object.assign(vi.fn(), {
+            __brand: 'server_loader',
+            __id: id,
+            __blockSSR: true,
+            __qrl: { call: vi.fn(async () => id), getHash: () => id },
+          });
+        const pluginGuard = makeLoader('plugin-guard');
+        const layoutLoader = makeLoader('layout-loader');
+        const layoutGuard = makeLoader('layout-guard');
+        const pageLoader = makeLoader('page-loader');
+        const route: LoadedRoute = {
+          $routeName$: '/',
+          $params$: {},
+          $mods$: [
+            {},
+            { useLayout: layoutLoader, useGuard: layoutGuard },
+            { default: vi.fn(), usePage: pageLoader, useGuard: pluginGuard },
+          ] as any,
+        };
+        const handlers = resolveRequestHandlers(
+          [
+            pluginTarget
+              ? { useGuard: pluginGuard, useLayout: layoutLoader }
+              : { useGuard: pluginGuard },
+          ] as any,
+          route,
+          'GET',
+          false,
+          vi.fn()
+        );
+        const ev = {
+          sharedMap: new Map<string, unknown>([
+            [IsQLoader, true],
+            [QLoaderId, 'layout-loader'],
+          ]),
+          headers: new Headers(),
+          request: new Request('http://localhost/'),
+          url: new URL('http://localhost/'),
+          params: {},
+          cacheControl: vi.fn(),
+          send: vi.fn(),
+          status: vi.fn(() => 200),
+        };
+
+        await handlers[4](ev as any);
+
+        expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);
+        expect(layoutGuard.__qrl.call).toHaveBeenCalledTimes(1);
+        expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
+        expect(pageLoader.__qrl.call).not.toHaveBeenCalled();
+        expect(ev.send).toHaveBeenCalledWith(200, expect.any(String));
+      }
+    );
+
     it('does not run root index middleware for a root layout loader request', async () => {
       const layoutLoader = vi.fn() as any;
       layoutLoader.__brand = 'server_loader';

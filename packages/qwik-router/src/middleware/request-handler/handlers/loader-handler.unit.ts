@@ -315,16 +315,11 @@ describe('loaderHandler', () => {
       const pageLoader = makeLoader('page-loader', () => {
         throw new Error('page loader should not run');
       });
-      const mods = [
-        { useLayout: layoutLoader, useSibling: layoutSibling },
-        { usePage: pageLoader },
-      ];
-
       await loaderHandler(
         [layoutLoader, layoutSibling, pageLoader] as any,
-        {
-          $mods$: mods,
-        } as any
+        undefined,
+        0,
+        [2, 3]
       )(requestEv as any);
 
       expect(pageLoader.__qrl.call).not.toHaveBeenCalled();
@@ -338,11 +333,11 @@ describe('loaderHandler', () => {
       const requestEv = createRequestEv();
       const layoutLoader = makeLoader('layout-guard', () => 'layout-data');
       const pageLoader = makeLoader('loader-id', () => 'page-data');
-      const mods = [{ useLayout: layoutLoader }, { usePage: pageLoader }];
-
       await loaderHandler(
         [layoutLoader, pageLoader] as any,
-        { $mods$: mods } as any
+        undefined,
+        0,
+        [1, 2]
       )(requestEv as any);
 
       expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
@@ -356,13 +351,11 @@ describe('loaderHandler', () => {
       const pageLoader = makeLoader('page-loader', () => {
         throw new Error('page loader should not run');
       });
-      const plugins = [{ useGuard: pluginGuard }];
-      const mods = [{ useLayout: layoutLoader }, { usePage: pageLoader, useGuard: pluginGuard }];
-
       await loaderHandler(
-        [pluginGuard, layoutLoader, pageLoader] as any,
-        { $mods$: mods } as any,
-        plugins as any
+        [pluginGuard, layoutLoader, pageLoader, pluginGuard] as any,
+        undefined,
+        1,
+        [2, 4]
       )(requestEv as any);
 
       expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);
@@ -376,13 +369,11 @@ describe('loaderHandler', () => {
       const pluginGuard = makeLoader('plugin-guard', () => 'guard');
       const layoutGuard = makeLoader('layout-guard', () => 'layout');
       const pageGuard = makeLoader('page-guard', () => 'page');
-      const plugins = [{ useTarget: pluginTarget, useGuard: pluginGuard }];
-      const mods = [{ useLayout: layoutGuard }, { usePage: pageGuard }];
-
       await loaderHandler(
         [pluginTarget, pluginGuard, layoutGuard, pageGuard] as any,
-        { $mods$: mods } as any,
-        plugins as any
+        undefined,
+        2,
+        [3, 4]
       )(requestEv as any);
 
       expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);

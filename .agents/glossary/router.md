@@ -142,6 +142,7 @@
     resolution; request; asks; answers a redirect
 - SPA refresh: ✅ SPA refresh; starts an SPA refresh ❌ reload; refresh; forced navigation; reloads;
   refreshes
+- version skew: ✅ version skew ❌ deployment mismatch; outdated client
 - `useLocation()`: ✅ `useLocation()` ❌ route state; location store
   - `.url`: ✅ `.url` ❌ `window.location`
   - `.prevUrl`: ✅ `.prevUrl` ❌ previous page; referrer

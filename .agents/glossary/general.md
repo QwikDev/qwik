@@ -19,9 +19,13 @@ areas count for AX too.
 
 - UX: ✅ UX; user experience ❌ usability; UI
   - UX flow: ✅ UX flow ❌ user flow; user journey
+  - first load: ✅ first load ❌ initial load; cold start
+  - latency: ✅ latency ❌ lag; sluggish
   - navigation: ✅ navigation ❌ routing; page change
   - history: ✅ history ❌ back stack
   - form: ✅ form ❌ input screen
+  - lost input: ✅ lost input; loses ❌ form reset; wiped
+  - stale data: ✅ stale data ❌ old data; outdated data
   - loading states: ✅ loading states ❌ held UI
   - pending indicator: ✅ pending indicator; spinner ❌ pending UI; loading UI
   - error state: ✅ error state ❌ failure screen; crash
@@ -40,13 +44,17 @@ areas count for AX too.
   - DX flow: ✅ DX flow ❌ developer flow; developer journey
   - mental model: ✅ mental model ❌ paradigm; way of thinking
   - types: ✅ types; type inference ❌ typings; TS support
+  - boilerplate: ✅ boilerplate ❌ ceremony; glue code
   - gotcha: ✅ gotcha ❌ pitfall; footgun; trap
   - dev server: ✅ dev server ❌ serve mode
   - build output: ✅ build output ❌ artifacts; dist files
+  - build time: ✅ build time ❌ compile time; build speed
   - log: ✅ log; logs ❌ console output; prints
   - debugging: ✅ debugging; debugger ❌ troubleshooting; investigates
+  - version upgrade: ✅ version upgrade; upgrades ❌ version bump
 - AX: ✅ AX; agent experience ❌ AI experience
   - AX flow: ✅ AX flow ❌ agent flow; agent workflow
+  - guidance: ✅ guidance; `AGENTS.md`; skills ❌ AI rules; prompts
   - docs for agents: ✅ docs for agents; `llms.txt` ❌ AI docs; LLM docs
   - MCP server: ✅ MCP server; MCP tool ❌ AI integration; agent plugin
   - hallucination: ✅ hallucination ❌ made-up API; guesses

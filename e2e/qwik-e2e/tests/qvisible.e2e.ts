@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('qvisible', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/e2e/qvisible');
     page.on('pageerror', (err) => expect(err).toEqual(undefined));
+    await page.goto('/e2e/qvisible');
+    await waitForQwikloader(page);
   });
 
   test('should fire onQVisible$ when a server-rendered element scrolls into view', async ({
@@ -48,5 +50,18 @@ test.describe('qvisible', () => {
     await csrTaskSentinel.scrollIntoViewIfNeeded();
     await expect(log).toContainText('csr-task;');
     await expect(taskRuns).toHaveText('1');
+  });
+
+  test('should fire onQInit$ once for a client-rendered element, however often it renders', async ({
+    page,
+  }) => {
+    const qinits = page.locator('#qinits');
+    await page.locator('#show-qinit').click();
+    const element = page.locator('#qinit-element');
+    await expect(qinits).toHaveText('1');
+    await element.click();
+    await element.click();
+    await expect(element).toHaveAttribute('data-renders', '2');
+    await expect(qinits).toHaveText('1');
   });
 });

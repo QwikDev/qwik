@@ -318,7 +318,7 @@ Use e2e only when unit/spec tests cannot cover the behavior, such as real browse
 streaming, navigation, or integration with fixture apps. For Qwik e2e, load
 `qwik-e2e-verification`.
 
-Never use `pnpm test.unit` for agent verification in this repo.
+Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.
 
 ## Catch (experimental `catchBoundary`)
 

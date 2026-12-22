@@ -46,7 +46,7 @@ import { binaryStateRootsToJson, binaryStateToJson } from '../core/shared/serdes
 import { useContextProvider } from '@qwik.dev/core';
 import { DEBUG_TYPE, ELEMENT_BACKPATCH_DATA, VirtualType } from '../server/qwik-copy';
 import type { HostElement } from '../server/qwik-types';
-import { renderToStream, renderToString } from '../server/ssr-render';
+import { renderToStream, renderToString } from '@qwik.dev/core/server';
 import type { StreamingOptions } from '../server/types';
 import { createDocument } from './document';
 import './vdom-diff.unit-util';

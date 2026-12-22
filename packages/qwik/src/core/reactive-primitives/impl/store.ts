@@ -23,6 +23,7 @@ import type { PropsProxy, PropsProxyHandler } from '../../shared/jsx/props-proxy
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { isServerPlatform } from '../../shared/platform/platform';
 import { Brand, brandClass } from '../../shared/utils/brand';
+import { noteWrite } from '../../shared/serdes/loading-holder';
 
 const DEBUG = false;
 
@@ -51,6 +52,7 @@ export const getStoreTarget = <T extends StoreTarget>(value: T): T | null => {
 export const forceStoreEffects = (value: StoreTarget, prop: keyof StoreTarget): void => {
   const handler = getStoreHandler(value);
   if (handler) {
+    noteWrite(getStoreTarget(value)?.[prop]);
     handler.force(prop);
   }
 };
@@ -301,6 +303,7 @@ function setNewValueAndTriggerEffects<T extends Record<string | symbol, any>>(
   currentStore: StoreHandler
 ): void {
   target[prop] = value;
+  noteWrite(value);
   const effects = getEffects(target, prop as string | symbol, currentStore.$effects$);
   if (effects) {
     scheduleEffects(currentStore.$container$, currentStore, effects);

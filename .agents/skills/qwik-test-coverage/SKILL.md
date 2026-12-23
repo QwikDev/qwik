@@ -203,7 +203,7 @@ Write one tree per test file, in a code block, and start each test with its mark
   - When several tests fail in the same cases of a loop only, say which cases once, at the end of
     the `describe` line.
   - Run a case to know that it fails, or tell the user that you only read the code.
-- `⚠️(1)` comes last, on a test that may expect the wrong behavior: `+ ❌⚠️(1) WHEN …`. The number
+- `🤔(1)` comes last, on a test that may expect the wrong behavior: `+ ❌🤔(1) WHEN …`. The number
   points to Behavior to confirm, below, and the test gives no reason of its own.
 
 On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
@@ -211,7 +211,7 @@ On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` s
 ### Behavior to confirm
 
 A test can pass and still expect the wrong behavior. List each result you're unsure is right for the
-end-user or the developer in a `## ⚠️ Behavior to confirm` section, above the test trees. The user
+end-user or the developer in a `## 🤔 Behavior to confirm` section, above the test trees. The user
 settles each one, and reviewers weigh them too, so the section says which results are deliberate.
 
 - Number them, and write each one once, however many tests share it. In five sentences at most: what
@@ -220,7 +220,7 @@ settles each one, and reviewers weigh them too, so the section says which result
 - When the user chooses that result over the other one, put 👀 before the title, and replace the
   agent's pick with the **Author's choice** and their reason. A point they discussed but didn't
   settle gets no 👀.
-- Keep a 👀 point, and the `⚠️` on its tests, for as long as the code gives that result. When the
+- Keep a 👀 point, and the `🤔` on its tests, for as long as the code gives that result. When the
   user asks to remove one, tell them it stays on purpose, so that reviewers can weigh the question
   too. Remove it only if they still want to.
 - When the code no longer gives that result, fix the tests, then remove the point and its marks.
@@ -230,7 +230,7 @@ settles each one, and reviewers weigh them too, so the section says which result
 - Leave the section out when you have no doubt.
 
 ```md
-## ⚠️ Behavior to confirm
+## 🤔 Behavior to confirm
 
 1. 👀 **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is
    still on screen, for as long as the network takes. The other result is that the URL stays `/A/`
@@ -263,7 +263,7 @@ Read old and new tests together, and fix what fails in yours:
 - Read each THEN as the end-user or the developer, with what is on screen in front of you: do its
   parts agree, and is it what they expect? In ``THEN the URL is `/B/`, and `/A/` stays on screen``,
   the two parts don't. Doubt a result even when the code gives it on purpose, and when the code or its
-  tests are your only source. Mark each doubt `⚠️(1)` and list it in Behavior to confirm.
+  tests are your only source. Mark each doubt `🤔(1)` and list it in Behavior to confirm.
 - Is anything written twice? This lists each GIVEN, WHEN, THEN and loop that repeats under one top
   `describe`: `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md`. Move it up
   to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,

@@ -53,7 +53,7 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
   input, and the output or behavior before and after;
-- a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
+- a **⚠️ Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
   risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
   when none is left;
 - the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill

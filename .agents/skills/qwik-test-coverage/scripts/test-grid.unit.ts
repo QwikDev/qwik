@@ -25,12 +25,12 @@ describe("SPA")
   describe("WHEN the user submits the \`<Form>\`")
     describe("WHEN the submit request is in-flight")
       + THEN 'Saving' shows
-      + ⚠️(1) WHEN the user submits again THEN one request goes out
+      + 🤔(1) WHEN the user submits again THEN one request goes out
       ~ goes back -> WHEN the user presses the browser's Back button THEN the cart stays
     describe("WHEN the submit request has answered")
       ✓ THEN 'Saved' shows
       - WHEN the user submits again THEN two requests go out
-      + ❌⚠️(2) WHEN the user presses the browser's Back button THEN \`/A/\` renders
+      + ❌🤔(2) WHEN the user presses the browser's Back button THEN \`/A/\` renders
 \`\`\``;
 
     expect(printGrid(tree)).toBe(grid);

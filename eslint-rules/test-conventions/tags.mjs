@@ -2,19 +2,6 @@ import { getTestCall } from './test-calls.mjs';
 
 export const testTags = {
   '@cross-browser': 'Its outcome can depend on the browser engine or the OS.',
-  '@navigation': 'SPA and MPA navigations: <Link> clicks, nav(), redirects, rewrites.',
-  '@history': "The browser's Back and Forward buttons.",
-  '@forms': '<Form> submits and routeAction$.',
-  '@loading': 'What shows while a route, a routeLoader$ or an action loads.',
-  '@errors': 'Error statuses, error routes and <Catch> fallbacks.',
-  '@network': 'Slow requests, failed requests, requests that get no answer, going offline.',
-  '@a11y': 'Roles, accessible names, focus and announcements.',
-  '@keyboard': 'Using the page from the keyboard: Tab, Enter, Escape, arrows.',
-  '@messages': 'Error and warning messages for developers.',
-  '@dev-server': 'The Vite dev server and HMR.',
-  '@build': 'Build output: bundles, chunks, SSG files and their sizes.',
-  '@ssr': 'Server rendering and HTML streaming.',
-  '@serialization': 'State written into the HTML and read back when Qwik resumes.',
 };
 
 const tagValues = (node) => {

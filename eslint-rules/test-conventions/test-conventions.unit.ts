@@ -48,7 +48,7 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
     {
       name: 'GIVEN a Playwright `describe` with options and a template title THEN it passes',
       code: `
-        test.describe('GIVEN /cart/', { tag: '@forms' }, () => {
+        test.describe('GIVEN /cart/', { tag: '@cross-browser' }, () => {
           test(\`WHEN '\${label}' is clicked THEN the order shows\`, async () => {});
         });`,
     },
@@ -169,19 +169,19 @@ ruleTester.run('tags', testTagsRule, {
       code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@cross-browser' }, async () => {});`,
     },
     {
-      name: 'GIVEN listed tags on a `describe` THEN it passes',
-      code: "test.describe('GIVEN /cart/', { tag: ['@history', '@network'] }, () => {});",
+      name: 'GIVEN a listed tag on a `describe` THEN it passes',
+      code: "test.describe('GIVEN /cart/', { tag: ['@cross-browser'] }, () => {});",
     },
   ],
   invalid: [
     {
       name: 'GIVEN an unlisted tag THEN it reports it',
-      code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@slow' }, async () => {});`,
-      errors: [{ messageId: 'unknownTag', data: { tag: '@slow' } }],
+      code: `test("WHEN 'Pay' is clicked THEN the order shows", { tag: '@history' }, async () => {});`,
+      errors: [{ messageId: 'unknownTag', data: { tag: '@history' } }],
     },
     {
-      name: 'GIVEN one unlisted tag among listed ones THEN it reports that one',
-      code: "test.describe('GIVEN /cart/', { tag: ['@history', '@flaky'] }, () => {});",
+      name: 'GIVEN a listed tag and an unlisted tag THEN it reports the unlisted tag',
+      code: "test.describe('GIVEN /cart/', { tag: ['@cross-browser', '@flaky'] }, () => {});",
       errors: [{ messageId: 'unknownTag', data: { tag: '@flaky' } }],
     },
   ],

@@ -110,8 +110,8 @@ Walk this list for every feature, and mark each one N/A or list its tests.
 - DX: types, error and warning messages, dev server, build output and size, SSR and streaming,
   serialization.
 
-Tag each e2e test with the categories it covers, from `eslint-rules/test-conventions/tags.mjs`:
-`test('WHEN … THEN …', { tag: ['@history', '@network'] }, …)`.
+Tag an e2e test `@cross-browser` when its result can differ by browser or OS, such as focus,
+scrolling or the back/forward cache: `test('WHEN … THEN …', { tag: '@cross-browser' }, …)`.
 
 ## Checks
 

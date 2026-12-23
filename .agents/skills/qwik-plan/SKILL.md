@@ -49,10 +49,8 @@ project's words.
 ## Sections
 
 1. **Issue**: the problem from the user's or the developer's side, explained from scratch, in two
-   sub-sections:
-   - **Problem space**: the general problem, outside this codebase.
-   - **Current state**: how the code handles it today and where it fails. A minimal repro code
-     example if applicable.
+   sub-sections, **Problem space** and **Current state**, as the Writing An Issue section of the
+   `qwik-issues` skill describes them. A minimal repro code example if applicable.
 2. **Related issues**: other problems that touch this one, each with a line on how, when there are
    any. When one should be fixed first, ask me; on my yes, start a session to fix it in its own
    worktree: a fork when it needs this conversation (it gets its own worktree only when this session

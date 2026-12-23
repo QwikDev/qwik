@@ -6,8 +6,11 @@ description: Use when opening, updating or commenting on a QwikDev/qwik issue, i
 # Qwik Issues
 
 Issues are public. Ask the user first, and act only on their yes, before opening or commenting on
-one for work that is internal to the team (CI, releases, tooling, team process) or sensitive. A
-security problem never goes in a public issue or comment: it goes through a private security
+one for work that is internal to the team (CI, releases, tooling, team process) or sensitive.
+
+## Security Problems
+
+A security problem never goes in a public issue, comment or PR: it goes through a private security
 advisory, as `SECURITY.md` says.
 
 ## Reuse First
@@ -42,13 +45,12 @@ headings, and its Solutions and risks section, rewritten in the form above, fill
 
 ## Labels
 
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) label the issue
-following the `qwik-triage` skill, with the PR's priority when it comes with a PR. Other contributors
-can't label issues.
+Maintainers label the issue following the `qwik-triage` skill, with the PR's priority when it comes
+with a PR.
 
 ## Outside Contributors
 
-`gh issue create` can't fill in the bug form, so when the user has no write access, write the body
+`gh issue create` can't fill in the bug form, so for an outside contributor, write the body
 with the form's headings, in this order, and title it `[🐞] …`:
 
 ```md

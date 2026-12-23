@@ -83,8 +83,7 @@ describe("fetchRouteData")
 
 ## 1. Coverage
 
-Think about what the end-user or the developer would do, and anything else related that they could
-do. Start from scratch: leave the existing tests closed until step 6.
+Leave the existing tests closed until step 6.
 
 For a click on a `<Link>`, they could also press the browser's Back button, click another `<Link>`,
 type in a form or go offline before the route renders.
@@ -267,7 +266,7 @@ Read old and new tests together, and fix what fails in yours:
 ## 8. Test Bodies
 
 - Write the fixtures from the GIVENs, small, with only what the titles mention.
-- Write each body to do what its title says, and see it fail before the fix.
+- Write each body to do what its title says.
 - Tag an e2e test `@cross-browser` when its result can differ by browser or OS, such as focus,
   scrolling or the back/forward cache: `test('WHEN … THEN …', { tag: '@cross-browser' }, …)`.
 - Run `pnpm lint.eslint`, then list the titles the runner sees and read them back again.

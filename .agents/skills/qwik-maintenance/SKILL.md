@@ -26,13 +26,13 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
   to load. Keep package-specific details out of `AGENTS.md` unless they affect most tasks.
 - Write each rule once, in the skill that owns its subject. Another skill that needs it names the
   section and repeats nothing, since a copy goes stale: "as the Test Trees section of the
-  `qwik-pull-request` skill says". A test checks that the section exists.
+  `qwik-pull-request` skill says". A test checks that the section exists. A skill never repeats
+  `AGENTS.md`, or points back to it: every session has it loaded.
 - Add a lesson to a skill only when it generalizes to future tasks. Keep single-PR specifics (one
   module's protocol, one fix's mechanics) in the code and its tests.
 - Write lessons prescriptively: the invariants to keep, the traps that cause false passes, where
   things live, and how to verify, rather than how the code works today. Leave out "don't do X" for
   anything a test already enforces.
-- For package-specific details, update the package skill or a directly linked reference.
 - For long notes, add a `references/` file only when progressive disclosure keeps the skill body
   smaller and clearer.
 - For a new skill, add its folder under `.agents/skills/` with a `qwik-` name and a
@@ -52,10 +52,8 @@ When an agent uses a skill and current source contradicts it:
 
 ## Glossary
 
-`.agents/glossary/` picks the word to write for each concept, in `general.md` for words every
-package shares and one file per Qwik package (`router.md`, …), in `##` sections by mechanism. Its
-`README.md` says where the words apply, how to look one up and how to choose one; `AGENTS.md` and
-the `qwik-test-coverage` and `qwik-docs` skills point to it.
+The glossary's `README.md` says what each file holds, where the words apply, how to look one up and how
+to choose one. This section says how to change them.
 
 ### When To Update
 
@@ -107,8 +105,7 @@ a plain label with no ✅ or ❌, such as history:
 - Put an entry in the file of the Qwik package whose tests use it, or in `general.md` when every
   package does: people, UX, DX and AX with their areas, releases. Browser and web platform words go
   in a Browser section of that file, as `router.md` does for navigation.
-- Write API names as Qwik exports them, with their `$` and brackets, and check each one against the
-  exports or the `*.api.md` reports on main before adding it.
+- Check each API name against the exports or the `*.api.md` reports on main before adding it.
 
 ### Keeping Tools In Step
 
@@ -126,10 +123,9 @@ pnpm prettier --check AGENTS.md CLAUDE.md CONTRIBUTING.md .agents
 git diff --check
 ```
 
-`.agents/guidance.unit.ts` checks that the Skill Selection table matches the skill folders, that
-every skill named in the guidance exists, and the glossary.
+`.agents/guidance.unit.ts` checks that the Skill Selection table matches the skill folders, and that
+every skill, and every section of a skill, named in the guidance exists.
 
 ## Stop Conditions
 
-- Stop if a proposed rule duplicates detailed skill content instead of summarizing durable policy.
 - Stop if current Claude Code or Codex docs contradict the Source Map, and update it first.

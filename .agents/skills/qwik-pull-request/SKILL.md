@@ -11,13 +11,12 @@ Rewrite the whole description, Summary included, each time the PR changes; never
 ## Issue First
 
 A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why: reuse the one that
-covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR (docs, chores, typos)
-doesn't need one. A security problem never goes in a public PR description either: it goes through
-a private security advisory, as `SECURITY.md` says.
+covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR doesn't need one. When
+the change fixes a security problem, stop and follow the Security Problems section of the
+`qwik-issues` skill.
 
 Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
-(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
+(`related to #1234`): a closing keyword would close them on merge.
 
 ## Summary
 
@@ -84,15 +83,13 @@ Split trees that pass 60,000 characters on their own across several comments, by
 
 ## Assignee And Priority
 
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and label each PR following the `qwik-triage` skill, with exactly one priority from
-the PR lines of `.github/priority-labels.md`. Each time they update the description, they check the label, and add
-themselves as assignee (`gh pr edit --add-assignee @me`) if nobody is assigned. Other contributors
-skip both steps.
+Maintainers open their PRs with `--assignee @me` and label each PR following the `qwik-triage` skill.
+Each time they update the description, they check the label, and add themselves as assignee
+(`gh pr edit --add-assignee @me`) if nobody is assigned. Outside contributors skip both steps.
 
 ## Outside Contributors
 
-When the user has no write access and the change would be `P1` or `P2` by the PR lines of
+When the user is an outside contributor and the change would be `P1` or `P2` by the PR lines of
 `.github/priority-labels.md`, warn them before starting the work: the team will likely close or
 redo the PR. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
 user still wants it.

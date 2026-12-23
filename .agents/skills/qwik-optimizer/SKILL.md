@@ -5,9 +5,6 @@ description: Use when modifying or reviewing the Qwik optimizer under packages/o
 
 # Qwik Optimizer Development
 
-Use this skill for `packages/optimizer/**` and Rust optimizer work. Keep the repo-wide rules from
-`AGENTS.md` in force.
-
 ## Fast Path
 
 1. Identify whether the change is Rust transform logic, snapshots, WASM bindings, NAPI bindings, or
@@ -17,8 +14,7 @@ Use this skill for `packages/optimizer/**` and Rust optimizer work. Keep the rep
 3. Keep transform behavior deterministic: prefer explicit parser/AST cases and stable ordering over
    source-text heuristics.
 4. Use Rust-focused verification first; use `pnpm build.rust` only when a full binding/WASM rebuild
-   is required. It is the only build step that needs the Rust toolchain and `wasm-pack`.
-5. If a runtime/core change is also involved, load `qwik-core` for that slice.
+   is required.
 
 ## Source Map
 
@@ -43,19 +39,16 @@ pnpm vitest run packages/qwik-vite/src/plugins/plugin.unit.ts
 ```
 
 `pnpm test.rust` maps to `make test`, which runs Cargo tests for
-`packages/optimizer/core/Cargo.toml`. Use `pnpm test.rust.update` only when snapshot updates are
-intentional. The repo's own scripts and tests run on the TypeScript optimizer, and CI runs core
-specs only there. To run a focused spec on the Rust optimizer, rebuild the native binding
+`packages/optimizer/core/Cargo.toml`. CI runs core specs on the TypeScript optimizer only. To run a focused spec on the Rust optimizer, rebuild the native binding
 (`pnpm build.rust.dev`; `scripts/index.ts --optimizer --platform-binding --dev` skips WASM) and
 rerun the spec with `QWIK_OPTIMIZER=rust`.
 
 ## Baselining a TypeScript optimizer failure
 
-The repo's unit and e2e suites run on the TypeScript optimizer, so a parity bug shows up as a
-failing core test rather than a snapshot diff. To tell a TS-only bug from a pre-existing failure:
+A parity bug shows up as a failing core test rather than a snapshot diff. To tell a TS-only bug from a pre-existing failure:
 
 1. `pnpm build.platform.copy` downloads the published Rust bindings (no toolchain needed).
-2. Rerun the failing file with `QWIK_OPTIMIZER=rust`, which overrides `tsOptimizer` for the run.
+2. Rerun the failing file with `QWIK_OPTIMIZER=rust`.
 3. Transform the failing source with both `createOptimizer`s (`packages/optimizer/dist/index.mjs`
    and `packages/qwik/dist/ts-optimizer.mjs`) using the plugin's options (server: `hoist`,
    `minify: 'simplify'`, plus the client `stripCtxName`/`stripExports` and server
@@ -163,5 +156,3 @@ only the convergence suite catches parity drift. Its mismatches fail in the fina
   emitted attribute, import, segment, or capture shape, inspect the runtime consumer too.
 - After touching `packages/optimizer/core/`, do not claim verification without Rust test/build
   evidence or a recorded blocker.
-- If this skill becomes stale after source inspection, update it before finishing or record why
-  guidance edits were out of scope.

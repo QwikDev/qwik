@@ -5,8 +5,7 @@ description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull 
 
 # Qwik Triage
 
-For maintainers only: `gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`. Other
-contributors can't label issues or PRs.
+For maintainers only: outside contributors can't label issues or PRs.
 
 Label an issue or PR with the rules below when you open it, update it, or are asked to triage it:
 
@@ -19,7 +18,8 @@ Label an issue or PR with the rules below when you open it, update it, or are as
   for related issues and PRs.
 - Ask the user before posting a reproduction request or any other comment: it goes out under their
   name.
-- Then check whether an issue belongs on a tracker (`qwik-issues`, Trackers).
+- Then check whether an issue belongs on a tracker, as the Trackers section of the `qwik-issues` skill
+  says.
 
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model

@@ -145,7 +145,7 @@
 ## Resumability
 
 - resumability: ✅ resumability; resumable ❌ hydration; rehydration; partial hydration; progressive
-  hydration
+  hydration; selective hydration; island hydration
 - resume: ✅ resume; resuming; resumes ❌ hydrate; hydration; rehydration; boot; mount; wake up;
   hydrates; boots; mounts; wakes up
 - container: ✅ container ❌ root; root element

@@ -1,12 +1,9 @@
 ---
 name: qwik-security-review
-description: Use when a change touches authentication, sessions, cookies, redirects, URL or filesystem path parsing, SSR, serialization, HTML/script output, request handling, server adapters, dependencies, lockfiles, release or build tooling, GitHub Actions, tokens, secrets, caches, or artifacts.
+description: Use when a change touches authentication, authorization, sessions, cookies, redirects, URL or filesystem path parsing, SSR, serialization, HTML/script output, request handling, server adapters, dependencies, lockfiles, release or build tooling, GitHub Actions, tokens, secrets, caches, or artifacts.
 ---
 
 # Qwik Security Review
-
-Use this skill for the focused security pass that `AGENTS.md` asks for under Security And Supply
-Chain.
 
 Use the changed diff as the starting point. Check directly supporting files when needed, but do not
 turn a small change into a repository-wide security scan unless the user asks.

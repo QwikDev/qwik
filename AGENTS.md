@@ -2,14 +2,7 @@
 
 > Canonical source for repo-wide AI coding agent rules. For contributor setup, see
 > [CONTRIBUTING.md](./CONTRIBUTING.md). For package-specific workflows, load the relevant
-> `.agents/skills/*/SKILL.md` file.
-
-## Source Of Truth
-
-- This file holds the repo-wide guidance for every agent. Edit it by hand; `CLAUDE.md` only imports
-  it.
-- Skills live in `.agents/skills/<name>/`. `.claude/skills` is a committed symlink to that folder,
-  so Claude Code and Codex read the same files with no setup step.
+> `.agents/skills/*/SKILL.md` file. To change any of them, load the `qwik-maintenance` skill.
 
 ## Project Snapshot
 
@@ -93,7 +86,7 @@ pnpm tsc.check
 # Lint and check formatting, as CI's Lint Package job does
 pnpm lint
 
-# update the API
+# update the API reports; never edit an `*.api.md` file by hand
 pnpm api.update
 
 # Verify the build passes
@@ -173,15 +166,9 @@ prefix keeps the list unambiguous.
 
 ### Glossary
 
-`.agents/glossary/` picks the word to write for each Qwik and web concept: `general.md` for every
-package, then one file per package. Before you write a test name, a plan, a PR, an issue, a
-changeset, an error message or docs, read the file of the package you work on, and write in its
-words. Always read `general.md` with it, and `core.md` too when you read `router.md`. For a single
-word, search the folder: a word to avoid sits under ❌ of the entry to write instead.
-
-```bash
-grep -rin "<word>" .agents/glossary
-```
+`.agents/glossary/` picks the word to write for each Qwik and web concept. Before you write any text
+that people read, from a test name to a changeset or an error message, open its `README.md`: it says
+which files to read for the package you work on, and how to look a word up.
 
 ### Changesets
 
@@ -219,7 +206,6 @@ never the internals.
 #### Naming
 
 - Keep existing public API names unless the task is intentionally changing the API.
-- Name, group and place tests with the `qwik-test-coverage` skill, in the words of the glossary.
 
 #### Control Flow
 
@@ -275,7 +261,7 @@ Use test-driven development for behavior changes and bug fixes.
 
 #### Test Selection
 
-Pick each test's level, and what it must cover, with the `qwik-test-coverage` skill.
+Pick, name, group and place tests with the `qwik-test-coverage` skill.
 
 #### Exceptions
 
@@ -289,8 +275,10 @@ is resolved.
 
 ### Outside Contributors
 
-When the user has no write access to QwikDev/qwik, follow the Outside Contributors section of the
-`qwik-pull-request` skill before starting a fix or feature.
+A maintainer has write access to QwikDev/qwik:
+`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`. Everyone else is an outside
+contributor: follow the Outside Contributors section of the `qwik-pull-request` skill before starting
+a fix or feature for them.
 
 ### Boundaries
 
@@ -301,5 +289,5 @@ When the user has no write access to QwikDev/qwik, follow the Outside Contributo
 
 ### No Hydration Terminology
 
-Qwik resumes; it never hydrates. Never use hydration words for Qwik, even casually: the `qwik-docs`
-skill lists the words to use instead and the few allowed mentions.
+Qwik resumes; it never hydrates. Never use hydration words for Qwik, even casually. The No Hydration
+Terminology section of the `qwik-docs` skill lists the few allowed mentions.

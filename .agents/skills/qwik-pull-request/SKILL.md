@@ -57,11 +57,10 @@ Every PR gets, under Description:
 - a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
   risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
   when none is left;
-- a `## Behavior to confirm` section, just above the tests, when a test may expect the wrong
-  behavior: the ones the plan left open and the ones you found since, as the `qwik-test-coverage`
-  skill describes them; leave it out when none is left, and don't repeat them under Risks;
-- the tests that cover it, as a tree per test file with the marks of the `qwik-test-coverage`
-  skill, folded as described under Test Trees.
+- the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill
+  says;
+- the tests that cover it, as trees marked as the Marks section of the `qwik-test-coverage` skill
+  says, and folded as described under Test Trees.
 
 The problem space, the current state and the solutions weighed live in the issue, not in the PR.
 

@@ -24,6 +24,9 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
   every session loads it.
 - Keep a new durable lesson in the most specific skill or reference that future agents are likely
   to load. Keep package-specific details out of `AGENTS.md` unless they affect most tasks.
+- Write each rule once, in the skill that owns its subject. Another skill that needs it names the
+  section and repeats nothing, since a copy goes stale: "as the Test Trees section of the
+  `qwik-pull-request` skill says". A test checks that the section exists.
 - Add a lesson to a skill only when it generalizes to future tasks. Keep single-PR specifics (one
   module's protocol, one fix's mechanics) in the code and its tests.
 - Write lessons prescriptively: the invariants to keep, the traps that cause false passes, where

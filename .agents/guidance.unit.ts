@@ -15,6 +15,14 @@ const skillNames = readdirSync(join(root, '.agents/skills'), { withFileTypes: tr
   .map((entry) => entry.name)
   .sort();
 
+const guidanceFiles = [
+  'AGENTS.md',
+  'CONTRIBUTING.md',
+  ...readdirSync(join(root, '.agents'), { recursive: true })
+    .map((path) => `.agents/${path}`)
+    .filter((path) => path.endsWith('.md')),
+];
+
 const glossaryFiles = readdirSync(join(root, '.agents/glossary'))
   .filter((name) => name.endsWith('.md') && name !== 'README.md')
   .sort();
@@ -111,17 +119,33 @@ describe('skills', () => {
     expect(rows.sort()).toEqual(skillNames);
   });
 
-  test('GIVEN a `qwik-` skill named in `AGENTS.md`, `CONTRIBUTING.md` or a skill THEN that skill exists', () => {
-    const skillFiles = readdirSync(join(root, '.agents/skills'), { recursive: true })
-      .map((path) => `.agents/skills/${path}`)
-      .filter((path) => path.endsWith('.md'));
-    const unknown = ['AGENTS.md', 'CONTRIBUTING.md', ...skillFiles].flatMap((path) =>
+  test('GIVEN a `qwik-` skill named in the guidance THEN that skill exists', () => {
+    const unknown = guidanceFiles.flatMap((path) =>
       codeSpans(read(path))
         .filter((code) => /^qwik-[a-z0-9-]+$/.test(code) && !skillNames.includes(code))
         .map((code) => `${path}: ${code}`)
     );
 
     expect(unknown).toEqual([]);
+  });
+
+  test('GIVEN a section of a `qwik-` skill named in the guidance THEN that skill has the section', () => {
+    const pointers = guidanceFiles.flatMap((path) =>
+      [
+        ...read(path)
+          .replace(/\s+/g, ' ')
+          .matchAll(/\b[Tt]he ([A-Z][^.,;:`]*) section of the `(qwik-[a-z0-9-]+)` skill/g),
+      ].map(([, section, skill]) => ({ path, section, skill }))
+    );
+    const headings = (skill: string) =>
+      [
+        ...read(`.agents/skills/${skill}/SKILL.md`)
+          .replace(/^```[\s\S]*?^```/gm, '')
+          .matchAll(/^#+ (?:\d+\. )?(.+)$/gm),
+      ].map((match) => match[1]);
+
+    expect(pointers).not.toEqual([]);
+    expect(pointers.filter(({ section, skill }) => !headings(skill).includes(section))).toEqual([]);
   });
 
   test('GIVEN `scripts/triage.ts` THEN the `qwik-triage` skill it reads has both rule headings', () => {

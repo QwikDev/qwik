@@ -213,13 +213,13 @@ On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` s
 
 A test can pass and still expect the wrong behavior. Only the user can settle that, so list each
 result you're unsure is right for the end-user or the developer in a `## Behavior to confirm`
-section. It goes in the plan and in the PR description, or above the first tree when the trees stand
-alone.
+section, above the test trees.
 
 - Number them, and write each one once, however many tests share it. In five sentences at most: what
   the end-user or the developer gets, why it may be wrong, the other result, and your pick.
-- Keep bugs and maintenance out: when only a mistake in the code could make the result wrong, a test
-  settles it.
+- Keep risks out. To tell them apart, suppose the code does exactly what was planned. If the result
+  could still be wrong for the end-user or the developer, it's a behavior to confirm. If only a
+  mistake in the code could make it wrong, now or in a later change, it's a risk: a test settles it.
 - Once the user settles one, fix its tests, then remove it and its marks.
 - Leave the section out when you have no doubt.
 

@@ -36,9 +36,9 @@ A forked session starts a fresh plan.
    choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
    [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
    yes.
-4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps 1 to 7 in the draft.
-   They give the test trees of the Plan section, and the results to list in Behavior to confirm. Ask
-   me about those now, since my answer can rule out a solution.
+4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, all but
+   the test bodies. They give the test trees and the behaviors to confirm. Ask me about those
+   behaviors now, since my answer can rule out a solution.
 5. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which the plan pane
    shows and which replaces the draft, then call ExitPlanMode for my review. In tools without plan
    mode, finish the plan in the draft file.
@@ -59,14 +59,13 @@ project's words.
    runs in one), otherwise a fresh session with `use_worktree: true`.
 3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
    leaves out on purpose.
-4. **Behavior to confirm**: each result you're unsure is right for the end-user or the developer,
-   numbered 1, 2, 3, as the `qwik-test-coverage` skill describes it. Leave it out when you have no
-   doubt.
+4. **Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
+   says.
 5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
    numbered A1, A2: the bugs it could bring, and what makes it harder to maintain than today's code.
    When no test can catch a risk, say so and name the code to review. When a solution only works with
-   one answer to a behavior to confirm, give its number, and don't explain it again. With a
-   comparative analysis, the analysis takes this section's place.
+   one answer to a behavior to confirm, give its number. With a comparative analysis, the analysis
+   takes this section's place.
 6. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
 7. **Plan**: the steps, with every test of the target design, as the trees from step 4. Each risk of
@@ -76,11 +75,6 @@ project's words.
    Approving the plan approves these tests.
 8. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
 9. **Further exploration**: questions not clear enough to plan yet; they need research first.
-
-To tell a behavior to confirm from a risk, suppose the code does exactly what the plan says. If the
-result could still be wrong for the end-user or the developer, I settle it: it's a behavior to
-confirm. If only a mistake in the code could make it wrong, now or in a later change, a test settles
-it: it's a risk. Write each one in its own section only.
 
 Test tree example, with B chosen and one behavior to confirm:
 

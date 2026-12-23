@@ -44,7 +44,6 @@ import { isDev, isServer } from '@qwik.dev/core/build';
 import {
   addCursorBoundary,
   clearCursorBoundary,
-  clearNearestCursorBoundary,
   getOwnCursorBoundary,
   resolveCursorBoundaries,
 } from '../../use/use-cursor-boundary';
@@ -144,7 +143,6 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
     // Skip if the vNode is not dirty
     if (!(currentVNode.dirty & ChoreBits.DIRTY_MASK)) {
       // Move to next node
-      __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(currentVNode);
       setCursorPosition(container, cursorData, getNextVNode(currentVNode, cursor, container));
       continue;
     }
@@ -297,7 +295,6 @@ export function tryDescendDirtyChildren(
   const dirtyChildren = currentVNode.dirtyChildren;
   if (!dirtyChildren || dirtyChildren.length === 0) {
     currentVNode.dirty &= ~ChoreBits.CHILDREN;
-    clearNearestCursorBoundary(currentVNode);
     return null;
   }
   partitionDirtyChildren(dirtyChildren, currentVNode);
@@ -370,7 +367,6 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
   parent!.dirty &= ~ChoreBits.CHILDREN;
   parent!.dirtyChildren = null;
   parent!.nextDirtyChildIndex = 0;
-  __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(parent!);
   return getNextVNode(parent!, cursor, container);
 }
 

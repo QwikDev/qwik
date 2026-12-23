@@ -612,6 +612,39 @@ describe('domRender: Pending client-side pause delay', () => {
     expect(html).not.toContain(loading);
   });
 
+  it('should show the fallback when content without a component starts to wait later', async () => {
+    let finish!: () => void;
+    const loaded = new Promise<void>((resolve) => (finish = resolve));
+    const User = component$(() => {
+      const picked = useSignal(false);
+      const name = useComputed$(async () => {
+        await loaded;
+        return 'Ann';
+      });
+      return (
+        <main>
+          <button onClick$={() => (picked.value = true)} />
+          <Pending fallback$={() => <span>Loading...</span>}>
+            <p>{picked.value ? name.value : 'Nobody'}</p>
+          </Pending>
+        </main>
+      );
+    });
+    const { document, container } = await domRender(<User />, { debug });
+    const [fallback, content] = Array.from(document.querySelector('main')!.children).slice(1);
+    expect(content.getAttribute('style')).toBe('display:contents');
+
+    await trigger(document.body, 'button', 'click', {}, { waitForIdle: false });
+    await vi.waitFor(() => expect(fallback.getAttribute('style')).toBe('display:contents'));
+    expect(content.getAttribute('style')).toBe('display:none');
+
+    finish();
+    await waitForDrain(container);
+    expect(fallback.getAttribute('style')).toBe('display:none');
+    expect(content.getAttribute('style')).toBe('display:contents');
+    expect(content.textContent).toBe('Ann');
+  });
+
   it('should keep resolved content visible when a descendant update blocks', async () => {
     (globalThis as any).__susToggle = null as any;
     (globalThis as any).__susResolve = null as any;

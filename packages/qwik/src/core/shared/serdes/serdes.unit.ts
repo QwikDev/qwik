@@ -832,7 +832,7 @@ describe('shared-serialization', () => {
         0 WrappedSignal [
           {number} 0
           Array [
-            {number} 3
+            {number} 4
           ]
           {number} 0
         ]
@@ -868,6 +868,60 @@ describe('shared-serialization', () => {
           {number} 0
         ]
         (28 chars)"
+      `);
+    });
+    it(`${title(TypeIds.WrappedSignal)} without reactive sources serializes its value when never read`, async () => {
+      // A deep prop nothing reads during render is still uncomputed when it is serialized
+      const item = { meta: { label: 'hello' }, format: () => 'x' };
+      const wrapped = _fnSignal((p0) => p0.meta.label, [item], 'p0.meta.label');
+      const objs = await serialize(wrapped);
+      expect(_dumpState(objs)).toMatchInlineSnapshot(`
+        "
+        0 WrappedSignal [
+          {number} 0
+          Array [
+            {string} "hello"
+          ]
+          {number} 0
+        ]
+        (28 chars)"
+      `);
+    });
+    it(`${title(TypeIds.WrappedSignal)} never read but reading a signal keeps its args`, async () => {
+      const count = createSignal(1);
+      const wrapped = _fnSignal((p0) => p0.value + 1, [count], 'p0.value+1');
+      const objs = await serialize(wrapped);
+      expect(_dumpState(objs)).toMatchInlineSnapshot(`
+        "
+        0 WrappedSignal [
+          {number} 0
+          Array [
+            Signal [
+              {number} 1
+              EffectSubscriptionNoData [
+                RootRef 0
+                Constant '.'
+              ]
+            ]
+          ]
+          {number} 0
+        ]
+        (41 chars)"
+      `);
+    });
+    it(`${title(TypeIds.WrappedSignal)} never read and throwing when computed keeps its args`, async () => {
+      const wrapped = _fnSignal((p0) => p0.missing.label, [{}], 'p0.missing.label');
+      const objs = await serialize(wrapped);
+      expect(_dumpState(objs)).toMatchInlineSnapshot(`
+        "
+        0 WrappedSignal [
+          {number} 0
+          Array [
+            Object 0
+          ]
+          {number} 0
+        ]
+        (22 chars)"
       `);
     });
     it(`${title(TypeIds.WrappedSignal)} without reactive sources keeps args for a function value`, async () => {

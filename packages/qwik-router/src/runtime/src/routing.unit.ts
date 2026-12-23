@@ -1177,6 +1177,50 @@ test('loadRoute — rewrite targets preserve multiple leading underscores on sta
   assert.deepEqual(result.$loaderPaths$, { doubleDraftsLoader: '/__Drafts/' });
 });
 
+test('loadRoute — direct navigation uses canonical static casing for loader paths', async () => {
+  const routes: RouteData = {
+    api: {
+      anyschema: {
+        _C: 'AnySchema',
+        _L: makeLoader(),
+        _R: ['layoutLoader'],
+        _W: {
+          _P: 'id',
+          _I: makeLoader(),
+          _D: ['pageLoader'],
+        },
+      },
+    },
+    __drafts: {
+      _C: '_Drafts',
+      _I: makeLoader(),
+      _R: ['draftsLayout'],
+      _D: ['draftsPage'],
+    },
+  };
+
+  for (const pathname of ['/api/anyschema/AbC%20D', '/API/ANYSCHEMA/AbC%20D/']) {
+    const dynamicResult = await loadRoute(routes, false, pathname);
+    assert.isFalse(dynamicResult.$notFound$, pathname);
+    assert.deepEqual(dynamicResult.$params$, { id: 'AbC D' }, pathname);
+    assert.deepEqual(
+      dynamicResult.$loaderPaths$,
+      {
+        layoutLoader: '/api/AnySchema/',
+        pageLoader: '/api/AnySchema/AbC%20D/',
+      },
+      pathname
+    );
+  }
+
+  const draftsResult = await loadRoute(routes, false, '/_drafts');
+  assert.isFalse(draftsResult.$notFound$);
+  assert.deepEqual(draftsResult.$loaderPaths$, {
+    draftsLayout: '/_Drafts/',
+    draftsPage: '/_Drafts/',
+  });
+});
+
 // ─── Menu (_N) trie tests ───────────────────────────────────────────────────────
 
 test('loadRoute — _N menu from ancestor is used for child route', async () => {

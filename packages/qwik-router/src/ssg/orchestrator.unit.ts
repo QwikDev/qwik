@@ -133,6 +133,37 @@ test('should render mixed-case static routes that start with an underscore using
   assert.deepEqual(result.staticPaths, ['/_Drafts', '/__Drafts']);
 });
 
+test('should match include and exclude rules against lowercase trie paths while rendering canonical casing', async () => {
+  const routes: RouteData = {
+    api: {
+      anyschema: {
+        _C: 'AnySchema',
+        _I: async () => ({ default: () => null as any }),
+      },
+    },
+  };
+
+  const included = await mainThread(
+    createSystem({
+      routes,
+      include: ['/api/anyschema'],
+      exclude: [],
+      render: async ({ pathname }) => createRenderResult(pathname),
+    })
+  );
+  assert.deepEqual(included.staticPaths, ['/api/AnySchema']);
+
+  const excluded = await mainThread(
+    createSystem({
+      routes,
+      include: ['/*'],
+      exclude: ['/api/anyschema'],
+      render: async ({ pathname }) => createRenderResult(pathname),
+    })
+  );
+  assert.deepEqual(excluded.staticPaths, []);
+});
+
 test('should prerender <dir>/404.html for each _4 / _E boundary', async () => {
   const sys = createSystem({
     routes: {
@@ -626,6 +657,8 @@ function createSystem({
   logger = noopLogger,
   hasAvailableWorker = () => true,
   restartWorker = async () => {},
+  include = ['/*'],
+  exclude = [],
 }: {
   routes: RouteData;
   render: MainContext['render'];
@@ -634,6 +667,8 @@ function createSystem({
   logger?: Logger;
   hasAvailableWorker?: MainContext['hasAvailableWorker'];
   restartWorker?: MainContext['restartWorker'];
+  include?: string[];
+  exclude?: string[];
 }): System {
   return {
     createMainProcess: async () => ({
@@ -649,7 +684,8 @@ function createSystem({
         origin: 'https://qwik.dev',
         basePathname,
         retries,
-        include: ['/*'],
+        include,
+        exclude,
         render: (() => null) as any,
         qwikRouterConfig: {
           routes,

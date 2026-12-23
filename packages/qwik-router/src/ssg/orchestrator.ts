@@ -211,30 +211,45 @@ export async function mainThread(sys: System) {
         }
       };
 
-      const addToQueue = (pathname: string | undefined | null, params: PathParams | undefined) => {
-        if (pathname) {
-          pathname = new URL(pathname, `https://qwik.dev`).pathname;
+      const normalizePathname = (pathname: string) => {
+        let normalized = new URL(pathname, `https://qwik.dev`).pathname;
 
-          if (pathname !== opts.basePathname) {
-            if (trailingSlash) {
-              if (!pathname.endsWith('/')) {
-                const segments = pathname.split('/');
-                const lastSegment = segments[segments.length - 1];
+        if (normalized !== opts.basePathname) {
+          if (trailingSlash) {
+            if (!normalized.endsWith('/')) {
+              const segments = normalized.split('/');
+              const lastSegment = segments[segments.length - 1];
 
-                if (!lastSegment.includes('.')) {
-                  pathname = ensureSlash(pathname);
-                }
-              }
-            } else {
-              if (pathname.endsWith('/')) {
-                pathname = pathname.slice(0, pathname.length - 1);
+              if (!lastSegment.includes('.')) {
+                normalized = ensureSlash(normalized);
               }
             }
+          } else {
+            if (normalized.endsWith('/')) {
+              normalized = normalized.slice(0, normalized.length - 1);
+            }
           }
+        }
 
-          if (includeRoute(pathname) && !queue.some((s) => s.pathname === pathname)) {
+        return normalized;
+      };
+
+      const addToQueue = (
+        pathname: string | undefined | null,
+        params: PathParams | undefined,
+        selectionPathname: string | undefined | null = pathname
+      ) => {
+        if (pathname) {
+          const normalizedPathname = normalizePathname(pathname);
+          const normalizedSelectionPathname =
+            selectionPathname != null ? normalizePathname(selectionPathname) : normalizedPathname;
+
+          if (
+            includeRoute(normalizedSelectionPathname) &&
+            !queue.some((s) => s.pathname === normalizedPathname)
+          ) {
             queue.push({
-              pathname,
+              pathname: normalizedPathname,
               params,
             });
             flushQueue();
@@ -250,6 +265,7 @@ export async function mainThread(sys: System) {
       const traverseRouteTree = async (
         node: RouteData,
         pathParts: string[],
+        selectionParts: string[],
         basePathname: string,
         ancestorLoaders: (() => Promise<any>)[]
       ) => {
@@ -268,12 +284,15 @@ export async function mainThread(sys: System) {
           // Reconstruct the original pathname from path parts
           const joinedParts = pathParts.join('/');
           const originalPathname = basePathname + (joinedParts ? ensureSlash(joinedParts) : '');
+          const joinedSelectionParts = selectionParts.join('/');
+          const selectionPathname =
+            basePathname + (joinedSelectionParts ? ensureSlash(joinedSelectionParts) : '');
           const paramNames = pathParts
             .filter((p) => p.startsWith('[') && p.endsWith(']'))
             .map((p) => (p.startsWith('[...') ? p.slice(4, -1) : p.slice(1, -1)));
 
           if (paramNames.length === 0) {
-            addToQueue(originalPathname, undefined);
+            addToQueue(originalPathname, undefined, selectionPathname);
           } else {
             // Only the page module can provide onStaticGenerate, so avoid importing layouts or
             // static pages during discovery. This keeps SSG from stalling on unrelated loaders.
@@ -301,7 +320,12 @@ export async function mainThread(sys: System) {
                       paramNames,
                       params
                     );
-                    addToQueue(pathname, params);
+                    const selectionPathnameForParams = getPathnameForDynamicRoute(
+                      selectionPathname,
+                      paramNames,
+                      params
+                    );
+                    addToQueue(pathname, params, selectionPathnameForParams);
                   }
                 }
               }
@@ -316,14 +340,17 @@ export async function mainThread(sys: System) {
           if (isStaticDir) {
             const joinedParts = pathParts.join('/');
             const dirPathname = basePathname + (joinedParts ? ensureSlash(joinedParts) : '');
-            addToQueue(dirPathname + '404.html', undefined);
+            const joinedSelectionParts = selectionParts.join('/');
+            const selectionDirPathname =
+              basePathname + (joinedSelectionParts ? ensureSlash(joinedSelectionParts) : '');
+            addToQueue(dirPathname + '404.html', undefined, selectionDirPathname + '404.html');
           }
         }
 
         // Recurse into group nodes (_M array)
         if (node._M) {
           for (const group of node._M as RouteData[]) {
-            await traverseRouteTree(group, pathParts, basePathname, currentLoaders);
+            await traverseRouteTree(group, pathParts, selectionParts, basePathname, currentLoaders);
           }
         }
 
@@ -335,6 +362,7 @@ export async function mainThread(sys: System) {
           await traverseRouteTree(
             childNode,
             [...pathParts, pathPart],
+            [...selectionParts, pathPart],
             basePathname,
             currentLoaders
           );
@@ -346,6 +374,7 @@ export async function mainThread(sys: System) {
           await traverseRouteTree(
             childNode,
             [...pathParts, pathPart],
+            [...selectionParts, pathPart],
             basePathname,
             currentLoaders
           );
@@ -360,6 +389,7 @@ export async function mainThread(sys: System) {
           await traverseRouteTree(
             childNode,
             [...pathParts, childNode._C ?? unescapeStaticTrieKey(key)],
+            [...selectionParts, unescapeStaticTrieKey(key)],
             basePathname,
             currentLoaders
           );
@@ -370,7 +400,7 @@ export async function mainThread(sys: System) {
         log.debug('traversing route tree...');
         // The route trie already contains any configured base pathname segments, so reconstruct
         // discovered paths from "/" to avoid prefixing the base twice.
-        await traverseRouteTree(routes, [], '/', []);
+        await traverseRouteTree(routes, [], [], '/', []);
         log.debug(`route tree traversed, ${queue.length} routes queued, ${active.size} active`);
         isRoutesLoaded = true;
         flushQueue();

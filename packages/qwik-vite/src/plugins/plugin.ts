@@ -667,7 +667,6 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   };
 
   let resolveIdCount = 0;
-  let doNotEdit = false;
   /**
    * This resolves virtual names and QRL segments/entries. All the rest falls through. We must
    * always return a value for QRL segments because they don't exist on disk.
@@ -685,35 +684,6 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   ) => {
     if (isVirtualId(id)) {
       return;
-    }
-
-    // Intercept requests to open in editor
-    const editMatch = devServer && /^(.*)\?editor(:(\d+)(:\d+)?)?$/.exec(id);
-    if (editMatch) {
-      // Throttle so we don't open multiple times on re-resolve
-      if (!doNotEdit) {
-        doNotEdit = true;
-        setTimeout(() => (doNotEdit = false), 500);
-
-        const [, origId, location] = editMatch;
-        // Find the actual file on disk by asking vite to resolve it
-        const resolved = await ctx.resolve(origId, importerId);
-        if (resolved) {
-          const devEnv = ctx.environment as DevEnvironment;
-          const file = devEnv.moduleGraph.getModuleById(resolved.id)?.file;
-          if (file) {
-            const path = `${file}${location}`;
-            try {
-              console.warn(`Opening in editor: ${path}`);
-              const launchEditor = (await import('launch-editor')).default;
-              launchEditor(path);
-            } catch (e: any) {
-              console.error(`Failed to open editor: ${e.message}`);
-            }
-          }
-        }
-      }
-      return { id: `\0editor` };
     }
 
     const count = resolveIdCount++;
@@ -880,10 +850,6 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     id: string,
     loadOpts?: Parameters<Extract<Plugin['load'], Function>>[1]
   ): Promise<Rolldown.LoadResult> => {
-    if (id === '\0editor') {
-      // This doesn't get used, but we need to return something
-      return '"opening in editor"';
-    }
     if (isVirtualId(id)) {
       return;
     }
@@ -1055,11 +1021,12 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         if (!devPath && opts.rootDir) {
           const rootDir = normalizePath(opts.rootDir);
           const normalizedId = normalizePath(pathId);
-          if (normalizedId.startsWith(rootDir)) {
-            devPath = normalizedId.slice(rootDir.length);
-            if (!devPath.startsWith('/')) {
-              devPath = '/' + devPath;
-            }
+          const rootPrefix = rootDir.endsWith('/') ? rootDir : rootDir + '/';
+          const matchesRoot = isWin(getSys().os)
+            ? normalizedId.toLowerCase().startsWith(rootPrefix.toLowerCase())
+            : normalizedId.startsWith(rootPrefix);
+          if (matchesRoot) {
+            devPath = '/' + normalizedId.slice(rootPrefix.length);
           }
         }
       }

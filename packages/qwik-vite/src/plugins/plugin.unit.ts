@@ -1085,7 +1085,7 @@ async function mockPlugin(os = process.platform, useRealOptimizer = false, tsOpt
       os,
       dynamicImport: async (path) => import(path),
       strictDynamicImport: async (path) => import(path),
-      path: path as any,
+      path: (os === 'win32' ? path.win32 : path) as any,
     },
     ...(useRealOptimizer ? {} : { binding: { mockBinding: true } }),
   });
@@ -1208,5 +1208,29 @@ describe('transform: globalThis.__QWIK_MANIFEST__ replacement', () => {
 
     expect(result).toBeTruthy();
     expect(result!.map).toBeTruthy();
+  });
+});
+
+describe('transform: devPath Windows rootDir matching', () => {
+  test('matches rootDir case-insensitively on win32 and rejects sibling directories with the same prefix', async () => {
+    const plugin = await mockPlugin('win32', true, true);
+    await plugin.normalizeOptions({
+      target: 'ssr',
+      buildMode: 'development',
+      rootDir: 'C:/app',
+      srcDir: 'C:/app/src',
+    });
+    const emptyGraph = { getModuleById: () => undefined };
+    const ctx = {
+      addWatchFile: () => {},
+      environment: { name: 'ssr', config: { consumer: 'server' }, moduleGraph: emptyGraph },
+    } as any;
+    const code = `import { component$ } from '@qwik.dev/core';\nexport const A = component$(() => <div />);\n`;
+
+    const inside = await plugin.transform(ctx, code, 'c:/app/src/a.tsx');
+    expect(inside?.code).toContain('fileName: "/src/a.tsx"');
+
+    const sibling = await plugin.transform(ctx, code, 'C:/app-other/src/a.tsx');
+    expect(sibling?.code).not.toContain('fileName: "/-other/');
   });
 });

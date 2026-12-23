@@ -12,7 +12,7 @@ describe('test-repeats.mjs', () => {
 describe("WHEN the user submits the \`<Form>\`")
   describe("WHEN the submit request is in-flight")
     + THEN the cart stays on screen
-    +❌ WHEN the user signs out THEN the cart stays (today, it closes)
+    +❌⚠️ WHEN the user signs out THEN the cart stays (today, it closes)
   describe("WHEN the submit request has answered")
     + THEN the cart stays on screen
     + WHEN the user signs out THEN \`/login/\` renders`;

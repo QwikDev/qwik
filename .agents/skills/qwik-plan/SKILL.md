@@ -72,10 +72,10 @@ project's words.
 7. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
 8. **Further exploration**: questions not clear enough to plan yet; they need research first.
 
-Mark with ⚠ any risk, use case or test that could let a bug through unless I review it closely:
+Mark with ⚠️ any risk, use case or test that could let a bug through unless I review it closely:
 you're unsure the design handles it, unsure the test would catch it, or a mistake would break
-behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠`, `D1.2⚠`), and
-right after the `+`/`~`/`-` symbol on tests (`+⚠`). Give a few words on why next to each marked
+behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠️`, `D1.2⚠️`), and
+right after the `+`/`~`/`-` symbol on tests (`+⚠️`). Give a few words on why next to each marked
 risk or use case, and next to a test only when the test itself is the doubt. List every marked item
 in a **Review first** line under the plan's title. Keep them few: if everything is marked, nothing
 is.
@@ -93,7 +93,7 @@ src/queue.unit.ts
 describe('runAll')
   ✓ runs every task
   ~ stops when the queue is empty (moved from the top level)
-  +⚠ WHEN a task queues another while running THEN it runs both (B2)
+  +⚠️ WHEN a task queues another while running THEN it runs both (B2)
   describe('GIVEN the tasks [ok, throws, ok]')
     ~ waits for tasks -> THEN it runs the third task
     + THEN it counts 2 run and 1 failed (B1)

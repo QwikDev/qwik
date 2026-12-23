@@ -45,7 +45,7 @@ The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
 | the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
 
 The tree it gives, with the `for` and `describe` lines the test file will have, `+` for a new test
-and `+❌` for one that fails on today's code (Marks, under step 5, lists them all):
+and `+ ❌` for one that fails on today's code (Marks, under step 5, lists them all):
 
 ```
 navigation.e2e.ts
@@ -56,7 +56,7 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
       for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']])
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
           + THEN the URL is `/B/`, and `/A/` stays on screen
-          +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
+          + ❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
           + WHEN the user presses the browser's Back button THEN `/A/` stays on screen
           + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders
     for (const api of ['`<Link>`', '`nav()`'])
@@ -199,16 +199,38 @@ Write one tree per test file, in a code block, and start each test with its mark
   `~ previous name -> new name`, `~ name` when only its body changes, or
   `~ name (moved from <where it was>)` when it only moves.
 - `❌` comes next, when the code already exists and the test fails on it. End the title with what
-  happens today: `+❌ WHEN the user clicks the counter THEN it goes up (today, it does not)`.
+  happens today: `+ ❌ WHEN the user clicks the counter THEN it goes up (today, it does not)`.
   - That note only says what its own test shows: a failure that no test checks needs a test.
   - When several tests fail in the same cases of a loop only, say which cases once, at the end of
     the `describe` line.
   - Run a case to know that it fails, or tell the user that you only read the code.
-- `⚠️` comes last, on a test the user should review closely: you're unsure it would catch the bug,
-  or a mistake would break behavior users rely on. Say why in a few words when the test itself is
-  the doubt. Keep them few: if everything is marked, nothing is.
+- `⚠️(1)` comes last, on a test that may expect the wrong behavior: `+ ❌⚠️(1) WHEN …`. The number
+  points to Behavior to confirm, below, and the test gives no reason of its own.
 
 On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
+
+### Behavior to confirm
+
+A test can pass and still expect the wrong behavior. Only the user can settle that, so list each
+result you're unsure is right for the end-user or the developer in a `## Behavior to confirm`
+section. It goes in the plan and in the PR description, or above the first tree when the trees stand
+alone.
+
+- Number them, and write each one once, however many tests share it. In five sentences at most: what
+  the end-user or the developer gets, why it may be wrong, the other result, and your pick.
+- Keep bugs and maintenance out: when only a mistake in the code could make the result wrong, a test
+  settles it.
+- Once the user settles one, fix its tests, then remove it and its marks.
+- Leave the section out when you have no doubt.
+
+```md
+## Behavior to confirm
+
+1. **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is still
+   on screen, for as long as the network takes. The router does it on purpose: WebKit can ignore a
+   history entry pushed after the click is over. The other result is that the URL stays `/A/` until
+   `/B/` renders, but Back would then leave `/A/`. My pick: keep `/B/`.
+```
 
 ## 6. Existing Tests
 
@@ -228,6 +250,10 @@ Read old and new tests together, and fix what fails in yours:
 - Read the `describe` lines alone: do they tell the situation, who does what, and when?
 - Read each test with the lines above it: is it one clear sentence? Does it use what its GIVENs
   mention, and nothing they leave out?
+- Read each THEN as the end-user or the developer, with what is on screen in front of you: do its
+  parts agree, and is it what they expect? In ``THEN the URL is `/B/`, and `/A/` stays on screen``,
+  the two parts don't. Doubt a result even when the code gives it on purpose, and when the code or its
+  tests are your only source. Mark each doubt `⚠️(1)` and list it in Behavior to confirm.
 - Is anything written twice? This lists each GIVEN, WHEN, THEN and loop that repeats under one top
   `describe`: `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md`. Move it up
   to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,

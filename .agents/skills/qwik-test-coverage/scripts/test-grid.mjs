@@ -58,7 +58,7 @@ const readSteps = (title) => {
   const then = title.search(/(?:^| )THEN /);
   const before = then < 0 ? title : title.slice(0, then);
   const steps = before
-    .replaceAll(', and the user ', ' WHEN the user ')
+    .replace(/(?<=WHEN .*), and (?=the )/g, ' WHEN ')
     .split(/ (?=WHEN )/)
     .filter(Boolean);
   return then < 0 ? steps : [...steps, title.slice(then).trim()];
@@ -67,6 +67,9 @@ const readSteps = (title) => {
 const isGiven = (title) => title.startsWith('GIVEN ');
 const isAction = (node) => node.title.startsWith('WHEN ');
 const isOutcome = (node) => node.title.startsWith('THEN ');
+const isByPerson = (node) =>
+  /^WHEN (?:the|a|an) (?:end-user|user|developer|agent)\b/.test(node.title);
+const hasActions = (node) => node.children.some(isAction);
 
 const moveNestedGivensLast = (steps) => {
   const outer = steps.findIndex(isGiven);
@@ -111,7 +114,7 @@ const outcomesOf = (node) =>
 const countTests = (node) =>
   node.children.length ? node.children.reduce((sum, child) => sum + countTests(child), 0) : 1;
 const escape = (text) => text.replaceAll('|', '\\|');
-const withoutKeyword = (title) => title.replace(/^(?:WHEN|THEN) /, '');
+const withoutKeyword = (title) => title.replace(/^(?:GIVEN|WHEN|THEN) /, '');
 
 const readCell = (moment, action) => {
   const node = action ? moment.children.find((child) => child.title === action) : moment;
@@ -128,11 +131,27 @@ const readCell = (moment, action) => {
     .join(' ');
 };
 
-const formatGrid = (file, node) => {
-  const moments = node.children.filter((child) => isAction(child) && child.children.some(isAction));
+const UNNAMED_MOMENT = 'at a moment the tests do not name';
+
+const columnsOf = (node) => {
+  const moments = node.children.filter(
+    (child) => hasActions(child) || (isByPerson(node) && isAction(child) && !isByPerson(child))
+  );
+  const others = node.children.filter((child) => !moments.includes(child));
+  return isByPerson(node) && others.some(isAction)
+    ? [...moments, { title: UNNAMED_MOMENT, children: others }]
+    : moments;
+};
+
+const formatGrid = (file, node, isInOuterGrid) => {
+  const moments = columnsOf(node);
   const actions = [
     ...new Set(moments.flatMap((moment) => moment.children.filter(isAction).map((c) => c.title))),
   ];
+  const startsGrid = isByPerson(node) && !isInOuterGrid;
+  if (startsGrid && !actions.some((title) => title === node.title || title.endsWith(' again'))) {
+    actions.push(`${node.title} again`);
+  }
   const columns = new Map();
   for (const moment of moments) {
     const cells = ['', ...actions].map((action) => readCell(moment, action));
@@ -140,32 +159,75 @@ const formatGrid = (file, node) => {
     columns.set(key, { cells, titles: [...(columns.get(key)?.titles ?? []), moment.title] });
   }
   const grid = [...columns.values()];
-  if (!actions.some((_, row) => grid.filter(({ cells }) => cells[row + 1]).length > 1)) {
+  const shared = actions.filter(
+    (_, row) => grid.filter(({ cells }) => cells[row + 1]).length > 1
+  ).length;
+  const comparesSituations = moments.some(({ title }) => isGiven(title));
+  const isWorthPrinting = comparesSituations ? shared * 2 >= actions.length : shared || startsGrid;
+  if (!grid.length || !isWorthPrinting) {
     return [];
   }
+  const emptyCells = grid.map(({ titles }) =>
+    grid.length > 1 && titles.includes(UNNAMED_MOMENT) ? '' : 'no test'
+  );
   const rows = [
     ['', ...grid.map(({ titles }) => titles.map((t) => escape(withoutKeyword(t))).join('<br>'))],
     ['', ...grid].map(() => '---'),
     ...['nothing else', ...actions.map(withoutKeyword)]
-      .map((action, row) => [action, ...grid.map(({ cells }) => cells[row])].map(escape))
-      .filter(([, ...cells]) => cells.some(Boolean)),
+      .map((action, row) => [action, ...grid.map(({ cells }, i) => cells[row] || emptyCells[i])])
+      .filter((_, row) => row || grid.some(({ cells }) => cells[0]))
+      .map((cells) => cells.map(escape)),
   ];
   const table = rows.map((cells) => `| ${cells.join(' | ')} |\n`).join('');
-  return [`\`${file}\` › ${node.title}\n\n${table}`];
+  return [`\`${file}\`${node.title === file ? '' : ` › ${node.title}`}\n\n${table}`];
 };
 
-const formatGrids = (file, node) => [
-  ...formatGrid(file, node),
-  ...node.children.flatMap((child) => formatGrids(file, child)),
-];
+const formatGrids = (file, node, isInOuterGrid = false) => {
+  const grid = formatGrid(file, node, isInOuterGrid);
+  return [
+    ...grid,
+    ...node.children.flatMap((child) =>
+      formatGrids(file, child, isInOuterGrid || (grid.length > 0 && isAction(child)))
+    ),
+  ];
+};
 
+const firstActionsOf = (node) =>
+  node.children.flatMap((child) => (isByPerson(child) ? [child] : firstActionsOf(child)));
+const isFollowed = (node) =>
+  / then |; WHEN /.test(node.title) ||
+  node.children.some((child) => isAction(child) || isFollowed(child));
+
+const formatGaps = (file) => {
+  const states = startingStates.get(file.title);
+  const firstActions = firstActionsOf(file);
+  const followed = firstActions.filter(isFollowed).map((node) => node.title);
+  const lastActions = firstActions.filter((node) => !followed.includes(node.title));
+  const gaps = [
+    states.size === 1 && `Only one starting state: ${[...states]}`,
+    lastActions.length &&
+      `No test acts after: ${[...new Set(lastActions.map((node) => withoutKeyword(node.title)))].join('; ')}`,
+  ].filter(Boolean);
+  return gaps.length ? [`\`${file.title}\`\n\n${gaps.map((gap) => `- ${gap}\n`).join('')}`] : [];
+};
+
+const startingStates = new Map();
 const root = { title: '', children: [] };
 for (const path of readPaths(readFileSync(process.argv[2] ?? 0, 'utf8'))) {
-  const [branch] = moveNestedGivensLast(path.flatMap(readSteps)).reduceRight(
+  const steps = path.flatMap(readSteps);
+  const firstAction = steps.findIndex((title) => title.startsWith('WHEN '));
+  const state = steps.slice(0, firstAction).filter(isGiven).map(withoutKeyword).join(', ');
+  const states = startingStates.get(path[0]) ?? new Set();
+  startingStates.set(path[0], state ? states.add(state) : states);
+  const [branch] = moveNestedGivensLast(steps).reduceRight(
     (children, title) => [{ title, children }],
     []
   );
   addChild(root, branch);
 }
 nestLongerActions(root);
-process.stdout.write(root.children.flatMap((file) => formatGrids(file.title, file)).join('\n'));
+process.stdout.write(
+  root.children
+    .flatMap((file) => [...formatGrids(file.title, file), ...formatGaps(file)])
+    .join('\n')
+);

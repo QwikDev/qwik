@@ -12,12 +12,12 @@ const grid = `
 |  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | nothing else | 'Saving' shows | 'Saved' shows |
-| the user submits again | one request goes out |  |
+| the user submits again | one request goes out | no test |
 | the user presses the browser's Back button | the cart stays | \`/A/\` renders |
 `.trim();
 
 describe('test-grid.mjs', () => {
-  test('GIVEN a plan tree THEN it prints a row per action and a column per moment, with an empty cell where no test is planned', () => {
+  test('GIVEN a plan tree THEN it prints a row per action and a column per moment, and says where there is no test', () => {
     const tree = `
 \`\`\`
 cart.e2e.ts
@@ -73,8 +73,9 @@ describe("WHEN the user submits the \`<Form>\`")
 
 |  | the submit request is in-flight<br>the submit bundle is in-flight | the submit request has answered |
 | --- | --- | --- |
-| the user presses \`Escape\` | the cart stays |  |
+| the user presses \`Escape\` | the cart stays | no test |
 | the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
+| the user submits the \`<Form>\` again | no test | no test |
 `.trim()
     );
   });
@@ -94,6 +95,7 @@ describe("WHEN the user submits the \`<Form>\`")
 |  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | the user presses the browser's Back button | the cart renders | \`/A/\` renders |
+| the user submits the \`<Form>\` again | no test | no test |
 `.trim()
     );
   });
@@ -113,6 +115,7 @@ describe("WHEN the user navigates to \`/B/\`")
 |  | the \`q-loader\` request is in-flight | the component's bundle is in-flight |
 | --- | --- | --- |
 | the user navigates to \`/C/\` | \`/C/\` renders; WHEN the user goes back THEN \`/A/\` renders | \`/C/\` renders; WHEN the user goes back THEN \`/B/\` renders |
+| the user navigates to \`/B/\` again | no test | no test |
 `.trim()
     );
   });
@@ -197,21 +200,22 @@ describe("GIVEN an empty cart")
 |  | the submit request is in-flight | the submit request has answered |
 | --- | --- | --- |
 | the user clicks 'Cancel' | the cart stays | \`/A/\` renders |
-| the user signs out | \`/login/\` renders |  |
+| the user signs out | \`/login/\` renders | no test |
+| the user submits the \`<Form>\` again | no test | no test |
 
 \`cart.e2e.ts\` › GIVEN an empty cart
 
 |  | the user opens the menu | the user presses \`Tab\` |
 | --- | --- | --- |
-| nothing else |  | the menu opens |
+| nothing else | no test | the menu opens |
 | the user clicks 'Cancel' | the menu closes | the cart stays |
-| the user signs out | the menu closes |  |
+| the user signs out | the menu closes | no test |
 | the user navigates to \`/B/\` | \`/B/\` renders | \`/B/\` renders |
 `.trim()
     );
   });
 
-  test('GIVEN moments that share no action THEN it prints no grid', () => {
+  test('GIVEN moments that share no action THEN it says which actions each moment has no test for', () => {
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
@@ -222,6 +226,140 @@ describe("WHEN the user submits the \`<Form>\`")
     + THEN 'Saved' shows
     + WHEN the user signs out THEN \`/login/\` renders`;
 
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | the submit request is in-flight | the submit request has answered |
+| --- | --- | --- |
+| nothing else | 'Saving' shows | 'Saved' shows |
+| the user submits again | one request goes out | no test |
+| the user signs out | no test | \`/login/\` renders |
+`.trim()
+    );
+  });
+
+  test('GIVEN titles that join an action and what follows it THEN each moment gets a column, a failure too', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`, and the submit request is in-flight")
+  + WHEN the user submits again THEN one request goes out
++ WHEN the user submits the \`<Form>\`, and the submit request fails THEN 'Not saved' shows`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | the submit request is in-flight | the submit request fails |
+| --- | --- | --- |
+| nothing else | no test | 'Not saved' shows |
+| the user submits again | one request goes out | no test |
+`.trim()
+    );
+  });
+
+  test('GIVEN a second action in a title that does not say when THEN its column says so', () => {
+    const tree = `
+popover.e2e.ts
+describe("GIVEN a closed popover")
+  + WHEN the user clicks the trigger THEN the panel opens
+  + WHEN the user clicks the trigger, then presses \`Escape\` THEN the panel closes
+describe("GIVEN a popover that is open on page load")
+  + THEN the panel shows`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`popover.e2e.ts\` › WHEN the user clicks the trigger
+
+|  | at a moment the tests do not name |
+| --- | --- |
+| nothing else | the panel opens |
+| the user presses \`Escape\` | the panel closes |
+| the user clicks the trigger again | no test |
+`.trim()
+    );
+  });
+
+  test('GIVEN two starting states THEN each one gets a column', () => {
+    const tree = `
+popover.e2e.ts
+describe("GIVEN a closed popover")
+  + WHEN the user clicks the trigger THEN the panel opens; WHEN the user clicks the trigger again THEN the panel closes
+describe("GIVEN a popover that is open on page load")
+  + WHEN the user clicks the trigger THEN the panel closes; WHEN the user clicks the trigger again THEN the panel opens
+  + WHEN the user clicks outside the panel, then clicks the trigger THEN the panel opens`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`popover.e2e.ts\`
+
+|  | a closed popover | a popover that is open on page load |
+| --- | --- | --- |
+| the user clicks the trigger | the panel opens; WHEN the user clicks the trigger again THEN the panel closes | the panel closes; WHEN the user clicks the trigger again THEN the panel opens |
+| the user clicks outside the panel, then clicks the trigger | no test | the panel opens |
+`.trim()
+    );
+  });
+
+  test('GIVEN two situations with few actions in common THEN no grid compares them', () => {
+    const tree = `
+popover.e2e.ts
+describe("GIVEN a popover in a \`<form>\`")
+  + WHEN the user clicks the trigger THEN the \`<form>\` is not submitted; WHEN the user clicks the trigger again THEN the panel closes
+  + WHEN the user presses \`Enter\`, then \`Tab\` THEN the panel stays closed
+describe("GIVEN a popover in a layout")
+  + WHEN the user clicks the trigger THEN the panel opens; WHEN the user navigates to \`/B/\` THEN the panel closes
+  + WHEN the user reloads \`/A/\`, then clicks the trigger THEN the panel opens
+  + WHEN the user goes offline, then clicks the trigger THEN the panel opens`;
+
     expect(printGrid(tree)).toBe('');
+  });
+
+  test('GIVEN a named moment, and an action that does not say when THEN only the named moment says that it has no test', () => {
+    const tree = `
+popover.e2e.ts
+describe("WHEN the user clicks the trigger")
+  describe("WHEN the panel is open")
+    + WHEN the user clicks the trigger again THEN the panel closes
+  + WHEN the user presses \`Escape\` THEN the panel closes`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`popover.e2e.ts\` › WHEN the user clicks the trigger
+
+|  | the panel is open | at a moment the tests do not name |
+| --- | --- | --- |
+| the user clicks the trigger again | the panel closes |  |
+| the user presses \`Escape\` | no test | the panel closes |
+`.trim()
+    );
+  });
+
+  test('GIVEN an action that a test follows in one situation only THEN it is not listed as the last one', () => {
+    const tree = `
+popover.e2e.ts
+describe("GIVEN a popover in a \`<form>\`")
+  + WHEN the user clicks the trigger THEN the \`<form>\` is not submitted
+describe("GIVEN a popover in a layout")
+  + WHEN the user clicks the trigger THEN the panel opens; WHEN the user navigates to \`/B/\` THEN the panel closes`;
+
+    expect(printGrid(tree)).not.toContain('No test acts after');
+  });
+
+  test('GIVEN one starting state, and an action that nothing follows THEN it says so', () => {
+    const tree = `
+popover.e2e.ts
+describe("GIVEN a closed popover")
+  + WHEN the user clicks the trigger THEN the panel opens
+  + WHEN the user hovers the trigger THEN the panel stays closed`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`popover.e2e.ts\`
+
+- Only one starting state: a closed popover
+- No test acts after: the user clicks the trigger; the user hovers the trigger
+`.trim()
+    );
   });
 });

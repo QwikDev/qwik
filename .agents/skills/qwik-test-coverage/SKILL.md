@@ -274,10 +274,11 @@ Read old and new tests together, and fix what fails in yours:
   to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,
   or a result that differs in every cell of the grid.
 - Does each cell of the grid have a test, or a line for the user about why not? This prints the
-  grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It draws
-  one only where two moments share an action, and leaves nested GIVENs out: check the other cases by
-  hand. A `(+3)` counts the tests nested under a cell: a lower count than in the next column is a
-  gap too.
+  grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It
+  writes `no test` where a case may be missing, then lists the actions that no test acts after. It
+  only knows the states, actions and moments that the tree names, and leaves nested GIVENs out:
+  check the other cases by hand. A `(+3)` counts the tests nested under a cell: a lower
+  count than in the next column is a gap too.
 
 ## 8. Test Bodies
 

@@ -56,7 +56,7 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
       for (const requestOrBundle of ['`q-loader` request', "component's bundle"])
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
           + THEN the URL is `/B/`, and `/A/` stays on screen
-          +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle is in-flight)
+          +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
       describe("WHEN the `q-loader` request for `/B/` is in-flight")
         + WHEN the user presses the browser's Back button THEN `/A/` stays
         + GIVEN a third route, `/C/` WHEN the user navigates to `/C/` THEN only `/C/` renders

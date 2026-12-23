@@ -38,6 +38,25 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
         });`,
     },
     {
+      name: 'GIVEN GIVENs under a WHEN `describe` THEN it passes',
+      code: `
+        describe('WHEN a pen is added', () => {
+          describe('GIVEN a full cart', () => {
+            test('THEN the cart stays the same', () => {});
+          });
+          test('GIVEN a coupon WHEN the coupon is applied THEN the total drops', () => {});
+        });`,
+    },
+    {
+      name: 'GIVEN a `describe` title joined with `+` in a loop THEN it passes',
+      code: `
+        for (const item of ['pen', 'cup']) {
+          describe('WHEN a ' + item + ' is added', () => {
+            test('THEN the cart holds one item', () => {});
+          });
+        }`,
+    },
+    {
       name: 'GIVEN a test title with the whole chain THEN it passes',
       code: "test('GIVEN an empty cart WHEN a pen is added THEN the cart holds one item', () => {});",
     },
@@ -79,14 +98,9 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
       errors: [{ messageId: 'start' }],
     },
     {
-      name: 'GIVEN a GIVEN `describe` inside a WHEN `describe` THEN it reports the GIVEN once',
-      code: `
-        describe('WHEN a pen is added', () => {
-          describe('GIVEN an empty cart', () => {
-            test('THEN the cart holds one item', () => {});
-          });
-        });`,
-      errors: [{ messageId: 'givenAfterWhen' }],
+      name: 'GIVEN a GIVEN after a THEN THEN it reports the GIVEN',
+      code: "test('WHEN a pen is added THEN the cart grows; GIVEN a coupon THEN the total drops', () => {});",
+      errors: [{ messageId: 'givenAfterThen' }],
     },
     {
       name: 'GIVEN a THEN in a `describe` THEN it reports the `describe` only',
@@ -99,6 +113,11 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
     {
       name: 'GIVEN a test title with no THEN THEN it asks for one',
       code: "test('WHEN a pen is added', () => {});",
+      errors: [{ messageId: 'missingThen' }],
+    },
+    {
+      name: 'GIVEN a test title joined with `+` and no THEN THEN it asks for one',
+      code: "test('WHEN a ' + item + ' is added', () => {});",
       errors: [{ messageId: 'missingThen' }],
     },
     {

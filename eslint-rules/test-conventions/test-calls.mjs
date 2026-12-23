@@ -43,6 +43,12 @@ const titleText = (node) => {
   if (node?.type === 'TemplateLiteral') {
     return node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join('${}');
   }
+  if (node?.type === 'BinaryExpression' && node.operator === '+') {
+    const parts = [titleText(node.left), titleText(node.right)];
+    return parts.every((part) => part === null)
+      ? null
+      : parts.map((part) => part ?? '${}').join('');
+  }
   return null;
 };
 

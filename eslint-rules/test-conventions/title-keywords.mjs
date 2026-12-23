@@ -1,20 +1,16 @@
 import { getDescribeTitles, getTestCall, keywordsOf, startsWithKeyword } from './test-calls.mjs';
 
-const nextState = (state, keyword) => ({
-  pastGiven: state.pastGiven || keyword !== 'GIVEN',
-  previous: keyword,
-});
-
 export const titleKeywordsRule = {
   meta: {
     type: 'suggestion',
     docs: {
       description:
-        'Test titles that use GIVEN, WHEN and THEN start with one, keep that order along the describe path, and end each test with a THEN.',
+        'Test titles that use GIVEN, WHEN and THEN start with one, and each test ends with a THEN.',
     },
     messages: {
       start: 'Start this title with GIVEN, WHEN or THEN, like the describe blocks around it.',
-      givenAfterWhen: "A GIVEN can't come after a WHEN or a THEN: move it above the first WHEN.",
+      givenAfterThen:
+        "A GIVEN can't come after a THEN: put it before the WHEN that uses it, or in a test of its own.",
       thenAfterThen:
         'Two THENs in a row: join the outcomes with "and", or put the WHEN that leads to the second one between them.',
       thenInDescribe: 'THEN goes in the test title, not in a describe.',
@@ -37,27 +33,20 @@ export const titleKeywordsRule = {
           return;
         }
         const report = (messageId) => context.report({ node: call.titleNode, messageId });
-        let state = { pastGiven: false, previous: null };
-        for (const title of keywordTitles) {
-          for (const keyword of keywordsOf(title)) {
-            if (keyword !== 'THEN') {
-              state = nextState(state, keyword);
-            }
-          }
-        }
+        let previous = null;
         const keywords = keywordsOf(call.title);
         for (const keyword of keywords) {
-          if (keyword === 'GIVEN' && state.pastGiven) {
-            return report('givenAfterWhen');
+          if (keyword === 'GIVEN' && previous === 'THEN') {
+            return report('givenAfterThen');
           }
-          if (keyword === 'THEN' && state.previous === 'THEN') {
+          if (keyword === 'THEN' && previous === 'THEN') {
             return report('thenAfterThen');
           }
-          state = nextState(state, keyword);
+          previous = keyword;
         }
         if (call.kind === 'describe' && keywords.includes('THEN')) {
           report('thenInDescribe');
-        } else if (call.kind === 'test' && state.previous !== 'THEN') {
+        } else if (call.kind === 'test' && previous !== 'THEN') {
           report('missingThen');
         }
       },

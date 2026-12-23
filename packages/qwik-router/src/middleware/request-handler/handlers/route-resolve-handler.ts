@@ -1,3 +1,5 @@
+import { getRouterConfig } from '../../../runtime/src/router-config';
+import { matchRouteTree } from '../../../runtime/src/routing';
 import type { LoadedRoute } from '../../../runtime/src/types';
 import type { RequestEvent, RequestHandler } from '../types';
 import { IsQRoute } from '../request-path';
@@ -12,9 +14,17 @@ import { IsQRoute } from '../request-path';
  * `cacheControl()` / `headers.set('Cache-Tag', ...)` before `throw rewrite(...)`.
  */
 export function routeResolveHandler(route: LoadedRoute): RequestHandler {
-  return (requestEv: RequestEvent) => {
+  return async (requestEv: RequestEvent) => {
     if (!requestEv.sharedMap.has(IsQRoute) || requestEv.headersSent || requestEv.exited) {
       return;
+    }
+    if (route.$rewritten$) {
+      // The older client matches the pathname we answer. If another page wins there, make it reload.
+      const { routes } = await getRouterConfig();
+      const pageAt = (pathname: string) => matchRouteTree(routes, pathname).loaders.at(-1);
+      if (pageAt(route.$rewritten$) !== pageAt(requestEv.url.pathname)) {
+        throw requestEv.redirect(302, requestEv.url.pathname);
+      }
     }
     // Caching is up to the middleware that rewrites (cacheControl(), Cache-Tag, ...), same as for
     // loaders: private unless it said otherwise.

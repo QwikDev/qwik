@@ -147,3 +147,30 @@ baseTest('a source under a (group) folder joins it, so its pages still match', a
   expect(matchRouteTree(routes, '/items/5/').notFound).toBe(false);
   expect(matchRouteTree(routes, '/items/5/reviews/').rewritten).toBe('/item-page/reviews/5/');
 });
+
+baseTest('a path that several (group) folders share is searched in all of them', async () => {
+  const pages = ['(a)/catalog/one', '(b)/catalog/two', '(b)/catalog/[id]/specs', 'target'];
+  await expect(
+    buildApp(pages, [{ source: '/catalog/two/', destination: '/target/' }])
+  ).rejects.toThrow('the source already has a page');
+
+  const ctx = await buildApp(pages, [
+    { source: '/alias/', destination: '/catalog/two/' },
+    { source: '/specs/[id]/', destination: '/catalog/[id]/specs/' },
+    { source: '/one-specs/', destination: '/catalog/one/specs/' },
+  ]);
+  const routes = toRouteData(ctx.routeTrie);
+  expect(matchRouteTree(routes, '/alias/').rewritten).toBe('/catalog/two/');
+  expect(matchRouteTree(routes, '/specs/7/').rewritten).toBe('/catalog/7/specs/');
+  // `(a)/catalog/one` has no `specs`, so `one` is the param's value.
+  expect(matchRouteTree(routes, '/one-specs/').params).toEqual({ id: 'one' });
+});
+
+baseTest('a destination that another group answers first is a build error', async () => {
+  await expect(
+    buildApp(
+      ['(a)/items/[id]', '(b)/items/[name]'],
+      [{ source: '/i/[name]/', destination: '/items/[name]/' }]
+    )
+  ).rejects.toThrow('another route comes first');
+});

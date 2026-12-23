@@ -406,18 +406,16 @@ const isRenameEntry = (entry: RewriteRouteOption | RewriteRule): entry is Rewrit
 const isGroupKey = (key: string) => key.startsWith('(') && key.endsWith(')');
 const splitPath = (path: string) => path.split('/').filter((s) => s.length > 0);
 
-/** A child by trie key, looking inside pathless groups as the runtime matcher does. */
-function findTrieChild(node: BuildTrieNode, key: string): BuildTrieNode | undefined {
+/** Every child at a trie key, looking inside pathless groups as the runtime matcher does. */
+function findTrieChildren(node: BuildTrieNode, key: string): BuildTrieNode[] {
   const child = node.children.get(key);
-  if (child) {
-    return child;
-  }
+  const found = child ? [child] : [];
   for (const [k, group] of node.children) {
-    const found = isGroupKey(k) ? findTrieChild(group, key) : undefined;
-    if (found) {
-      return found;
+    if (isGroupKey(k)) {
+      found.push(...findTrieChildren(group, key));
     }
   }
+  return found;
 }
 
 /** The page file of a trie node, also when it sits in a pathless group (`(common)/index.tsx`). */
@@ -433,6 +431,28 @@ function findPageFile(node: BuildTrieNode): RouteSourceFile | undefined {
     }
   }
 }
+
+/** The nodes at a path that have a page or a rewrite, in the order the runtime matcher finds them. */
+function findPageNodes(
+  node: BuildTrieNode,
+  steps: Partial<ReturnType<typeof parseDirName>>[]
+): BuildTrieNode[] {
+  if (!steps.length) {
+    return findPageFile(node) || node._G != null ? [node] : [];
+  }
+  const [step, ...rest] = steps;
+  return findTrieChildren(node, step.key!)
+    .filter((c) => !step.paramName || (c._0 === step.prefix && c._9 === step.suffix))
+    .flatMap((c) => findPageNodes(c, rest));
+}
+
+/** One way to walk a destination; `rank` has a 0 per static segment and a 1 per param. */
+type DestinationBranch = {
+  node: BuildTrieNode;
+  keys: string[];
+  literals: Record<string, string>;
+  rank: string;
+};
 
 /**
  * Add each declared rewrite's `source` to the trie, with `_G` pointing at its `destination` page
@@ -451,42 +471,82 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
     }
 
     // A static segment follows the route's own folder; elsewhere it is the value of the param there.
-    const keys: string[] = [];
-    const literals: Record<string, string> = {};
-    let node = root;
+    // (group) folders can share a path, so follow every branch and keep the one the matcher prefers.
+    let branches: DestinationBranch[] = [{ node: root, keys: [], literals: {}, rank: '' }];
     for (const segment of splitPath(destination)) {
       const step = parseDirName(segment);
-      const staticChild = step.paramName ? undefined : findTrieChild(node, step.key!);
-      const key = staticChild ? step.key! : step.key === '_A' ? '_A' : '_W';
-      const child =
-        staticChild ?? findTrieChild(node, key) ?? fail(`no route has "${segment}" there`);
-      if (step.paramName) {
-        if (child._P !== step.paramName || child._0 !== step.prefix || child._9 !== step.suffix) {
-          fail(`the route has a different param where it says "${segment}"`);
-        }
-        if (!sourceParams.has(step.paramName)) {
-          fail(`"${segment}" is not in the source`);
-        }
-      } else if (!staticChild) {
-        // The param's own prefix and suffix (`[id].html`) are not part of its value.
-        const prefix = child._0 ?? '';
-        const suffix = child._9 ?? '';
-        if (
-          segment.length <= prefix.length + suffix.length ||
-          !segment.startsWith(prefix) ||
-          !segment.endsWith(suffix)
-        ) {
-          fail(`"${segment}" does not fit the route's "${prefix}[${child._P}]${suffix}"`);
-        }
-        literals[child._P!] = segment.slice(prefix.length, segment.length - suffix.length);
+      const { key, paramName } = step;
+      if (paramName && !sourceParams.has(paramName)) {
+        fail(`"${segment}" is not in the source`);
       }
-      keys.push(key);
-      node = child;
+      const next: DestinationBranch[] = [];
+      let mismatch: string | undefined;
+      for (const { node, keys, literals, rank } of branches) {
+        for (const child of findTrieChildren(node, key!)) {
+          if (
+            paramName &&
+            (child._P !== paramName || child._0 !== step.prefix || child._9 !== step.suffix)
+          ) {
+            mismatch = `the route has a different param where it says "${segment}"`;
+            continue;
+          }
+          next.push({
+            node: child,
+            keys: [...keys, key!],
+            literals,
+            rank: rank + (paramName ? 1 : 0),
+          });
+        }
+        if (paramName) {
+          continue;
+        }
+        // A literal for a `[...rest]` param (`_A`) is not supported for now: it fails the build.
+        for (const child of findTrieChildren(node, '_W')) {
+          // The param's own prefix and suffix (`[id].html`) are not part of its value.
+          const prefix = child._0 ?? '';
+          const suffix = child._9 ?? '';
+          if (
+            segment.length <= prefix.length + suffix.length ||
+            !segment.startsWith(prefix) ||
+            !segment.endsWith(suffix)
+          ) {
+            mismatch = `"${segment}" does not fit the route's "${prefix}[${child._P}]${suffix}"`;
+            continue;
+          }
+          const value = segment.slice(prefix.length, segment.length - suffix.length);
+          next.push({
+            node: child,
+            keys: [...keys, '_W'],
+            literals: { ...literals, [child._P!]: value },
+            rank: rank + 1,
+          });
+        }
+      }
+      if (!next.length) {
+        fail(mismatch ?? `no route has "${segment}" there`);
+      }
+      branches = next;
     }
-    const page = findPageFile(node);
+    const [target] = branches
+      .filter((branch) => findPageFile(branch.node))
+      .sort((a, b) => (a.rank === b.rank ? 0 : a.rank < b.rank ? -1 : 1));
+    const page = target && findPageFile(target.node);
     const route = page && routes.find((r) => r.filePath === page.filePath);
     if (!route || !isPageExt(route.ext)) {
       fail('the destination is not a page route');
+    }
+    const { keys, literals } = target;
+    // `_G` holds only keys, so at runtime the first page on them renders.
+    if (
+      findPageNodes(
+        root,
+        keys.map((key) => ({ key }))
+      )[0] !== target.node
+    ) {
+      fail('another route comes first on that path; rename a route folder');
+    }
+    if (findPageNodes(root, sourceSteps).length) {
+      fail('the source already has a page');
     }
 
     // The source joins the routes that share its path, pathless groups included, so the matcher
@@ -496,7 +556,7 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
     let current = root;
     for (const step of sourceSteps) {
       const key = step.key ?? fail('a source cannot have a (group)');
-      let child = findTrieChild(current, key);
+      let child: BuildTrieNode | undefined = findTrieChildren(current, key)[0];
       if (!child) {
         child = {
           _files: [],
@@ -519,9 +579,6 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
         walked.add(child._P);
       }
       current = child;
-    }
-    if (findPageFile(current) || current._G != null) {
-      fail('the source already has a page');
     }
     current._G = keys.join('/');
     current._X = {

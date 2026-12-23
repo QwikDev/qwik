@@ -782,7 +782,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         typeof lastModule?.default !== 'function'
       ) {
         // A route without a component (an `onGet` that redirects) only answers a page load.
-        window.location.href = trackUrl.href;
+        if (trackUrl.hash && location.href === trackUrl.href) {
+          // The URL is already committed; assigning it again would only scroll to the #hash.
+          location.reload();
+        } else {
+          window.location.href = trackUrl.href;
+        }
         return;
       }
       if (

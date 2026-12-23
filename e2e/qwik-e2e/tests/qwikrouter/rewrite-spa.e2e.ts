@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const pretty = '/qwikrouter-test/rewrite-spa/pretty/';
 const target = '/qwikrouter-test/rewrite-spa/target/';
@@ -141,6 +142,7 @@ test.describe('declared rewrites (vite `rewrites`)', () => {
     const lookups: string[] = [];
     page.on('request', (r) => r.url().includes('q-route.json') && lookups.push(r.url()));
     await page.goto('/qwikrouter-test/rewrite-spa/');
+    await waitForQwikloader(page);
     await page.evaluate(() => ((window as any).__noReload = true));
 
     await page.locator('[data-test-link="rewrite-spa-declared"]').click();

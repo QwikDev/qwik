@@ -818,6 +818,30 @@ test('matchRouteTree — a declared rewrite can swap the names of params it shar
   assert.equal(match.rewritten, '/pair/2/1/');
 });
 
+test("matchRouteTree — a declared rewrite takes its destination's menu, error page and layout loaders", () => {
+  const menu = makeLoader() as any;
+  const layout = makeLoader();
+  const error = makeLoader();
+  const routes: RouteData = {
+    _N: makeLoader() as any,
+    _E: makeLoader(),
+    docs: {
+      _L: layout,
+      _N: menu,
+      _E: error,
+      _W: { _P: 'id', _R: ['layout-loader'], _I: makeLoader(), _D: ['page-loader'] },
+    },
+    alias: { _W: { _P: 'id', _G: '/docs/_W/', _X: { n: 'docs/[id]/' } } },
+  };
+  const match = matchRouteTree(routes, '/alias/7/');
+  assert.equal(match.menuLoader, menu);
+  assert.deepEqual(match.errorLoader, [layout, error]);
+  assert.deepEqual(match.loaderPathsByHash, {
+    'layout-loader': '/docs/7/',
+    'page-loader': '/alias/7/',
+  });
+});
+
 test('loadRoute — _G target not found returns 404', async () => {
   const routes: RouteData = {
     es: {

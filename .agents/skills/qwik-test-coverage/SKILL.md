@@ -53,14 +53,14 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
   describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
       + THEN `/B/` renders in 1 round trip
-      for (const requestOrBundle of ['`q-loader` request', "component's bundle"])
-        describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
-          + THEN the URL is `/B/`, and `/A/` stays on screen
-          +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
       describe("WHEN the `q-loader` request for `/B/` is in-flight")
+        + THEN the URL is `/B/`, and `/A/` stays on screen
+        + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up
         + WHEN the user presses the browser's Back button THEN `/A/` stays
         + WHEN the user navigates to `/C/` THEN only `/C/` renders
       describe("WHEN the component's bundle for `/B/` is in-flight")
+        + THEN the URL is `/B/`, and `/A/` stays on screen
+        +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not)
         + WHEN the user presses the browser's Back button THEN `/A/` renders
         + WHEN the user navigates to `/C/` THEN `/C/` renders; WHEN the user presses the browser's Back button THEN `/B/` renders
     for (const api of ['`<Link>`', '`nav()`'])
@@ -137,8 +137,9 @@ they test.
   - Don't: ``GIVEN a third route, `/C/` `` in the title of each test that visits `/C/`
 - **One difference per level:** the children of a `describe` differ by the situation, by who acts,
   by what they do, by when they do it, or by how a request answers. Pick one.
-- **Loop over cases that have the same result,** in the tree as in the test file, so each case is a
-  test of its own whose title names it. Cases with different results are written out.
+- **Loop over cases that have the same results,** in the tree as in the test file, so each case is a
+  test of its own whose title names it. When a case has a result of its own, write that case out in
+  a block of its own, even if a few titles are then written twice.
   - Do: ``for (const api of ['`<Link>`', '`nav()`'])`` above
     ``WHEN the user navigates to `/B/` by ${api} THEN `/B/` renders``
   - Don't: ``WHEN the user navigates to `/B/` by `<Link>` or `nav()` THEN `/B/` renders``

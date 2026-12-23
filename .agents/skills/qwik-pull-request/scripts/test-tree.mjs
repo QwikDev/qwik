@@ -32,7 +32,8 @@ for (const line of input.split('\n')) {
     continue;
   }
   const depth = (line.length - line.trimStart().length) / 2;
-  const describe = text.match(/^describe\((['"`])(.*)\1\)(.*)$/);
+  const describe =
+    text.match(/^describe\((['"`])(.*)\1\)(.*)$/) ?? text.match(/^()()(for \(const .*\))$/);
   const isFile = depth === 0 && !describe && !/^[✓✅+~-]/.test(text);
   if (!describe && !isFile) {
     closeTo(depth);

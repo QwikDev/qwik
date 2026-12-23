@@ -56,12 +56,14 @@ describe("SPA")
     );
   });
 
-  test('GIVEN variants THEN each action gets its own row, and moments with the same outcomes share a column', () => {
+  test('GIVEN `for` loops THEN each action gets its own row, and moments with the same outcomes share a column', () => {
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
-  describe("×2 WHEN the submit <request | bundle> is in-flight")
-    + ×2 WHEN the user <presses \`Escape\` | clicks 'Cancel'> THEN the cart stays
+  for (const requestOrBundle of ['request', 'bundle'])
+    describe("WHEN the submit \${requestOrBundle} is in-flight")
+      for (const action of ['presses \`Escape\`', "clicks 'Cancel'"])
+        + WHEN the user \${action} THEN the cart stays
   describe("WHEN the submit request has answered")
     + WHEN the user clicks 'Cancel' THEN \`/A/\` renders`;
 
@@ -104,7 +106,8 @@ describe("GIVEN a cart with a \`<Form>\`")
       + WHEN the user submits again THEN two requests go out
   describe("GIVEN a counter in the cart")
     describe("WHEN the user submits the \`<Form>\`")
-      + ×2 WHEN the submit request <is in-flight | has answered> WHEN the user clicks the counter THEN it goes up`;
+      for (const moment of ['is in-flight', 'has answered'])
+        + WHEN the submit request \${moment} WHEN the user clicks the counter THEN it goes up`;
 
     expect(printGrid(tree)).toBe(
       `

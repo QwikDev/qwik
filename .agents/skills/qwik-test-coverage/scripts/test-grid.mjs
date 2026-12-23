@@ -2,7 +2,21 @@ import { readFileSync } from 'node:fs';
 
 const LISTED_TEST =
   /^\s*(?:\[[^\]]+\] (?:› )?)?(\S+\.(?:unit|spec|e2e)\.\w+)(?::\d+:\d+)?( › | > )(.*)$/;
-const VARIANTS = /<((?:[^<>`]|`[^`]*`)*? \| (?:[^<>`]|`[^`]*`)*)>/g;
+const LOOP = /^for \(const (\w+) of \[(.*)\]\)$/;
+
+const expandLoops = (path) => {
+  const index = path.findIndex((title) => LOOP.test(title));
+  if (index < 0) {
+    return [path];
+  }
+  const [, name, list] = path[index].match(LOOP);
+  return [...list.matchAll(/(['"])(.*?)\1/g)].flatMap(([, , value]) =>
+    expandLoops([
+      ...path.slice(0, index),
+      ...path.slice(index + 1).map((title) => title.replaceAll('${' + name + '}', value)),
+    ])
+  );
+};
 
 const readPaths = (input) => {
   const paths = [];
@@ -19,7 +33,8 @@ const readPaths = (input) => {
     }
     const block = text.match(/^describe\((['"`])(.*)\1\)/);
     const planned = text.match(/^([✓✅+~])[⚠❌]? (.*)$/);
-    const level = block || planned ? (line.length - line.trimStart().length) / 2 + 1 : 0;
+    const level =
+      block || planned || LOOP.test(text) ? (line.length - line.trimStart().length) / 2 + 1 : 0;
     open.length = Math.min(open.length, level);
     if (planned) {
       paths.push([...open, planned[1] === '~' ? planned[2].split(' -> ').pop() : planned[2]]);
@@ -27,25 +42,7 @@ const readPaths = (input) => {
       open.push(block ? block[2] : text);
     }
   }
-  return paths;
-};
-
-const readVariants = (title) => {
-  const [, count, text] = title.match(/^(?:×(\d+) )?(.*)$/);
-  const groups = [...text.matchAll(VARIANTS)].map((match) => match[1].split(' | '));
-  if (!count || !groups.length) {
-    return [text];
-  }
-  const varyTogether = groups.every((options) => options.length === Number(count));
-  return Array.from({ length: Number(count) }, (_, index) => {
-    let rest = index;
-    return text.replace(VARIANTS, (_, group) => {
-      const options = group.split(' | ');
-      const option = options[(varyTogether ? index : rest) % options.length];
-      rest = Math.floor(rest / options.length);
-      return option;
-    });
-  });
+  return paths.flatMap(expandLoops);
 };
 
 const readSteps = (title) => {
@@ -155,20 +152,11 @@ const formatGrids = (file, node) => [
 
 const root = { title: '', children: [] };
 for (const path of readPaths(readFileSync(process.argv[2] ?? 0, 'utf8'))) {
-  const variants = path.reduce(
-    (heads, title) =>
-      heads.flatMap((head) =>
-        readVariants(title).map((variant) => [...head, ...readSteps(variant)])
-      ),
-    [[]]
+  const [branch] = moveNestedGivensLast(path.flatMap(readSteps)).reduceRight(
+    (children, title) => [{ title, children }],
+    []
   );
-  for (const steps of variants) {
-    const [branch] = moveNestedGivensLast(steps).reduceRight(
-      (children, title) => [{ title, children }],
-      []
-    );
-    addChild(root, branch);
-  }
+  addChild(root, branch);
 }
 nestLongerActions(root);
 process.stdout.write(root.children.flatMap((file) => formatGrids(file.title, file)).join('\n'));

@@ -238,6 +238,14 @@
       "width": 90,
       "height": 90,
       "description": "UI component Library based on the utility-first Tailwind CSS."
+    },
+    {
+      "title": "@paymos/qwik",
+      "github": "https://paymos.io/docs/server-sdks",
+      "imgSrc": "/ecosystem/paymos.svg",
+      "width": 90,
+      "height": 90,
+      "description": "Zero-dependency Qwik City server integration for Paymos crypto payment invoices, Hosted Checkout links, and constant-time HMAC-SHA256 webhook verification."
     }
   ],
   "communities": [

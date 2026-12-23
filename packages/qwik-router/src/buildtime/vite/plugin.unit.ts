@@ -159,7 +159,14 @@ describe('qwikRouter plugin', () => {
     it("adds the router's chunk group to each output of a client build: { dir: 'out-a' } keeps its dir and gains the group", () => {
       expect(outputOptions('client', { dir: 'out-a' })).toEqual({
         dir: 'out-a',
-        codeSplitting: { groups: [{ name: getRouterChunkName, priority: 1 }] },
+        codeSplitting: {
+          groups: [
+            expect.objectContaining({
+              name: getRouterChunkName,
+              priority: Number.MAX_SAFE_INTEGER,
+            }),
+          ],
+        },
       });
     });
 

@@ -1,16 +1,19 @@
 import { expect, test } from '@playwright/test';
 import { defineColdClickTest } from '../utils/click-tests';
 import {
+  bundleFile,
   chunkComesFrom,
   chunkHasComponent,
   chunkHasScopedStyles,
   chunkHoldsTaskFrom,
+  getCoreBundle,
+  getManifest,
+  ORIGIN,
 } from '../utils/app';
 import {
   BARREL,
   MATRIX,
   MODAL,
-  NEVER_SHOWS_RESULT,
   QRL_PROP,
   SCOPED_STYLES,
   SHARED_HELPER,
@@ -21,7 +24,7 @@ import {
   USER_IMPORT,
 } from '../utils/fixtures';
 import type { RoundTrip } from '../utils/gate';
-import { coldClick } from '../utils/scenarios';
+import { coldClick, openFixture } from '../utils/scenarios';
 
 for (const fixture of [...MATRIX, MODAL]) {
   if (!fixture.startsWhenVisible) {
@@ -98,11 +101,7 @@ const RENDERS_NOTHING_ON_CLICK = [
 test.describe('clicks that render nothing', () => {
   for (const fixture of MATRIX) {
     const [setup, primitive] = fixture.id.split('/');
-    if (
-      setup === 'conditional' ||
-      !RENDERS_NOTHING_ON_CLICK.includes(primitive) ||
-      NEVER_SHOWS_RESULT[fixture.id]
-    ) {
+    if (setup === 'conditional' || !RENDERS_NOTHING_ON_CLICK.includes(primitive)) {
       continue;
     }
     test(`${fixture.id}: a cold click fetches no chunk holding a component qrl`, async ({
@@ -190,5 +189,47 @@ test.describe('component re-exported by a barrel file', () => {
       ])
     );
     expect(otherComponents).toEqual([]);
+  });
+});
+
+test.describe("core's handlers", () => {
+  test("load from core's chunk: the manifest maps _run, _task, bind:value's and bind:checked's handlers, _res and _rsc to core's bundle", () => {
+    const { symbols, mapping } = getManifest();
+    const bundleOf = (handler: string) =>
+      mapping[
+        Object.keys(symbols).find((symbol) =>
+          symbols[symbol].displayName?.endsWith(`.qwik.mjs_${handler}`)
+        )!
+      ];
+
+    expect(
+      [
+        'run_qrl_run',
+        'use_task_scheduleTask',
+        'bind_handlers_val',
+        'bind_handlers_chk',
+        'bind_handlers_res',
+        'use_resource_rsc',
+      ].map(bundleOf)
+    ).toEqual(Array(6).fill(getCoreBundle()));
+  });
+
+  test("a page whose click handler captures state requests no file for _run while it loads: /slot/ requests core's chunk and no chunk that only holds core's QRLs", async ({
+    page,
+  }) => {
+    const holdsOnlyCoreQrls = (url: string) => {
+      const origins = getManifest().bundles[bundleFile(url)]?.origins ?? [];
+      return (
+        origins.length > 0 &&
+        origins.every((origin) => /core(\.prod|\.min)?\.qwik\.mjs_/.test(origin))
+      );
+    };
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+
+    await openFixture(page, SLOT, 'cold');
+
+    expect(requests).toContain(`${ORIGIN}/build/${getCoreBundle()}`);
+    expect(requests.filter(holdsOnlyCoreQrls)).toEqual([]);
   });
 });

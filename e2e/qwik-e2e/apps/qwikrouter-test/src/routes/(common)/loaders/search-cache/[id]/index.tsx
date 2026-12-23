@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { Link, routeLoader$ } from '@qwik.dev/router';
+import { Link, routeLoader$, useNavigate } from '@qwik.dev/router';
 
 export const useSearchCacheLoader = routeLoader$(
   ({ params, url }) => {
@@ -17,6 +17,7 @@ export const useSearchCacheLoader = routeLoader$(
 
 export default component$(() => {
   const data = useSearchCacheLoader();
+  const nav = useNavigate();
 
   return (
     <main>
@@ -37,6 +38,16 @@ export default component$(() => {
       >
         Beta
       </Link>
+      <Link
+        id="link-search-cache-hash"
+        href="/qwikrouter-test/loaders/search-cache/alpha/?keep=one&noise=second#details"
+      >
+        Details
+      </Link>
+      <button id="search-cache-refresh" onClick$={() => nav()}>
+        Refresh
+      </button>
+      <div id="details" />
     </main>
   );
 });

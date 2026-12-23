@@ -38,7 +38,7 @@ import { getServerExcludedRoutes } from '../runtime-generation/server-exclude';
 import type { RoutingContext } from '../types';
 import { bundleServiceWorkerChunks } from './bundle-service-worker';
 import { getRouteImports } from './get-route-imports';
-import { addRouterChunkGroup } from './router-chunk';
+import { addRouterChunkGroup, registerRouterChunkAsEager } from './router-chunk';
 import { imagePlugin } from './image-jsx';
 import { collectServerFnModuleIds } from './server-fns';
 import type {
@@ -460,6 +460,7 @@ function qwikRouterPlugin(
       qwikPlugin.api.registerBundleGraphAdder?.((manifest) => {
         return getRouteImports(ctx!.routes, manifest);
       });
+      registerRouterChunkAsEager(qwikPlugin.api);
       outDir = config.build?.outDir;
       serverEntryIds = getServerEntryIds(
         rootDir!,

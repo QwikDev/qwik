@@ -1,9 +1,11 @@
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
+import type { DomContainer } from '../../client/dom-container';
 import { qwikDebugToString } from '../../debug';
+import { modulepreloadAtLowPriority } from '../../preloader/bridge';
 import { assertTrue } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import { toBoundaryError } from '../../shared/error/error-handling';
-import { isServerPlatform } from '../../shared/platform/platform';
+import { isServerPlatform, toImportUrl } from '../../shared/platform/platform';
 import type { QRLInternal } from '../../shared/qrl/qrl-class';
 import { SubscriptionPatchChannel } from '../../shared/serdes/subscription-patch';
 import type { Container } from '../../shared/types';
@@ -218,13 +220,22 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     invalidateDerived(this);
   }
 
-  /** Recompute now; a thrown QRL promise retries. Async signals only resolve CHECK here. */
+  /** Recompute sync signals and check async sources without starting their jobs. */
   $pull$(): void {
     const ctx = newInvokeContext();
     ctx.$container$ = this.$container$ || undefined;
     const compute =
       this.$flags$ & AsyncSignalFlags.ASYNC_MODE
-        ? () => pullSourcesIfCheck(this)
+        ? () => {
+            if (this.$flags$ & ComputedSignalFlags.CHECK) {
+              const { $chunk$, resolved } = this.$computeQrl$;
+              const element = (this.$container$ as DomContainer | null)?.element;
+              if ($chunk$ && !resolved && element && (qTest ? !isServerPlatform() : isBrowser)) {
+                modulepreloadAtLowPriority(element.ownerDocument, toImportUrl(element, $chunk$));
+              }
+              pullSourcesIfCheck(this);
+            }
+          }
         : this.$computeIfNeeded$;
     // @ts-expect-error it's confused about args any[] vs []
     const running = retryOnPromise(invokeApply.bind(this, ctx, compute));

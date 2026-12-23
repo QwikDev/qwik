@@ -239,6 +239,88 @@ describe('route loader execution', () => {
     expect(invalidate).toHaveBeenCalledOnce();
   });
 
+  describe('a search-filtered loader kept across an unlisted search param change', () => {
+    const keptAcrossUnlistedChange = () => {
+      const state: RouteLoaderState = {};
+      const ctx: RouteLoaderCtx = { loaderPaths: { filtered: '/a/' } };
+      const filtered = routeLoaderQrl(createQrl('filtered'), { search: ['keep'] });
+      const signal = ensureRouteLoaderSignal(filtered, state, ctx);
+      const invalidate = vi.spyOn(signal, 'invalidate').mockImplementation(() => {});
+      const mods = [{ filtered } as unknown as RouteModule];
+      const first = new URL('http://test/a/?keep=one&noise=first');
+      const second = new URL('http://test/a/?keep=one&noise=second');
+      prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, first, first, 1);
+      prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, second, first, 2);
+      invalidate.mockClear();
+      const prepare = (
+        url: URL,
+        previous: URL,
+        forceIds?: string[],
+        key?: object,
+        forceReload?: boolean
+      ) =>
+        prepareRouteLoaders(
+          mods,
+          state,
+          ctx,
+          { filtered: '/a/' },
+          url,
+          previous,
+          3,
+          forceIds,
+          key,
+          forceReload
+        );
+      return { ctx, signal, invalidate, first, second, prepare };
+    };
+
+    it('refetches on a reload of the current address: nav() at ?noise=second refetches it', () => {
+      const { ctx, signal, invalidate, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(second, second);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+      expect(getClientRouteLoaders(ctx).current.requests.get(signal)).toMatchObject({
+        pageUrl: second.href,
+      });
+    });
+
+    it('refetches after a hash link followed by nav()', () => {
+      const { invalidate, second, prepare } = keptAcrossUnlistedChange();
+      const withHash = new URL(second.href);
+      withHash.hash = '#details';
+
+      // Hash links update the visible URL without preparing loaders.
+      prepare(withHash, withHash);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('refetches after an action on the page, like the other loaders: an action at ?noise=second refetches it', () => {
+      const { invalidate, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(second, second, [], {});
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('stays kept when unlisted search params change back: going back to ?noise=first keeps it', () => {
+      const { invalidate, first, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(first, second);
+
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it('refetches on a forced navigation to another address: <Link reload> to ?noise=first refetches it', () => {
+      const { invalidate, first, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(first, second, undefined, undefined, true);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+  });
+
   it('refetches a kept loader whose pending fetch was aborted by an interrupting navigation', () => {
     const state: RouteLoaderState = {};
     const ctx: RouteLoaderCtx = { loaderPaths: { filtered: '/a/' } };

@@ -21,7 +21,7 @@ pnpm test.e2e.preloader
 | Cold click               | A click once the page's own load work is done and the preloader has preloaded nothing: the page is opened with `maxIdlePreloads: 0`, so no speculative preload starts. None of the fixture's chunks has loaded, except those an in-view visible task ran. |
 | Warm click               | A click once the preloader has nothing left to preload. It should need no request.                                                                                                                                                                        |
 | Result                   | The fixture's `output[data-testid=result]` with `data-done` set: every step ran.                                                                                                                                                                          |
-| Long task                | A main-thread task that takes 50 ms or more of CPU time, with the CPU slowed to a mid-tier phone's. Time the machine paused the browser doesn't count.                                                                                                    |
+| Long task                | A main-thread task that takes 50 ms or more of CPU time, with the CPU slowed to a mid-tier phone's. Time the machine paused the browser doesn't count. A long task counts as the preloader's when the preloader's own work in it reaches 25 ms.           |
 
 ## Expected failures
 

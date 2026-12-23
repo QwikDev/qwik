@@ -294,6 +294,19 @@ function getQrlImports(
   return [...qrlImports];
 }
 
+const qwikDistFile = (file: string) =>
+  new RegExp(String.raw`[/\\](?:@qwik\.dev[/\\]core|packages[/\\]qwik)[/\\]dist[/\\]` + file + '$');
+
+const CORE_FILE = String.raw`core(?:\.prod|\.min)?\.qwik\.mjs`;
+
+export const CORE_MODULE = qwikDistFile(CORE_FILE);
+
+export const CORE_SEGMENT_MODULE = qwikDistFile(CORE_FILE + String.raw`_\w+\.\w+`);
+
+export const QWIK_LOADER_MODULE = qwikDistFile(String.raw`qwikloader\.js`);
+
+export const QWIK_PRELOADER_MODULE = qwikDistFile(String.raw`preloader\.[cm]js`);
+
 /**
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle
  * files for the preloader and qwikloader. This information is used during SSR.
@@ -308,7 +321,8 @@ export function generateManifestFromBundles(
   canonPath: (p: string) => string,
   getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
   qwikLoaderFileName?: string,
-  preloaderFileName?: string
+  preloaderFileName?: string,
+  eagerModuleTests: Iterable<(id: string) => boolean> = []
 ) {
   // Note that this will be the order of the JSON file
   const manifest: QwikManifest = {
@@ -322,6 +336,8 @@ export function generateManifestFromBundles(
     },
     preloader: undefined,
     qwikLoader: undefined,
+    core: undefined,
+    eagerBundles: [],
     bundleGraphAsset: undefined,
     injections,
     mapping: {},
@@ -342,9 +358,6 @@ export function generateManifestFromBundles(
 
   let preloaderBundleName: string | undefined;
 
-  // A /qwikloader route could shadow a chunk-name match.
-  manifest.qwikLoader = qwikLoaderFileName ? canonPath(qwikLoaderFileName) : undefined;
-
   // Group names come from plugin.ts.
   for (const outputBundle of Object.values(outputBundles)) {
     const bundleFileName = getBundleName(outputBundle.fileName);
@@ -353,10 +366,30 @@ export function generateManifestFromBundles(
       manifest.preloader = bundleFileName;
     }
   }
+  const eagerTests = [...eagerModuleTests];
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    if (outputBundle.moduleIds.some((id) => CORE_MODULE.test(id))) {
+      manifest.core = getBundleName(outputBundle.fileName);
+    } else if (outputBundle.moduleIds.some((id) => eagerTests.some((isEager) => isEager(id)))) {
+      manifest.eagerBundles!.push(getBundleName(outputBundle.fileName)!);
+    }
+  }
   // Facades keep export names; a merged facade leaves no file.
   if (preloaderFileName && preloaderFileName in outputBundles) {
     manifest.preloader = canonPath(preloaderFileName);
   }
+  const qwikLoaderBundle =
+    qwikLoaderFileName && qwikLoaderFileName in outputBundles
+      ? qwikLoaderFileName
+      : Object.values(outputBundles).find(
+          (outputBundle) =>
+            outputBundle.type === 'chunk' &&
+            outputBundle.moduleIds.some((id) => QWIK_LOADER_MODULE.test(id))
+        )?.fileName;
+  manifest.qwikLoader = qwikLoaderBundle && canonPath(qwikLoaderBundle);
   // We need to find our QRL exports
   const qrlNames = new Set(segments.map((h) => h.name));
   const bundleByModuleId = new Map<string, string>();
@@ -452,6 +485,23 @@ export function generateManifestFromBundles(
     }
 
     manifest.bundles[bundleFileName] = bundle;
+  }
+
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    for (const id of outputBundle.moduleIds) {
+      const symbol =
+        CORE_SEGMENT_MODULE.test(id) &&
+        (getModuleInfo(id)?.meta.segment as SegmentAnalysis | undefined)?.name;
+      if (symbol && !manifest.mapping[symbol]) {
+        throw new Error(
+          `Qwik core's QRL ${symbol} is in ${outputBundle.fileName}, but no chunk exports it. ` +
+            `Check that no codeSplitting group takes @qwik.dev/core's files.`
+        );
+      }
+    }
   }
 
   for (const segment of segments) {

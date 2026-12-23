@@ -6,6 +6,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
+import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
 async function readProjectInfo() {
@@ -73,11 +74,14 @@ serveStdio(() =>
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
     const directory = join(root, 'node_modules/.cache/qwik-mcp');
     let files: string[];
+    let skipped: number;
     try {
-      files = (await readdir(directory)).filter((file) => file.endsWith('.json'));
+      const discovered = (await readdir(directory)).filter((file) => file.endsWith('.json'));
+      files = discovered.filter(isLiveDiscoveryFile);
+      skipped = discovered.length - files.length;
     } catch (error) {
       if (projectInfo && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return { ...projectInfo, devServerRunning: false };
+        return { ...projectInfo, devServers: [], devServerRunning: false };
       }
       if (projectInfo) {
         throw error;
@@ -93,7 +97,7 @@ serveStdio(() =>
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
-            !['127.0.0.1', '[::1]'].includes(url.hostname) ||
+            url.hostname !== '127.0.0.1' ||
             url.pathname !== '/__qwik_mcp' ||
             url.search ||
             url.hash ||
@@ -110,25 +114,44 @@ serveStdio(() =>
         }
       })
     );
-    const active = sessions.filter((session) => session !== null);
-    if (!active.length) {
-      if (projectInfo) {
-        return { ...projectInfo, devServerRunning: false };
-      }
-      throw new Error('No running Qwik MCP server. Start Vite with qwikMcp().');
+    const strings = (value: unknown) =>
+      Array.isArray(value)
+        ? value.filter((item: unknown): item is string => typeof item === 'string')
+        : [];
+    const servers = sessions
+      .filter((entry) => entry !== null)
+      .map(({ session, reply }) => {
+        const { devUrl, pages, ignoredAddresses } = reply.result ?? {};
+        return {
+          session,
+          devUrl: typeof devUrl === 'string' ? devUrl : undefined,
+          pages: strings(pages),
+          ignoredAddresses: strings(ignoredAddresses),
+        };
+      });
+    if (projectInfo) {
+      const devServers = servers.flatMap((server) => (server.devUrl ? [server.devUrl] : []));
+      // Servers add only devUrl, and only one server's devUrl is unambiguous.
+      const devUrl = servers.length === 1 ? servers[0].devUrl : undefined;
+      return {
+        ...projectInfo,
+        ...(devUrl ? { devUrl } : {}),
+        devServers,
+        devServerRunning: servers.length > 0,
+      };
     }
-    if (active.length > 1) {
+    if (!servers.length && skipped) {
       throw new Error(
-        'Multiple Qwik development servers are running in this project. Stop the extra servers.'
+        `No running Qwik MCP server. Found ${skipped} discovery ${skipped === 1 ? 'file' : 'files'} whose Vite process has exited or runs where this agent cannot see it, such as in a container or WSL. Start Vite with qwikMcp(), or run the agent where Vite runs.`
       );
     }
-    const reply =
-      name === 'get_project_info' ? active[0].reply : await callVite(active[0].session, name, args);
+    const { session } =
+      name === 'list_routes'
+        ? selectDevServer(servers, typeof args.devUrl === 'string' ? args.devUrl : undefined)
+        : selectPageServer(servers, typeof args.url === 'string' ? args.url : undefined);
+    const reply = await callVite(session, name, args);
     if (reply.error) {
       throw new Error(reply.error);
-    }
-    if (projectInfo) {
-      return { ...projectInfo, ...reply.result, devServerRunning: true };
     }
     return reply.result!;
   })

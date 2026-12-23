@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createQRL } from '../qrl/qrl-class';
 import { getPlatform } from '../platform/platform';
 import { allocate } from './allocate';
 import { inflateRestored } from './inflate';
@@ -28,9 +29,10 @@ describe('QRL payload validation', () => {
   it.each([TypeIds.ComputedSignal, TypeIds.SerializerSignal])(
     'does not resolve function references while restoring data of type %s',
     (type) => {
-      const resolve = vi.fn(() => Promise.resolve());
+      const qrl = createQRL('chunk.js', 'symbol', null);
+      const resolve = vi.spyOn(qrl, 'resolve');
       const container = { $isData$: true } as DeserializeContainer;
-      inflateRestored(container, {}, type, [{ resolve }]);
+      inflateRestored(container, {}, type, [qrl]);
       expect(resolve).not.toHaveBeenCalled();
     }
   );

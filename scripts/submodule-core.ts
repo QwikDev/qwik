@@ -100,6 +100,7 @@ export async function submoduleCore(config: BuildConfig) {
   await build({
     entryPoints: [
       join(platformDir, 'async-local-storage.ts'),
+      join(platformDir, 'async-local-storage.deno.ts'),
       join(platformDir, 'async-local-storage.node.ts'),
     ],
     outdir: config.distQwikPkgDir,

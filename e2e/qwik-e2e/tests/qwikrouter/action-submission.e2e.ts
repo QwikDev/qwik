@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/');
+  await waitForQwikloader(page);
 });
 
 for (const failure of ['network', 'html', 'invalid-json'] as const) {
@@ -40,6 +42,7 @@ test('marks the action running before dispatching it', async ({ page }) => {
 
 test('keeps a form submission when the same action runs during validation', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?delay');
+  await waitForQwikloader(page);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -121,6 +124,7 @@ test('preserves synchronous event handling while ignoring a repeated submission'
 
 test('locks the form before awaiting its submit handlers', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?delay');
+  await waitForQwikloader(page);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -147,6 +151,7 @@ test('locks the form before awaiting its submit handlers', async ({ page }) => {
 
 test('releases the form after its submit handler throws', async ({ page }) => {
   await page.goto('/qwikrouter-test/actions/issue9238/?throw');
+  await waitForQwikloader(page);
   await page.locator('#single-submit').click();
   await page.locator('#check-queue').click();
   await expect(page.locator('#checked')).toHaveText('1');
@@ -195,6 +200,7 @@ for (const scenario of ['bare', 'single', 'single-reset', 'array', 'manual']) {
     const submissionsPerEvent = form === 'manual' ? 2 : 1;
     if (scenario === 'single-reset') {
       await page.goto('/qwikrouter-test/actions/issue9238/?reset');
+      await waitForQwikloader(page);
       await page.locator('#submission-value').fill('original');
     }
     if (form === 'single') {
@@ -252,6 +258,7 @@ for (const reset of [false, true]) {
     }) => {
       if (reset) {
         await page.goto('/qwikrouter-test/actions/issue9238/?reset');
+        await waitForQwikloader(page);
       }
       let posts = 0;
       let release!: () => void;
@@ -336,7 +343,7 @@ test('releases the form lock after its submit handler chunk fails to load', asyn
   const submitChunk = /\/qwik-router\.js/;
   await page.route(submitChunk, (route) => route.abort('failed'));
   await page.goto('/qwikrouter-test/actions/issue9238/');
-  await page.waitForFunction(() => (window as any)._qwikEv?.roots);
+  await waitForQwikloader(page, 30000);
   await page.locator('#bare-submit').evaluate((button: HTMLButtonElement) =>
     document.addEventListener('qerror', (event) => {
       (window as any).submitHandlerFailed ||= (event as CustomEvent).detail.element === button.form;
@@ -368,6 +375,7 @@ test("settles a submission superseded while the route's module loads", async ({ 
     await route.continue();
   });
   await page.goto('/qwikrouter-test/actions/issue9238/');
+  await waitForQwikloader(page);
 
   try {
     await page.locator('#programmatic-submit').click();

@@ -116,7 +116,21 @@ test.describe('before any user event', () => {
     expect(requests.filter((url) => url === bundleGraphUrl())).toHaveLength(1);
   });
 
-  test("core, the preloader's files and a visible task's chunk go out at Low: on /priority/ each of them is Low and the hero image is High", async ({
+  test("core and the preloader's files go out at Low: on /priority/ each of them is Low and the hero image is High", async ({
+    page,
+  }) => {
+    const priorities = await recordPriorities(page);
+    await openHoldingLoadUntilTheTaskRan(page);
+    const whileLoading = priorities().filter((request) => request.beforeLoad);
+    const priorityOf = (url: string) =>
+      whileLoading.find((request) => request.url === url)?.priority;
+    expect(priorityOf(HERO_IMAGE)).toBe('High');
+    expect(priorityOf(coreUrl())).toBe('Low');
+    expect(priorityOf(preloaderUrl())).toBe('Low');
+    expect(priorityOf(bundleGraphUrl())).toBe('Low');
+  });
+
+  test("a visible task's chunk goes out at Low while the page loads: on /priority/ the task's chunk is Low", async ({
     page,
     browser,
   }) => {
@@ -126,14 +140,9 @@ test.describe('before any user event', () => {
     );
     const priorities = await recordPriorities(page);
     await openHoldingLoadUntilTheTaskRan(page);
-    const whileLoading = priorities().filter((request) => request.beforeLoad);
-    const priorityOf = (url: string) =>
-      whileLoading.find((request) => request.url === url)?.priority;
-    const taskChunk = whileLoading.find((request) => chunkComesFrom(request.url, PRIORITY.sources));
-    expect(priorityOf(HERO_IMAGE)).toBe('High');
-    expect(priorityOf(coreUrl())).toBe('Low');
-    expect(priorityOf(preloaderUrl())).toBe('Low');
-    expect(priorityOf(bundleGraphUrl())).toBe('Low');
+    const taskChunk = priorities().find(
+      (request) => request.beforeLoad && chunkComesFrom(request.url, PRIORITY.sources)
+    );
     expect(taskChunk?.priority).toBe('Low');
   });
 });

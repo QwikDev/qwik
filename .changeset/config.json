@@ -6,6 +6,7 @@
     [
       "@qwik.dev/core",
       "@qwik.dev/router",
+      "@qwik.dev/optimizer",
       "eslint-plugin-qwik",
       "create-qwik",
       "@qwik.dev/react",

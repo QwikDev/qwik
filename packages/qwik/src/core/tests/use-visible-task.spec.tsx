@@ -28,6 +28,7 @@ import { render, setPlatform } from '@qwik.dev/core';
 import { _getDomContainer } from '@qwik.dev/core/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { ELEMENT_SEQ } from '../../server/qwik-copy';
+import { dispatch } from '../../testing/element-fixture';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { vnode_getProp } from '../client/vnode-utils';
 import { USE_ON_LOCAL } from '../shared/utils/markers';
@@ -108,6 +109,30 @@ describe("a visible task's chunk", () => {
     await trigger(document.body, 'span', 'qvisible');
 
     expect(modulepreloads(document)).toEqual([]);
+  });
+});
+
+describe("a visible task's trigger", () => {
+  it('does nothing once its element has left the page: qinit on a removed span raises no Q24 and keeps its SSR text', async () => {
+    const VisibleCmp = component$(() => {
+      const state = useSignal('SSR');
+      useVisibleTask$(
+        () => {
+          state.value = 'CSR';
+        },
+        { strategy: 'document-ready' }
+      );
+      return <span>{state.value}</span>;
+    });
+    const { container, document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    const span = document.querySelector('span');
+    expect(span?.hasAttribute('q-d:qinit')).toBe(true);
+    span?.remove();
+
+    await dispatch(span, new Event('qinit'), 'd:qinit', 'qinit');
+    await waitForDrain(container);
+
+    expect(span?.textContent).toBe('SSR');
   });
 });
 

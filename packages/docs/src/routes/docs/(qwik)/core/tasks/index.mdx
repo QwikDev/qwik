@@ -143,12 +143,12 @@ interface TaskOptions {
 
 The `deferUpdates` option controls whether subsequent task re-executions (when tracked state changes) should block DOM updates.
 
-**Default behavior (`deferUpdates: false` or not specified):**
-- **Initial render**: The task blocks rendering (same as default)
+**Default behavior (`deferUpdates: true` or not specified):**
+- **Initial render**: The task blocks rendering (runs before the component renders for the first time)
 - **Subsequent runs**: The task blocks DOM updates until it completes - the journal flush is deferred until the task finishes
 
-**With `deferUpdates: true`:**
-- **Initial render**: The task blocks rendering (runs before the component renders for the first time)
+**With `deferUpdates: false`:**
+- **Initial render**: The task blocks rendering (same as default)
 - **Subsequent runs**: The task runs asynchronously without blocking DOM updates
 
 Additionally, this task can be reactive and will re-execute when **tracked** [state](/docs/(qwik)/core/state/index.mdx) changes.

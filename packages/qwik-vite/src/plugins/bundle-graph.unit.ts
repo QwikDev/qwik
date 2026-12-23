@@ -100,6 +100,31 @@ describe('convertManifestToBundleGraph', () => {
     test('leaves a chunk with no QRL unmarked', () => {
       expect(kindOfChunkWith([])).toBeUndefined();
     });
+
+    const graphWhereCoreAndRouterHoldQrls = (manifest: Partial<QwikManifest>) =>
+      convertManifestToBundleGraph({
+        bundles: {
+          'page.js': { size, total, imports: ['qwik-router.js'] },
+          'qwik-router.js': { size, total, imports: ['core.js'], symbols: ['click_CLICK'] },
+          'core.js': { size, total, imports: ['runtime.js'], symbols: ['inline_INLINE'] },
+          'runtime.js': { size, total },
+        },
+        mapping: {},
+        symbols,
+        ...manifest,
+      } as unknown as QwikManifest);
+
+    test("gives core's chunk no kind marker: core.js, which holds an inline QRL, is followed by its imports alone", () => {
+      const graph = graphWhereCoreAndRouterHoldQrls({ core: 'core.js' });
+
+      expect(graph[graph.indexOf('core.js') + 1]).toBe(graph.indexOf('runtime.js'));
+    });
+
+    test('gives an eager bundle no kind marker: qwik-router.js, which holds a handler, is followed by its imports alone', () => {
+      const graph = graphWhereCoreAndRouterHoldQrls({ eagerBundles: ['qwik-router.js'] });
+
+      expect(graph[graph.indexOf('qwik-router.js') + 1]).toBe(graph.indexOf('core.js'));
+    });
   });
 
   test('trivial example', () => {
@@ -280,6 +305,22 @@ describe('convertManifestToBundleGraph', () => {
       -1,
       8,
     ]);
+  });
+
+  test("keeps core's bundle and a registered eager bundle that nothing imports and that imports nothing, and still prunes an unregistered one: with core.js as core and bootstrap.js in eagerBundles, both stay and leaf.js goes", () => {
+    const graph = convertManifestToBundleGraph({
+      bundles: {
+        'core.js': { size, total },
+        'bootstrap.js': { size, total },
+        'leaf.js': { size, total },
+      },
+      mapping: {},
+      symbols: {},
+      core: 'core.js',
+      eagerBundles: ['bootstrap.js'],
+    } as unknown as QwikManifest);
+
+    expect(graph.filter((item) => typeof item === 'string')).toEqual(['core.js', 'bootstrap.js']);
   });
 
   describe('added layout entry', () => {

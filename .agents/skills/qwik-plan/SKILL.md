@@ -83,8 +83,8 @@ is.
 In a tree of tests for code that already exists, mark a test that fails with ❌ in the same place,
 and end it with what happens today: `+❌ WHEN the user clicks the counter THEN it goes up (today, it
 does not)`. That note only says what its own test shows: a failure that no test checks needs a test.
-When the tests fail in some cases of a loop only, say which ones once, at the end of the `describe`
-line.
+When several tests fail in the same cases of a loop only, say which cases once, at the end of the
+`describe` line. Run a case to know that it fails, or tell the user that you only read the code.
 
 Test tree example, with B chosen:
 

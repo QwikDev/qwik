@@ -147,16 +147,16 @@ they test.
 ## 4. Grid
 
 Draw one row per thing the end-user or the developer does and one column per moment they do it, with
-the result in each cell. For an empty cell, add the case, say why it can't happen, or ask what
-should happen.
+the result in each cell. For an empty cell, add the case, or tell the user why it can't happen or
+what you need to know.
 
 For a dev server feature, a row could be "the developer renames a route file", and the columns
 "before the dev server starts" and "while it runs".
 
 ## 5. Tree
 
-Turn the grid's columns into `describe` blocks and its cells into tests. Put the critical path
-first, then its variants, failures and edge cases.
+Turn the grid's columns into `describe` blocks and its cells into tests. Columns with the same rows
+share one block, in a loop. Put the critical path first, then its variants, failures and edge cases.
 
 Every title starts with GIVEN, WHEN or THEN, and every test ends with a THEN. Only the top
 `describe` of a unit test may differ: it names the function.
@@ -194,7 +194,7 @@ Every title starts with GIVEN, WHEN or THEN, and every test ends with a THEN. On
 
 Now open the related tests that exist, and look at their coverage and their structure.
 
-- **They already cover a case:** leave it out of your tree.
+- **They already cover a case:** leave it out of your tree, and tell the user which test covers it.
 - **A case fits in one of their `describe` blocks:** add it there.
 - **A case fits in none:** add a block next to the closest one, and tell the user if a refactor
   would make the file clearer.
@@ -208,11 +208,15 @@ Read old and new tests together, and fix what fails in yours:
 - Read the `describe` lines alone: do they tell the situation, who does what, and when?
 - Read each test with the lines above it: is it one clear sentence? Does it use what its GIVENs
   mention, and nothing they leave out?
-- Is a GIVEN or WHEN written twice where one `describe` could hold both tests?
-- Does each cell of the grid have a test, a reason or a question? This prints the grids of a tree:
-  `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It draws one only where
-  two moments share an action, and leaves nested GIVENs out: check the other cases by hand. A `(+3)`
-  counts the tests nested under a cell: a lower count than in the next column is a gap too.
+- Is anything written twice? This lists each GIVEN, WHEN, THEN and loop that repeats under one top
+  `describe`: `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md`. Move it up
+  to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,
+  or a result that differs in every cell of the grid.
+- Does each cell of the grid have a test, or a line for the user about why not? This prints the
+  grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It draws
+  one only where two moments share an action, and leaves nested GIVENs out: check the other cases by
+  hand. A `(+3)` counts the tests nested under a cell: a lower count than in the next column is a
+  gap too.
 
 ## 8. Test Bodies
 

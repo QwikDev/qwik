@@ -355,6 +355,32 @@ test('loadRoute — group loaders keep a shared endpoint that serves the layout'
   }
 });
 
+test('loadRoute — sibling-owned group loader endpoints fall back to canonical casing', async () => {
+  const groupLayout = makeLoader();
+  const routes: RouteData = {
+    k: {
+      _M: [
+        {
+          _L: groupLayout,
+          _R: ['group'],
+          area: {
+            _C: 'Area',
+            page: { _C: 'Page', _I: makeLoader() },
+          },
+        },
+      ],
+      _W: { _P: 'x', _I: makeLoader() },
+    },
+  };
+
+  const result = await loadRoute(routes, false, '/k/area/page/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { group: '/k/Area/Page/' });
+  const endpoint = await loadRoute(routes, false, result.$loaderPaths$!.group);
+  assert.include(endpoint.$loaders$!, 'group');
+  assert.include(endpoint.$mods$, groupLayout());
+});
+
 for (const id of ['100%', '%20', 'a/b', 'hello world', 'żółć']) {
   test(`loadRoute — loader paths preserve encoded segments for ${id}`, async () => {
     const routes: RouteData = {

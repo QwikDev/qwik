@@ -38,6 +38,7 @@ export const loadRoute = async (
     loaderParamsByHash,
     menuLoader,
     errorLoader,
+    canonicalPathname,
   } = result;
 
   const loaderEndpoints = new Map<string, ReturnType<typeof matchRouteTree>>();
@@ -54,7 +55,7 @@ export const loadRoute = async (
     }
     // A shorter endpoint can belong to a sibling without this loader.
     if (!endpoint.notFound && !endpoint.loaderPathsByHash?.[hash]) {
-      loaderPathsByHash[hash] = pagePath;
+      loaderPathsByHash[hash] = canonicalPathname;
     }
   }
 
@@ -670,6 +671,8 @@ export function matchRouteTree(
   menuLoader: MenuModuleLoader | undefined;
   /** The nearest _E (error.tsx) boundary's chain to render on a thrown error (in its layouts). */
   errorLoader: ModuleLoader[] | undefined;
+  /** The matched page pathname using canonical static segment casing. */
+  canonicalPathname: string;
 } {
   let node: RouteData = root;
   const params: PathParams = {};
@@ -912,6 +915,7 @@ export function matchRouteTree(
           Object.keys(fbLoaderParamsByHash).length > 0 ? fbLoaderParamsByHash : undefined,
         menuLoader: fbMenuRef.v,
         errorLoader: boundaryChain(fbErrorRef),
+        canonicalPathname: fb.canonicalPathname,
       };
     }
     // Update error/menu loaders (and their layout snapshots) from fallback for the not-found response
@@ -967,6 +971,7 @@ export function matchRouteTree(
       loaderParamsByHash: undefined,
       menuLoader: menuLoaderRef.v,
       errorLoader: boundaryChain(errorLoaderRef),
+      canonicalPathname,
     };
   }
 
@@ -982,6 +987,7 @@ export function matchRouteTree(
     loaderParamsByHash: Object.keys(loaderParamsByHash).length > 0 ? loaderParamsByHash : undefined,
     menuLoader: menuLoaderRef.v,
     errorLoader: boundaryChain(errorLoaderRef),
+    canonicalPathname,
   };
 }
 

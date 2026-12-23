@@ -179,4 +179,14 @@ baseTest('a destination that another group answers first is a build error', asyn
       [{ source: '/i/[id]/', destination: '/items/[id]/' }]
     )
   ).rejects.toThrow('another route comes first');
+  // Also when it is a later rule's source that comes first.
+  await expect(
+    buildApp(
+      ['(a)/items/[kind].json/details', '(b)/items/[id].html', 'target'],
+      [
+        { source: '/alias/', destination: '/items/readme.html/' },
+        { source: '/items/[kind].json/', destination: '/target/' },
+      ]
+    )
+  ).rejects.toThrow('"/alias/" -> "/items/readme.html/": another route comes first');
 });

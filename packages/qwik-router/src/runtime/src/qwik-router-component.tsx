@@ -238,6 +238,7 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
  */
 const loadPage = (url: URL) => {
   if (url.href.includes('#') && url.href.split('#')[0] === location.href.split('#')[0]) {
+    history.replaceState(history.state, '', url);
     location.reload();
   } else {
     location.href = url.href;

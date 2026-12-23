@@ -142,6 +142,18 @@ test.describe('client navigation with a #hash to an onGet-only route that redire
       await expect(page.locator('#rewrite-spa-target')).toBeVisible();
     });
   }
+
+  test('a forced reload of the same page goes to the new #hash', async ({ page }) => {
+    await page.route(`**${pretty}q-route.json`, (route) =>
+      route.fulfill({ status: 302, headers: { location: pretty } })
+    );
+    await page.goto(`${pretty}#old`);
+    await waitForQwikloader(page);
+    await page.evaluate(() => ((window as any).__noReload = true));
+    await page.locator('#rewrite-spa-force-new-hash').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__noReload)).toBeUndefined();
+    await expect(page).toHaveURL(new RegExp(`${pretty}#new$`));
+  });
 });
 
 test.describe('declared rewrites (vite `rewrites`)', () => {

@@ -455,6 +455,7 @@ type DestinationBranch = {
  * (the same re-walk `rewriteRoutes` uses) and `_X` marking it as declared.
  */
 function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes: BuiltRoute[]) {
+  const checks: (() => void)[] = [];
   for (const { source, destination } of rules) {
     const fail = (why: string): never => {
       throw new Error(`rewriteRoutes: "${source}" -> "${destination}": ${why}`);
@@ -532,15 +533,14 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
       fail('the destination is not a page route');
     }
     const { keys, literals } = target;
-    // `_G` holds only keys, so at runtime the first page on them renders.
-    if (
-      findPageNodes(
-        root,
-        keys.map((key) => ({ key }))
-      )[0] !== target.node
-    ) {
-      fail('another route comes first on that path; rename a route folder');
-    }
+    // `_G` holds only keys, so at runtime the first page on them renders. Checked once all the
+    // sources are in, since a later one can come first.
+    checks.push(() => {
+      const steps = keys.map((key) => ({ key }));
+      if (findPageNodes(root, steps)[0] !== target.node) {
+        fail('another route comes first on that path; rename a route folder');
+      }
+    });
     if (findPageNodes(root, sourceSteps).length) {
       fail('the source already has a page');
     }
@@ -583,6 +583,7 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
       ...(Object.keys(aliases).length ? { a: aliases } : {}),
     };
   }
+  checks.forEach((check) => check());
 }
 
 function validateBuild(ctx: RoutingContext) {

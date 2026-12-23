@@ -1,6 +1,6 @@
 ---
 name: qwik-triage
-description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens: picking its type, areas, version and priority, or asking for a reproduction. Its rules sections also feed the triage workflow.
+description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens: picking its type, areas, version and priority. Its rules sections also feed the triage workflow.
 ---
 
 # Qwik Triage
@@ -16,14 +16,13 @@ Label an issue or PR with the rules below when you open it, update it, or are as
   runs started by hand from the Actions tab don't.
 - Judge the priority from what you can check: read the code involved, run the reproduction, and look
   for related issues and PRs.
-- Ask the user before posting a reproduction request or any other comment: it goes out under their
-  name.
 - Then check whether an issue belongs on a tracker, as the Trackers section of the `qwik-issues` skill
   says.
 
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model
-with no tools, and it removes `needs reproduction` once the reporter links one. `scripts/triage.ts`
+with no tools. It also asks the reporter of a new bug for a missing reproduction, and removes
+`needs reproduction` once they link one. `scripts/triage.ts`
 finds the sections by their headings, so keep both headings and keep each section self-contained.
 
 ## Issue Rules

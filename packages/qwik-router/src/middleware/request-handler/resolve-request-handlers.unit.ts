@@ -1,3 +1,4 @@
+import { _regSymbol } from '@qwik.dev/core/internal';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   getPathname,
@@ -232,45 +233,83 @@ describe('resolve-request-handler', () => {
   });
 
   describe('server function request isolation', () => {
-    it('runs server functions before route middleware and route loaders', async () => {
-      const routeOnRequest = vi.fn();
-      const routeLoader = vi.fn() as any;
-      routeLoader.__brand = 'server_loader';
-      routeLoader.__id = 'route-loader';
-      const route: LoadedRoute = {
-        $routeName$: '/public/',
+    it('calls a registered server function with request arguments and context', async () => {
+      const hash = 'validatedServerFunction123';
+      const execute = vi.fn(function (this: unknown, value: number) {
+        return value + 1;
+      });
+      _regSymbol(execute, hash);
+      const route = {
+        $routeName$: '/',
         $params$: {},
-        $mods$: [
-          {
-            default: vi.fn(),
-            onRequest: routeOnRequest,
-            useRouteData: routeLoader,
-          },
-        ] as any,
-      };
-
+        $mods$: [{ default: vi.fn() }],
+      } as LoadedRoute;
       const handlers = resolveRequestHandlers(undefined, route, 'POST', false, vi.fn());
       const ev = {
-        query: new URLSearchParams('qfunc=missing-hash'),
-        request: new Request('http://localhost/public/?qfunc=missing-hash', {
+        query: new URLSearchParams({ qfunc: hash }),
+        request: new Request('http://localhost/', {
           method: 'POST',
           headers: {
-            'X-QRL': 'missing-hash',
+            'X-QRL': hash,
             'Content-Type': 'application/qwik-json',
           },
         }),
-        error: vi.fn((status: number, message: string) => ({ status, message })),
+        error: vi.fn((status, message) => ({ status, message })),
         exit: vi.fn(),
-        parseBody: vi.fn(async () => [[]]),
+        parseBody: vi.fn(async () => [[41]]),
+        sharedMap: new Map(),
         headers: new Headers(),
+        send: vi.fn(),
       } as any;
-
-      await expect(handlers[2](ev)).rejects.toEqual({ status: 500, message: 'Invalid request' });
-
-      expect(ev.exit).toHaveBeenCalledTimes(1);
-      expect(routeOnRequest).not.toHaveBeenCalled();
-      expect(routeLoader).not.toHaveBeenCalled();
+      await handlers[2](ev);
+      expect(execute).toHaveBeenCalledWith(41);
+      expect(execute.mock.contexts[0]).toBe(ev);
+      expect(ev.send).toHaveBeenCalledWith(200, expect.any(String));
     });
+
+    it.each(['GET', 'POST'])(
+      'rejects unknown server functions before parsing the %s request',
+      async (method) => {
+        const routeOnRequest = vi.fn();
+        const routeLoader = vi.fn() as any;
+        routeLoader.__brand = 'server_loader';
+        routeLoader.__id = 'route-loader';
+        const route: LoadedRoute = {
+          $routeName$: '/public/',
+          $params$: {},
+          $mods$: [
+            {
+              default: vi.fn(),
+              onRequest: routeOnRequest,
+              useRouteData: routeLoader,
+            },
+          ] as any,
+        };
+
+        const handlers = resolveRequestHandlers(undefined, route, method, false, vi.fn());
+        const ev = {
+          query: new URLSearchParams('qfunc=missing-hash'),
+          request: new Request('http://localhost/public/?qfunc=missing-hash', {
+            method,
+            headers: {
+              'X-QRL': 'missing-hash',
+              'Content-Type': 'application/qwik-json',
+            },
+          }),
+          error: vi.fn((status: number, message: string) => ({ status, message })),
+          exit: vi.fn(),
+          parseBody: vi.fn(async () => [[]]),
+          headers: new Headers(),
+        } as any;
+
+        await expect(handlers[2](ev)).rejects.toEqual({ status: 500, message: 'Invalid request' });
+
+        expect(ev.parseBody).not.toHaveBeenCalled();
+        expect(ev.exit).toHaveBeenCalledTimes(1);
+        expect(routeOnRequest).not.toHaveBeenCalled();
+        expect(routeLoader).not.toHaveBeenCalled();
+      }
+    );
 
     it('keeps server plugin middleware before server functions', () => {
       const serverPluginOnRequest = vi.fn();

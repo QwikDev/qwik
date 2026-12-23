@@ -33,6 +33,7 @@ export async function _deserialize<T>(rawStateData: string): Promise<T> {
   const state = Array(stateData.length / 2);
   const container = createBaseDeserializeContainer(stateData, () => state);
   container.$state$ = state;
+  container.$isData$ = true;
   await runDeserializeIterator(eagerDeserializeStateIterator(container, stateData, state));
   return state[0] as T;
 }
@@ -43,6 +44,7 @@ const deserializeBinary = async <T>(stateScript: string): Promise<T> => {
   }
   const reader = new BinaryStateReader(stateScript);
   const container: DeserializeContainer = {
+    $isData$: true,
     $getObjectById$: (id: number | string) => getObjectById(id, state),
     $getForwardRef$: (id: number | string) => reader.$forwardRefs$?.[Number(id)],
     getSyncFn: (_: number) => () => {},

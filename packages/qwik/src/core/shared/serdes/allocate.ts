@@ -102,8 +102,11 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
             ? Number(serializedQrl.slice(firstHash + 1))
             : Number(serializedQrl.slice(firstHash + 1, secondHash));
         const symbolRootId = chunkRootId + symbolDelta;
-        const chunk = container.$getObjectById$(chunkRootId) as string;
-        const symbol = container.$getObjectById$(symbolRootId) as string;
+        const chunk = container.$getObjectById$(chunkRootId);
+        const symbol = container.$getObjectById$(symbolRootId);
+        if (typeof chunk !== 'string' || typeof symbol !== 'string') {
+          throw qError(QError.invalidQrlPayload);
+        }
         qrl = createQRLWithBackChannel(
           chunk,
           symbol,
@@ -111,6 +114,9 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
           container as DomContainer
         );
       } else {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw qError(QError.invalidQrlPayload);
+        }
         // Sync qrl
         qrl = createQRLWithBackChannel('', String(value), null, container as DomContainer);
       }

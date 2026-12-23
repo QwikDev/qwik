@@ -405,10 +405,12 @@ function* inflateRestoredIterator(
        * the resolve promise. To prevent that we load it now and qrls wait for the loading to
        * finish.
        */
-      const p = computed.$computeQrl$.resolve(container as any).catch(() => {
-        // ignore preload errors
-      });
-      loadingHolder.p = loadingHolder.p.finally(() => p);
+      if (!container.$isData$) {
+        const p = computed.$computeQrl$.resolve(container as any).catch(() => {
+          // ignore preload errors
+        });
+        loadingHolder.p = loadingHolder.p.finally(() => p);
+      }
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }

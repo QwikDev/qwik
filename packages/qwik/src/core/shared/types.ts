@@ -11,6 +11,7 @@ export const enum EffectProperty {
 }
 
 export interface DeserializeContainer {
+  $isData$?: boolean;
   $getObjectById$: (id: number | string) => unknown;
   $getForwardRef$: (id: number) => number | string | undefined;
   $pendingStoreTargets$?: Map<object, { t: number; v: unknown }>;

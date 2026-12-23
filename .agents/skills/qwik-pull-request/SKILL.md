@@ -25,7 +25,7 @@ Three sentences, in this order:
 1. The issue: `Fixes #1234:` and, in a few words, what goes wrong or is missing. A `P4` PR with no
    issue says what's wrong in plain words.
 2. The fix: what the PR changes, in plain words.
-3. The impact and risks: who notices the change, and what could break.
+3. The impact: who notices the change, and how.
 
 Add a small table or code snippet only when it shows the change better than words: a performance
 change, or the code users or agents write before and after (DX/AX). Numbers come only from
@@ -53,15 +53,33 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
   input, and the output or behavior before and after;
-- a **⚠️ Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
-  risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
-  when none is left;
+- a `## ⚠️ Risks` section, as described under Risks; leave it out when the PR has none;
 - the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill
   says;
 - the tests that cover it, as trees marked as the Marks section of the `qwik-test-coverage` skill
   says, and folded as described under Test Trees.
 
 The problem space, the current state and the solutions weighed live in the issue, not in the PR.
+
+## Risks
+
+List the risks of the solution the PR ships: the bugs it could bring, and what gets harder to
+maintain. The other solutions and their risks stay in the issue.
+
+- Number them, in three sentences at most each: what could go wrong, and for whom. Keep only the ones
+  a reviewer must know.
+- Put the risks that no test covers first, and name the code to review for each. Mark the tests that
+  cover the others with `⚠️(2)`.
+- Write them from the code as it is now, not from the issue or the plan, and drop a risk once the
+  code rules it out.
+
+```md
+## ⚠️ Risks
+
+1. **A slow task now holds up the others.** Tasks run one after the other, where they ran together
+   before. No test covers it: review the loop in `src/queue.ts`.
+2. **A task queued by another could never run.** The loop could end before it sees the new task.
+```
 
 ## Test Trees
 

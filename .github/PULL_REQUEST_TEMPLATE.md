@@ -18,14 +18,14 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 # Summary
 
 <!--
-One sentence each: the issue, the fix, and its impact and risks.
+One sentence each: the issue, the fix, and its impact.
 Add a small table or code snippet when it shows the change better: a measured performance change, or the code users write before and after.
 -->
 
 # Description
 
 <!--
-* A minimal code example of the change, and the tests that cover it
+* A minimal code example of the change, its risks, and the tests that cover it
 * Link the issues it fixes with `fixes #1234`
 -->
 

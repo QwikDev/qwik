@@ -211,7 +211,8 @@ Read old and new tests together, and fix what fails in yours:
 - Is a GIVEN or WHEN written twice where one `describe` could hold both tests?
 - Does each cell of the grid have a test, a reason or a question? This prints the grids of a tree:
   `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It draws one only where
-  two moments share an action, and leaves nested GIVENs out: check the other cases by hand.
+  two moments share an action, and leaves nested GIVENs out: check the other cases by hand. A `(+3)`
+  counts the tests nested under a cell: a lower count than in the next column is a gap too.
 
 ## 8. Test Bodies
 

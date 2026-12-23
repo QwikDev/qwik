@@ -27,8 +27,13 @@ export function addCursorToQueue(container: Container, cursor: Cursor): void {
   let insertIndex = globalCursorQueue.length;
 
   for (let i = 0; i < globalCursorQueue.length; i++) {
-    const existingPriority = getCursorData(globalCursorQueue[i])!.priority;
-    if (priority < existingPriority) {
+    const queued = globalCursorQueue[i];
+    const existingPriority = getCursorData(queued)!.priority;
+    // Keep ancestor cursors ahead so a paused task blocks descendants.
+    if (
+      priority < existingPriority ||
+      (priority === existingPriority && vnode_isDescendantOf(queued, cursor))
+    ) {
       insertIndex = i;
       break;
     }

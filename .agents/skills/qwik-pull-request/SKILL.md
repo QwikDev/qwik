@@ -57,16 +57,16 @@ Every PR gets, under Description:
 - a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
   risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
   when none is left;
-- the tests that cover it, as a tree per test file in the format of the Plan section of the
-  `qwik-plan` skill, folded as described under Test Trees.
+- the tests that cover it, as a tree per test file with the marks of the `qwik-test-coverage`
+  skill, folded as described under Test Trees.
 
 The problem space, the current state and the solutions weighed live in the issue, not in the PR.
 
 ## Test Trees
 
 On GitHub, a test tree folds like code in an editor: each test file and `describe` block opens and
-closes, and a bar marks each level's indent. Write the trees in the `qwik-plan` format, code fences
-included, into a file, then turn them into that HTML:
+closes, and a bar marks each level's indent. Write the trees with their code fences into a file, then
+turn them into that HTML:
 
 ```bash
 node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md

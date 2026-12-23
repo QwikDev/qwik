@@ -45,7 +45,7 @@ The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
 | the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
 
 The tree it gives, with the `for` and `describe` lines the test file will have, `+` for a new test
-and `+❌` for one that fails on today's code (the `qwik-plan` skill lists every mark):
+and `+❌` for one that fails on today's code (Marks, under step 5, lists them all):
 
 ```
 navigation.e2e.ts
@@ -190,6 +190,26 @@ Every title starts with GIVEN, WHEN or THEN, and every test ends with a THEN. On
     ``GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$` ``: a
     `routeLoader$` is there to be read
 
+### Marks
+
+Write one tree per test file, in a code block, and start each test with its mark:
+
+- `✓` for a test that exists, `+` for a new one, `~` for a changed one, `-` for a removed one.
+- Existing tests keep their real names unless a rename reads clearer. Write a changed test as
+  `~ previous name -> new name`, `~ name` when only its body changes, or
+  `~ name (moved from <where it was>)` when it only moves.
+- `❌` comes next, when the code already exists and the test fails on it. End the title with what
+  happens today: `+❌ WHEN the user clicks the counter THEN it goes up (today, it does not)`.
+  - That note only says what its own test shows: a failure that no test checks needs a test.
+  - When several tests fail in the same cases of a loop only, say which cases once, at the end of
+    the `describe` line.
+  - Run a case to know that it fails, or tell the user that you only read the code.
+- `⚠️` comes last, on a test the user should review closely: you're unsure it would catch the bug,
+  or a mistake would break behavior users rely on. Say why in a few words when the test itself is
+  the doubt. Keep them few: if everything is marked, nothing is.
+
+On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
+
 ## 6. Existing Tests
 
 Now open the related tests that exist, and look at their coverage and their structure.
@@ -199,7 +219,7 @@ Now open the related tests that exist, and look at their coverage and their stru
 - **A case fits in none:** add a block next to the closest one, and tell the user if a refactor
   would make the file clearer.
 - **You restructure,** for one of the two reasons at the top of this skill: do it in a commit of its
-  own, apart from the new tests.
+  own, before the change and the new tests, without touching the test bodies.
 
 ## 7. Read Back
 

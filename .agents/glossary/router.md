@@ -8,8 +8,8 @@
   - search param: ✅ search param; `?sort=new` ❌ query param; query string
   - hash: ✅ hash; `#section` ❌ anchor
 - HTML document: ✅ HTML document; opens; requests ❌ page; HTML page; boots
-- MPA navigation: ✅ MPA navigation; opens ❌ hard navigation; loads the page from the server;
-  navigation; reloads
+- MPA navigation: ✅ MPA navigation; opens; navigates ❌ hard navigation; loads the page from the
+  server; navigation; reloads
 - full page reload: ✅ full page reload; reloads ❌ reload; refresh; refreshes
 - cross-origin: ✅ cross-origin; external site; external URL ❌ external app
 - history
@@ -138,8 +138,8 @@
     - `data-navigating`: ✅ `data-navigating` ❌ navigating class; pending link
   - `nav()`: ✅ `nav()`; `useNavigate()`; runs; resolves ❌ navigate(); goto; router.push; fires;
     settles
-  - `q-route.json`: ✅ `q-route.json`; sends; answers; redirects ❌ route check; server check; route
-    resolution; request; asks; answers a redirect
+  - `q-route.json`: ✅ `q-route.json`; `q-route.json` request; sends; answers; redirects ❌ route
+    check; server check; route resolution; asks; answers a redirect
 - SPA refresh: ✅ SPA refresh; starts an SPA refresh ❌ reload; refresh; forced navigation; reloads;
   refreshes
 - version skew: ✅ version skew ❌ deployment mismatch; outdated client

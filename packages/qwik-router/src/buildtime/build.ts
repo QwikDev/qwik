@@ -504,8 +504,8 @@ function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes
           const suffix = child._9 ?? '';
           if (
             segment.length <= prefix.length + suffix.length ||
-            !segment.startsWith(prefix) ||
-            !segment.endsWith(suffix)
+            !segment.toLowerCase().startsWith(prefix.toLowerCase()) ||
+            !segment.toLowerCase().endsWith(suffix.toLowerCase())
           ) {
             mismatch = `"${segment}" does not fit the route's "${prefix}[${child._P}]${suffix}"`;
             continue;

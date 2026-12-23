@@ -144,8 +144,11 @@ test.describe('client navigation with a #hash to an onGet-only route that redire
   }
 
   test('a forced reload of the same page goes to the new #hash', async ({ page }) => {
+    // Answered by a route that redirects; WebKit can't fulfill with a redirect status.
     await page.route(`**${pretty}q-route.json`, (route) =>
-      route.fulfill({ status: 302, headers: { location: pretty } })
+      route.continue({
+        url: route.request().url().replace('/pretty/', '/redirect-only/'),
+      })
     );
     await page.goto(`${pretty}#old`);
     await waitForQwikloader(page);
@@ -153,7 +156,32 @@ test.describe('client navigation with a #hash to an onGet-only route that redire
     await page.locator('#rewrite-spa-force-new-hash').click();
     await expect.poll(() => page.evaluate(() => (window as any).__noReload)).toBeUndefined();
     await expect(page).toHaveURL(new RegExp(`${pretty}#new$`));
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${pretty}#old$`));
   });
+});
+
+test.describe('a route module that fails to load, with a #hash in the URL', () => {
+  for (const link of ['rewrite-spa-target-hash', 'rewrite-spa-pretty-hash']) {
+    test(`${link} falls back to a page load`, async ({ page }) => {
+      let failed = 0;
+      await page.route('**/build/*.js', async (route) => {
+        const response = await route.fetch();
+        // The route module is the one that refers to the component's chunk.
+        if ((await response.text()).includes('target_component_')) {
+          failed++;
+          return route.abort();
+        }
+        return route.fulfill({ response });
+      });
+      await page.goto('/qwikrouter-test/rewrite-spa/');
+      await waitForQwikloader(page);
+      await page.locator(`[data-test-link="${link}"]`).click();
+      await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+      expect(failed).toBeGreaterThan(0);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    });
+  }
 });
 
 test.describe('declared rewrites (vite `rewrites`)', () => {

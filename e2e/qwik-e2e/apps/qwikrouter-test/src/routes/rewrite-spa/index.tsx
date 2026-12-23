@@ -24,6 +24,18 @@ export default component$(() => {
       >
         onGet-only route, with a hash
       </Link>
+      <Link
+        href="/qwikrouter-test/rewrite-spa/target/#part"
+        data-test-link="rewrite-spa-target-hash"
+      >
+        the target, with a hash
+      </Link>
+      <Link
+        href="/qwikrouter-test/rewrite-spa/pretty/#part"
+        data-test-link="rewrite-spa-pretty-hash"
+      >
+        pretty URL, with a hash
+      </Link>
       <button
         onClick$={() => nav('/qwikrouter-test/rewrite-spa/redirect-only/#')}
         data-test-link="rewrite-spa-redirect-empty-hash"

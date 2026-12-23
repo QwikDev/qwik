@@ -9,7 +9,7 @@ const routes: any = {
   p: { _W: { _P: 'id', _G: '/products/_W/', _X: { n: 'products/[id]/' } } },
 };
 vi.mock('../../../runtime/src/router-config', () => ({
-  getRouterConfig: async () => ({ routes }),
+  findRouterConfig: () => ({ routes }),
 }));
 
 async function ask(pathname: string) {
@@ -36,4 +36,9 @@ test('answers with the destination', async () => {
 });
 test('redirects when another page wins at the destination pathname', async () => {
   expect(await ask('/p/new/')).toEqual({ status: 302, url: '/p/new/' });
+});
+
+test('stays synchronous, so page requests do not wait for it', async () => {
+  const handler = routeResolveHandler(await loadRoute(routes, false, '/products/7/'));
+  expect(handler({ sharedMap: new Map() } as any)).toBeUndefined();
 });

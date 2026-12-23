@@ -237,11 +237,13 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
  * URL with a `#` only scrolls.
  */
 const loadPage = (url: URL) => {
-  if (url.href.includes('#') && url.href.split('#')[0] === location.href.split('#')[0]) {
-    history.replaceState(history.state, '', url);
-    location.reload();
-  } else {
+  const onlyScrolls =
+    url.href.includes('#') && url.href.split('#')[0] === location.href.split('#')[0];
+  if (!onlyScrolls || url.hash !== location.hash) {
     location.href = url.href;
+  }
+  if (onlyScrolls) {
+    location.reload();
   }
 };
 
@@ -773,7 +775,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
         }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
-        window.location.href = trackUrl.href;
+        loadPage(trackUrl);
         return;
       }
       // Bail if a second nav() was fired while we were loading route modules.
@@ -828,7 +830,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
               return;
             }
             console.error(`Could not load rewritten route ${resolved}, reloading:`, e);
-            window.location.href = trackUrl.href;
+            loadPage(trackUrl);
             return;
           }
           if (internalState.navCount !== navCountBefore) {

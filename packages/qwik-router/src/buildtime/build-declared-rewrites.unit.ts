@@ -98,6 +98,15 @@ baseTest("a literal sets the param without the route's own prefix and suffix", a
   expect(match.rewritten).toBe('/files/readme.html/');
 });
 
+baseTest('a literal fits the prefix and suffix in any case, as in route matching', async () => {
+  const ctx = await buildApp(
+    ['files/Doc-[id].html'],
+    [{ source: '/readme/', destination: '/files/doc-README.HTML/' }]
+  );
+  const match = matchRouteTree(toRouteData(ctx.routeTrie), '/readme/');
+  expect(match.params).toEqual({ id: 'README' });
+});
+
 baseTest('a source param can have another name than a route that shares its path', async () => {
   const ctx = await buildApp(
     ['artists/[id]', 'artist-page/[view]/[name]'],

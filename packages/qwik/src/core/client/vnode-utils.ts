@@ -745,6 +745,22 @@ const vnode_getDomSibling = (
   return null;
 };
 
+/** Finds the next DOM sibling that is already attached to the insertion parent. */
+export const vnode_getAttachedNextSibling = (
+  vNode: VNode,
+  parent: Element
+): Element | Text | null => {
+  let next = vnode_getDomSibling(vNode, true, false);
+  while (next) {
+    const node = next.node;
+    if (node?.parentNode === parent) {
+      return node;
+    }
+    next = vnode_getDomSibling(next, true, false);
+  }
+  return null;
+};
+
 export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode) => {
   const textVNode = ensureTextVNode(vnode);
   const flags = textVNode.flags;
@@ -1072,7 +1088,8 @@ export const vnode_insertElementBefore = (
       createInsertOrMoveOperation(
         childNode as Element | Text,
         parentNode,
-        vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null
+        vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null,
+        newChild
       )
     );
   }
@@ -1163,7 +1180,7 @@ export const vnode_insertVirtualBefore = (
       if (vnode_isTextVNode(vNode)) {
         addVNodeOperation(
           journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode, newChild)
         );
       } else {
         if ((vNode.flags & VNodeFlags.NAMESPACE_MASK) !== elementNamespaceFlag) {
@@ -1180,7 +1197,7 @@ export const vnode_insertVirtualBefore = (
         }
         addVNodeOperation(
           journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode, newChild)
         );
       }
     });
@@ -1192,7 +1209,7 @@ export const vnode_insertVirtualBefore = (
     vnode_walkDirectChildren(journal, newChild, (vNode) => {
       addVNodeOperation(
         journal,
-        createInsertOrMoveOperation(vNode.node!, parentNode, adjustedInsertBeforeNode)
+        createInsertOrMoveOperation(vNode.node!, parentNode, adjustedInsertBeforeNode, newChild)
       );
     });
   }

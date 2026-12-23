@@ -1,6 +1,7 @@
-import type { ClientContainer } from '../../client/types';
+import { VNodeFlags, type ClientContainer } from '../../client/types';
 import {
   registerQwikLoaderEvent,
+  vnode_getAttachedNextSibling,
   vnode_journalToString,
   type VNodeJournal,
 } from '../../client/vnode-utils';
@@ -86,6 +87,17 @@ export function _flushJournal(journal: VNodeJournal): void {
   for (let i = 0; i < journal.length; i++) {
     const operation = journal[i];
     if (operation instanceof InsertOrMoveOperation) {
+      const { beforeTarget, placement } = operation;
+      if (placement && beforeTarget && beforeTarget.parentNode !== operation.parent) {
+        // A preceding batch may still be about to attach this node.
+        flush();
+        if (beforeTarget.parentNode !== operation.parent) {
+          if (placement.flags & VNodeFlags.Deleted) {
+            continue;
+          }
+          operation.beforeTarget = vnode_getAttachedNextSibling(placement, operation.parent);
+        }
+      }
       if (batchParent === operation.parent && batchBefore === operation.beforeTarget) {
         if (!batchNodes) {
           batchNodes = [];

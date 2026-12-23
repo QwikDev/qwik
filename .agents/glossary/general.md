@@ -48,6 +48,9 @@ areas count for AX too.
       outside click
     - switch tabs: ✅ switch tabs; switches to another tab ❌ tab change; blurs the window
     - leave the page: ✅ leave the page; closes the tab ❌ exit; bounce
+  - outside changes
+    - expired session: ✅ expired session; the session expires ❌ session timeout; logged out
+    - second tab: ✅ second tab ❌ duplicate tab; other window
 - DX: ✅ DX; developer experience ❌ ergonomics
   - DX flow: ✅ DX flow ❌ developer flow; developer journey
   - mental model: ✅ mental model ❌ paradigm; way of thinking

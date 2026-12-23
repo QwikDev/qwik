@@ -21,7 +21,7 @@ that names a function you split or a behavior you remove.
 Each step has its section below. Finish steps 1 to 7 before you write any test body.
 
 1. **Coverage:** list the states the feature can start in, what the end-user or the developer can
-   do, and when they can do it.
+   do, what can change around them, and when.
 2. **Levels:** pick the level of each case.
 3. **Grouping:** find the situations the cases share, such as a slow network or unsaved changes, and
    what differs between them.
@@ -86,12 +86,14 @@ describe("fetchRouteData")
 
 Leave the existing tests closed until step 6.
 
-The flow the feature was built for is only one of many. Write three lists to find the others:
+The flow the feature was built for is only one of many. Write four lists to find the others:
 
 - **Starting states:** each state the feature can be in before anyone acts. A popover can be closed,
   or open on page load.
 - **Actions:** what the end-user or the developer can do in each state: the same action again,
   another one elsewhere, the same one by keyboard, or leaving.
+- **Outside changes:** what can change around them, without them: the network goes offline, their
+  session expires, a second tab or another user changes the same data, a new version is deployed.
 - **Moments:** during each wait that an action starts, then once it's over. A bundle or a request is
   in-flight, a render or an animation runs: on a slow network or a low-end device, each one lasts
   long enough to act in.
@@ -103,8 +105,8 @@ The same action can mean something else at another moment, so think again about 
 user who clicks the trigger of an open popover wants to close it. One who clicks it again while its
 bundle is in-flight saw nothing happen, and still wants it to open.
 
-- The UX, DX and AX areas in `.agents/glossary/general.md`, with the user actions under UX, are
-  typical cases to think about.
+- The UX, DX and AX areas in `.agents/glossary/general.md`, with the user actions and the
+  outside changes under UX, are typical cases to think about.
 - For serialization, resume, streaming or a loader protocol, cover both the writer and the reader.
 - When Qwik still accepts a deprecated API, cover both that API and the one that replaces it.
 
@@ -161,9 +163,9 @@ they test.
 
 ## 4. Grid
 
-For each starting state, draw one row per thing the end-user or the developer does and one column
-per moment they do it, with the result in each cell. For an empty cell, add the case, or tell the
-user why it can't happen, why it can't differ from another cell, or what you need to know.
+For each starting state, draw one row per action or outside change and one column per moment it
+happens, with the result in each cell. For an empty cell, add the case, or tell the user why it
+can't happen, why it can't differ from another cell, or what you need to know.
 
 For a dev server feature, a row could be "the developer renames a route file", and the columns
 "before the dev server starts" and "while it runs".
@@ -293,7 +295,7 @@ Read old and new tests together, and fix what fails in yours:
   grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It
   writes `no test` where a case may be missing, then lists the actions that no test acts after. It
   only knows the states, actions and moments that the tree names, and leaves nested GIVENs out:
-  compare it with your three lists by hand. A `(+3)` counts the tests nested under a cell: a lower
+  compare it with your four lists by hand. A `(+3)` counts the tests nested under a cell: a lower
   count than in the next column is a gap too.
 
 ## 8. Test Bodies

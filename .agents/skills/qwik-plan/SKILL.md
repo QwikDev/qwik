@@ -57,7 +57,7 @@ project's words.
    runs in one), otherwise a fresh session with `use_worktree: true`.
 3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
    leaves out on purpose.
-4. **Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
+4. **⚠️ Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
    says.
 5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
    numbered A1, A2: the bugs it could bring, and what makes it harder to maintain than today's code.

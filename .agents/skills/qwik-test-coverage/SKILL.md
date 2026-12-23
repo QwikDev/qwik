@@ -211,7 +211,7 @@ On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` s
 ### Behavior to confirm
 
 A test can pass and still expect the wrong behavior. List each result you're unsure is right for the
-end-user or the developer in a `## Behavior to confirm` section, above the test trees. The user
+end-user or the developer in a `## ⚠️ Behavior to confirm` section, above the test trees. The user
 settles each one, and reviewers weigh them too, so the section says which results are deliberate.
 
 - Number them, and write each one once, however many tests share it. In five sentences at most: what
@@ -230,7 +230,7 @@ settles each one, and reviewers weigh them too, so the section says which result
 - Leave the section out when you have no doubt.
 
 ```md
-## Behavior to confirm
+## ⚠️ Behavior to confirm
 
 1. 👀 **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is
    still on screen, for as long as the network takes. The other result is that the URL stays `/A/`

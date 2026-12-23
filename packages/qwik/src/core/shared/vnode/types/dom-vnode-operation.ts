@@ -1,10 +1,12 @@
 import { Brand, brandClass } from '../../utils/brand';
+import type { ElementVNode } from '../element-vnode';
 export type VNodeOperation =
   | DeleteOperation
   | RemoveAllChildrenOperation
   | SetTextOperation
   | InsertOrMoveOperation
-  | SetAttributeOperation;
+  | SetAttributeOperation
+  | CallRefOperation;
 
 export class DeleteOperation {
   constructor(public target: Element | Text) {}
@@ -44,6 +46,14 @@ export class SetAttributeOperation {
 }
 brandClass(SetAttributeOperation, Brand.SetAttributeOperation);
 
+export class CallRefOperation {
+  constructor(
+    public target: ElementVNode,
+    public ref: (element: Element) => void
+  ) {}
+}
+brandClass(CallRefOperation, Brand.CallRefOperation);
+
 /** Factory functions to create operations with consistent hidden classes. */
 export const createDeleteOperation = (target: Element | Text): DeleteOperation =>
   new DeleteOperation(target);
@@ -68,3 +78,8 @@ export const createSetAttributeOperation = (
   isSvg: boolean = false
 ): SetAttributeOperation =>
   new SetAttributeOperation(target, attrName, attrValue, scopedStyleIdPrefix, isSvg);
+
+export const createCallRefOperation = (
+  target: ElementVNode,
+  ref: (element: Element) => void
+): CallRefOperation => new CallRefOperation(target, ref);

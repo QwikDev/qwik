@@ -56,7 +56,10 @@ import { isArray, type ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { TextVNode } from '../shared/vnode/text-vnode';
-import { createSetAttributeOperation } from '../shared/vnode/types/dom-vnode-operation';
+import {
+  createCallRefOperation,
+  createSetAttributeOperation,
+} from '../shared/vnode/types/dom-vnode-operation';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
 import { addVNodeOperation, markVNodeDirty } from '../shared/vnode/vnode-dirty';
@@ -1033,16 +1036,20 @@ function expectNoTextNode(diffContext: DiffContext) {
 }
 
 function applyRef(
+  diffContext: DiffContext,
   value: unknown,
-  element: QElement,
+  vnode: ElementVNode,
   currentFile: string | null | undefined
 ): boolean {
   if (isSignal(value)) {
-    value.value = element;
+    value.value = vnode.node;
     return true;
   }
   if (typeof value === 'function') {
-    value(element);
+    addVNodeOperation(
+      diffContext.$journal$,
+      createCallRefOperation(vnode, value as (element: Element) => void)
+    );
     return true;
   }
   if (value == null) {
@@ -1131,7 +1138,7 @@ function createNewElement(
         continue;
       }
 
-      if (key === 'ref' && applyRef(value, element, currentFile)) {
+      if (key === 'ref' && applyRef(diffContext, value, vHost, currentFile)) {
         continue;
       }
 
@@ -1379,11 +1386,8 @@ const patchProperty = (
   }
   const originalValue = value;
 
-  if (key === 'ref') {
-    const element = vnode.node;
-    if (applyRef(value, element as QElement, currentFile)) {
-      return;
-    }
+  if (key === 'ref' && applyRef(diffContext, value, vnode, currentFile)) {
+    return;
   }
 
   if (isSignal(value)) {

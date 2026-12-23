@@ -1261,9 +1261,11 @@ describe('vNode-diff', () => {
           );
           const journal: VNodeJournal = [];
           vnode_diff(container, journal, test, vParent, vParent, null);
-          _flushJournal(journal);
+          const [refCall] = _flushJournal(journal)!;
           const firstChild = vnode_getFirstChild(vParent);
           expect(firstChild).toMatchVDOM(<span></span>);
+          expect((globalThis as any).node).toBeUndefined();
+          refCall.ref(refCall.target.node);
           expect((globalThis as any).node).toBe(vnode_getNode(firstChild));
           (globalThis as any).node = undefined;
         });

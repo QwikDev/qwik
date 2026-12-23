@@ -138,11 +138,17 @@ they test.
 - **One difference per level:** the children of a `describe` differ by the situation, by who acts,
   by what they do, by when they do it, or by how a request answers. Pick one.
 - **Loop over cases that have the same results,** in the tree as in the test file, so each case is a
-  test of its own whose title names it. When a case has a result of its own, write that case out in
-  a block of its own, even if a few titles are then written twice.
+  test of its own whose title names it.
   - Do: ``for (const api of ['`<Link>`', '`nav()`'])`` above
     ``WHEN the user navigates to `/B/` by ${api} THEN `/B/` renders``
   - Don't: ``WHEN the user navigates to `/B/` by `<Link>` or `nav()` THEN `/B/` renders``
+- **Open each `describe` once,** so one block holds everything that happens there. A case with a
+  result of its own leaves the loop and gets its own block, even if a few titles are then written
+  twice.
+  - Do: a loop over the two requests with all their tests, then a block with all the tests for
+    ``WHEN the component's bundle for `/B/` is in-flight``
+  - Don't: a loop over the requests and the bundle for the tests that end the same way, then a
+    second loop over the requests for the others
 - **A `describe` holds two titles or more.** Join a lone one with its block's title.
 
 ## 4. Grid

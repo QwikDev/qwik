@@ -50,7 +50,7 @@ and `+❌` for one that fails on today's code (the `qwik-plan` skill lists every
 ```
 navigation.e2e.ts
 describe("GIVEN a user navigating in an SPA, on a network so slow that they can do something else before the route renders")
-  describe("GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$`")
+  describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
       + THEN `/B/` renders in 1 round trip
       for (const requestOrBundle of ['`q-loader` request', "component's bundle"])
@@ -59,10 +59,10 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
           +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
       describe("WHEN the `q-loader` request for `/B/` is in-flight")
         + WHEN the user presses the browser's Back button THEN `/A/` stays
-        + GIVEN a third route, `/C/` WHEN the user navigates to `/C/` THEN only `/C/` renders
+        + WHEN the user navigates to `/C/` THEN only `/C/` renders
       describe("WHEN the component's bundle for `/B/` is in-flight")
         + WHEN the user presses the browser's Back button THEN `/A/` renders
-        + GIVEN a third route, `/C/` WHEN the user navigates to `/C/` THEN `/C/` renders; WHEN the user presses the browser's Back button THEN `/B/` renders
+        + WHEN the user navigates to `/C/` THEN `/C/` renders; WHEN the user presses the browser's Back button THEN `/B/` renders
     for (const api of ['`<Link>`', '`nav()`'])
       + WHEN the user opens `/A/`, then navigates to `/B/` at once, by ${api} THEN `/B/` renders after one `q-loader` request
   + GIVEN one route, `/A/`, with a `#section` WHEN the user navigates from `/A/` to `/A/#section` THEN the URL is `/A/#section`, and no request goes out
@@ -127,13 +127,14 @@ they test.
     then `GIVEN a user navigating in an MPA, on a network so slow …`
   - Don't: `SPA`, which doesn't say why the tests matter
   - Don't: `The user can keep using the current route until the next one renders`, which is a result
-- **Below them, put each GIVEN and WHEN as high as every test under it needs, and no higher.** A
-  GIVEN can go at any depth, even under a WHEN or in the title of the one test that needs it, as
-  long as it comes before the WHEN that uses it. A short GIVEN written twice beats a long one at the
-  top.
-  - Do: ``GIVEN two routes: `/A/`; `/B/` ``, then on one test ``GIVEN a counter on `/A/` WHEN …``
-  - Don't: ``GIVEN three routes: `/A/`, with a counter; `/B/`, with a `#section`; `/C/` `` above
-    tests that each use one of them
+- **Below them, extract what repeats.** A GIVEN or WHEN that one test needs goes in its title. One
+  that two tests or more need goes in the lowest `describe` that holds them all. A GIVEN can go at
+  any depth, even under a WHEN, as long as it comes before the WHEN that uses it. Leave a repeat
+  only where moving it up would change another test's result, or the order things happen in.
+  - Do: ``GIVEN three routes: `/A/`; `/B/`; `/C/` `` above the tests, when several of them visit
+    `/C/`
+  - Do: ``GIVEN a counter on `/A/` WHEN …`` in the title of the one test that clicks the counter
+  - Don't: ``GIVEN a third route, `/C/` `` in the title of each test that visits `/C/`
 - **One difference per level:** the children of a `describe` differ by the situation, by who acts,
   by what they do, by when they do it, or by how a request answers. Pick one.
 - **Loop over cases that have the same result,** in the tree as in the test file, so each case is a

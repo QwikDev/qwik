@@ -20,13 +20,12 @@ that names a function you split or a behavior you remove.
 
 Each step has its section below. Finish steps 1 to 7 before you write any test body.
 
-1. **Coverage:** think about what the end-user or the developer would do, and anything else related
-   that they could do.
+1. **Coverage:** list the states the feature can start in, what the end-user or the developer can
+   do, and when they can do it.
 2. **Levels:** pick the level of each case.
 3. **Grouping:** find the situations the cases share, such as a slow network or unsaved changes, and
    what differs between them.
-4. **Grid:** cross what the end-user or the developer does with when they do it, to find the missing
-   cases.
+4. **Grid:** cross these lists, to find the missing cases.
 5. **Tree:** turn the grid into `describe` blocks and test titles.
 6. **Existing tests:** compare the tree with the related tests that exist, and fit it into their
    structure.
@@ -41,6 +40,7 @@ The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
 | ------------------------------------------ | --------------------------------------------- | --------------------------------------------- |
 | nothing else                               | `/A/` stays on screen                         | `/A/` stays on screen                         |
 | the user clicks the counter                | it goes up                                    | it goes up (today, it does not)               |
+| the user navigates to `/B/` again          | `/B/` renders after one `q-loader` request    | `/B/` renders after one `q-loader` request    |
 | the user presses the browser's Back button | `/A/` stays on screen                         | `/A/` stays on screen                         |
 | the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
 
@@ -57,6 +57,7 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
           + THEN the URL is `/B/`, and `/A/` stays on screen
           + ❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
+          + WHEN the user navigates to `/B/` again THEN `/B/` renders after one `q-loader` request
           + WHEN the user presses the browser's Back button THEN `/A/` stays on screen
           + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders
     for (const api of ['`<Link>`', '`nav()`'])
@@ -85,10 +86,25 @@ describe("fetchRouteData")
 
 Leave the existing tests closed until step 6.
 
-For a click on a `<Link>`, they could also press the browser's Back button, click another `<Link>`,
-type in a form or go offline before the route renders.
+The flow the feature was built for is only one of many. Write three lists to find the others:
 
-- The UX, DX and AX areas in `.agents/glossary/general.md` are typical cases to think about.
+- **Starting states:** each state the feature can be in before anyone acts. A popover can be closed,
+  or open on page load.
+- **Actions:** what the end-user or the developer can do in each state: the same action again,
+  another one elsewhere, the same one by keyboard, or leaving.
+- **Moments:** during each wait that an action starts, then once it's over. A bundle or a request is
+  in-flight, a render or an animation runs: on a slow network or a low-end device, each one lasts
+  long enough to act in.
+
+Cross them. After each result, ask what they do next, and stop when they are back in a state you
+covered.
+
+The same action can mean something else at another moment, so think again about what they expect. A
+user who clicks the trigger of an open popover wants to close it. One who clicks it again while its
+bundle is in-flight saw nothing happen, and still wants it to open.
+
+- The UX, DX and AX areas in `.agents/glossary/general.md`, with the user actions under UX, are
+  typical cases to think about.
 - For serialization, resume, streaming or a loader protocol, cover both the writer and the reader.
 - When Qwik still accepts a deprecated API, cover both that API and the one that replaces it.
 
@@ -145,9 +161,9 @@ they test.
 
 ## 4. Grid
 
-Draw one row per thing the end-user or the developer does and one column per moment they do it, with
-the result in each cell. For an empty cell, add the case, or tell the user why it can't happen or
-what you need to know.
+For each starting state, draw one row per thing the end-user or the developer does and one column
+per moment they do it, with the result in each cell. For an empty cell, add the case, or tell the
+user why it can't happen, why it can't differ from another cell, or what you need to know.
 
 For a dev server feature, a row could be "the developer renames a route file", and the columns
 "before the dev server starts" and "while it runs".
@@ -277,13 +293,15 @@ Read old and new tests together, and fix what fails in yours:
   grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It
   writes `no test` where a case may be missing, then lists the actions that no test acts after. It
   only knows the states, actions and moments that the tree names, and leaves nested GIVENs out:
-  check the other cases by hand. A `(+3)` counts the tests nested under a cell: a lower
+  compare it with your three lists by hand. A `(+3)` counts the tests nested under a cell: a lower
   count than in the next column is a gap too.
 
 ## 8. Test Bodies
 
 - Write the fixtures from the GIVENs, small, with only what the titles mention.
 - Write each body to do what its title says.
+- To act during a wait, hold the request, the bundle or the render until the action is done. A test
+  that slows the network or the CPU instead depends on the speed of the machine.
 - Tag an e2e test `@cross-browser` when its result can differ by browser or OS, such as focus,
   scrolling or the back/forward cache: `test('WHEN … THEN …', { tag: '@cross-browser' }, …)`.
 - Run `pnpm lint.eslint`, then list the titles the runner sees and read them back again.

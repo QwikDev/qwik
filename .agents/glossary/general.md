@@ -40,6 +40,14 @@ areas count for AX too.
   - layout shift: ✅ layout shift; shifts ❌ content jump; jumps
   - accessibility: ✅ accessibility ❌ a11y
   - keyboard: ✅ keyboard ❌ hotkeys; tabbing
+  - user actions
+    - click again: ✅ click again; clicks again ❌ re-click; second press
+    - double-click: ✅ double-click; double-clicks ❌ dblclick; clicks twice
+    - rage click: ✅ rage click; rage-clicks ❌ spam click; mashes
+    - click elsewhere: ✅ click elsewhere; clicks elsewhere; clicks outside the panel ❌ click away;
+      outside click
+    - switch tabs: ✅ switch tabs; switches to another tab ❌ tab change; blurs the window
+    - leave the page: ✅ leave the page; closes the tab ❌ exit; bounce
 - DX: ✅ DX; developer experience ❌ ergonomics
   - DX flow: ✅ DX flow ❌ developer flow; developer journey
   - mental model: ✅ mental model ❌ paradigm; way of thinking

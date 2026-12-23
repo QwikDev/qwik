@@ -8,6 +8,7 @@ import { matchRouteTree } from '../runtime/src/routing';
 import type { RouteData } from '../runtime/src/types';
 import { parseRoutesDir } from './build';
 import { createBuildContext } from './context';
+import { getGroups, isGroupKey } from './routing/walk-routes-dir';
 import type { BuildTrieNode, RewriteRule } from './types';
 import { testAppSuite } from '../utils/test-suite';
 
@@ -68,11 +69,9 @@ function toRouteData(node: BuildTrieNode): RouteData {
   if (node._files.some((f) => f.type === 'route')) {
     data._I = () => Promise.resolve({ default: () => null });
   }
-  const groups: RouteData[] = [];
+  const groups = getGroups(node).map(toRouteData);
   for (const [key, child] of node.children) {
-    if (key.startsWith('(')) {
-      groups.push(toRouteData(child));
-    } else {
+    if (!isGroupKey(key)) {
       (data as any)[key] = toRouteData(child);
     }
   }
@@ -171,6 +170,13 @@ baseTest('a destination that another group answers first is a build error', asyn
     buildApp(
       ['(a)/items/[id]', '(b)/items/[name]'],
       [{ source: '/i/[name]/', destination: '/items/[name]/' }]
+    )
+  ).rejects.toThrow('another route comes first');
+  // The generated routes sort groups by locale: `(a)` before `(Z)`.
+  await expect(
+    buildApp(
+      ['(Z)/items/[id]', '(a)/items/[name]'],
+      [{ source: '/i/[id]/', destination: '/items/[id]/' }]
     )
   ).rejects.toThrow('another route comes first');
 });

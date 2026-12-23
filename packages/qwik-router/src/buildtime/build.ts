@@ -5,10 +5,9 @@ import { createRouteTester } from '../ssg/routes';
 import { resolveMenu } from './markdown/menu';
 import { resolveLayout, resolveRoute } from './routing/resolve-source-file';
 import { routeSortCompare } from './routing/sort-routes';
-import { walkRoutes } from './routing/walk-routes-dir';
+import { getGroups, parseDirName, walkRoutes } from './routing/walk-routes-dir';
 import { walkServerPlugins } from './routing/walk-server-plugins';
 import { parseRoutePathname } from './routing/parse-pathname';
-import { parseDirName } from './routing/walk-routes-dir';
 import type {
   BuildTrieNode,
   BuiltEntry,
@@ -403,17 +402,14 @@ const isRewriteRule = (entry: RewriteRouteOption | RewriteRule): entry is Rewrit
 const isRenameEntry = (entry: RewriteRouteOption | RewriteRule): entry is RewriteRouteOption =>
   !isRewriteRule(entry);
 
-const isGroupKey = (key: string) => key.startsWith('(') && key.endsWith(')');
 const splitPath = (path: string) => path.split('/').filter((s) => s.length > 0);
 
 /** Every child at a trie key, looking inside pathless groups as the runtime matcher does. */
 function findTrieChildren(node: BuildTrieNode, key: string): BuildTrieNode[] {
   const child = node.children.get(key);
   const found = child ? [child] : [];
-  for (const [k, group] of node.children) {
-    if (isGroupKey(k)) {
-      found.push(...findTrieChildren(group, key));
-    }
+  for (const group of getGroups(node)) {
+    found.push(...findTrieChildren(group, key));
   }
   return found;
 }
@@ -424,8 +420,8 @@ function findPageFile(node: BuildTrieNode): RouteSourceFile | undefined {
   if (file) {
     return file;
   }
-  for (const [key, child] of node.children) {
-    const found = isGroupKey(key) ? findPageFile(child) : undefined;
+  for (const group of getGroups(node)) {
+    const found = findPageFile(group);
     if (found) {
       return found;
     }

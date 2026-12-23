@@ -133,6 +133,17 @@ test.describe('rewrite to a different route', () => {
   });
 });
 
+test.describe('client navigation with a #hash to an onGet-only route that redirects', () => {
+  for (const link of ['rewrite-spa-redirect-hash', 'rewrite-spa-redirect-empty-hash']) {
+    test(`${link} follows the redirect`, async ({ page }) => {
+      await page.goto('/qwikrouter-test/rewrite-spa/');
+      await waitForQwikloader(page);
+      await page.locator(`[data-test-link="${link}"]`).click();
+      await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+    });
+  }
+});
+
 test.describe('declared rewrites (vite `rewrites`)', () => {
   const declared = '/qwikrouter-test/rewrite-spa/declared/';
 

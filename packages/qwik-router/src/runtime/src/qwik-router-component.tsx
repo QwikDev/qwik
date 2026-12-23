@@ -232,6 +232,18 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
   }
 };
 
+/**
+ * Load a URL from the server. The navigation may have committed it already, and assigning the same
+ * URL with a `#` only scrolls.
+ */
+const loadPage = (url: URL) => {
+  if (url.href.includes('#') && url.href.split('#')[0] === location.href.split('#')[0]) {
+    location.reload();
+  } else {
+    location.href = url.href;
+  }
+};
+
 const getRouterContainer = () => _getDomContainer(document.documentElement);
 
 const getServerHttpStatus = (
@@ -782,12 +794,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         typeof lastModule?.default !== 'function'
       ) {
         // A route without a component (an `onGet` that redirects) only answers a page load.
-        if (trackUrl.hash && location.href === trackUrl.href) {
-          // The URL is already committed; assigning it again would only scroll to the #hash.
-          location.reload();
-        } else {
-          window.location.href = trackUrl.href;
-        }
+        loadPage(trackUrl);
         return;
       }
       if (
@@ -806,7 +813,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (resolved === 'reload') {
           // With an action, skip the reload so the submission is not dropped; the action still runs.
           if (!action) {
-            window.location.href = trackUrl.href;
+            loadPage(trackUrl);
             return;
           }
         } else if (resolved && resolved !== trackUrl.pathname) {

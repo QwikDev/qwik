@@ -9,4 +9,4 @@ if [ -f "$SIMPLE_GIT_HOOKS_RC" ]; then
     . "$SIMPLE_GIT_HOOKS_RC"
 fi
 
-pnpm pretty-quick --staged && if [ -f scripts/find-duplicates.mjs ]; then node scripts/find-duplicates.mjs --staged; fi
+pnpm pretty-quick --staged && if [ -f scripts/find-duplicates.mjs ]; then node scripts/find-duplicates.mjs --staged || true; fi

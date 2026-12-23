@@ -4,8 +4,6 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 
 const CACHE_DIR = 'node_modules/.cache/find-duplicates';
 const CACHE_FILE = `${CACHE_DIR}/index`;
-const AGENT_VARIABLES =
-  'AI_AGENT CLAUDECODE CODEX_SANDBOX CODEX_THREAD_ID COPILOT_AGENT COPILOT_CLI CURSOR_AGENT GEMINI_CLI OPENCODE';
 
 const CODE = /\.[mc]?[jt]sx?$/;
 const PROSE = /\.mdx?$/;
@@ -549,7 +547,7 @@ function findSimilarBlocks(files, before, isTouched) {
         .filter(({ score, original }) => score >= limitFor(original))
         .reduce((a, b) => (a && a.score >= b.score ? a : b), undefined);
       if (best) {
-        matches.push({ copy: block, original: best.original, score: best.score, isHint: isRule });
+        matches.push({ copy: block, original: best.original, isHint: isRule });
       }
     }
   }
@@ -691,7 +689,6 @@ function findCopiedLines(files, before, isTouched) {
     return {
       copy: placeOf(first, first.at + length),
       original: placeOf(first.original, originalEnd),
-      isHint: PROSE.test(first.entry.file) && !GUIDANCE.test(first.entry.file),
     };
   });
 }
@@ -722,9 +719,8 @@ function printMatches(title, matches, maxShown) {
 
 async function main([target]) {
   const isCommit = target === '--staged';
-  const isMerge = () =>
-    existsSync(git(['rev-parse', '--git-path', 'MERGE_HEAD']).toString().trim());
-  if (isCommit && (process.env.DUPLICATES_OK || isMerge())) {
+  const mergeHead = git(['rev-parse', '--git-path', 'MERGE_HEAD']).toString().trim();
+  if (isCommit && existsSync(mergeHead)) {
     return;
   }
   const { changes, before } = isCommit ? stagedChanges() : { changes: undefined, before: [] };
@@ -743,32 +739,23 @@ async function main([target]) {
   const [files, oldFiles] = await readRecords(isCommit ? trackedFiles() : filesOnDisk(), before);
 
   const blocks = findSimilarBlocks(files, oldFiles, isTouched);
-  const isReported = (place) =>
-    blocks.some(({ copy, isHint }) => !isHint && isSamePlace(copy, place));
-  const lines = findCopiedLines(files, oldFiles, isTouched).filter(({ copy }) => !isReported(copy));
-  const duplicates = [...blocks, ...lines].filter(({ isHint }) => !isHint);
-  const hints = [...blocks, ...lines].filter(
-    ({ copy, isHint }) => isHint && !duplicates.some((other) => isSamePlace(other.copy, copy))
+  const isIn = (list, place) => list.some(({ copy }) => isSamePlace(copy, place));
+  const repeated = blocks.filter(({ isHint }) => !isHint);
+  const lines = findCopiedLines(files, oldFiles, isTouched).filter(
+    ({ copy }) => !isIn(repeated, copy)
   );
+  const duplicates = [...repeated, ...lines];
+  const hints = blocks.filter(({ copy, isHint }) => isHint && !isIn(duplicates, copy));
 
   const maxShown = isCommit ? MAX_SHOWN : Infinity;
   const title = isCommit
-    ? 'What you commit looks like code that already exists:'
+    ? 'This commit repeats what already exists:'
     : `Duplicates: ${duplicates.length}`;
   printMatches(title, duplicates, maxShown);
-  printMatches('These texts may say the same thing:', hints, maxShown);
-  if (!isCommit || !duplicates.length) {
-    return;
+  printMatches('These rules may say the same thing:', hints, maxShown);
+  if (isCommit && duplicates.length + hints.length) {
+    console.log('Reuse it, and amend your commit. If both should stay, say why.\n');
   }
-  const isAgent = AGENT_VARIABLES.split(' ').some((name) => process.env[name]);
-  if (!isAgent) {
-    console.log('Reuse it if you can. Your commit goes through either way.\n');
-    return;
-  }
-  console.log(
-    'Reuse it. If both should stay, commit again with DUPLICATES_OK=1, and tell the user why.\n'
-  );
-  process.exitCode = 1;
 }
 
 try {

@@ -83,7 +83,7 @@ For larger PRs, it would really help if you follow these guidelines.
 
 - Create a commit for each logical unit and make sure it passes linting.
 - Keep your commits focused and atomic. Each commit should represent a single, coherent change.
-- Each commit formats your files and looks for duplicates of what you add. When it lists one, reuse the existing code if you can. Your commit goes through either way. To list the duplicates a folder already has, run `pnpm find.duplicates packages/qwik-router`.
+- Each commit formats your files and lists what you add that already exists elsewhere. When you can reuse it, amend your commit. To list the duplicates a folder already has, run `pnpm find.duplicates packages/qwik-router`.
 - If you have commits like `wip lol` or `fixup`, squash them. Use `git rebase -i`.
 - Commits must follow the format: `type(scope): description`
   For example: `feat(qwik-router): confetti animations` or `chore: pnpm api.update`

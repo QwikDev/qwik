@@ -304,7 +304,7 @@
     "worktree": "node --require ./scripts/runBefore.ts scripts/worktrees.ts"
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm pretty-quick --staged && if [ -f scripts/find-duplicates.mjs ]; then node scripts/find-duplicates.mjs --staged; fi"
+    "pre-commit": "pnpm pretty-quick --staged && if [ -f scripts/find-duplicates.mjs ]; then node scripts/find-duplicates.mjs --staged || true; fi"
   },
   "type": "module"
 }

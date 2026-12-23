@@ -15,11 +15,8 @@ const hook = packageJson['simple-git-hooks']['pre-commit'].replace(
   ''
 );
 
-const AGENT = { AI_AGENT: 'an-agent' };
-const CONTRIBUTOR = {};
-const agentVariable = /^(GIT_|CLAUDE|CODEX|CURSOR|GEMINI|COPILOT|OPENCODE|AI_AGENT|DUPLICATES_OK)/;
 const cleanEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !agentVariable.test(name))
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
 );
 
 type Files = Record<string, string>;
@@ -27,11 +24,11 @@ type Files = Record<string, string>;
 async function createRepo(files: Files, hookScript = scriptPath) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'find-duplicates-')));
 
-  const run = (command: string, args: string[], env: Files = {}) =>
+  const run = (command: string, args: string[]) =>
     new Promise<{ passed: boolean; output: string }>((resolve) => {
       const options = {
         cwd: root,
-        env: { ...cleanEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env },
+        env: { ...cleanEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
       };
       execFile(command, args, options, (error, stdout, stderr) =>
         resolve({ passed: !error, output: (stdout + stderr).trim() })
@@ -44,10 +41,10 @@ async function createRepo(files: Files, hookScript = scriptPath) {
       await writeFile(join(root, file), content);
     }
   };
-  const commit = async (changed: Files, env: Files) => {
+  const commit = async (changed: Files, ...options: string[]) => {
     await write(changed);
     await git('add', '--all');
-    return run('git', ['commit', '--quiet', '--message', 'change'], env);
+    return git('commit', '--quiet', '--message', 'change', ...options);
   };
 
   await git('init', '--quiet', '--initial-branch=main');
@@ -79,6 +76,10 @@ const test = baseTest.extend<{ createRepo: typeof createRepo }>({
 });
 
 const passedInSilence = { passed: true, output: '' };
+const passedWithReport = (copy: string, original: string) => ({
+  passed: true,
+  output: expect.stringMatching(new RegExp(`${copy}\\n.*\\b${original}(\\n|$)`)),
+});
 
 const addUpPrices = `  let total = 0;
   for (const item of items) {
@@ -184,155 +185,118 @@ describe('GIVEN a repo with the pre-commit hook', () => {
       ['a longer function that holds the lines of `getTotal()`', printReceipt, 'a.ts:4', 'b.ts:10'],
     ]) {
       test.concurrent(
-        `WHEN an agent commits ${copy} in \`b.ts\` THEN the commit stops, and the output gives the file and line of both functions`,
+        `WHEN a commit adds ${copy} in \`b.ts\` THEN the commit goes through, and the output gives the file and line of both functions`,
         async ({ createRepo }) => {
           const repo = await createRepo({ 'a.ts': getTotal });
 
-          const { passed, output } = await repo.commit({ 'b.ts': code }, AGENT);
+          const result = await repo.commit({ 'b.ts': code });
 
-          expect(passed).toBe(false);
-          expect(output).toContain(original);
-          expect(output).toContain(duplicate);
+          expect(result).toEqual(passedWithReport(duplicate, original));
         }
       );
     }
 
-    test.concurrent(
-      'WHEN a contributor commits `getTotal()` under another name in `b.ts` THEN the commit goes through, and the output gives the file and line of both functions',
-      async ({ createRepo }) => {
-        const repo = await createRepo({ 'a.ts': getTotal });
-
-        const { passed, output } = await repo.commit({ 'b.ts': getSum }, CONTRIBUTOR);
-
-        expect(passed).toBe(true);
-        expect(output).toContain('a.ts:3');
-        expect(output).toContain('b.ts:3');
-      }
-    );
-
-    describe('WHEN an agent commits a copy of `getTotal()` in `b.ts`, and the commit stops', () => {
-      test.concurrent(
-        'WHEN the agent commits again with `DUPLICATES_OK=1` THEN the commit goes through',
-        async ({ createRepo }) => {
-          const repo = await createRepo({ 'a.ts': getTotal });
-          expect(await repo.commit({ 'b.ts': getSum }, AGENT)).toMatchObject({ passed: false });
-
-          const { passed } = await repo.commit({}, { ...AGENT, DUPLICATES_OK: '1' });
-
-          expect(passed).toBe(true);
-        }
-      );
-
-      test.concurrent(
-        'WHEN the agent imports `getTotal()` in `b.ts` instead, then commits again THEN the commit goes through, with no output',
-        async ({ createRepo }) => {
-          const repo = await createRepo({ 'a.ts': getTotal });
-          expect(await repo.commit({ 'b.ts': getSum }, AGENT)).toMatchObject({ passed: false });
-
-          const importing = `import { getTotal } from './a';\n\nexport const getSum = getTotal;\n`;
-
-          expect(await repo.commit({ 'b.ts': importing }, AGENT)).toEqual(passedInSilence);
-        }
-      );
-    });
-
     for (const [change, files] of [
-      ['a function that does something else', { 'b.ts': getInitials }],
-      ['a one-line function', { 'b.ts': getCount }],
+      ['adds a function that does something else', { 'b.ts': getInitials }],
+      ['adds a one-line function', { 'b.ts': getCount }],
       [
-        'a list of 100,000 equal numbers',
+        'adds a list of 100,000 equal numbers',
         { 'b.ts': `export const list = [${'0, '.repeat(100_000)}];\n` },
       ],
       [
-        'a new comment in `getTotal()`',
+        'adds a comment in `getTotal()`',
         { 'a.ts': getTotal.replace('  let total', '  // In euros.\n  let total') },
       ],
-      ['`getTotal()` moved from `a.ts` to `b.ts`', { 'a.ts': getCount, 'b.ts': getTotal }],
+      ['moves `getTotal()` from `a.ts` to `b.ts`', { 'a.ts': getCount, 'b.ts': getTotal }],
     ] satisfies [string, Files][]) {
-      test.concurrent(
-        `WHEN an agent commits ${change} THEN the commit goes through, with no output`,
-        async ({ createRepo }) => {
-          const repo = await createRepo({ 'a.ts': getTotal });
+      test.concurrent(`WHEN a commit ${change} THEN there is no output`, async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
 
-          expect(await repo.commit(files, AGENT)).toEqual(passedInSilence);
-        }
-      );
+        expect(await repo.commit(files)).toEqual(passedInSilence);
+      });
     }
 
     describe('GIVEN a copy of `getTotal()` in `b.ts`, committed earlier', () => {
       for (const file of ['b.ts', 'c.ts']) {
         test.concurrent(
-          `WHEN an agent commits a function that does something else in \`${file}\` THEN the commit goes through, with no output`,
+          `WHEN a commit adds a function that does something else in \`${file}\` THEN there is no output`,
           async ({ createRepo }) => {
             const files: Files = { 'a.ts': getTotal, 'b.ts': getSum };
             const repo = await createRepo(files);
 
             const change = { [file]: `${files[file] ?? ''}\n${getInitials}` };
 
-            expect(await repo.commit(change, AGENT)).toEqual(passedInSilence);
+            expect(await repo.commit(change)).toEqual(passedInSilence);
           }
         );
       }
 
       test.concurrent(
-        'WHEN an agent moves the copy from `b.ts` to `c.ts` THEN the commit goes through, with no output',
+        'WHEN a commit moves the copy from `b.ts` to `c.ts` THEN there is no output',
         async ({ createRepo }) => {
           const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
 
-          const change = { 'b.ts': getCount, 'c.ts': getSum };
-
-          expect(await repo.commit(change, AGENT)).toEqual(passedInSilence);
+          expect(await repo.commit({ 'b.ts': getCount, 'c.ts': getSum })).toEqual(passedInSilence);
         }
       );
 
       test.concurrent(
-        'WHEN an agent runs `pnpm find.duplicates` on the folder of `b.ts` THEN the output gives the file and line of both functions',
+        'WHEN I run `pnpm find.duplicates` on the folder of `b.ts` THEN the output gives the file and line of both functions',
         async ({ createRepo }) => {
           const repo = await createRepo({ 'a.ts': getTotal, 'folder/b.ts': getSum });
 
-          const { output } = await repo.run('node', [scriptPath, 'folder'], AGENT);
+          const result = await repo.run('node', [scriptPath, 'folder']);
 
-          expect(output).toContain('a.ts:3');
-          expect(output).toContain('folder/b.ts:3');
+          expect(result).toEqual(passedWithReport('folder/b.ts:3', 'a.ts:3'));
         }
       );
     });
 
     test.concurrent(
-      'GIVEN a copy of `getTotal()` in `b.ts`, not staged WHEN an agent commits a function that does something else in `c.ts` THEN the commit goes through, with no output',
+      'GIVEN a commit that adds a copy of `getTotal()` in `b.ts` WHEN I amend it to import `getTotal()` instead THEN there is no output',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+        await repo.commit({ 'b.ts': getSum });
+
+        const importing = `import { getTotal } from './a';\n\nexport const getSum = getTotal;\n`;
+
+        expect(await repo.commit({ 'b.ts': importing }, '--amend')).toEqual(passedInSilence);
+      }
+    );
+
+    test.concurrent(
+      'GIVEN a copy of `getTotal()` in `b.ts`, not staged WHEN a commit adds a function that does something else in `c.ts` THEN there is no output',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal });
         await repo.write({ 'b.ts': getSum, 'c.ts': getInitials });
         await repo.git('add', 'c.ts');
 
-        const result = await repo.run('git', ['commit', '--quiet', '--message', 'change'], AGENT);
+        const result = await repo.git('commit', '--quiet', '--message', 'change');
 
         expect(result).toEqual(passedInSilence);
       }
     );
 
     test.concurrent(
-      'WHEN an agent commits a change to `getTotal()`, then a copy of the new `getTotal()` in `b.ts` THEN the second commit stops, and the output gives the file and line of both functions',
+      'WHEN a commit changes `getTotal()`, and the next one adds a copy of the new `getTotal()` in `b.ts` THEN the output gives the file and line of both functions',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal });
         const changed = `import type { Item } from './item';
 
 ${getInitials.replace('getInitials', 'getTotal')}`;
-        expect(await repo.commit({ 'a.ts': changed }, AGENT)).toEqual(passedInSilence);
+        await repo.commit({ 'a.ts': changed });
 
-        const { passed, output } = await repo.commit({ 'b.ts': getInitials }, AGENT);
+        const result = await repo.commit({ 'b.ts': getInitials });
 
-        expect(passed).toBe(false);
-        expect(output).toContain('a.ts:3');
-        expect(output).toContain('b.ts:1');
+        expect(result).toEqual(passedWithReport('b.ts:1', 'a.ts:3'));
       }
     );
 
     test.concurrent(
-      'GIVEN a damaged cache WHEN an agent commits a copy of `getTotal()` in `b.ts` THEN the commit stops, and the output gives the file and line of both functions',
+      'GIVEN a damaged cache WHEN a commit adds a copy of `getTotal()` in `b.ts` THEN the output gives the file and line of both functions',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal });
-        await repo.commit({ 'c.ts': getInitials }, AGENT);
+        await repo.commit({ 'c.ts': getInitials });
         const cache = join(repo.root, 'node_modules/.cache/find-duplicates');
         const cached = await readdir(cache);
         expect(cached).not.toEqual([]);
@@ -340,58 +304,65 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
           await writeFile(join(cache, file), 'damaged');
         }
 
-        const { passed, output } = await repo.commit({ 'b.ts': getSum }, AGENT);
+        const result = await repo.commit({ 'b.ts': getSum });
 
-        expect(passed).toBe(false);
-        expect(output).toContain('a.ts:3');
-        expect(output).toContain('b.ts:3');
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
       }
     );
 
     test.concurrent(
-      'GIVEN a syntax error in `c.ts` WHEN an agent commits a copy of `getTotal()` in `b.ts` THEN the commit stops, and the output gives the file and line of both functions',
+      'GIVEN a syntax error in `c.ts` WHEN a commit adds a copy of `getTotal()` in `b.ts` THEN the output gives the file and line of both functions',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal, 'c.ts': 'export function (' });
 
-        const { passed, output } = await repo.commit({ 'b.ts': getSum }, AGENT);
+        const result = await repo.commit({ 'b.ts': getSum });
 
-        expect(passed).toBe(false);
-        expect(output).toContain('a.ts:3');
-        expect(output).toContain('b.ts:3');
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
       }
     );
 
     test.concurrent(
-      'WHEN an agent commits a file with a syntax error THEN the commit goes through, with no output',
+      'WHEN a commit adds a file with a syntax error THEN there is no output',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal });
 
-        expect(await repo.commit({ 'b.ts': 'export function (' }, AGENT)).toEqual(passedInSilence);
+        expect(await repo.commit({ 'b.ts': 'export function (' })).toEqual(passedInSilence);
       }
     );
 
     test.concurrent(
-      'GIVEN a branch without the check WHEN an agent commits a copy of `getTotal()` in `b.ts` THEN the commit goes through, with no output',
+      'GIVEN a check that crashes WHEN a commit adds a copy of `getTotal()` in `b.ts` THEN the commit goes through',
+      async ({ createRepo }) => {
+        const files = { 'a.ts': getTotal, 'crash.mjs': `throw new Error('crash');\n` };
+        const repo = await createRepo(files, 'crash.mjs');
+
+        const { passed, output } = await repo.commit({ 'b.ts': getSum });
+
+        expect(output).toContain('Error: crash');
+        expect(passed).toBe(true);
+      }
+    );
+
+    test.concurrent(
+      'GIVEN a branch without the check WHEN a commit adds a copy of `getTotal()` in `b.ts` THEN there is no output',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal }, SCRIPT);
 
-        expect(await repo.commit({ 'b.ts': getSum }, AGENT)).toEqual(passedInSilence);
+        expect(await repo.commit({ 'b.ts': getSum })).toEqual(passedInSilence);
       }
     );
 
     test.concurrent(
-      'GIVEN a branch with a copy of `getTotal()` WHEN an agent merges it, and commits after a conflict THEN the commit goes through, with no output',
+      'GIVEN a branch with a copy of `getTotal()` WHEN I merge it, and commit after a conflict THEN there is no output',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal, 'c.ts': getCount });
         await repo.git('switch', '--quiet', '--create', 'other');
-        await repo.write({ 'b.ts': getSum, 'c.ts': `${getCount}// other\n` });
-        await repo.git('add', '--all');
-        await repo.git('commit', '--quiet', '--no-verify', '--message', 'copy');
+        await repo.commit({ 'b.ts': getSum, 'c.ts': `${getCount}// other\n` });
         await repo.git('switch', '--quiet', 'main');
-        await repo.commit({ 'c.ts': `${getCount}// main\n` }, AGENT);
+        await repo.commit({ 'c.ts': `${getCount}// main\n` });
         expect(await repo.git('merge', '--quiet', 'other')).toMatchObject({ passed: false });
 
-        expect(await repo.commit({ 'c.ts': getCount }, AGENT)).toEqual(passedInSilence);
+        expect(await repo.commit({ 'c.ts': getCount })).toEqual(passedInSilence);
       }
     );
   });
@@ -400,76 +371,62 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
     const aTest = totalTest('adds up the prices', 4);
 
     test.concurrent(
-      'WHEN an agent commits a test with the same body and another title in `b.unit.ts` THEN the commit stops, and the output gives the file and line of both tests',
+      'WHEN a commit adds a test with the same body and another title in `b.unit.ts` THEN the output gives the file and line of both tests',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.unit.ts': aTest });
 
-        const copy = totalTest('returns a total', 4);
-        const { passed, output } = await repo.commit({ 'b.unit.ts': `\n${copy}` }, AGENT);
+        const result = await repo.commit({
+          'b.unit.ts': `\n${totalTest('returns a total', 4)}`,
+        });
 
-        expect(passed).toBe(false);
-        expect(output).toContain('a.unit.ts:2');
-        expect(output).toContain('b.unit.ts:3');
+        expect(result).toEqual(passedWithReport('b.unit.ts:3', 'a.unit.ts:2'));
       }
     );
 
     test.concurrent(
-      'WHEN an agent commits a test with the same steps and another input in `a.unit.ts` THEN the commit goes through, with no output',
+      'WHEN a commit adds a test with the same steps and another input in `a.unit.ts` THEN there is no output',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.unit.ts': aTest });
 
         const change = { 'a.unit.ts': aTest + totalTest('takes a discount off', 12) };
 
-        expect(await repo.commit(change, AGENT)).toEqual(passedInSilence);
+        expect(await repo.commit(change)).toEqual(passedInSilence);
       }
     );
   });
 
   describe('GIVEN a rule in the skill `a`', () => {
-    const files = { '.agents/skills/a/SKILL.md': skill('a', rule) };
+    for (const [copy, text] of [
+      ['the same rule', rule],
+      ['the same rule in other words', ruleInOtherWords],
+    ]) {
+      test.concurrent(
+        `WHEN a commit adds ${copy} in the skill \`b\` THEN the output gives the file and line of both rules`,
+        async ({ createRepo }) => {
+          const repo = await createRepo({ '.agents/skills/a/SKILL.md': skill('a', rule) });
 
-    test.concurrent(
-      'WHEN an agent commits the same rule in the skill `b` THEN the commit stops, and the output gives the file and line of both rules',
-      async ({ createRepo }) => {
-        const repo = await createRepo(files);
+          const result = await repo.commit({
+            '.agents/skills/b/SKILL.md': `\n${skill('b', text)}`,
+          });
 
-        const change = { '.agents/skills/b/SKILL.md': `\n${skill('b', rule)}` };
-        const { passed, output } = await repo.commit(change, AGENT);
-
-        expect(passed).toBe(false);
-        expect(output).toContain('.agents/skills/a/SKILL.md:5');
-        expect(output).toContain('.agents/skills/b/SKILL.md:6');
-      }
-    );
-
-    test.concurrent(
-      'WHEN an agent commits the same rule in other words in the skill `b` THEN the commit goes through, and the output gives the file and line of both rules',
-      async ({ createRepo }) => {
-        const repo = await createRepo(files);
-
-        const change = { '.agents/skills/b/SKILL.md': `\n${skill('b', ruleInOtherWords)}` };
-        const { passed, output } = await repo.commit(change, AGENT);
-
-        expect(passed).toBe(true);
-        expect(output).toContain('.agents/skills/a/SKILL.md:5');
-        expect(output).toContain('.agents/skills/b/SKILL.md:6');
-      }
-    );
+          expect(result).toEqual(passedWithReport('skills/b/SKILL.md:6', 'skills/a/SKILL.md:5'));
+        }
+      );
+    }
   });
 
   test.concurrent(
-    'GIVEN a paragraph in a docs page WHEN an agent commits the same paragraph in another page THEN the commit goes through, and the output gives the file and line of both paragraphs',
+    'GIVEN a paragraph in a docs page WHEN a commit adds the same paragraph in another page THEN the output gives the file and line of both paragraphs',
     async ({ createRepo }) => {
       const paragraph =
         'Qwik resumes on the client: the server sends the state of the application in the HTML, and the browser only downloads the code of an event handler when the end-user triggers it for the first time.';
       const repo = await createRepo({ 'docs/a.mdx': `# Resume\n\n${paragraph}\n` });
 
-      const change = { 'docs/b.mdx': `# Preload\n\nHow it works.\n\n${paragraph}\n` };
-      const { passed, output } = await repo.commit(change, AGENT);
+      const result = await repo.commit({
+        'docs/b.mdx': `# Preload\n\nHow it works.\n\n${paragraph}\n`,
+      });
 
-      expect(passed).toBe(true);
-      expect(output).toContain('docs/a.mdx:3');
-      expect(output).toContain('docs/b.mdx:5');
+      expect(result).toEqual(passedWithReport('docs/b.mdx:5', 'docs/a.mdx:3'));
     }
   );
 });

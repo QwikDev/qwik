@@ -41,8 +41,8 @@ The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
 | ------------------------------------------ | --------------------------------------------- | --------------------------------------------- |
 | nothing else                               | `/A/` stays on screen                         | `/A/` stays on screen                         |
 | the user clicks the counter                | it goes up                                    | it goes up (today, it does not)               |
-| the user presses the browser's Back button | `/A/` stays                                   | `/A/` renders                                 |
-| the user navigates to `/C/`                | only `/C/` renders                            | `/C/` renders, and Back returns to `/B/`      |
+| the user presses the browser's Back button | `/A/` stays on screen                         | `/A/` stays on screen                         |
+| the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
 
 The tree it gives, with the `for` and `describe` lines the test file will have, `+` for a new test
 and `+❌` for one that fails on today's code (the `qwik-plan` skill lists every mark):
@@ -53,16 +53,12 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
   describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
       + THEN `/B/` renders in 1 round trip
-      describe("WHEN the `q-loader` request for `/B/` is in-flight")
-        + THEN the URL is `/B/`, and `/A/` stays on screen
-        + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up
-        + WHEN the user presses the browser's Back button THEN `/A/` stays
-        + WHEN the user navigates to `/C/` THEN only `/C/` renders
-      describe("WHEN the component's bundle for `/B/` is in-flight")
-        + THEN the URL is `/B/`, and `/A/` stays on screen
-        +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not)
-        + WHEN the user presses the browser's Back button THEN `/A/` renders
-        + WHEN the user navigates to `/C/` THEN `/C/` renders; WHEN the user presses the browser's Back button THEN `/B/` renders
+      for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']])
+        describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
+          + THEN the URL is `/B/`, and `/A/` stays on screen
+          +❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
+          + WHEN the user presses the browser's Back button THEN `/A/` stays on screen
+          + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders
     for (const api of ['`<Link>`', '`nav()`'])
       + WHEN the user opens `/A/`, then navigates to `/B/` at once, by ${api} THEN `/B/` renders after one `q-loader` request
   + GIVEN one route, `/A/`, with a `#section` WHEN the user navigates from `/A/` to `/A/#section` THEN the URL is `/A/#section`, and no request goes out
@@ -137,18 +133,15 @@ they test.
   - Don't: ``GIVEN a third route, `/C/` `` in the title of each test that visits `/C/`
 - **One difference per level:** the children of a `describe` differ by the situation, by who acts,
   by what they do, by when they do it, or by how a request answers. Pick one.
-- **Loop over cases that have the same results,** in the tree as in the test file, so each case is a
-  test of its own whose title names it.
-  - Do: ``for (const api of ['`<Link>`', '`nav()`'])`` above
-    ``WHEN the user navigates to `/B/` by ${api} THEN `/B/` renders``
+- **Loop over cases that take the same steps,** in the tree as in the test file, so each case is a
+  test of its own whose title names it, and you write each `describe` and title once. When the cases
+  end differently, put each result in the loop, beside its case.
+  - Do:
+    ``for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']])``
+    above one block, with
+    ``WHEN the user navigates to `/C/`, then presses the browser's Back button THEN ${currentRoute} renders``
+  - Don't: a block for each case, which repeats the titles of the other
   - Don't: ``WHEN the user navigates to `/B/` by `<Link>` or `nav()` THEN `/B/` renders``
-- **Open each `describe` once,** so one block holds everything that happens there. A case with a
-  result of its own leaves the loop and gets its own block, even if a few titles are then written
-  twice.
-  - Do: a loop over the two requests with all their tests, then a block with all the tests for
-    ``WHEN the component's bundle for `/B/` is in-flight``
-  - Don't: a loop over the requests and the bundle for the tests that end the same way, then a
-    second loop over the requests for the others
 - **A `describe` holds two titles or more.** Join a lone one with its block's title.
 
 ## 4. Grid

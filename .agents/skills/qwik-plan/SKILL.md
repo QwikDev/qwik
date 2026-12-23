@@ -82,7 +82,8 @@ is.
 
 In a tree of tests for code that already exists, mark a test that fails with ❌ in the same place,
 and end it with what happens today: `+❌ WHEN the user clicks the counter THEN it goes up (today, it
-does not)`.
+does not)`. When several tests of a `describe` fail for the same reason, say it once, at the end of
+the `describe` line.
 
 Test tree example, with B chosen:
 

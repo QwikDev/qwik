@@ -36,7 +36,9 @@ A forked session starts a fresh plan.
    choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
    [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
    yes.
-4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which the plan pane
+4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps 1 to 7 in the draft.
+   They give the test trees of the Plan section.
+5. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which the plan pane
    shows and which replaces the draft, then call ExitPlanMode for my review. In tools without plan
    mode, finish the plan in the draft file.
 
@@ -63,11 +65,10 @@ project's words.
    short subsection with a code example, comparing the choice with the others.
 6. **Plan**: the steps, with every test of the target design grouped in `describe` blocks, as a tree
    per test file in a code block: `✓` existing, `+` added, `~` changed, `-` removed. Existing tests
-   keep their real names unless a rename reads clearer (mark it `~`); new tests get their names and
-   `describe` blocks from the `qwik-test-coverage` skill. Write a changed test as
-   `~ previous name -> new name`, or `~ name` when only its body changes. When that skill
-   calls for restructuring old tests, do it in its own commit, before the change, without touching
-   the test bodies, and write a moved test as
+   keep their real names unless a rename reads clearer (mark it `~`); new tests come from step 4.
+   Write a changed test as `~ previous name -> new name`, or `~ name` when only its body changes.
+   When the `qwik-test-coverage` skill calls for restructuring old tests, do it in its own commit,
+   before the change, without touching the test bodies, and write a moved test as
    `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at least one test,
    tagged with its ID.
    So does another solution's risk that could hit the chosen one too, or that a later change could

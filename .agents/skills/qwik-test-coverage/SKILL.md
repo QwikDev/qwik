@@ -68,7 +68,7 @@ The grid of a navigation to `/B/`, and the tree it gives:
 | the user navigates to `/C/`                | only `/C/` renders                            | only `/C/` renders                            |
 
 ```
-describe("GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$`")
+describe("GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$`")
   describe("WHEN the user navigates from `/A/` to `/B/`")
     + THEN `/B/` renders
     + WHEN the `q-loader` request for `/B/` is in-flight, and the user presses the browser's Back button THEN `/A/` stays

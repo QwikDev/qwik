@@ -98,8 +98,11 @@ The flow the feature was built for is only one of many. Write four lists to find
   in-flight, a render or an animation runs: on a slow network or a low-end device, each one lasts
   long enough to act in.
 
-Cross them. After each result, ask what they do next, and stop when they are back in a state you
-covered.
+Keep only the actions and outside changes that can affect this feature. Switching tabs matters for a
+route that refetches when the user comes back, not for a popover. When unsure, keep it.
+
+Cross what is left. After each result, ask what they do next, and stop when they are back in a state
+you covered.
 
 The same action can mean something else at another moment, so think again about what they expect. A
 user who clicks the trigger of an open popover wants to close it. One who clicks it again while its

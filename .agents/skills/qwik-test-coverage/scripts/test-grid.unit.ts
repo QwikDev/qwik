@@ -79,6 +79,19 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
+  test('GIVEN a loop over a name that ends in `$` THEN the grid shows the whole name', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  for (const api of ['\`onGet\`', '\`routeLoader$\`'])
+    + WHEN the submit request is in-flight WHEN the \${api} throws THEN the cart stays
+    + WHEN the submit request has answered WHEN the \${api} throws THEN \`/A/\` renders`;
+
+    expect(printGrid(tree)).toContain(
+      '| the `routeLoader$` throws | the cart stays | `/A/` renders |'
+    );
+  });
+
   test('GIVEN more tests under an action THEN its cell keeps the first outcome and counts the others', () => {
     const tree = `
 cart.e2e.ts

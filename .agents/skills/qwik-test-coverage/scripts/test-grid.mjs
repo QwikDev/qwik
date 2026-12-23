@@ -13,7 +13,7 @@ const expandLoops = (path) => {
   return [...list.matchAll(/(['"])(.*?)\1/g)].flatMap(([, , value]) =>
     expandLoops([
       ...path.slice(0, index),
-      ...path.slice(index + 1).map((title) => title.replaceAll('${' + name + '}', value)),
+      ...path.slice(index + 1).map((title) => title.replaceAll('${' + name + '}', () => value)),
     ])
   );
 };

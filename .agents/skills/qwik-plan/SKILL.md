@@ -5,18 +5,21 @@ description: Plan a change for my review. Use when I ask for a plan, in a senten
 
 # Qwik Plan
 
-Draft in the chat until step 4, then write the plan in plan mode's plan file, which the plan pane
-shows (in tools without plan mode, in `.claude/plans/<topic>.md`). Never commit the plan,
-`.claude/poc/` or `.claude/other-libs/`. Apart from POCs, don't edit project files until I approve
-the plan.
+Draft in one file from step 1, `.claude/drafts/<topic>.md` in this session's folder, and update that
+file as we go. Each time you change it, link it in the chat, and send it when your tools can send
+files, so I can always open it from there. In the chat, only write what changed and your questions,
+never the draft itself.
+
+Never commit the draft, the plan, `.claude/poc/` or `.claude/other-libs/`. Apart from POCs, don't
+edit project files until I approve the plan.
 
 A forked session starts a fresh plan.
 
 ## Steps
 
 1. **Pin down the issue.** Read enough code to explain it, draft the Issue, Related issues and Goal
-   sections in the chat, with your questions (AskUserQuestion). Don't research solutions until I
-   confirm them.
+   sections in the file, then ask me your questions (AskUserQuestion). Don't research solutions
+   until I confirm the sections.
 2. **Research.** Read how the code works today. When it's worth it, ask me in one short question
    (AskUserQuestion) which of these to run, naming each library and POC and the folder it will go
    in, with no method, cost or caveats, and start them only on my yes:
@@ -33,8 +36,9 @@ A forked session starts a fresh plan.
    choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
    [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
    yes.
-4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, then call
-   ExitPlanMode for my review.
+4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which the plan pane
+   shows and which replaces the draft, then call ExitPlanMode for my review. In tools without plan
+   mode, finish the plan in the draft file.
 
 On feedback, edit the plan in place and list what changed at the top. Write in plain English and the
 project's words.

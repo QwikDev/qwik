@@ -79,6 +79,44 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
+  test('GIVEN a loop over pairs THEN each title gets both values of its pair', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  for (const [moment, currentRoute] of [['is in-flight', "the cart"], ['has answered', '\`/A/\`']])
+    describe("WHEN the submit request \${moment}")
+      + WHEN the user presses the browser's Back button THEN \${currentRoute} renders`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | the submit request is in-flight | the submit request has answered |
+| --- | --- | --- |
+| the user presses the browser's Back button | the cart renders | \`/A/\` renders |
+`.trim()
+    );
+  });
+
+  test('GIVEN two moments that only differ after a second WHEN THEN each gets its own column', () => {
+    const tree = `
+navigation.e2e.ts
+describe("WHEN the user navigates to \`/B/\`")
+  for (const [request, currentRoute] of [['\`q-loader\` request', '\`/A/\`'], ["component's bundle", '\`/B/\`']])
+    describe("WHEN the \${request} is in-flight")
+      + WHEN the user navigates to \`/C/\` THEN \`/C/\` renders; WHEN the user goes back THEN \${currentRoute} renders`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`navigation.e2e.ts\` › WHEN the user navigates to \`/B/\`
+
+|  | the \`q-loader\` request is in-flight | the component's bundle is in-flight |
+| --- | --- | --- |
+| the user navigates to \`/C/\` | \`/C/\` renders; WHEN the user goes back THEN \`/A/\` renders | \`/C/\` renders; WHEN the user goes back THEN \`/B/\` renders |
+`.trim()
+    );
+  });
+
   test('GIVEN a loop over a name that ends in `$` THEN the grid shows the whole name', () => {
     const tree = `
 cart.e2e.ts
@@ -92,7 +130,7 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
-  test('GIVEN more tests under an action THEN its cell keeps the first outcome and counts the others', () => {
+  test('GIVEN more tests under an action THEN its cell shows the outcome and counts the others', () => {
     const tree = `
 cart.e2e.ts
 describe("WHEN the user submits the \`<Form>\`")
@@ -104,7 +142,7 @@ describe("WHEN the user submits the \`<Form>\`")
     + WHEN the user navigates to \`/B/\` THEN \`/B/\` renders`;
 
     expect(printGrid(tree)).toContain(
-      '| the user navigates to `/B/` | only `/B/` renders … (+1) | `/B/` renders |'
+      "| the user navigates to `/B/` | only `/B/` renders; WHEN the user presses the browser's Back button THEN the cart renders (+1) | `/B/` renders |"
     );
   });
 

@@ -2,18 +2,25 @@ import { readFileSync } from 'node:fs';
 
 const LISTED_TEST =
   /^\s*(?:\[[^\]]+\] (?:› )?)?(\S+\.(?:unit|spec|e2e)\.\w+)(?::\d+:\d+)?( › | > )(.*)$/;
-const LOOP = /^for \(const (\w+) of \[(.*)\]\)$/;
+const LOOP = /^for \(const (\w+|\[[\w, ]+\]) of \[(.*)\]\)$/;
 
 const expandLoops = (path) => {
   const index = path.findIndex((title) => LOOP.test(title));
   if (index < 0) {
     return [path];
   }
-  const [, name, list] = path[index].match(LOOP);
-  return [...list.matchAll(/(['"])(.*?)\1/g)].flatMap(([, , value]) =>
+  const [, variables, list] = path[index].match(LOOP);
+  const names = variables.match(/\w+/g);
+  const values = [...list.matchAll(/(['"])(.*?)\1/g)].map(([, , value]) => value);
+  const cases = Array.from({ length: values.length / names.length }, (_, row) =>
+    values.slice(row * names.length, (row + 1) * names.length)
+  );
+  const fill = (title, row) =>
+    names.reduce((text, name, i) => text.replaceAll('${' + name + '}', () => row[i]), title);
+  return cases.flatMap((row) =>
     expandLoops([
       ...path.slice(0, index),
-      ...path.slice(index + 1).map((title) => title.replaceAll('${' + name + '}', () => value)),
+      ...path.slice(index + 1).map((title) => fill(title, row)),
     ])
   );
 };
@@ -112,7 +119,7 @@ const readCell = (moment, action) => {
   const outcomes = outcomesOf(node);
   const hidden = action ? countTests(node) - outcomes.length : 0;
   return [
-    outcomes.map((child) => withoutKeyword(child.title).replace(/; WHEN .*$/, ' …')).join('; '),
+    outcomes.map((child) => withoutKeyword(child.title)).join('; '),
     hidden ? `(+${hidden})` : '',
   ]
     .filter(Boolean)

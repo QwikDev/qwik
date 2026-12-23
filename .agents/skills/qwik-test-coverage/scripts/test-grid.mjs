@@ -40,7 +40,7 @@ const readPaths = (input) => {
     }
     const block = text.match(/^describe\((['"`])(.*)\1\)/);
     const planned = text.match(
-      /^([✓✅+~]) ?(?:(?:\p{Extended_Pictographic}\ufe0f?(?:\(\w+\))*)+ )?(.*)$/u
+      /^([✓✅+~]) ?(?:(?:\p{Extended_Pictographic}\ufe0f?[\w,-]*)+ )?(.*)$/u
     );
     const level =
       block || planned || LOOP.test(text) ? (line.length - line.trimStart().length) / 2 + 1 : 0;

@@ -40,9 +40,7 @@ for (const [index, line] of input.split('\n').entries()) {
     continue;
   }
   const block = text.match(/^describe\((['"`])(.*)\1\)/);
-  const planned = text.match(
-    /^[✓✅+~] ?(?:(?:\p{Extended_Pictographic}\ufe0f?(?:\(\w+\))*)+ )?(.*)$/u
-  );
+  const planned = text.match(/^[✓✅+~] ?(?:(?:\p{Extended_Pictographic}\ufe0f?[\w,-]*)+ )?(.*)$/u);
   const isLoop = text.startsWith('for (');
   if (!block && !planned && !isLoop) {
     continue;

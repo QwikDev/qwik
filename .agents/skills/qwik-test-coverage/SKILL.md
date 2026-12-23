@@ -203,11 +203,13 @@ Write one tree per test file, in a code block, and start each test with its mark
   - When several tests fail in the same cases of a loop only, say which cases once, at the end of
     the `describe` line.
   - Run a case to know that it fails, or tell the user that you only read the code.
-- `🤔(1)` comes after it, on a test that may expect the wrong behavior: `+ ❌🤔(1) WHEN …`. The number
+- `🤔1` comes after it, on a test that may expect the wrong behavior: `+ 🤔1 WHEN …`. The number
   points to Behavior to confirm, below, and the test gives no reason of its own.
-- `⚠️(B1)` comes last, on a test that covers a risk: `+ ⚠️(B1) WHEN …`. The ID points to the plan's
+- `⚠️B1` comes last, on a test that covers a risk: `+ ⚠️B1 WHEN …`. The ID points to the plan's
   Solutions and risks. A PR description uses the number from its own Risks section instead:
-  `+ ⚠️(2) WHEN …`.
+  `+ ⚠️2 WHEN …`.
+- Write each emoji once, with no spaces: commas between its numbers, and a dash for a range, as in
+  `+ ❌🤔2⚠️1,4 WHEN …` or `+ ⚠️1-4 WHEN …`.
 
 On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
 
@@ -266,7 +268,7 @@ Read old and new tests together, and fix what fails in yours:
 - Read each THEN as the end-user or the developer, with what is on screen in front of you: do its
   parts agree, and is it what they expect? In ``THEN the URL is `/B/`, and `/A/` stays on screen``,
   the two parts don't. Doubt a result even when the code gives it on purpose, and when the code or its
-  tests are your only source. Mark each doubt `🤔(1)` and list it in Behavior to confirm.
+  tests are your only source. Mark each doubt `🤔1` and list it in Behavior to confirm.
 - Is anything written twice? This lists each GIVEN, WHEN, THEN and loop that repeats under one top
   `describe`: `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md`. Move it up
   to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,

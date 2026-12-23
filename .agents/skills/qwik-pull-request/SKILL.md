@@ -69,7 +69,7 @@ maintain. The other solutions and their risks stay in the issue.
 - Number them, in three sentences at most each: what could go wrong, and for whom. Keep only the ones
   a reviewer must know.
 - Put the risks that no test covers first, and name the code to review for each. Mark the tests that
-  cover the others with `⚠️(2)`.
+  cover the others with `⚠️2`.
 - Write them from the code as it is now, not from the issue or the plan, and drop a risk once the
   code rules it out.
 

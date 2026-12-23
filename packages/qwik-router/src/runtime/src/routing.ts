@@ -2,6 +2,7 @@ import type { ValueOrPromise } from '@qwik.dev/core';
 import { ensureSlash } from '../../utils/pathname';
 import {
   escapeStaticTrieKey,
+  isInfixTrieKey,
   isStaticTrieKey,
   unescapeStaticTrieKey,
 } from '../../utils/route-trie-key';
@@ -132,7 +133,11 @@ function walkTrieKeys(
   };
   collect(root);
   for (const key of keys) {
-    const match = descendGroups(node, (candidate) => candidate[key] as RouteData | undefined);
+    const match = descendGroups(
+      node,
+      (candidate) =>
+        (isInfixTrieKey(key) ? candidate._V?.[key] : candidate[key]) as RouteData | undefined
+    );
     if (!match) {
       return undefined;
     }
@@ -287,6 +292,7 @@ function collectNodeMeta(
 
 enum ChildMatchKind {
   Exact,
+  Infix,
   Wildcard,
   Rest,
 }
@@ -320,8 +326,8 @@ function getStaticChild(node: RouteData, partLower: string): RouteData | undefin
  * the matched child node, the groups entered to reach it, what to push to routeParts, and which
  * kind of edge matched. Returns undefined if no match.
  *
- * Priority: exact match → _M groups (recursively) → _W wildcard → _A rest wildcard. This ensures
- * exact matches inside nested groups take precedence over wildcards at parent level.
+ * Priority: exact match → _M groups (recursively) → infix → plain param → rest. This ensures exact
+ * matches inside nested groups take precedence over wildcards at parent level.
  */
 function findChild(node: RouteData, part: string, partLower: string): ChildMatch | undefined {
   // 1. Try exact match on this node's direct children
@@ -360,22 +366,43 @@ function findChild(node: RouteData, part: string, partLower: string): ChildMatch
   return undefined;
 }
 
-/** Try to match a segment against a node's wildcard children (_W, _A). */
+/** Try to match a segment against a node's parameter children. */
 function tryWildcardMatch(
   node: RouteData,
   part: string,
   partLower: string
 ): Omit<ChildMatch, 'groups'> | undefined {
-  return matchWildcardNode(node, part, partLower) ?? matchRestNode(node);
+  let infix: Omit<ChildMatch, 'groups'> | undefined;
+  if (node._V) {
+    for (const match of matchInfixNodes(node._V, part, partLower)) {
+      if (!infix || compareSpecificity(match, infix) < 0) {
+        infix = match;
+      }
+    }
+  }
+  return (
+    infix ??
+    matchWildcardNode(node._W as RouteData | undefined, part, partLower) ??
+    matchRestNode(node)
+  );
 }
 
-/** Try to match a segment against a node's `[param]` wildcard child (`_W`). */
+function* matchInfixNodes(variants: RouteData, part: string, partLower: string) {
+  for (const value of Object.values(variants)) {
+    const match = matchWildcardNode(value as RouteData, part, partLower, ChildMatchKind.Infix);
+    if (match) {
+      yield match;
+    }
+  }
+}
+
+/** Try to match a segment against a plain or infix parameter child. */
 function matchWildcardNode(
-  node: RouteData,
+  next: RouteData | undefined,
   part: string,
-  partLower: string
+  partLower: string,
+  kind = ChildMatchKind.Wildcard
 ): Omit<ChildMatch, 'groups'> | undefined {
-  const next = node._W as RouteData | undefined;
   if (next) {
     const prefix = next._0;
     const suffix = next._9;
@@ -393,7 +420,7 @@ function matchWildcardNode(
           next,
           routePart: `${pre}[${paramName}]${suf}`,
           done: false,
-          kind: ChildMatchKind.Wildcard,
+          kind,
           paramName,
           paramValue: value,
         };
@@ -404,7 +431,7 @@ function matchWildcardNode(
         next,
         routePart: `[${paramName}]`,
         done: false,
-        kind: ChildMatchKind.Wildcard,
+        kind,
         paramName,
         paramValue: part,
       };
@@ -412,6 +439,15 @@ function matchWildcardNode(
   }
 
   return undefined;
+}
+
+function compareSpecificity(a: Omit<ChildMatch, 'groups'>, b: Omit<ChildMatch, 'groups'>): number {
+  if (a.kind !== b.kind || a.kind !== ChildMatchKind.Infix) {
+    return a.kind - b.kind;
+  }
+  const aLength = (a.next._0?.length ?? 0) + (a.next._9?.length ?? 0);
+  const bLength = (b.next._0?.length ?? 0) + (b.next._9?.length ?? 0);
+  return bLength - aLength;
 }
 
 /** Try to match the remaining segments against a node's `[...param]` rest child (`_A`). */
@@ -434,7 +470,7 @@ function matchRestNode(node: RouteData): Omit<ChildMatch, 'groups'> | undefined 
 /** Whether a `[...rest]` node has route segments below it, e.g. `[...path]/product/[id]`. */
 function hasChildSegments(node: RouteData): boolean {
   for (const key in node) {
-    if (key === '_W' || key === '_A' || key === '_M' || isStaticTrieKey(key)) {
+    if (key === '_V' || key === '_W' || key === '_A' || key === '_M' || isStaticTrieKey(key)) {
       return true;
     }
   }
@@ -470,7 +506,7 @@ function matchRestSpans(node: RouteData, parts: string[], partIndex: number): Ch
 
 /**
  * Every child of `node` that could match `partLower`, in the same priority order `findChild` walks:
- * exact match → `_M` groups (recursively) → `_W` wildcard → `_A` rest wildcard.
+ * exact match → `_M` groups (recursively) → infix → plain param → rest.
  *
  * `findChild` stops at the first of these; this returns them all so the matcher can backtrack when
  * the highest-priority one dead-ends deeper in the trie.
@@ -506,7 +542,13 @@ function findChildAll(
     }
   }
 
-  const wildcard = matchWildcardNode(node, part, partLower);
+  if (node._V) {
+    for (const infix of matchInfixNodes(node._V, part, partLower)) {
+      candidates.push({ ...infix, groups: [] });
+    }
+  }
+
+  const wildcard = matchWildcardNode(node._W as RouteData | undefined, part, partLower);
   if (wildcard) {
     candidates.push({ ...wildcard, groups: [] });
   }
@@ -525,8 +567,8 @@ function findChildAll(
 
 /**
  * Search for the most specific chain of child matches that consumes `parts` from `i` and lands on a
- * route. Chains rank segment by segment: a static segment beats a `[param]`, which beats a
- * `[...rest]`; ties go to the first in `findChild` order.
+ * route. Chains rank segment by segment using the number of literal characters in an infix. Ties go
+ * to the first in `findChild` order.
  *
  * Only chains strictly more specific than `toBeat` (the best tail found so far) are returned, so
  * branches that can no longer win are pruned. Returns undefined when nothing matches.
@@ -548,17 +590,18 @@ function findMatchChain(
 
   const part = parts[i];
   const candidates = findChildAll(node, part, part.toLowerCase(), parts, i).sort(
-    (a, b) => a.kind - b.kind
+    compareSpecificity
   );
 
   let best: ChildMatch[] | undefined;
   for (let c = 0; c < candidates.length; c++) {
     const found = candidates[c];
     const bound = best ?? toBeat;
-    if (bound && found.kind > bound[0].kind) {
+    const comparison = bound ? compareSpecificity(found, bound[0]) : -1;
+    if (comparison > 0) {
       break;
     }
-    const tailToBeat = bound && found.kind === bound[0].kind ? bound.slice(1) : undefined;
+    const tailToBeat = comparison === 0 ? bound!.slice(1) : undefined;
     const tail = found.done
       ? matchRestTail(found.next, tailToBeat)
       : findMatchChain(found.next, parts, i + (found.span ?? 1), tailToBeat);
@@ -747,7 +790,10 @@ export function matchRouteTree(
 
     // Wildcard route subtrees can still fall back to a sibling rest route if they dead-end later.
     // Exact route subtrees own their unmatched descendants.
-    const restInfo = found.kind === ChildMatchKind.Wildcard ? findRestNode(node) : undefined;
+    const restInfo =
+      found.kind === ChildMatchKind.Wildcard || found.kind === ChildMatchKind.Infix
+        ? findRestNode(node)
+        : undefined;
     if (restInfo) {
       restFallback = {
         aNode: restInfo.next,

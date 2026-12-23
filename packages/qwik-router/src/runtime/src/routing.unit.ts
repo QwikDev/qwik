@@ -871,6 +871,48 @@ test('loadRoute — _A fallback with multi-segment rest value', async () => {
   assert.deepEqual(result.$params$, { rest: 'blog/post/extra' });
 });
 
+test('loadRoute matches the most specific complete infix sibling', async () => {
+  const routes: RouteData = {
+    _V: {
+      '_V::-reviews': { _9: '-reviews', _P: 'review', _I: makeLoader(), all: { _I: makeLoader() } },
+      '_V:featured-:-reviews': {
+        _0: 'featured-',
+        _9: '-reviews',
+        _P: 'featuredReview',
+        _I: makeLoader(),
+      },
+    },
+    _W: { _P: 'product', _I: makeLoader() },
+    'featured-camera-reviews': { _I: makeLoader() },
+  };
+
+  assert.deepEqual((await loadRoute(routes, false, '/featured-camera-reviews/')).$params$, {});
+  assert.deepEqual((await loadRoute(routes, false, '/Featured-Lens-Reviews/')).$params$, {
+    featuredReview: 'Lens',
+  });
+  assert.deepEqual((await loadRoute(routes, false, '/featured-lens-reviews/all/')).$params$, {
+    review: 'featured-lens',
+  });
+  assert.deepEqual((await loadRoute(routes, false, '/featured-lens/')).$params$, {
+    product: 'featured-lens',
+  });
+});
+
+test('loadRoute preserves the target loader path for a rewritten infix route', async () => {
+  const infix = { _9: '-reviews', _P: 'product' };
+  const routes: RouteData = {
+    _V: {
+      '_V::-reviews': { ...infix, _L: makeLoader(), _R: ['reviews'], _I: makeLoader() },
+    },
+    de: { _V: { '_V::-reviews': { ...infix, _G: '_V::-reviews' } } },
+  };
+
+  const result = await loadRoute(routes, false, '/de/camera-reviews/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$params$, { product: 'camera' });
+  assert.deepEqual(result.$loaderPaths$, { reviews: '/camera-reviews/' });
+});
+
 test('loadRoute — exact child dead end falls back to sibling _M catchall', async () => {
   const catchallLoader = makeLoader();
   const routes: RouteData = {

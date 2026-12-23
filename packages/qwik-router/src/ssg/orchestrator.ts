@@ -251,7 +251,8 @@ export async function mainThread(sys: System) {
         node: RouteData,
         pathParts: string[],
         basePathname: string,
-        ancestorLoaders: (() => Promise<any>)[]
+        ancestorLoaders: (() => Promise<any>)[],
+        paramNames: string[] = []
       ) => {
         // Accumulate this node's layout loader
         const currentLoaders = node._L
@@ -268,10 +269,6 @@ export async function mainThread(sys: System) {
           // Reconstruct the original pathname from path parts
           const joinedParts = pathParts.join('/');
           const originalPathname = basePathname + (joinedParts ? ensureSlash(joinedParts) : '');
-          const paramNames = pathParts
-            .filter((p) => p.startsWith('[') && p.endsWith(']'))
-            .map((p) => (p.startsWith('[...') ? p.slice(4, -1) : p.slice(1, -1)));
-
           if (paramNames.length === 0) {
             addToQueue(originalPathname, undefined);
           } else {
@@ -312,8 +309,7 @@ export async function mainThread(sys: System) {
         // Force-prerender <dir>/404.html for each static-dir boundary so static hosts can serve it
         // on a miss (opt out via `exclude`); dynamic dirs have no concrete path, so they're skipped.
         if (node._4 || node._E) {
-          const isStaticDir = !pathParts.some((p) => p.startsWith('['));
-          if (isStaticDir) {
+          if (paramNames.length === 0) {
             const joinedParts = pathParts.join('/');
             const dirPathname = basePathname + (joinedParts ? ensureSlash(joinedParts) : '');
             addToQueue(dirPathname + '404.html', undefined);
@@ -323,31 +319,42 @@ export async function mainThread(sys: System) {
         // Recurse into group nodes (_M array)
         if (node._M) {
           for (const group of node._M as RouteData[]) {
-            await traverseRouteTree(group, pathParts, basePathname, currentLoaders);
+            await traverseRouteTree(group, pathParts, basePathname, currentLoaders, paramNames);
           }
         }
 
-        // Recurse into _W (wildcard) and _A (rest) child nodes
-        if (node._W && typeof node._W === 'object') {
-          const childNode = node._W as RouteData;
-          const paramName = childNode._P as string | undefined;
-          const pathPart = paramName ? `[${paramName}]` : '[param]';
+        // Wildcard and infix child nodes both consume a single segment.
+        const walkParam = async (childNode: RouteData) => {
+          const paramName = childNode._P ?? 'param';
+          const prefix = encodeURIComponent(childNode._0 ?? '');
+          const suffix = encodeURIComponent(childNode._9 ?? '');
+          const pathPart = `${prefix}[${paramName}]${suffix}`;
           await traverseRouteTree(
             childNode,
             [...pathParts, pathPart],
             basePathname,
-            currentLoaders
+            currentLoaders,
+            [...paramNames, paramName]
           );
+        };
+        if (node._W && typeof node._W === 'object') {
+          await walkParam(node._W as RouteData);
+        }
+        if (node._V) {
+          for (const child of Object.values(node._V)) {
+            await walkParam(child as RouteData);
+          }
         }
         if (node._A && typeof node._A === 'object') {
           const childNode = node._A as RouteData;
-          const paramName = childNode._P as string | undefined;
-          const pathPart = paramName ? `[...${paramName}]` : '[...rest]';
+          const paramName = childNode._P ?? 'rest';
+          const pathPart = `[...${paramName}]`;
           await traverseRouteTree(
             childNode,
             [...pathParts, pathPart],
             basePathname,
-            currentLoaders
+            currentLoaders,
+            [...paramNames, paramName]
           );
         }
 
@@ -361,7 +368,8 @@ export async function mainThread(sys: System) {
             childNode,
             [...pathParts, unescapeStaticTrieKey(key)],
             basePathname,
-            currentLoaders
+            currentLoaders,
+            paramNames
           );
         }
       };

@@ -190,6 +190,7 @@ import { TextVNode } from '../shared/vnode/text-vnode';
 import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { addVNodeOperation } from '../shared/vnode/vnode-dirty';
 import {
+  CallRefOperation,
   createDeleteOperation,
   createInsertOrMoveOperation,
   createRemoveAllChildrenOperation,
@@ -1025,6 +1026,9 @@ export const vnode_journalToString = (journal: VNodeJournal): string => {
       if (insertBefore) {
         stringify('      ', insertBefore);
       }
+    } else if (op instanceof CallRefOperation) {
+      stringify('CallRef');
+      stringify('   -->', op.target.node);
     }
   }
   lines.push('END JOURNAL');

@@ -197,6 +197,9 @@ importers:
       mri:
         specifier: 1.2.0
         version: 1.2.0
+      oxc-parser:
+        specifier: 0.158.0
+        version: 0.158.0
       path-browserify:
         specifier: 1.0.1
         version: 1.0.1

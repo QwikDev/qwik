@@ -67,8 +67,8 @@ project's words.
 6. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
 7. **Plan**: the steps, with every test of the target design, as the trees from step 4. Each risk of
-   the chosen solution gets at least one test, tagged with its ID. So does another solution's risk
-   that could hit the chosen one too, or that a later change could bring back. With a comparative
+   the chosen solution gets at least one test, marked `⚠️(B1)`. So does another solution's risk that
+   could hit the chosen one too, or that a later change could bring back. With a comparative
    analysis, each use case the chosen options pass that a test can check, tagged with its ID (D1.2).
    Approving the plan approves these tests.
 8. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
@@ -81,9 +81,9 @@ src/queue.unit.ts
 describe('runAll')
   ✓ runs every task
   ~ stops when the queue is empty (moved from the top level)
-  + WHEN a task queues another while running THEN it runs both (B2)
+  + ⚠️(B2) WHEN a task queues another while running THEN it runs both
   describe('GIVEN the tasks [ok, throws, ok]')
     ~ 🤔(1) waits for tasks -> THEN it runs the third task
-    + THEN it counts 2 run and 1 failed (B1)
-    + THEN it returns the second task's error (A1)
+    + ⚠️(B1) THEN it counts 2 run and 1 failed
+    + ⚠️(A1) THEN it returns the second task's error
 ```

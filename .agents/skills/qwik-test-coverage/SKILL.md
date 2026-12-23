@@ -203,8 +203,10 @@ Write one tree per test file, in a code block, and start each test with its mark
   - When several tests fail in the same cases of a loop only, say which cases once, at the end of
     the `describe` line.
   - Run a case to know that it fails, or tell the user that you only read the code.
-- `🤔(1)` comes last, on a test that may expect the wrong behavior: `+ ❌🤔(1) WHEN …`. The number
+- `🤔(1)` comes after it, on a test that may expect the wrong behavior: `+ ❌🤔(1) WHEN …`. The number
   points to Behavior to confirm, below, and the test gives no reason of its own.
+- `⚠️(B1)` comes last, on a test that covers a risk: `+ ⚠️(B1) WHEN …`. The ID points to the plan's
+  Solutions and risks. Drop the mark in a PR description, which doesn't number its risks.
 
 On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
 

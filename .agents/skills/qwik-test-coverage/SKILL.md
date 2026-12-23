@@ -210,25 +210,36 @@ On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` s
 
 ### Behavior to confirm
 
-A test can pass and still expect the wrong behavior. Only the user can settle that, so list each
-result you're unsure is right for the end-user or the developer in a `## Behavior to confirm`
-section, above the test trees.
+A test can pass and still expect the wrong behavior. List each result you're unsure is right for the
+end-user or the developer in a `## Behavior to confirm` section, above the test trees. The user
+settles each one, and reviewers weigh them too, so the section says which results are deliberate.
 
 - Number them, and write each one once, however many tests share it. In five sentences at most: what
-  the end-user or the developer gets, why it may be wrong, the other result, and your pick.
+  the end-user or the developer gets, why it may be wrong, the other result, and the
+  **Agent's pick**.
+- When the user chooses that result over the other one, put 👀 before the title, and replace the
+  agent's pick with the **Author's choice** and their reason. A point they discussed but didn't
+  settle gets no 👀.
+- Keep a 👀 point, and the `⚠️` on its tests, for as long as the code gives that result. When the
+  user asks to remove one, tell them it stays on purpose, so that reviewers can weigh the question
+  too. Remove it only if they still want to.
+- When the code no longer gives that result, fix the tests, then remove the point and its marks.
 - Keep risks out. To tell them apart, suppose the code does exactly what was planned. If the result
   could still be wrong for the end-user or the developer, it's a behavior to confirm. If only a
   mistake in the code could make it wrong, now or in a later change, it's a risk: a test settles it.
-- Once the user settles one, fix its tests, then remove it and its marks.
 - Leave the section out when you have no doubt.
 
 ```md
 ## Behavior to confirm
 
-1. **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is still
-   on screen, for as long as the network takes. The router does it on purpose: WebKit can ignore a
-   history entry pushed after the click is over. The other result is that the URL stays `/A/` until
-   `/B/` renders, but Back would then leave `/A/`. My pick: keep `/B/`.
+1. 👀 **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is
+   still on screen, for as long as the network takes. The other result is that the URL stays `/A/`
+   until `/B/` renders. **Author's choice:** keep `/B/`, because WebKit can ignore a history entry
+   pushed after the click is over, and Back would then leave `/A/`.
+2. **The current route changes before the screen does.** While only the component's bundle for `/B/`
+   is in-flight, the current route is already `/B/`, though the user still sees `/A/`. The other
+   result is that it stays `/A/` until `/B/` renders. **Agent's pick:** `/A/`, so that the current
+   route is always the one on screen.
 ```
 
 ## 6. Existing Tests

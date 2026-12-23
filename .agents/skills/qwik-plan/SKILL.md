@@ -61,9 +61,9 @@ project's words.
    per test file in a code block: `✓` existing, `+` added, `~` changed, `-` removed. Existing tests
    keep their real names unless a rename reads clearer (mark it `~`); new tests get their names and
    `describe` blocks from the `qwik-test-coverage` skill. Write a changed test as
-   `~ previous name -> new name`, or `~ name` when only its body changes. A change may also regroup
-   the file's old tests into more logical `describe` blocks: do it in its own commit, before the
-   change, without touching the test bodies, and write a moved test as
+   `~ previous name -> new name`, or `~ name` when only its body changes. When that skill
+   calls for restructuring old tests, do it in its own commit, before the change, without touching
+   the test bodies, and write a moved test as
    `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at least one test,
    tagged with its ID.
    So does another solution's risk that could hit the chosen one too, or that a later change could

@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +24,15 @@ const hook = packageJson['simple-git-hooks']['pre-commit'].replace(
   ''
 );
 
-const cleanEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
-);
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+};
 
 type Files = Record<string, string>;
 
@@ -26,11 +41,7 @@ async function createRepo(files: Files, hookScript = scriptPath) {
 
   const run = (command: string, args: string[]) =>
     new Promise<{ passed: boolean; output: string }>((resolve) => {
-      const options = {
-        cwd: root,
-        env: { ...cleanEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
-      };
-      execFile(command, args, options, (error, stdout, stderr) =>
+      execFile(command, args, { cwd: root, env }, (error, stdout, stderr) =>
         resolve({ passed: !error, output: (stdout + stderr).trim() })
       );
     });
@@ -48,15 +59,13 @@ async function createRepo(files: Files, hookScript = scriptPath) {
   };
 
   await git('init', '--quiet', '--initial-branch=main');
-  await git('config', 'user.name', 'Test');
-  await git('config', 'user.email', 'test@example.com');
   await write({ ...files, '.gitignore': 'node_modules\n' });
   await git('add', '--all');
   await git('commit', '--quiet', '--message', 'start');
   await write({
     '.git/hooks/pre-commit': `#!/bin/sh\n${hook.replaceAll(SCRIPT, hookScript.replaceAll('\\', '/'))}\n`,
   });
-  await run('chmod', ['+x', '.git/hooks/pre-commit']);
+  await chmod(join(root, '.git/hooks/pre-commit'), 0o755);
 
   return { root, run, git, write, commit };
 }

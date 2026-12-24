@@ -165,6 +165,12 @@ test('${title}', () => {
 });
 `;
 
+const describeCart = (testTitle: string, title = 'GIVEN a cart with two items') => `
+describe('${title}', () => {
+  test('${testTitle}', () => {});
+});
+`;
+
 const skill = (name: string, rule: string) => `# ${name}
 
 ## Rules
@@ -394,6 +400,66 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       }
     );
   });
+
+  describe('GIVEN a top `describe` in `a.unit.ts`', () => {
+    const files = {
+      'a.unit.ts': describeCart('adds up the prices'),
+      'b.unit.ts': describeCart('shows no price', 'GIVEN an empty cart'),
+    };
+    const sameTitle = describeCart('empties the cart');
+
+    for (const [change, file] of [
+      ['adds a top `describe` with the same title in `c.unit.ts`', 'c.unit.ts'],
+      ['gives the top `describe` of `b.unit.ts` the same title', 'b.unit.ts'],
+    ]) {
+      test.concurrent(
+        `WHEN a commit ${change} THEN the output gives the file and line of both`,
+        async ({ createRepo }) => {
+          const repo = await createRepo(files);
+
+          const result = await repo.commit({ [file]: `\n${sameTitle}` });
+
+          expect(result).toEqual(passedWithReport(`${file}:3`, 'a.unit.ts:2'));
+        }
+      );
+    }
+
+    for (const [change, changed] of [
+      ['adds a top `describe` with the same title in `c.spec.ts`', { 'c.spec.ts': sameTitle }],
+      [
+        'adds the same title inside another `describe` in `c.unit.ts`',
+        { 'c.unit.ts': `describe('checkout', () => {${sameTitle}});\n` },
+      ],
+    ] satisfies [string, Files][]) {
+      test.concurrent(`WHEN a commit ${change} THEN there is no output`, async ({ createRepo }) => {
+        const repo = await createRepo(files);
+
+        expect(await repo.commit(changed)).toEqual(passedInSilence);
+      });
+    }
+
+    test.concurrent(
+      'GIVEN the same title in `c.unit.ts`, committed earlier WHEN a commit adds a test under it THEN there is no output',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ ...files, 'c.unit.ts': sameTitle });
+
+        const added = sameTitle.replace('  test(', `  test('keeps the cart', () => {});\n  test(`);
+
+        expect(await repo.commit({ 'c.unit.ts': added })).toEqual(passedInSilence);
+      }
+    );
+  });
+
+  test.concurrent(
+    'GIVEN a top `test.describe` in `a.e2e.ts` WHEN a commit adds one with the same title in `b.e2e.ts` THEN the output gives the file and line of both',
+    async ({ createRepo }) => {
+      const repo = await createRepo({ 'a.e2e.ts': `test.${describeCart('shows').trim()}\n` });
+
+      const result = await repo.commit({ 'b.e2e.ts': `\ntest.${describeCart('hides').trim()}\n` });
+
+      expect(result).toEqual(passedWithReport('b.e2e.ts:2', 'a.e2e.ts:1'));
+    }
+  );
 
   describe('GIVEN a rule in the skill `a`', () => {
     for (const [copy, text] of [

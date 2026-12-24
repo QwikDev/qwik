@@ -160,10 +160,11 @@ const isOptimizerCall = (node) =>
   node?.type === 'CallExpression' &&
   node.callee.name?.endsWith('$') &&
   isFunction(node.arguments[0]);
+const isText = (node) => /Literal$/.test(node?.type ?? '');
 const isTestCall = ({ callee, arguments: [title, body] }) =>
   /^(test|it)$/.test(callee.name ?? callee.object?.name) &&
   !/^(describe|step)$/.test(callee.property?.name) &&
-  /Literal$/.test(title?.type ?? '') &&
+  isText(title) &&
   isFunction(body);
 
 const wordsIn = (text) =>
@@ -184,6 +185,27 @@ async function readCode(file, sha, text) {
   const tokens = tokenize(text, CODE_TOKEN);
   const blocks = [];
   const tests = [];
+  let topDescribeEnd = 0;
+  const addTopDescribe = ({ start, end, callee, arguments: [title] }) => {
+    const isDescribe = /^(test\.)?describe\b/.test(text.slice(callee.start, callee.end));
+    if (start < topDescribeEnd || !isDescribe || !isText(title)) {
+      return;
+    }
+    topDescribeEnd = end;
+    const name = text.slice(title.start + 1, title.end - 1);
+    const line = tokens.lines[firstTokenFrom(tokens.starts, title.start)];
+    const id = hash(name);
+    blocks.push({
+      kind: 'describe',
+      name,
+      from: line,
+      to: line,
+      size: 1,
+      id,
+      words: [],
+      shapes: [],
+    });
+  };
   const addBlock = (kind, name, node, body = node) => {
     if (tests.at(-1)?.end > node.start) {
       return;
@@ -233,6 +255,7 @@ async function readCode(file, sha, text) {
       addBlock('method', node.key.name ?? '', node.value);
     },
     CallExpression(node) {
+      addTopDescribe(node);
       if (isTestCall(node)) {
         const [title, body] = node.arguments;
         addBlock('test', text.slice(title.start + 1, title.end - 1), node, body);
@@ -426,6 +449,9 @@ const countBy = (list, keyOf) => {
   return counts;
 };
 
+const testLevelOf = (file) => file.match(/\.(unit|spec|e2e)\.\w+$/)?.[1];
+const isSharedDescribe = (a, b) =>
+  a.file !== b.file && testLevelOf(a.file) && testLevelOf(a.file) === testLevelOf(b.file);
 const isSamePlace = (a, b) => a.file === b.file && a.from <= b.to && b.from <= a.to;
 
 function createScorer(blocks) {
@@ -507,8 +533,14 @@ function findSimilarBlocks(files, before, isTouched) {
   const matches = [];
   for (const block of changed) {
     const original =
-      /^(test|rule)$/.test(block.kind) &&
-      all.find((other) => other.id === block.id && isOriginal(block, other));
+      /^(describe|test|rule)$/.test(block.kind) &&
+      all.find(
+        (other) =>
+          other.id === block.id &&
+          other.kind === block.kind &&
+          isOriginal(block, other) &&
+          (block.kind !== 'describe' || isSharedDescribe(block, other))
+      );
     if (original) {
       matches.push({ copy: block, original });
     }
@@ -695,6 +727,7 @@ function findCopiedLines(files, before, isTouched) {
 
 const describePlace = ({ kind, name, file, from, to }) => {
   const label = {
+    describe: `describe '${name}'`,
     function: `${name}()`,
     method: `${name}()`,
     test: `test '${name}'`,
@@ -740,7 +773,9 @@ async function main([target]) {
 
   const blocks = findSimilarBlocks(files, oldFiles, isTouched);
   const isIn = (list, place) => list.some(({ copy }) => isSamePlace(copy, place));
-  const repeated = blocks.filter(({ isHint }) => !isHint);
+  const isDescribe = ({ copy }) => copy.kind === 'describe';
+  const describes = blocks.filter(isDescribe);
+  const repeated = blocks.filter((match) => !match.isHint && !isDescribe(match));
   const lines = findCopiedLines(files, oldFiles, isTouched).filter(
     ({ copy }) => !isIn(repeated, copy)
   );
@@ -752,8 +787,9 @@ async function main([target]) {
     ? 'This commit repeats what already exists:'
     : `Duplicates: ${duplicates.length}`;
   printMatches(title, duplicates, maxShown);
+  printMatches('These test files share a top describe:', describes, maxShown);
   printMatches('These rules may say the same thing:', hints, maxShown);
-  if (isCommit && duplicates.length + hints.length) {
+  if (isCommit && duplicates.length + describes.length + hints.length) {
     console.log('Reuse it, and amend your commit. If both should stay, say why.\n');
   }
 }

@@ -156,17 +156,13 @@ export class PendingView {
   }
 
   /** Renders the first component that the owner creates outside the document. */
-  $render$(owner: VNode, vNode: VNode, chore: ChoreBits): boolean {
-    if (this.$owner$ !== owner || this.$root$) {
-      return false;
-    }
+  $render$(vNode: VNode, chore: ChoreBits) {
     this.$root$ = vNode;
     vNode.flags |= VNodeFlags.HasTargetElement;
     vnode_setProp(vNode, QTargetElement, this.$container$.document.createDocumentFragment());
     vNode.dirty |= chore;
     // Its visible tasks need the document.
     blockEarlyCommit(getCursorData(addCursor(this.$container$, vNode, 0))!, vNode);
-    return true;
   }
 
   /** Whether `vNode`, which a diff no longer needs, has to stay. */

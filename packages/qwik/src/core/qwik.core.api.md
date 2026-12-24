@@ -971,7 +971,7 @@ export class _PendingView {
     // (undocumented)
     $readCopy$<T extends object>(target: T, key?: string): T | undefined;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
-    $render$(owner: _VNode, vNode: _VNode, chore: ChoreBits): boolean;
+    $render$(vNode: _VNode, chore: ChoreBits): void;
     $root$: _VNode | null;
     // Warning: (ae-forgotten-export) The symbol "Effects" needs to be exported by the entry point index.d.ts
     $splitReaders$(effects: Effects): void;

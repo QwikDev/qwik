@@ -1662,12 +1662,11 @@ function expectComponent(diffContext: DiffContext, component: Function) {
 
 function renderComponent(diffContext: DiffContext, host: VNode, chore: ChoreBits) {
   const container = diffContext.$container$;
-  if (
-    host !== diffContext.$vNewNode$ ||
-    !container.$pendingView$?.$render$(diffContext.$vEndParent$!, host, chore)
-  ) {
-    markVNodeDirty(container, host, chore, diffContext.$cursor$);
+  const view = host === diffContext.$vNewNode$ && container.$pendingView$;
+  if (view && !view.$root$ && view.$owner$ === diffContext.$vEndParent$) {
+    return view.$render$(host, chore);
   }
+  markVNodeDirty(container, host, chore, diffContext.$cursor$);
 }
 
 function insertNewComponent(

@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: release component subscriptions after a suspended render retries.
+fix: release the subscriptions of components and JSX expressions that waited for a value.

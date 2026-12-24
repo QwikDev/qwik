@@ -211,6 +211,8 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $prepareMerge$(copy: _ComputedSignalImpl<T, any>): void;
     $pull$(): void;
     // (undocumented)
+    protected $readValue$(): T;
+    // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
     $runCleanupCallbacks$(job: Job<T>): Promise<void> | undefined;
     $runCleanups$(job: Job<T>): Promise<void> | undefined;
@@ -248,9 +250,6 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     set untrackedPending(value: boolean);
     // (undocumented)
     get untrackedPending(): boolean;
-    // (undocumented)
-    get untrackedValue(): T;
-    set untrackedValue(value: T);
     get value(): T;
     set value(value: T);
 }
@@ -969,6 +968,8 @@ export class _PendingView {
     $owner$: _VNode | null;
     $ownSignals$: Set<unknown>;
     $previous$: _VNode | null;
+    // (undocumented)
+    $readCopy$<T extends object>(target: T, key?: string): T | undefined;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
     $render$(owner: _VNode, vNode: _VNode, chore: ChoreBits): boolean;
     $root$: _VNode | null;
@@ -1484,6 +1485,12 @@ export class _SignalImpl<T = any> implements Signal<T> {
     $container$: _Container | null;
     $effects$: undefined | Set<_EffectSubscription>;
     $merge$(copy: _SignalImpl<T>, _inPlace?: boolean): void;
+    // (undocumented)
+    $pendingView$?: _PendingView;
+    // (undocumented)
+    protected $readTarget$(): this;
+    // (undocumented)
+    protected $readValue$(): T;
     $subscribe$(): void;
     // (undocumented)
     $untrackedValue$: T;
@@ -2592,6 +2599,8 @@ export class _WrappedSignalImpl<T> extends _SignalImpl<T> {
     // (undocumented)
     $hostElement$: _HostElement | undefined;
     $pull$(): void;
+    // (undocumented)
+    protected $readValue$(): T;
     // (undocumented)
     $unwrapIfSignal$(): _SignalImpl<T> | _WrappedSignalImpl<T>;
     // (undocumented)

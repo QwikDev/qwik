@@ -1,4 +1,5 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
+import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { assertTrue } from '../../shared/error/assert';
 import { qError, QError } from '../../shared/error/error';
@@ -19,6 +20,7 @@ const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToStr
 
 /** @internal */
 export class SignalImpl<T = any> implements Signal<T> {
+  declare $pendingView$?: PendingView;
   $untrackedValue$: T;
 
   /** Store a list of effects which are dependent on this signal. */
@@ -50,9 +52,16 @@ export class SignalImpl<T = any> implements Signal<T> {
     this.$effects$ = moveEffects(copy, this, copy.$effects$, this.$effects$);
   }
 
-  // We need this to be getter/setter so subclasses can override them
-  get untrackedValue() {
+  protected $readTarget$(): this {
+    return this.$pendingView$?.$readCopy$(this) ?? this;
+  }
+
+  protected $readValue$(): T {
     return this.$untrackedValue$;
+  }
+
+  get untrackedValue() {
+    return this.$readTarget$().$readValue$();
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
@@ -60,8 +69,9 @@ export class SignalImpl<T = any> implements Signal<T> {
 
   get value() {
     // Important: first read, then subscribe. Otherwise, initial compute invalidation will cause the reading subscriber to be marked invalid.
-    const val = this.untrackedValue;
-    this.$subscribe$();
+    const signal = this.$readTarget$();
+    const val = signal.$readValue$();
+    signal.$subscribe$();
     return val;
   }
 

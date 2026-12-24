@@ -1,3 +1,4 @@
+import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { qTest } from '../../shared/utils/qdev';
 import { assertTrue } from '../../shared/error/assert';
@@ -120,6 +121,7 @@ export function mergeStore(store: StoreTarget, copy: StoreTarget) {
 }
 
 export class StoreHandler implements ProxyHandler<StoreTarget> {
+  declare $pendingView$?: PendingView;
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
 
   constructor(
@@ -136,7 +138,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
   }
 
-  get(target: StoreTarget, prop: string | symbol) {
+  get(target: StoreTarget, prop: string | symbol, receiver: StoreTarget) {
     // TODO(perf): handle better `slice` calls
     if (typeof prop === 'symbol') {
       if (prop === STORE_TARGET) {
@@ -146,6 +148,10 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
         return this;
       }
       return target[prop];
+    }
+    const copy = this.$pendingView$?.$readCopy$(receiver, prop);
+    if (copy) {
+      return copy[prop];
     }
     const ctx = tryGetInvokeContext();
     const value = target[prop];

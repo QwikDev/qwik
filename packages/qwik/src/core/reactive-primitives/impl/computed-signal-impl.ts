@@ -323,7 +323,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     } catch (err) {
       if (err === NOT_READY) {
         // The reader reruns once a value arrives.
-        this.$subscribe$();
+        this.$readTarget$().$subscribe$();
       }
       throw err;
     }
@@ -349,7 +349,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     super.value = value;
   }
 
-  get untrackedValue() {
+  protected override $readValue$() {
     this.$computeIfNeeded$();
     if (this.$current$?.$promise$) {
       if (this.$untrackedValue$ === NEEDS_COMPUTATION || (qTest ? isServerPlatform() : isServer)) {
@@ -379,9 +379,6 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
     return this.$untrackedValue$;
   }
-  set untrackedValue(value: T) {
-    this.$untrackedValue$ = value;
-  }
 
   /**
    * Loading is true if the signal is still waiting for the promise to resolve, false if the promise
@@ -394,9 +391,18 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * ```
    */
   get pending(): boolean {
-    const val = this.untrackedPending;
-    this.$subscribeState$(SubscriptionPatchChannel.Pending);
-    return val;
+    const signal = this.$readState$();
+    signal.$subscribeState$(SubscriptionPatchChannel.Pending);
+    return !!signal.$untrackedPending$;
+  }
+
+  private $readState$() {
+    const signal = this.$readTarget$();
+    signal.$computeIfNeeded$();
+    if ((qTest ? isServerPlatform() : isServer) && signal.$current$?.$promise$) {
+      throw signal.$current$.$promise$;
+    }
+    return signal;
   }
 
   private $subscribeState$(channel: SubscriptionPatchChannel) {
@@ -439,14 +445,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   get untrackedPending(): boolean {
-    // reading `.loading` means someone is interested in the result, so we should trigger the computation. The alternative is eager computation or imperative calls to invalidate; this seems nicer.
-    this.$computeIfNeeded$();
-    // During SSR there's no such thing as loading state, we must render complete results
-    if ((qTest ? isServerPlatform() : isServer) && this.$current$?.$promise$) {
-      DEBUG && log('Throwing loading promise for SSR');
-      throw this.$current$?.$promise$;
-    }
-    return !!this.$untrackedPending$;
+    return !!this.$readState$().$untrackedPending$;
   }
 
   /** @deprecated Use `pending` instead */
@@ -473,9 +472,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * ```
    */
   get error(): Error | undefined {
-    const val = this.untrackedError;
-    this.$subscribeState$(SubscriptionPatchChannel.Error);
-    return val;
+    const signal = this.$readState$();
+    signal.$subscribeState$(SubscriptionPatchChannel.Error);
+    return signal.$untrackedError$;
   }
 
   set untrackedError(value: Error | undefined) {
@@ -486,12 +485,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   get untrackedError() {
-    this.$computeIfNeeded$();
-    // During SSR we must render settled results
-    if ((qTest ? isServerPlatform() : isServer) && this.$current$?.$promise$) {
-      throw this.$current$?.$promise$;
-    }
-    return this.$untrackedError$;
+    return this.$readState$().$untrackedError$;
   }
 
   $setInvalid$(allowRecalc: boolean): void {
@@ -532,10 +526,10 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
 
   /** Returns a promise resolves when the signal finished computing. */
   async promise(): Promise<void> {
-    await retryOnPromise(() => this.$computeIfNeeded$());
-    // Wait for the current computation to finish, but if we became invalid while running, we need to wait for the new computation instead. So we loop until we are no longer invalid
-    while (this.$current$?.$promise$) {
-      await this.$current$?.$promise$;
+    const signal = this.$readTarget$();
+    await retryOnPromise(() => signal.$computeIfNeeded$());
+    while (signal.$current$?.$promise$) {
+      await signal.$current$.$promise$;
     }
   }
 

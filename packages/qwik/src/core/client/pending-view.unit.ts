@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { _preloadReaders } from '../internal';
+import { _openView, _preloadReaders } from '../internal';
 import { setPreloader } from '../preloader/bridge';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
@@ -13,6 +13,7 @@ import {
 import { createQRL } from '../shared/qrl/qrl-class';
 import type { Container } from '../shared/types';
 import { OnRenderProp } from '../shared/utils/markers';
+import { trackSignal } from '../use/use-core';
 import { Task, TaskFlags } from '../use/use-task';
 import { vnode_newVirtual, vnode_setProp } from './vnode-utils';
 
@@ -26,6 +27,29 @@ const component = (chunk: string) => {
   return host;
 };
 const task = (chunk: string) => new Task(TaskFlags.TASK, 0, vnode_newVirtual(), qrl(chunk), null);
+
+it('reads each page’s computed error with and without tracking', () => {
+  const owner = {} as Container;
+  const signal = new ComputedSignalImpl(owner, qrl('state.js'), 0);
+  const visibleError = new Error('visible');
+  const pendingError = new Error('pending');
+  signal.untrackedError = visibleError;
+  const view = _openView(owner, () => {});
+  const copy = view.split(signal);
+  copy.value = 'ready';
+  copy.untrackedError = pendingError;
+  view.$root$ = vnode_newVirtual();
+
+  const read = () => [signal.error, signal.untrackedError];
+  expect(trackSignal(read, view.$root$, EffectProperty.COMPONENT, owner)).toEqual([
+    pendingError,
+    pendingError,
+  ]);
+  expect(trackSignal(read, vnode_newVirtual(), EffectProperty.COMPONENT, owner)).toEqual([
+    visibleError,
+    visibleError,
+  ]);
+});
 
 describe('_preloadReaders', () => {
   let requested: [chunk: unknown, priority: unknown][];

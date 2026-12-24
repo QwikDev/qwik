@@ -9,9 +9,9 @@ import {
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import {
-  StoreHandler,
   getOrCreateStore,
   getStoreHandler,
+  getStoreTarget,
   mergeStore,
 } from '../reactive-primitives/impl/store';
 import type { ComputedSignalInternal, Signal } from '../reactive-primitives/signal.public';
@@ -52,21 +52,6 @@ const discard = (container: ClientContainer, vNode: VNode) => {
 
 type Effects = Set<EffectSubscription> | undefined;
 
-/** What a signal answers differently to the pending view. Its own engine only writes these. */
-const READS = ['value', 'untrackedValue', 'pending', 'untrackedPending', 'error'] as const;
-
-/** Everyone reads the original again. */
-const restoreReads = (target: object) => {
-  if (target instanceof SignalImpl) {
-    for (const key of READS.values()) {
-      delete (target as any)[key];
-    }
-    delete (target as any).promise;
-  } else {
-    delete (getStoreHandler(target as StoreTarget) as { get?: unknown }).get;
-  }
-};
-
 /**
  * The next view, rendered outside the document while the previous one stays interactive.
  *
@@ -105,17 +90,9 @@ export class PendingView {
       const computed = target instanceof ComputedSignalImpl;
       copy = computed ? target.$copy$() : new SignalImpl(container, values!.value);
       this.$copies$.set(target, copy);
+      target.$pendingView$ = this;
       this.$ownSignals$.add(copy);
-      const proto = Object.getPrototypeOf(target);
-      for (const key of READS.values()) {
-        Object.defineProperty(target, key, {
-          configurable: true,
-          get: () => (this.$isReader$() ? copy[key] : Reflect.get(proto, key, target)),
-          set: (value) => Reflect.set(proto, key, value, target),
-        });
-      }
       if (computed) {
-        target.promise = () => (this.$isReader$() ? copy.promise() : proto.promise.call(target));
         this.$splitReaders$(target.$loadingEffects$);
         this.$splitReaders$(target.$errorEffects$);
       }
@@ -124,10 +101,7 @@ export class PendingView {
       const handler = getStoreHandler(target as StoreTarget)!;
       copy = getOrCreateStore(values!, handler.$flags$, container);
       this.$copies$.set(target, copy);
-      handler.get = (raw, key) =>
-        key in values! && this.$isReader$()
-          ? copy[key]
-          : StoreHandler.prototype.get.call(handler, raw, key);
+      handler.$pendingView$ = this;
       for (const key in values) {
         this.$splitReaders$(handler.$effects$?.get(key));
       }
@@ -156,6 +130,13 @@ export class PendingView {
         : consumer instanceof SignalImpl
           ? (consumer as { $hostElement$?: unknown }).$hostElement$
           : consumer)) as VNode | undefined;
+  }
+
+  $readCopy$<T extends object>(target: T, key?: string): T | undefined {
+    const copy = this.$copies$.get(target);
+    if (copy && (key === undefined || key in getStoreTarget(copy)!) && this.$isReader$()) {
+      return copy;
+    }
   }
 
   /** Whether the running code belongs to the view. */
@@ -253,7 +234,9 @@ export class PendingView {
       }
     }
     for (const [target, copy] of this.$copies$.entries()) {
-      restoreReads(target);
+      const source =
+        target instanceof SignalImpl ? target : getStoreHandler(target as StoreTarget)!;
+      source.$pendingView$ = undefined;
       if (shown && target instanceof ComputedSignalImpl) {
         target.$prepareMerge$(copy);
       }

@@ -24,8 +24,8 @@ Each step has its section below. Finish steps 1 to 7 before you write any test b
 1. **Coverage:** list the states the feature can start in, what the end-user or the developer can
    do, what can change around them, and when.
 2. **Levels:** pick the level of each case.
-3. **Grouping:** find the situations the cases share, such as a slow network or unsaved changes, and
-   what differs between them.
+3. **Grouping:** pick the file of each e2e case, then find the situations the cases share, such as a
+   slow network or unsaved changes, and what differs between them.
 4. **Grid:** cross these lists, to find the missing cases.
 5. **Tree:** turn the grid into `describe` blocks and test titles.
 6. **Existing tests:** compare the tree with the related tests that exist, and fit it into their
@@ -118,8 +118,8 @@ Write one line per case: what is there, what they do and when, what they get.
 
 ## 2. Levels
 
-Test at the lowest level that can see the behavior, and put unit and spec tests next to the code
-they test.
+Test at the lowest level that can see the behavior. Put unit and spec tests next to the code they
+test, in a file named after it: `route-loaders.unit.ts` for `route-loaders.ts`.
 
 | Level                                                  | Use for                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -139,6 +139,12 @@ they test.
 
 ## 3. Grouping
 
+- **One e2e file per problem,** named after what the end-user or the developer is trying to do, not
+  after an API, a fix or a PR. A test goes with the problem they would report if it failed. When two
+  fit, it goes beside the tests that share its setup.
+  - Do: `navigation.e2e.ts`, for a `routeLoader$` that redirects: if it fails, the user sees the
+    wrong page
+  - Don't: `loader-redirect.e2e.ts`, which is named after the API
 - **Start with the situations.** A top GIVEN says what the world of the end-user or the developer is
   like, so the reader knows why the tests below matter. It states a fact; the results stay in the
   THENs. A file can have several, such as one for SPA and one for MPA. A file with no such situation

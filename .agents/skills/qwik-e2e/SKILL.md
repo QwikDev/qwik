@@ -23,6 +23,18 @@ description: Use when creating, modifying, debugging, or running Qwik Playwright
 - React integration e2e: `e2e/qwik-react-e2e/tests/`
 - Preloader e2e: `e2e/preloader-e2e/tests/` (own config, see Preloader e2e below)
 
+Router e2e tests have one file per problem, as the Grouping section of the `qwik-test-coverage`
+skill says. Add a problem when a test fits none of these:
+
+| File              | What the end-user would say if a test failed    |
+| ----------------- | ----------------------------------------------- |
+| `navigation`      | "I clicked, and the wrong page showed, or none" |
+| `history`         | "Back took me to the wrong place"               |
+| `unsaved-changes` | "I left the page and lost what I typed"         |
+| `prefetching`     | "Links are slow, even after I hover them"       |
+| `data-fetching`   | "The data is old, missing or slow"              |
+| `forms`           | "I submitted my form, and it went wrong"        |
+
 Apps whose directory names contain `.prod` run in production mode under the shared Qwik dev server.
 Keep exact production-only assertions in those fixtures; regular fixtures must pass after either
 `build.core.dev` or `build.core`.

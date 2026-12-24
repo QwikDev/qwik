@@ -103,6 +103,7 @@ export const executeComponent = (
     safeCall<JSXOutput, JSXOutput, JSXOutput>(
       () => {
         if (retryCount > 0 && vnode_isVNode(renderHost)) {
+          // The component can be removed while it waits.
           if (renderHost.flags & VNodeFlags.Deleted) {
             return null;
           }

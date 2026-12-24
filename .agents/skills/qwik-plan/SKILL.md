@@ -59,11 +59,11 @@ project's words.
    leaves out on purpose.
 4. **🤔 Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
    says.
-5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks,
-   numbered `⚠️A1`, `⚠️A2`: the bugs it could bring, and what makes it harder to maintain than
-   today's code. When no test can catch a risk, say so and name the code to review. When a solution
-   only works with one answer to a behavior to confirm, give its number. With a comparative
-   analysis, the analysis takes this section's place.
+5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
+   compared with today's code, numbered `⚠️A1`, `⚠️A2`, of the three kinds in the Risks section of
+   the `qwik-pull-request` skill. When no test can catch a risk, say so and name the code to review.
+   When a solution only works with one answer to a behavior to confirm, give its number. With a
+   comparative analysis, the analysis takes this section's place.
 6. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
 7. **Plan**: the steps, with every test of the target design, as the trees from step 4. Each risk of

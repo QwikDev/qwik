@@ -31,11 +31,7 @@ areas count for AX too.
   - error state: ✅ error state ❌ failure screen; crash
   - slow network: ✅ slow network ❌ bad connection; poor connection; laggy
   - offline: ✅ offline ❌ no network; network down; disconnected
-  - code size: ✅ code size; bundle size ❌ payload; weight; footprint
-  - waterfall: ✅ waterfall; request waterfall ❌ request chain; cascade
   - low-end device: ✅ low-end device ❌ slow device; weak device; old phone
-  - memory leak: ✅ memory leak; leaks ❌ memory issue
-  - long task: ✅ long task ❌ jank; blocks the main thread
   - flicker: ✅ flicker; flickers ❌ flash; blink
   - layout shift: ✅ layout shift; shifts ❌ content jump; jumps
   - accessibility: ✅ accessibility ❌ a11y
@@ -75,6 +71,35 @@ areas count for AX too.
   - non-interactive command: ✅ non-interactive command ❌ headless command; silent mode
 - critical path: ✅ critical path ❌ happy path; main path; golden path
 - edge case: ✅ edge case ❌ corner case
+
+## Performance
+
+What a change can make slower or heavier, for the end-user or the server. This list is open too. It
+also covers speculative preloads, whose words are in the Preloading section of `core.md`.
+
+- network
+  - waterfall: ✅ waterfall; request waterfall ❌ request chain; cascade
+  - JS streaming
+    - code size: ✅ code size; bundle size ❌ payload; weight; footprint
+    - buffering: ✅ buffering; queuing; waits in a queue ❌ congestion; contention
+  - HTML streaming
+    - HTML size: ✅ HTML size ❌ page weight; document size
+    - FCP: ✅ FCP; First Contentful Paint ❌ first paint; first render
+    - LCP: ✅ LCP; Largest Contentful Paint ❌ main paint; hero paint
+  - data fetching
+    - serialization payload: ✅ serialization payload; state size ❌ JSON size; blob
+  - other assets
+    - images: ✅ images ❌ pictures; media files
+    - CSS: ✅ CSS; CSS files ❌ styling; style assets
+- rendering
+  - server speed
+    - SSR time: ✅ SSR time ❌ server time; render speed
+    - parallel threads: ✅ parallel threads ❌ multithreading; concurrency
+  - device CPU
+    - long task: ✅ long task ❌ jank; blocks the main thread
+    - INP: ✅ INP; Interaction to Next Paint ❌ FID; input delay; responsiveness
+  - device memory
+    - memory leak: ✅ memory leak; leaks ❌ memory issue
 
 ## Releases
 

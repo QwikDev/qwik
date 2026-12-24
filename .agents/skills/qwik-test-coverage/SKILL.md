@@ -2,7 +2,8 @@
 name: qwik-test-coverage
 description:
   Use when planning, writing, naming, grouping or reviewing tests in the Qwik repo, including
-  picking a test's level, covering a feature's UX, DX and AX, and writing describe and test titles.
+  picking a test's level, covering a feature's UX, DX, AX and performance, and writing describe and
+  test titles.
 ---
 
 # Qwik Test Coverage
@@ -108,8 +109,8 @@ The same action can mean something else at another moment, so think again about 
 user who clicks the trigger of an open popover wants to close it. One who clicks it again while its
 bundle is in-flight saw nothing happen, and still wants it to open.
 
-- The UX, DX and AX areas in `.agents/glossary/general.md`, with the user actions and the
-  outside changes under UX, are typical cases to think about.
+- The UX, DX, AX and Performance areas in `.agents/glossary/general.md`, with the user actions and
+  the outside changes under UX, are typical cases to think about.
 - For serialization, resume, streaming or a loader protocol, cover both the writer and the reader.
 - When Qwik still accepts a deprecated API, cover both that API and the one that replaces it.
 
@@ -131,6 +132,10 @@ they test.
   JavaScript on and off) only where its result can differ. The `qwik-e2e` skill says how to run
   them.
 - Rust optimizer transforms: use the optimizer's fixtures and snapshots.
+- Performance: check what a test can count, such as round trips, requests or bytes, since a duration
+  depends on the machine. `e2e/preloader-e2e` counts round trips and finds long tasks,
+  `ssg-snapshot.e2e.ts` caps the size of the core, preloader and qwikloader bundles, and
+  `pnpm test.bench` compares core's speed and memory with the saved results.
 
 ## 3. Grouping
 
@@ -253,6 +258,7 @@ settles each one, and reviewers weigh them too, so the section says which result
 - Keep risks out. To tell them apart, suppose the code does exactly what was planned. If the result
   could still be wrong for the end-user or the developer, it's a behavior to confirm. If only a
   mistake in the code could make it wrong, now or in a later change, it's a risk: a test settles it.
+  What gets slower or heavier is a risk too, even when it's planned.
 - Leave the section out when you have no doubt.
 
 ```md

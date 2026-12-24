@@ -3,7 +3,8 @@
 The word to write for each Qwik and web concept, general words in one file and the rest in one file
 per Qwik package, in sections by mechanism:
 
-- [general.md](general.md): people, UX, DX and AX, and release words, for every package.
+- [general.md](general.md): people, UX, DX and AX, performance, and release words, for every
+  package.
 - [router.md](router.md): Qwik Router, with the browser words its tests use.
 - [core.md](core.md): Qwik core, with the preloading and testing words its tests use.
 - [optimizer.md](optimizer.md): the Rust and TypeScript optimizers, with the Vite, Rolldown and build

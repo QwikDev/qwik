@@ -63,8 +63,16 @@ The problem space, the current state and the solutions weighed live in the issue
 
 ## Risks
 
-List the risks of the solution the PR ships: the bugs it could bring, and what gets harder to
-maintain. The other solutions and their risks stay in the issue.
+List the risks of the solution the PR ships. The other solutions and their risks stay in the issue.
+Look for three kinds:
+
+- **Bugs** it could bring.
+- **Performance:** what it makes slower or heavier, even on purpose. Go through the Performance areas
+  in `.agents/glossary/general.md`, and say who pays and when: a round trip on each click, more code
+  on each page, CPU time on each request.
+- **Maintenance:** what gets harder to change.
+
+Then write the list:
 
 - Number them, in three sentences at most each: what could go wrong, and for whom. Keep only the ones
   a reviewer must know.

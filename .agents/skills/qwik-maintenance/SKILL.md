@@ -103,8 +103,8 @@ a plain label with no ✅ or ❌, such as history:
 - One term per entry: `<Link>` and `<a>`, or `routeAction$` and `<Form>`, get an entry each.
 - Apply a correction to every entry it fits, not only the one where it came up.
 - Put an entry in the file of the Qwik package whose tests use it, or in `general.md` when every
-  package does: people, UX, DX and AX with their areas, releases. Browser and web platform words go
-  in a Browser section of that file, as `router.md` does for navigation.
+  package does: people, UX, DX and AX with their areas, performance, releases. Browser and web
+  platform words go in a Browser section of that file, as `router.md` does for navigation.
 - Check each API name against the exports or the `*.api.md` reports on main before adding it.
 
 ### Keeping Tools In Step

@@ -24,8 +24,8 @@ Each step has its section below. Finish steps 1 to 7 before you write any test b
 1. **Coverage:** list the states the feature can start in, what the end-user or the developer can
    do, what can change around them, and when.
 2. **Levels:** pick the level of each case.
-3. **Grouping:** pick the file of each e2e case, then find the situations the cases share, such as a
-   slow network or unsaved changes, and what differs between them.
+3. **Grouping:** pick the file of each e2e case, then find what the cases share, such as their
+   routes or a request that is in-flight, and what differs between them.
 4. **Grid:** cross these lists, to find the missing cases.
 5. **Tree:** turn the grid into `describe` blocks and test titles.
 6. **Existing tests:** compare the tree with the related tests that exist, and fit it into their
@@ -50,7 +50,7 @@ and `+ ❌` for one that fails on today's code (Marks, under step 5, lists them 
 
 ```
 navigation.e2e.ts
-describe("GIVEN a user navigating in an SPA, on a network so slow that they can do something else before the route renders")
+describe("GIVEN an SPA")
   describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`")
     describe("WHEN the user navigates from `/A/` to `/B/`")
       + THEN `/B/` renders in 1 round trip
@@ -64,7 +64,7 @@ describe("GIVEN a user navigating in an SPA, on a network so slow that they can 
     for (const api of ['`<Link>`', '`nav()`'])
       + WHEN the user opens `/A/`, then navigates to `/B/` at once, by ${api} THEN `/B/` renders after one `q-loader` request
   + GIVEN one route, `/A/`, with a `#section` WHEN the user navigates from `/A/` to `/A/#section` THEN the URL is `/A/#section`, and no request goes out
-describe("GIVEN a user navigating in an MPA, on a network so slow that they can do something else before the route renders")
+describe("GIVEN an MPA")
   describe("GIVEN two routes: `/A/`; `/B/` WHEN the user navigates from `/A/` to `/B/`, and the HTML document request for `/B/` is in-flight")
     + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up
     + GIVEN a third route, `/C/` WHEN the user navigates to `/C/` THEN only `/C/` renders
@@ -145,15 +145,13 @@ test, in a file named after it: `route-loaders.unit.ts` for `route-loaders.ts`.
   - Do: `navigation.e2e.ts`, for a `routeLoader$` that redirects: if it fails, the user sees the
     wrong page
   - Don't: `loader-redirect.e2e.ts`, which is named after the API
-- **Start with the situations.** A top GIVEN says what the world of the end-user or the developer is
-  like, so the reader knows why the tests below matter. It states a fact; the results stay in the
-  THENs. A file can have several, such as one for SPA and one for MPA. A file with no such situation
-  starts with the routes.
-  - Do:
-    `GIVEN a user navigating in an SPA, on a network so slow that they can do something else before the route renders`,
-    then `GIVEN a user navigating in an MPA, on a network so slow …`
-  - Don't: `SPA`, which doesn't say why the tests matter
-  - Don't: `The user can keep using the current route until the next one renders`, which is a result
+- **Start with what the tests below share.** A top GIVEN is a fact, and says only what no line
+  below it says: the WHENs tell who acts and when, the THENs tell the results. A file can have
+  several, such as `GIVEN an SPA` and `GIVEN an MPA`. With nothing to say there, start with the
+  routes.
+  - Do: `GIVEN an SPA`, or `GIVEN an SPA, in a production build`
+  - Don't: `GIVEN a user navigating in an SPA, on a slow network`: the WHENs already say that the
+    user navigates, and that a request is in-flight
 - **Below them, extract what repeats.** A GIVEN or WHEN that one test needs goes in its title. One
   that two tests or more need goes in the lowest `describe` that holds them all. A GIVEN can go at
   any depth, even under a WHEN, as long as it comes before the WHEN that uses it. Leave a repeat
@@ -315,7 +313,8 @@ Read old and new tests together, and fix what fails in yours:
 
 ## 8. Test Bodies
 
-- Write the fixtures from the GIVENs, small, with only what the titles mention.
+- Write the fixtures from the GIVENs, small, with only what the titles mention. Files share their
+  setup in fixtures and helpers, never in `describe` blocks: each file must read on its own.
 - Write each body to do what its title says.
 - To act during a wait, hold the request, the bundle or the render until the action is done. A test
   that slows the network or the CPU instead depends on the speed of the machine.

@@ -60,15 +60,15 @@ describe("GIVEN a cart")
 
   test('GIVEN the same title under two top GIVENs, a loop beside them, or another file THEN it says that nothing repeats', () => {
     const tree = `cart.e2e.ts
-describe("GIVEN a user navigating in an SPA")
+describe("GIVEN an SPA")
   + WHEN the user signs out THEN \`/login/\` renders
-describe("GIVEN a user navigating in an MPA")
+describe("GIVEN an MPA")
   + WHEN the user signs out THEN \`/login/\` renders
 for (const role of ['a guest', 'an admin'])
   + GIVEN \${role} THEN the cart renders
   + WHEN the user signs out THEN \`/login/\` renders
 menu.e2e.ts
-describe("GIVEN a user navigating in an SPA")
+describe("GIVEN an SPA")
   + WHEN the user signs out THEN \`/login/\` renders`;
 
     expect(listRepeats(tree)).toBe('Nothing repeats.');

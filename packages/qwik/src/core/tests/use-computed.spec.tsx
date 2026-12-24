@@ -1674,3 +1674,40 @@ it('does not run a component again when it was removed while waiting for a value
   expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
   delete (globalThis as any).removedWhileWaiting;
 });
+
+it('leaves no subscriber behind when an expression goes away while it waits for a value', async () => {
+  const id = createSignal(1);
+  const wait = ((globalThis as any).expressionWait = { release: () => {} });
+  const Child = component$(() => {
+    const data = useComputed$(async () => {
+      await new Promise<void>((resolve) => {
+        (globalThis as any).expressionWait.release = resolve;
+      });
+      return 7;
+    });
+    return <p id="result">{id.value > 1 ? data.value : 0}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  id.value = 2;
+  await delay(10);
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await delay(10);
+  expect(document.getElementById('result')).toBeNull();
+
+  wait.release();
+  await delay(10);
+  await waitForDrain(container);
+  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
+  delete (globalThis as any).expressionWait;
+});

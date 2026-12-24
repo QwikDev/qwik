@@ -211,7 +211,7 @@ function executeAfterFlush(container: Container, cursorData: CursorData): void {
     if (!(task.$flags$ & TaskFlags.DIRTY)) {
       continue;
     }
-    runTask(task, container, task.$el$);
+    runTask(task, container, task.$hostElement$);
   }
   cursorData.afterFlushTasks = null;
 }

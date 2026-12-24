@@ -153,7 +153,7 @@ const dispatchEffect = (
   if (isTask(consumer)) {
     consumer.$flags$ |= TaskFlags.DIRTY;
     consumer.$interruptRun$?.();
-    markVNodeDirty(container, consumer.$el$, ChoreBits.TASKS);
+    markVNodeDirty(container, consumer.$hostElement$, ChoreBits.TASKS);
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
   } else if (property === EffectProperty.VNODE) {

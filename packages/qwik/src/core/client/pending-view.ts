@@ -27,7 +27,7 @@ import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
 import type { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
-import { tryGetInvokeContext, type InvokeContext } from '../use/use-core';
+import { tryGetInvokeContext } from '../use/use-core';
 import { isTask } from '../use/use-task';
 import { VNodeFlags, type ClientContainer } from './types';
 import { cleanup } from './vnode-cleanup';
@@ -122,14 +122,9 @@ export class PendingView {
   }
 
   /** The component or element that the running code reads for. */
-  $getReader$(ctx: InvokeContext | undefined = tryGetInvokeContext()): VNode | undefined {
-    const consumer = ctx?.$effectSubscriber$?.consumer;
-    return (ctx?.$hostElement$ ||
-      (isTask(consumer)
-        ? consumer.$el$
-        : consumer instanceof SignalImpl
-          ? (consumer as { $hostElement$?: unknown }).$hostElement$
-          : consumer)) as VNode | undefined;
+  $getReader$(ctx = tryGetInvokeContext()) {
+    const host = ctx?.$hostElement$ ?? ctx?.$effectSubscriber$?.consumer.$hostElement$;
+    return host as VNode | undefined;
   }
 
   $readCopy$<T extends object>(target: T, key?: string): T | undefined {

@@ -151,7 +151,7 @@ function createMockTask(flags: TaskFlags, el: HostElement): Task {
   const task = Object.create(Task.prototype);
   task.$flags$ = flags;
   task.$index$ = 0;
-  task.$el$ = el;
+  task.$hostElement$ = el;
   task.$qrl$ = {} as any;
   task.$destroy$ = null;
   return task;

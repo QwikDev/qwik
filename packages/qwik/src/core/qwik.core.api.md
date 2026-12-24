@@ -1381,8 +1381,6 @@ export class _SerializerSignalImpl<T, S> extends _ComputedSignalImpl<T> {
     $copy$(): _SerializerSignalImpl<T, S>;
     // (undocumented)
     $didInitialize$: boolean;
-    // (undocumented)
-    $hostElement$: unknown;
     // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_Container" which is marked as @internal
     // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_QRLInternal" which is marked as @internal
     constructor(container: _Container | null, argQrl: _QRLInternal<SerializerArg<T, S>>);
@@ -1484,6 +1482,8 @@ export class _SignalImpl<T = any> implements Signal<T> {
     // (undocumented)
     $container$: _Container | null;
     $effects$: undefined | Set<_EffectSubscription>;
+    // (undocumented)
+    $hostElement$?: _HostElement;
     $merge$(copy: _SignalImpl<T>, _inPlace?: boolean): void;
     // (undocumented)
     $pendingView$?: _PendingView;
@@ -2213,12 +2213,12 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $destroy$: (() => void) | null;
     // (undocumented)
     $destroyPromise$: Promise<void> | undefined;
-    // (undocumented)
-    $el$: _HostElement;
     // Warning: (ae-forgotten-export) The symbol "TaskFlags" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
     $flags$: TaskFlags;
+    // (undocumented)
+    $hostElement$: _HostElement;
     // (undocumented)
     $index$: number;
     // (undocumented)
@@ -2227,7 +2227,7 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $qrl$: _QRLInternal<T>;
     // (undocumented)
     $taskPromise$: Promise<void> | null;
-    constructor($flags$: TaskFlags, $index$: number, $el$: _HostElement, $qrl$: _QRLInternal<T>, $destroy$: (() => void) | null);
+    constructor($flags$: TaskFlags, $index$: number, $hostElement$: _HostElement, $qrl$: _QRLInternal<T>, $destroy$: (() => void) | null);
 }
 
 // @internal
@@ -2445,6 +2445,8 @@ export type VisibleTaskStrategy = 'intersection-observer' | 'document-ready' | '
 
 // @internal (undocumented)
 export abstract class _VNode implements BackRef {
+    // (undocumented)
+    get $hostElement$(): this;
     // (undocumented)
     [_EFFECT_BACK_REF]: Map<any, any> | undefined;
     constructor(flags: _VNodeFlags, parent: _VNode | null, previousSibling: _VNode | null | undefined, nextSibling: _VNode | null | undefined, props: Props | null);

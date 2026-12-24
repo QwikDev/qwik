@@ -3,7 +3,7 @@ import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { assertTrue } from '../../shared/error/assert';
 import { qError, QError } from '../../shared/error/error';
-import type { Container } from '../../shared/types';
+import type { Container, HostElement } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
 import { tryGetInvokeContext } from '../../use/use-core';
@@ -21,6 +21,7 @@ const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToStr
 /** @internal */
 export class SignalImpl<T = any> implements Signal<T> {
   declare $pendingView$?: PendingView;
+  declare $hostElement$?: HostElement;
   $untrackedValue$: T;
 
   /** Store a list of effects which are dependent on this signal. */

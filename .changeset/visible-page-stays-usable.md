@@ -1,4 +1,5 @@
 ---
+'@qwik.dev/core': patch
 '@qwik.dev/router': patch
 ---
 

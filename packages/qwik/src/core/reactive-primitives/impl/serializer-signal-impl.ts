@@ -34,7 +34,6 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
     );
   }
   $didInitialize$: boolean = false;
-  declare $hostElement$: unknown;
 
   $copy$() {
     return new SerializerSignalImpl<T, S>(this.$container$, this.$computeQrl$ as any);

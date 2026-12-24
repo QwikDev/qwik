@@ -326,7 +326,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   // q:sparent, so root vnode data must still be emitted for the client ref table.
   private hasVNodeRefsForSerialization = false;
   /** Context hosts are retained only when the container needs resumability. */
-  private contextNodes: Set<ISsrNode> | null = null;
+  private contextNodes: ISsrNode[] | null = null;
   /**
    * We use this to append additional nodes in the head node
    *
@@ -716,51 +716,41 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     if (qDev && this.contextSerializationRequired()) {
       verifySerializable(value);
     }
-    let ctx: Array<string | unknown> = ssrNode.getProp(QCtxAttr);
-    if (ctx == null) {
-      ssrNode.setProp(QCtxAttr, (ctx = []));
+    const ctx = ssrNode.getProp(QCtxAttr);
+    if (ctx) {
+      mapArray_set(ctx, context.id, value, 0, true);
+    } else {
+      ssrNode.setProp(QCtxAttr, [context.id, value]);
+      (this.contextNodes ||= []).push(ssrNode);
     }
-    mapArray_set(ctx, context.id, value, 0, true);
-    (this.contextNodes ||= new Set()).add(ssrNode);
+  }
+
+  private needsContext(): boolean {
+    const { $roots$, $eagerResume$ } = this.serializationCtx;
+    return !this.isStatic() || $roots$.length > 0 || $eagerResume$.size > 0;
   }
 
   private contextSerializationRequired(): boolean {
-    const rootContainer = this.$getRootContainer$();
-    const rootSerializationCtx = rootContainer.serializationCtx;
-    const serializationCtx = this.serializationCtx;
-    return (
-      !rootContainer.isStatic() ||
-      !this.isStatic() ||
-      rootSerializationCtx.$roots$.length > 0 ||
-      serializationCtx.$roots$.length > 0 ||
-      rootSerializationCtx.$eagerResume$.size > 0 ||
-      serializationCtx.$eagerResume$.size > 0
-    );
-  }
-
-  private verifyContextNode(node: ISsrNode): void {
-    const ctx = node.getProp(QCtxAttr) as Array<string | unknown> | null;
-    if (ctx) {
-      for (let i = 1; i < ctx.length; i += 2) {
-        verifySerializable(ctx[i]);
-      }
-    }
+    const root = this.$getRootContainer$();
+    return this.needsContext() || (root !== this && root.needsContext());
   }
 
   protected retainContextRoots(): void {
-    if (!this.contextSerializationRequired()) {
-      return;
-    }
-    if (!this.contextNodes) {
+    if (!this.contextNodes || !this.contextSerializationRequired()) {
       return;
     }
     for (const node of this.contextNodes) {
       if (qDev) {
-        this.verifyContextNode(node);
+        const ctx = node.getProp(QCtxAttr);
+        if (ctx) {
+          for (let i = 1; i < ctx.length; i += 2) {
+            verifySerializable(ctx[i]);
+          }
+        }
       }
       this.addRoot(node);
     }
-    this.contextNodes.clear();
+    this.contextNodes = null;
   }
 
   resolveContext<T>(host: HostElement, contextId: ContextId<T>): T | undefined {

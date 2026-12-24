@@ -1633,3 +1633,44 @@ it('unsubscribes a component that retried after reading a pending value', async 
   expect(document.getElementById('result')).toBeNull();
   expect((count as SignalImpl<number>).$effects$?.size).toBe(0);
 });
+
+it('does not run a component again when it was removed while waiting for a value', async () => {
+  const id = createSignal(1);
+  const test = ((globalThis as any).removedWhileWaiting = { runs: 0, release: () => {} });
+  const Child = component$(() => {
+    const data = useComputed$(async () => {
+      await new Promise<void>((resolve) => {
+        (globalThis as any).removedWhileWaiting.release = resolve;
+      });
+      return 7;
+    });
+    (globalThis as any).removedWhileWaiting.runs++;
+    const value = id.value > 1 ? data.value : 0;
+    return <p id="result">{value}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  id.value = 2;
+  await delay(10);
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await delay(10);
+  expect(document.getElementById('result')).toBeNull();
+  const { runs } = test;
+
+  test.release();
+  await delay(10);
+  await waitForDrain(container);
+  expect(test.runs).toBe(runs);
+  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
+  delete (globalThis as any).removedWhileWaiting;
+});

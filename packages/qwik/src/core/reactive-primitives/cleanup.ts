@@ -36,10 +36,14 @@ export function clearEffectSubscription(container: Container, effect: EffectSubs
   }
   for (const producer of backRefs) {
     if (producer instanceof SignalImpl) {
-      clearSignal(container, producer, effect);
+      producer.$effects$?.delete(effect);
       if (producer instanceof ComputedSignalImpl) {
-        // computeds can carry async engine state (loading/error subscribers)
-        clearAsyncSignalEffects(producer, effect);
+        producer.$loadingEffects$?.delete(effect);
+        producer.$errorEffects$?.delete(effect);
+        producer.$scheduleEagerCleanup$();
+      } else if (producer instanceof WrappedSignalImpl && !producer.$effects$?.size) {
+        producer.$hostElement$ = undefined;
+        clearAllEffects(container, producer);
       }
     } else if (isPropsProxy(producer)) {
       const propsHandler = producer[_PROPS_HANDLER];
@@ -53,43 +57,12 @@ export function clearEffectSubscription(container: Container, effect: EffectSubs
   backRefs.clear();
 }
 
-function clearSignal(container: Container, producer: SignalImpl, effect: EffectSubscription) {
-  const effects = producer.$effects$;
-  if (effects && effects.has(effect)) {
-    effects.delete(effect);
-  }
-
-  if (producer instanceof WrappedSignalImpl && !effects?.size) {
-    // Only clear if there are no more subscribers
-    producer.$hostElement$ = undefined;
-    clearAllEffects(container, producer);
-  }
-}
-
-function clearAsyncSignalEffects(
-  producer: ComputedSignalImpl<unknown>,
-  effect: EffectSubscription
-) {
-  const pendingEffects = producer.$loadingEffects$;
-  if (pendingEffects && pendingEffects.has(effect)) {
-    pendingEffects.delete(effect);
-  }
-  const errorEffects = producer.$errorEffects$;
-  if (errorEffects && errorEffects.has(effect)) {
-    errorEffects.delete(effect);
-  }
-  producer.$scheduleEagerCleanup$();
-}
-
 function clearStoreOrProps(producer: StoreHandler | PropsProxyHandler, effect: EffectSubscription) {
   const effects = producer?.$effects$;
   if (effects) {
     for (const [prop, propEffects] of effects.entries()) {
-      if (propEffects.has(effect)) {
-        propEffects.delete(effect);
-        if (propEffects.size === 0) {
-          effects.delete(prop);
-        }
+      if (propEffects.delete(effect) && !propEffects.size) {
+        effects.delete(prop);
       }
     }
   }

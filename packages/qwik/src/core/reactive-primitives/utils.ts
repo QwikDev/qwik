@@ -50,17 +50,16 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
-export const ensureContainsSubscription = (
-  array: Set<EffectSubscription>,
-  effectSubscription: EffectSubscription
-) => {
-  array.add(effectSubscription);
-};
-
-/** Ensure the item is in back refs set */
-export const ensureContainsBackRef = (array: EffectSubscription, value: any) => {
-  (array.backRef ||= new Set()).add(value);
-};
+/** Keep both sides of a subscription in sync. */
+export function addEffect(
+  source: EffectBackRef,
+  effect: EffectSubscription,
+  effects = new Set<EffectSubscription>()
+) {
+  effects.add(effect);
+  (effect.backRef ||= new Set()).add(source);
+  return effects;
+}
 
 export const getEffectSerializationContainer = (
   renderContainer: Container | undefined,

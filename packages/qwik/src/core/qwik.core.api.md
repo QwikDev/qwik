@@ -967,7 +967,6 @@ export class _PendingView {
     readonly $onClose$: (shown: boolean) => void;
     $owner$: _VNode | null;
     $ownSignals$: Set<unknown>;
-    $previous$: _VNode | null;
     // (undocumented)
     $readCopy$<T extends object>(target: T, key?: string): T | undefined;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
@@ -975,6 +974,7 @@ export class _PendingView {
     $root$: _VNode | null;
     // Warning: (ae-forgotten-export) The symbol "Effects" needs to be exported by the entry point index.d.ts
     $splitReaders$(effects: Effects): void;
+    $toRemove$: Set<_VNode>;
     constructor($container$: ClientContainer, $onClose$: (shown: boolean) => void);
     cancel(): void;
     show(): void;

@@ -62,8 +62,8 @@ export class PendingView {
   $owner$: VNode | null = null;
   /** The new component, rendered by its own cursor. */
   $root$: VNode | null = null;
-  /** The component that `$root$` replaces. */
-  $previous$: VNode | null = null;
+  /** Siblings that stay interactive until the new view is shown. */
+  $toRemove$ = new Set<VNode>();
   /** The signals and stores that the view reads from a copy. */
   $copies$: Map<object, any> = new Map();
   /** The copies, and the computeds that the view was the first to read. */
@@ -168,13 +168,12 @@ export class PendingView {
   /** Whether `vNode`, which a diff no longer needs, has to stay. */
   $keep$(vNode: VNode): boolean {
     const root = this.$root$;
-    if (vNode === root || vNode === this.$previous$) {
-      return true;
-    }
-    if (this.$previous$ || vNode.parent !== root?.parent) {
+    if (!root || vNode.parent !== root.parent) {
       return false;
     }
-    this.$previous$ = vNode;
+    if (vNode !== root) {
+      this.$toRemove$.add(vNode);
+    }
     return true;
   }
 
@@ -211,17 +210,18 @@ export class PendingView {
     }
     container.$pendingView$ = null;
     const root = this.$root$;
-    // The root can go away with a parent, together with the previous component.
+    // Removing a parent also removes both views.
     if (root && !(root.flags & VNodeFlags.Deleted)) {
-      const unused = shown ? this.$previous$ : root;
-      if (unused) {
-        discard(container, unused);
-      }
       if (shown) {
+        for (const previous of this.$toRemove$) {
+          discard(container, previous);
+        }
         const fragment = root.props![QTargetElement] as DocumentFragment;
         root.flags &= ~VNodeFlags.HasTargetElement;
         vnode_setProp(root, QTargetElement, null);
         vnode_insertFragment(root, fragment);
+      } else {
+        discard(container, root);
       }
     }
     for (const [target, copy] of this.$copies$.entries()) {

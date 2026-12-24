@@ -41,10 +41,11 @@ const resetGate = () => {
 /** Does what the router does once it has the code and the data of the next page. */
 const openPage = (page: Signal<PageName>, next: PageName) => {
   const container = _getContextContainer()!;
+  const previous = page.untrackedValue;
   view = _openView(container, (shown) => {
     closed.push(shown);
     if (!shown) {
-      page.untrackedValue = 'A';
+      page.untrackedValue = previous;
     }
   });
   page.value = next;
@@ -124,6 +125,7 @@ const pages = {
   B: () => <Slow />,
   list: () => <List />,
   watched: () => <Watched />,
+  siblings: () => <Counter />,
   counterInSection: () => inSection(<Counter />),
   broken: () => <Broken />,
   nested: () => inSection(<Slow />),
@@ -141,6 +143,7 @@ const Outlet = component$(() => {
   _usePendingOutlet();
   return (
     <>
+      {page.value === 'siblings' && <Watched />}
       {pages[page.value]()}
       <hr />
     </>
@@ -209,6 +212,17 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('showing B', () => {
+    it('keeps the counter and its sibling until the next page replaces them', async () => {
+      const { main, click, text, finish } = await start({ start: 'siblings' });
+      expect(ids(main)).toEqual(['a', 'count', 'count-and-go', 'hr', 'footer']);
+      await click('count');
+      await vi.waitFor(() => expect(text('count')).toBe('1'));
+      expect(log).toEqual(['A visible']);
+      await finish();
+      expect(ids(main)).toEqual(['b', 'hr', 'footer']);
+      expect(log).toEqual(['A visible', 'B task', 'A cleaned']);
+    });
+
     it.each([
       ['a component', 'B', ['b', 'hr', 'footer']],
       ['a layout around the page', 'nested', ['section', 'hr', 'footer']],
@@ -265,6 +279,16 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('cancelling B', () => {
+    it('preserves both siblings when navigation is cancelled', async () => {
+      const { main, click, text, finish } = await start({ start: 'siblings' });
+      view.cancel();
+      await finish();
+      expect(ids(main)).toEqual(['a', 'count', 'count-and-go', 'hr', 'footer']);
+      await click('count');
+      await vi.waitFor(() => expect(text('count')).toBe('1'));
+      expect(log).not.toContain('A cleaned');
+    });
+
     it('leaves the nodes and the counter of A', async () => {
       const { document, container, main, click, text, finish } = await start();
       const button = document.getElementById('count');

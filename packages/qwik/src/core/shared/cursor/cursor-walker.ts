@@ -371,8 +371,8 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {
-  const previous = (container as ClientContainer).$pendingView$?.$previous$;
-  if (vNode !== previous && !getOwnCursorBoundary(vNode)) {
+  const view = (container as ClientContainer).$pendingView$;
+  if (!view?.$toRemove$.has(vNode) && !getOwnCursorBoundary(vNode)) {
     return false;
   }
 

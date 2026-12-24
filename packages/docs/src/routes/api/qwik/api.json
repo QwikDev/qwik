@@ -12,7 +12,7 @@
         }
       ],
       "kind": "Class",
-      "content": "A signal which provides a non-serializable value. It works like a computed signal, but it is handled slightly differently during serdes.\n\n\n```typescript\nexport declare class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> \n```\n**Extends:** ComputedSignalImpl&lt;T&gt;\n\n\n<table><thead><tr><th>\n\nConstructor\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n(constructor)(container, argQrl)\n\n\n</td><td>\n\n\n</td><td>\n\nConstructs a new instance of the `SerializerSignalImpl` class\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$didInitialize$](#_serializersignalimpl-_didinitialize_)\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$computeIfNeeded$()](#_serializersignalimpl-_computeifneeded_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>",
+      "content": "A signal which provides a non-serializable value. It works like a computed signal, but it is handled slightly differently during serdes.\n\n\n```typescript\nexport declare class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> \n```\n**Extends:** ComputedSignalImpl&lt;T&gt;\n\n\n<table><thead><tr><th>\n\nConstructor\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n(constructor)(container, argQrl)\n\n\n</td><td>\n\n\n</td><td>\n\nConstructs a new instance of the `SerializerSignalImpl` class\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$didInitialize$](#_serializersignalimpl-_didinitialize_)\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$computeIfNeeded$()](#_serializersignalimpl-_computeifneeded_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n<tr><td>\n\n[$copy$()](#_serializersignalimpl-_copy_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>",
       "editUrl": "https://github.com/QwikDev/qwik/tree/main/packages/qwik/src/core/reactive-primitives/impl/serializer-signal-impl.ts",
       "mdFile": "core._serializersignalimpl.md"
     },
@@ -250,6 +250,23 @@
       "kind": "Method",
       "content": "```typescript\n$computeIfNeeded$(): void;\n```\n**Returns:**\n\nvoid",
       "mdFile": "core._serializersignalimpl._computeifneeded_.md"
+    },
+    {
+      "name": "$copy$",
+      "id": "_serializersignalimpl-_copy_",
+      "hierarchy": [
+        {
+          "name": "_SerializerSignalImpl",
+          "id": "_serializersignalimpl-_copy_"
+        },
+        {
+          "name": "$copy$",
+          "id": "_serializersignalimpl-_copy_"
+        }
+      ],
+      "kind": "Method",
+      "content": "```typescript\n$copy$(): SerializerSignalImpl<T, S>;\n```\n**Returns:**\n\n[SerializerSignalImpl](#_serializersignalimpl)<!-- -->&lt;T, S&gt;",
+      "mdFile": "core._serializersignalimpl._copy_.md"
     },
     {
       "name": "$didInitialize$",

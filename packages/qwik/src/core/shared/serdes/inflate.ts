@@ -334,7 +334,7 @@ function* inflateRestoredIterator(
       task.$qrl$ = v[0];
       task.$flags$ = v[1];
       task.$index$ = v[2];
-      task.$el$ = v[3] as HostElement;
+      task.$hostElement$ = v[3] as HostElement;
       break;
     }
     case TypeIds.Component:

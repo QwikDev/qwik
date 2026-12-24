@@ -1,5 +1,6 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { qTest } from './utils/qdev';
+import { VNodeFlags } from '../client/types';
 import { vnode_isVNode } from '../client/vnode-utils';
 import { isSignal } from '../reactive-primitives/utils';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -69,10 +70,6 @@ export const executeComponent = (
     renderHost,
     container
   ) as RenderInvokeContext;
-  if (subscriptionHost) {
-    iCtx.$effectSubscriber$ = getSubscriber(subscriptionHost, EffectProperty.COMPONENT);
-    iCtx.$container$ = container;
-  }
   let componentFn: (props: unknown) => ValueOrPromise<JSXOutput>;
   container.ensureProjectionResolved(renderHost);
   let isInlineComponent = false;
@@ -105,13 +102,19 @@ export const executeComponent = (
   const executeComponentWithPromiseExceptionRetry = (retryCount = 0): ValueOrPromise<JSXOutput> =>
     safeCall<JSXOutput, JSXOutput, JSXOutput>(
       () => {
+        if (retryCount > 0 && vnode_isVNode(renderHost)) {
+          // The component can be removed while it waits.
+          if (renderHost.flags & VNodeFlags.Deleted) {
+            return null;
+          }
+          clearAllEffects(container, renderHost);
+        }
+        if (subscriptionHost) {
+          iCtx.$effectSubscriber$ = getSubscriber(subscriptionHost, EffectProperty.COMPONENT);
+        }
         if (!isInlineComponent) {
           container.setHostProp(renderHost, ELEMENT_SEQ_IDX, null);
           container.setHostProp(renderHost, USE_ON_LOCAL_SEQ_IDX, null);
-        }
-
-        if (retryCount > 0 && vnode_isVNode(renderHost)) {
-          clearAllEffects(container, renderHost);
         }
 
         return maybeThen(componentFn(props), (jsx) => maybeThen(iCtx.$waitOn$, () => jsx));

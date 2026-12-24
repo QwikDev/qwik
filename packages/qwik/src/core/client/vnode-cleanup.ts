@@ -88,6 +88,9 @@ export function cleanup(
     } else if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
       clearAllEffects(container, vCursor);
       markVNodeAsDeleted(vCursor);
+      if (vCursor === container.$pendingView$?.$root$) {
+        container.$pendingView$.$close$(true);
+      }
 
       const isComponent =
         type & VNodeFlags.Virtual &&

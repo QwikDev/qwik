@@ -5,6 +5,7 @@ import type { Container } from '../shared/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
+import type { PendingView } from './pending-view';
 
 export type ClientAttrKey = string;
 export type ClientAttrValue = string | null;
@@ -19,6 +20,7 @@ export interface ClientContainer extends Container {
   qManifestHash: string;
   rootVNode: ElementVNode;
   $forwardRefs$: Array<number | string> | null;
+  $pendingView$: PendingView | null;
   vNodeLocate(id: string | Element): VNode;
   parseQRL<T = unknown>(qrl: string): QRL<T>;
   $getForwardRef$(id: number): number | string | undefined;

@@ -648,6 +648,16 @@ export function vnode_getDOMContainer(vNode: VNode): ClientContainer | null {
   return null;
 }
 
+/** The DOM of such a node is not between the DOM of its siblings. */
+const hasOwnTarget = (vNode: VNode): boolean => !!(vNode.flags & VNodeFlags.HasTargetElement);
+
+const getDomChild = (node: VNode, nextDirection: boolean) =>
+  vnode_isVirtualVNode(node) && !hasOwnTarget(node)
+    ? nextDirection
+      ? node.firstChild
+      : node.lastChild
+    : null;
+
 /**
  * Returns the previous/next sibling but from the point of view of the DOM.
  *
@@ -681,68 +691,47 @@ const vnode_getDomSibling = (
   nextDirection: boolean,
   descend: boolean
 ): ElementVNode | TextVNode | null => {
-  let cursor: VNode | null = vNode;
-  // first make sure we have a DOM node or no children.
-  while (descend && cursor && vnode_isVirtualVNode(cursor)) {
-    const child: VNode | null | undefined = nextDirection ? cursor.firstChild : cursor.lastChild;
-    if (!child) {
-      break;
-    }
-    if (child.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK) {
-      return child as ElementVNode | TextVNode;
-    }
-    cursor = child;
+  if (!descend && hasOwnTarget(vNode)) {
+    return null;
   }
-  while (cursor) {
-    // Look at the previous/next sibling.
-    let sibling: VNode | null | undefined = nextDirection
-      ? cursor.nextSibling
-      : cursor.previousSibling;
-    if (sibling && sibling.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && vnode_getNode(sibling)) {
-      // we found a previous/next DOM node, return it.
-      return sibling as ElementVNode | TextVNode;
-    } else if (!sibling) {
-      // If we don't have a sibling than walk up the tree until you find one.
-      let virtual: VNode | null | undefined = cursor.parent;
-      if (virtual && !vnode_isVirtualVNode(virtual)) {
-        return null;
-      }
-      while (
-        virtual &&
-        !(sibling = nextDirection ? virtual.nextSibling : virtual.previousSibling)
-      ) {
-        virtual = virtual.parent;
-
-        if (virtual && !vnode_isVirtualVNode(virtual)) {
-          // the parent node is not virtual, so we are done here.
+  let cursor = vNode;
+  let next = descend ? getDomChild(cursor, nextDirection) : null;
+  for (;;) {
+    if (!next) {
+      descend = false;
+      next = nextDirection ? cursor.nextSibling : cursor.previousSibling;
+      if (!next) {
+        const parent: VNode | null = cursor.parent;
+        if (!parent || !vnode_isVirtualVNode(parent) || hasOwnTarget(parent)) {
           return null;
         }
-      }
-      if (!sibling) {
-        // If we did not find a sibling, than we are done.
-        return null;
-      }
-      if (vnode_isTextVNode(sibling) && virtual && vnode_isElementVNode(virtual)) {
-        // sibling to the real element is a text node, this is not a sibling
-        return null;
+        cursor = parent;
+        continue;
       }
     }
-    // At this point `sibling` is a next node to look at.
-    // Next step is to descend until we find a DOM done.
-    while (sibling) {
-      cursor = sibling;
-      if (cursor.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && vnode_getNode(cursor)) {
-        // we have to check that we actually have a node, because it could be a text node which is
-        // zero length and which does not have a representation in the DOM.
-        return cursor as ElementVNode | TextVNode;
-      }
-      sibling = nextDirection
-        ? (cursor as VirtualVNode).firstChild
-        : (cursor as VirtualVNode).lastChild;
+    cursor = next;
+    // Only the initial descent can return text without a DOM node.
+    if (cursor.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && (descend || vnode_getNode(cursor))) {
+      return cursor as ElementVNode | TextVNode;
     }
-    // If we are here we did not find anything and we need to go up the tree again.
+    next = getDomChild(cursor, nextDirection);
   }
-  return null;
+};
+
+/** Puts the DOM of `vNode` into the document. */
+export const vnode_insertFragment = (vNode: VNode, fragment: DocumentFragment) => {
+  const journal: VNodeJournal = [];
+  const parentNode = vnode_getDomParent(vNode, false)!;
+  let next = vnode_getDomSibling(vNode, true, false);
+  // A sibling can still wait in the journal of another cursor.
+  while (next && vnode_getNode(next)!.parentNode !== parentNode) {
+    next = vnode_getDomSibling(next, true, false);
+  }
+  if (next && vnode_isTextVNode(next)) {
+    vnode_ensureTextInflated(journal, next);
+  }
+  _flushJournal(journal);
+  parentNode.insertBefore(fragment, next && next.node);
 };
 
 export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode) => {
@@ -1118,81 +1107,44 @@ export const vnode_insertVirtualBefore = (
   vnode_unlinkFromOldParent(journal, newChildCurrentParent, parent, newChild);
 
   const parentIsDeleted = parent.flags & VNodeFlags.Deleted;
-  const targetEl =
-    !parentIsElement && parent.flags & VNodeFlags.HasTargetElement
-      ? (parent.props?.[QTargetElement] as Element)
+  const domParentVNode =
+    vnode_isProjection(newChild) && (parentIsElement || !hasOwnTarget(parent))
+      ? vnode_getDomParentVNode(parent, false)
       : null;
-  const domParentVNode = targetEl
-    ? null
-    : parentIsElement
-      ? parent
-      : vnode_getDomParentVNode(parent, false);
-  const parentNode = targetEl || domParentVNode?.node;
-  const adjustedInsertBefore = vnode_findInsertBefore(journal, parent, insertBefore);
-  const adjustedInsertBeforeNode = adjustedInsertBefore?.node ?? null;
-  const isProjection = vnode_isProjection(newChild);
-  if (isProjection && domParentVNode && (domParentVNode.flags & VNodeFlags.NAMESPACE_MASK) !== 0) {
-    const domParentVNode = vnode_getDomParentVNode(parent, false);
-    const adjustedInsertBeforeNode =
-      vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null;
-    /**
-     * Find the parent node and the dom children with the correct namespaces before we unlink the
-     * previous node. If we don't do this, we will end up with situations where we inflate text
-     * nodes from shared text node not correctly.
-     *
-     * Example:
-     *
-     * ```
-     * <Component>
-     *   <Projection>a</Projection>
-     *   <Projection>b</Projection>
-     * </Component>
-     * ```
-     *
-     * Projection nodes are virtual nodes, so they don't have a dom parent. They will be written to
-     * the q:template element if not visible at the start. Inside the q:template element, the
-     * projection nodes will be streamed as single text node "ab". We need to split it, but if we
-     * unlink the previous or next sibling, we don't know that after "a" node is "b". So we need to
-     * find children first (and inflate them).
-     */
-    const { elementNamespace, elementNamespaceFlag } = getNewElementNamespaceData(
-      domParentVNode,
-      newChild
-    );
+  const parentNode = vnode_getDomParent(parent, false);
+  const adjustedInsertBeforeNode =
+    vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null;
+  const namespaceParent =
+    domParentVNode && domParentVNode.flags & VNodeFlags.NAMESPACE_MASK ? domParentVNode : null;
+  if (namespaceParent || (parentNode && !parentIsDeleted)) {
+    // Cloning descendants overwrites the shared namespace data.
+    let elementNamespace: string;
+    let elementNamespaceFlag: VNodeFlags;
+    if (namespaceParent) {
+      ({ elementNamespace, elementNamespaceFlag } = getNewElementNamespaceData(
+        namespaceParent,
+        newChild
+      ));
+    }
     vnode_walkDirectChildren(journal, newChild, (vNode) => {
-      if (vnode_isTextVNode(vNode)) {
-        addVNodeOperation(
-          journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+      if (
+        namespaceParent &&
+        !vnode_isTextVNode(vNode) &&
+        (vNode.flags & VNodeFlags.NAMESPACE_MASK) !== elementNamespaceFlag
+      ) {
+        const newChildElement = vnode_cloneElementWithNamespace(
+          vNode,
+          namespaceParent,
+          elementNamespace,
+          elementNamespaceFlag
         );
-      } else {
-        if ((vNode.flags & VNodeFlags.NAMESPACE_MASK) !== elementNamespaceFlag) {
-          const newChildElement = vnode_cloneElementWithNamespace(
-            vNode,
-            domParentVNode!,
-            elementNamespace,
-            elementNamespaceFlag
-          );
-
-          if (newChildElement) {
-            vNode.node = newChildElement;
-          }
+        if (newChildElement) {
+          vNode.node = newChildElement;
         }
-        addVNodeOperation(
-          journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
-        );
       }
-    });
-  } else if (
-    // for projection there can be no parent node
-    parentNode &&
-    !parentIsDeleted
-  ) {
-    vnode_walkDirectChildren(journal, newChild, (vNode) => {
       addVNodeOperation(
         journal,
-        createInsertOrMoveOperation(vNode.node!, parentNode, adjustedInsertBeforeNode)
+        createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
       );
     });
   }

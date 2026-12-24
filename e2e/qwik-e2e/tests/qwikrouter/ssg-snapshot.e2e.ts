@@ -15,9 +15,9 @@ import { waitForQwikloader } from '../e2e-helpers';
 // the growth. Keep each budget above the actual size by at least 500 bytes for core and 100 bytes
 // for the preloader and qwikloader; brotli output varies between builds, so a tighter budget is flaky.
 const PRELOADER_BROTLI_BUDGET = 2200; // We currently group the vite preload helper with the preloader, adding ~500bytes brotli.
-const CORE_BROTLI_BUDGET = 35000;
+const CORE_BROTLI_BUDGET = 35900;
 // Core without the `binaryState` flag, which is what apps ship by default.
-const CORE_JSON_BROTLI_BUDGET = 32700;
+const CORE_JSON_BROTLI_BUDGET = 34000;
 const QWIKLOADER_BROTLI_BUDGET = 2200;
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));

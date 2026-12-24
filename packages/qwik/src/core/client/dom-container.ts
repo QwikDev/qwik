@@ -83,6 +83,7 @@ import {
   type ClientContainer as IClientContainer,
   type QDocument,
 } from './types';
+import type { PendingView } from './pending-view';
 import { mapArray_get, mapArray_has, mapArray_set } from './util-mapArray';
 import {
   vnode_getDomParent,
@@ -166,6 +167,7 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   public $qFuncs$: Array<(...args: unknown[]) => unknown>;
   public $instanceHash$: string;
   public $forwardRefs$: Array<number | string> | null = null;
+  public $pendingView$: PendingView | null = null;
   public vNodeLocate: (id: string | Element) => VNode = (id) => vnode_locate(this.rootVNode, id);
   public $containerDataProcessState$ = ContainerDataProcessState.NotStarted;
   public $containerStateReadyCallbacks$: Array<() => void> | undefined = undefined;
@@ -365,6 +367,7 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
     if (!__EXPERIMENTAL__.catchBoundary) {
       const errorStore = host && this.resolveContext(host, ERROR_CONTEXT);
       if (!errorStore) {
+        this.$pendingView$?.$failed$(host);
         logErrorAndThrowAsync(err);
         return;
       }
@@ -405,6 +408,7 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
       }
       current = this.getParentHost(boundaryHost);
     }
+    this.$pendingView$?.$failed$(host);
     logErrorAndThrowAsync(err);
   }
 

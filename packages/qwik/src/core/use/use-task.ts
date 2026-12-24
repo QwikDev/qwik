@@ -280,7 +280,7 @@ export class Task<T = unknown, B = T> extends BackRef {
   constructor(
     public $flags$: TaskFlags,
     public $index$: number,
-    public $el$: HostElement,
+    public $hostElement$: HostElement,
     public $qrl$: QRLInternal<T>,
     public $destroy$: (() => void) | null
   ) {
@@ -311,7 +311,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     const task = _capturesObj._![0] as Task;
     const markTaskDirty = () => {
-      if (!task.$el$) {
+      if (!task.$hostElement$) {
         // A Catch tore the host down; the task has nothing left to run against.
         return;
       }
@@ -320,7 +320,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
         return;
       }
       task.$flags$ |= TaskFlags.DIRTY;
-      markVNodeDirty(container, task.$el$, ChoreBits.TASKS);
+      markVNodeDirty(container, task.$hostElement$, ChoreBits.TASKS);
     };
     if (task.$qrl$.resolved) {
       return markTaskDirty();

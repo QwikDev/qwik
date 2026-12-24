@@ -1,3 +1,4 @@
+import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { qTest } from '../../shared/utils/qdev';
 import { assertTrue } from '../../shared/error/assert';
@@ -5,12 +6,7 @@ import { tryGetInvokeContext } from '../../use/use-core';
 import { isObject, isSerializableObject } from '../../shared/utils/types';
 import type { Container } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
-import {
-  ensureContainsBackRef,
-  ensureContainsSubscription,
-  getEffectSerializationContainer,
-  scheduleEffects,
-} from '../utils';
+import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
 import {
   STORE_ALL_PROPS,
   STORE_HANDLER,
@@ -111,7 +107,21 @@ export const getOrCreateStore = <T extends object>(
   return obj;
 };
 
+export function mergeStore(store: StoreTarget, copy: StoreTarget) {
+  const values = getStoreTarget(copy)!;
+  Object.assign(store, values);
+  const copied = getStoreHandler(copy)!.$effects$;
+  if (copied) {
+    const target = getStoreTarget(store)!;
+    const effects = (getStoreHandler(store)!.$effects$ ||= new Map());
+    for (const [key, from] of copied) {
+      effects.set(key, moveEffects(values, target, from, effects.get(key))!);
+    }
+  }
+}
+
 export class StoreHandler implements ProxyHandler<StoreTarget> {
+  declare $pendingView$?: PendingView;
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
 
   constructor(
@@ -128,7 +138,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
   }
 
-  get(target: StoreTarget, prop: string | symbol) {
+  get(target: StoreTarget, prop: string | symbol, receiver: StoreTarget) {
     // TODO(perf): handle better `slice` calls
     if (typeof prop === 'symbol') {
       if (prop === STORE_TARGET) {
@@ -138,6 +148,10 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
         return this;
       }
       return target[prop];
+    }
+    const copy = this.$pendingView$?.$readCopy$(receiver, prop);
+    if (copy) {
+      return copy[prop];
     }
     const ctx = tryGetInvokeContext();
     const value = target[prop];
@@ -260,19 +274,12 @@ export function addStoreEffect(
   renderContainer?: Container
 ) {
   const effectsMap = (store.$effects$ ||= new Map());
-  let effects = effectsMap.get(prop);
-  if (!effects) {
-    effects = new Set();
-    effectsMap.set(prop, effects);
+  const effects = effectsMap.get(prop);
+  if (effects) {
+    addEffect(target, effectSubscription, effects);
+  } else {
+    effectsMap.set(prop, addEffect(target, effectSubscription));
   }
-  // Let's make sure that we have a reference to this effect.
-  // Adding reference is essentially adding a subscription, so if the signal
-  // changes we know who to notify.
-  ensureContainsSubscription(effects, effectSubscription);
-  // But when effect is scheduled in needs to be able to know which signals
-  // to unsubscribe from. So we need to store the reference from the effect back
-  // to this signal.
-  ensureContainsBackRef(effectSubscription, target);
   if (qTest ? isServerPlatform() : isServer) {
     getEffectSerializationContainer(renderContainer, store.$container$)?.$recordEffect$?.(
       target,

@@ -910,7 +910,7 @@ export class Serializer {
       }
       this.output(TypeIds.JSXNode, out);
     } else if (value instanceof Task) {
-      const out: unknown[] = [value.$qrl$, value.$flags$, value.$index$, value.$el$];
+      const out: unknown[] = [value.$qrl$, value.$flags$, value.$index$, value.$hostElement$];
       while (out[out.length - 1] === undefined) {
         out.pop();
       }

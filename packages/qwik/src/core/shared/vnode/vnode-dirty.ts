@@ -3,18 +3,13 @@ import { qTest } from '../utils/qdev';
 import { type VNodeJournal } from '../../client/vnode-utils';
 import type { ISsrNode, SSRContainer } from '../../ssr/ssr-types';
 import { addCursor, findCursor, isCursor } from '../cursor/cursor';
-import { getCursorData, type CursorData } from '../cursor/cursor-props';
+import { getCursorData } from '../cursor/cursor-props';
 import { _executeSsrChores } from '../cursor/ssr-chore-execution';
 import { isServerPlatform } from '../platform/platform';
 import type { Container } from '../types';
 import { throwErrorAndStop } from '../utils/log';
 import { isPromise } from '../utils/promises';
 import type { ValueOrPromise } from '../utils/types';
-import {
-  getNearestCursorBoundary,
-  getOwnCursorBoundary,
-  setNearestCursorBoundary,
-} from '../../use/use-cursor-boundary';
 import { ChoreBits } from './enums/chore-bits.enum';
 import type { VNodeOperation } from './types/dom-vnode-operation';
 import type { VNode } from './vnode';
@@ -35,88 +30,33 @@ function propagatePath(target: VNode): void {
   }
 }
 
-/**
- * Propagates dirty bits from vNode up to the specified cursorRoot. Used during diff when we know
- * the cursor root to merge with. Also updates cursor position if we pass through any cursors.
- */
-export function propagateToCursorRoot(vNode: VNode, cursorRoot: VNode): void {
+/** Attach to the supplied cursor or find the nearest blocking one. */
+export function propagateToCursorRoot(vNode: VNode, cursorRoot?: VNode): boolean {
   reusablePath.push(vNode);
-  let cursorBoundary = getOwnCursorBoundary(vNode);
-  let current: VNode | null = vNode.slotParent || vNode.parent;
-
+  let current = vNode.slotParent || vNode.parent;
   while (current) {
-    const isDirty = current.dirty & ChoreBits.DIRTY_MASK;
     const currentIsCursor = isCursor(current);
-    if (__EXPERIMENTAL__.pendingBoundary) {
-      cursorBoundary ||=
-        getOwnCursorBoundary(current) || (isDirty ? getNearestCursorBoundary(current) : null);
-    }
-
-    // Stop when we reach the cursor root or a dirty ancestor
-    if (current === cursorRoot || isDirty) {
-      // Known cursor root / dirty ancestor case: cache the boundary discovered while walking
-      // before attaching this dirty vnode to the existing scheduled subtree.
-      setNearestCursorBoundary(vNode, cursorBoundary);
-      propagatePath(current);
-      // Update cursor position if current is a cursor
-      if (currentIsCursor) {
-        const cursorData: CursorData = getCursorData(current)!;
-        if (cursorData.position !== current) {
-          cursorData.position = vNode;
-        }
-      }
-      reusablePath.length = 0;
-      return;
-    }
-
-    // Update cursor position if we pass through a cursor on the way up
-    if (currentIsCursor) {
-      const cursorData: CursorData = getCursorData(current)!;
+    if (cursorRoot && currentIsCursor) {
+      const cursorData = getCursorData(current)!;
       if (cursorData.position !== current) {
         cursorData.position = vNode;
       }
     }
-
-    reusablePath.push(current);
-    current = current.slotParent || current.parent;
-  }
-  reusablePath.length = 0;
-  throwErrorAndStop('Cursor root not found in current path!');
-}
-
-/**
- * Finds a blocking cursor or dirty ancestor and propagates dirty bits to it. Returns true if found
- * and attached, false if a new cursor should be created.
- */
-function findAndPropagateToBlockingCursor(vNode: VNode): boolean {
-  reusablePath.push(vNode);
-  let cursorBoundary = getOwnCursorBoundary(vNode);
-  let current: VNode | null = vNode.slotParent || vNode.parent;
-
-  while (current) {
-    const currentIsCursor = isCursor(current);
-    if (__EXPERIMENTAL__.pendingBoundary) {
-      cursorBoundary ||=
-        getOwnCursorBoundary(current) ||
-        (currentIsCursor ? getNearestCursorBoundary(current) : null);
-    }
-
-    if (currentIsCursor) {
-      // Existing cursor case: attach this dirty vnode to the blocking cursor found above it and
-      // remember that cursor's nearest boundary for async/pending bookkeeping.
-      setNearestCursorBoundary(vNode, cursorBoundary);
+    const reached = cursorRoot
+      ? current === cursorRoot || current.dirty & ChoreBits.DIRTY_MASK
+      : currentIsCursor;
+    if (reached) {
       propagatePath(current);
       reusablePath.length = 0;
       return true;
     }
-
     reusablePath.push(current);
     current = current.slotParent || current.parent;
   }
-  // New cursor case: no blocking cursor was found above this vnode, so cache the nearest boundary
-  // before the caller creates a cursor rooted at this vnode.
-  setNearestCursorBoundary(vNode, cursorBoundary);
   reusablePath.length = 0;
+  if (cursorRoot) {
+    throwErrorAndStop('Cursor root not found in current path!');
+  }
   return false;
 }
 
@@ -164,12 +104,6 @@ export function markVNodeDirty(
 
   // We must attach to a cursor subtree if it exists
   if (parent && parent.dirty & ChoreBits.DIRTY_MASK) {
-    // Dirty parent case: this vnode joins an already scheduled subtree, so inherit the parent's
-    // nearest boundary unless this vnode owns a boundary itself.
-    setNearestCursorBoundary(
-      vNode,
-      getOwnCursorBoundary(vNode) || getNearestCursorBoundary(parent)
-    );
     if (isRealDirty) {
       parent.dirty |= ChoreBits.CHILDREN;
     }
@@ -198,17 +132,8 @@ export function markVNodeDirty(
         }
       }
     }
-  } else if (!isCursor(vNode)) {
-    // Check if there's an existing cursor that is blocking (executing a render-blocking task)
-    // If so, merge with it instead of creating a new cursor (single-pass find + propagate)
-    if (!findAndPropagateToBlockingCursor(vNode)) {
-      // No blocking cursor found, create a new one
-      addCursor(container, vNode, 0);
-    }
-  } else {
-    // Existing cursor-root case: the vnode is already the scheduled cursor, so only its own
-    // boundary can be authoritative here.
-    setNearestCursorBoundary(vNode, getOwnCursorBoundary(vNode));
+  } else if (!isCursor(vNode) && !propagateToCursorRoot(vNode)) {
+    addCursor(container, vNode, 0);
   }
 }
 

@@ -15,6 +15,7 @@ import {
   _getContextContainer,
   _injectAsyncSignalValue,
   _invoke,
+  _preloadReaders,
   _resolveContextWithoutSequentialScope,
   _verifySerializable,
   SerializerSymbol,
@@ -128,9 +129,11 @@ type LoaderNavigation = Pick<Navigation, 'prepared' | 'phase'> & {
 export type RouteLoaderCtx = {
   loaderPaths: Record<string, string | undefined>;
   /** Resolves after navigation prepares loader requests, before their results. */
-  goto?: NoSerialize<(path: string, options: { replaceState: boolean }) => Promise<void>>;
+  prepareNavigation?: NoSerialize<
+    (path: string, options: { replaceState: boolean }) => Promise<void>
+  >;
   /** Router callback that re-resolves the document head after a loader gets a new value. */
-  onValue?: RouteNavigate;
+  goto?: RouteNavigate;
   /** Client manifest hash for q-loader fetch URLs. */
   manifestHash?: string;
 };
@@ -161,7 +164,10 @@ export type LoaderPage = {
 };
 
 export type LoaderRouter = {
+  /** The visible page. */
   current: LoaderPage;
+  /** Renders until it can replace the visible page. */
+  next?: { page: LoaderPage; closed: Promise<void> };
   loaderSignals: RouteLoaderState;
   pending?: LoaderNavigation;
 };
@@ -174,9 +180,23 @@ export function resumeLoaderPage(ctx: ClientRouteLoaderCtx, url: URL): LoaderPag
   }))!;
 }
 
-function pendingLoaderNavigation(ctx: ClientRouteLoaderCtx) {
-  const pending = ctx.router?.pending;
-  return pendingTarget(pending) && pending;
+/** The next page while it renders without this request, so a cancel returns to the request. */
+function nextPageWithout(ctx: ClientRouteLoaderCtx, id: string, request: Promise<LoaderResponse>) {
+  const next = ctx.router?.next;
+  return next && next.page.loaders.get(id) !== request ? next : undefined;
+}
+
+function pendingLoaderNavigation(
+  ctx: ClientRouteLoaderCtx,
+  id: string,
+  request: Promise<LoaderResponse>
+) {
+  const nav = ctx.router?.pending;
+  if (!nav) {
+    return;
+  }
+  const wait = pendingTarget(nav) ? nav.prepared : nextPageWithout(ctx, id, request)?.closed;
+  return wait && { nav, wait };
 }
 
 function assertCurrentLoaderRequest(
@@ -186,7 +206,8 @@ function assertCurrentLoaderRequest(
   abortSignal: AbortSignal
 ) {
   abortSignal.throwIfAborted();
-  if ((ctx.router?.current ?? ctx.resumed)?.loaders.get(id) !== request) {
+  const { current = ctx.resumed, next } = ctx.router ?? {};
+  if (current?.loaders.get(id) !== request && next?.page.loaders.get(id) !== request) {
     throw new DOMException(isDev ? 'Route loader navigation was superseded' : '', 'AbortError');
   }
 }
@@ -407,10 +428,10 @@ const createRouteLoaderSignal = (
     : loader.__blockSSR;
   const searchFilter = loader.__search;
   const loaderHash = loader.__qrl.getHash();
-  // Raw text of the last successful fetch, to skip deserialization and keep object
-  // identity (no rerenders) when a refetch returns unchanged data.
+  // Raw text and value of the last successful fetch, to keep object identity (no rerenders)
+  // when a refetch returns unchanged data.
   // `e`: eTag of the SSR value, so the first client fetch can match it.
-  const lastFetch: { raw?: string; e?: string } = {};
+  const lastFetch: { raw?: string; value?: unknown; e?: string } = {};
   const self = {} as { signal: ComputedSignal<unknown> };
   self.signal = createComputed$(
     async (ctx) => {
@@ -429,13 +450,16 @@ const createRouteLoaderSignal = (
       const blockSSR = capture as boolean;
       const current = self.signal;
       const router = routeLoaderCtx.router;
+      const update = info as { request?: Promise<LoaderResponse>; page?: LoaderPage } | undefined;
       const owner =
-        router?.current ?? untrack(() => resumeLoaderPage(routeLoaderCtx, new URL(location.href)));
+        update?.page ??
+        // A loader that the visible page does not have belongs to the next one.
+        (router?.next && !router.current.loaderPaths[id] ? router.next.page : router?.current) ??
+        untrack(() => resumeLoaderPage(routeLoaderCtx, new URL(location.href)));
       owner.loaderPaths[id] =
         owner.loaderPaths[loaderHash] || owner.loaderPaths[id] || owner.url.pathname;
-      const prepared = (info as { request?: Promise<LoaderResponse> } | undefined)?.request;
       const request =
-        prepared ??
+        update?.request ??
         fetchLoaderRequest(id, owner, routeLoaderCtx, searchFilter, abortSignal, info === true);
       owner.loaders.set(id, request);
       const response: LoaderResponse & LoaderFetchResult = await wrapWithAbort(
@@ -443,10 +467,14 @@ const createRouteLoaderSignal = (
         abortSignal
       );
       assertCurrentLoaderRequest(routeLoaderCtx, id, request, abortSignal);
-      if (response.raw !== undefined && response.raw === lastFetch.raw && previous !== undefined) {
-        return previous;
+      if (response.raw !== undefined && response.raw === lastFetch.raw) {
+        return lastFetch.value;
       }
-      let pending = response.r || response.e ? pendingLoaderNavigation(routeLoaderCtx) : undefined;
+      // The next page is the pending navigation, so it has nothing to wait for.
+      let pending =
+        (response.r || response.e) && (!router || owner === router.current)
+          ? pendingLoaderNavigation(routeLoaderCtx, id, request)
+          : undefined;
       if (pending && blockSSR) {
         // A redirect belongs only to the navigation that retained it.
         const forget = () => {
@@ -454,7 +482,7 @@ const createRouteLoaderSignal = (
             owner.loaders.delete(id);
           }
         };
-        const target = pending.target.controller.signal;
+        const target = pending.nav.target.controller.signal;
         if (target.aborted) {
           forget();
         } else {
@@ -464,28 +492,34 @@ const createRouteLoaderSignal = (
       }
       if (response.r) {
         while (pending) {
-          const navigationSignal = pending.target.controller.signal;
+          const navigationSignal = pending.nav.target.controller.signal;
           try {
-            const preparation = wrapWithAbort(pending.prepared, navigationSignal);
-            await wrapWithAbort(preparation, abortSignal);
+            await wrapWithAbort(wrapWithAbort(pending.wait, navigationSignal), abortSignal);
           } catch (error) {
             if (!navigationSignal.aborted) {
               throw error;
             }
           }
           assertCurrentLoaderRequest(routeLoaderCtx, id, request, abortSignal);
-          if (pending.phase === 'redirecting') {
+          if (pending.nav.phase === 'redirecting') {
             return valueAfterRedirect(current);
           }
-          pending = pendingLoaderNavigation(routeLoaderCtx);
+          pending = pendingLoaderNavigation(routeLoaderCtx, id, request);
         }
         const redirectUrl = toSafeRedirectUrl(response.r, owner.url);
-        const goto = routeLoaderCtx.goto;
-        if (!goto) {
+        const { prepareNavigation } = routeLoaderCtx;
+        if (!prepareNavigation) {
           location.href = redirectUrl.href;
           return new Promise<void>(() => {});
         }
-        await wrapWithAbort(goto(redirectUrl.href, { replaceState: true }), abortSignal);
+        await wrapWithAbort(
+          prepareNavigation(redirectUrl.href, { replaceState: true }),
+          abortSignal
+        );
+        await wrapWithAbort(
+          Promise.resolve(nextPageWithout(routeLoaderCtx, id, request)?.closed),
+          abortSignal
+        );
         assertCurrentLoaderRequest(routeLoaderCtx, id, request, abortSignal);
         return valueAfterRedirect(current);
       }
@@ -494,6 +528,7 @@ const createRouteLoaderSignal = (
         throw response.e;
       }
       lastFetch.raw = response.raw;
+      lastFetch.value = response.d;
       // Same eTag as during SSR: subscribers already rendered this data.
       if (
         previous === undefined &&
@@ -503,11 +538,11 @@ const createRouteLoaderSignal = (
         current.untrackedValue = response.d;
       }
       lastFetch.e = undefined;
-      const onValue = routeLoaderCtx.onValue;
-      if (onValue) {
+      const { goto } = routeLoaderCtx;
+      if (goto) {
         Promise.resolve()
           .then(() => current.promise())
-          .then(() => onValue(REFRESH_HEAD as unknown as string));
+          .then(() => goto(REFRESH_HEAD as unknown as string));
       }
       return response.d;
     },
@@ -751,29 +786,35 @@ export function prepareRouteLoaders(
   prefetches?: LoaderPrefetches
 ) {
   const { current, loaderSignals } = router;
+  // Either one can be visible when this page is ready.
+  const next = router.next?.page;
   const loaders = getModuleRouteLoaders(mods);
   const page: LoaderPage = { url: pageUrl, loaders: new Map(), loaderPaths: { ...paths } };
+  const { url: from } = next ?? current;
   const reload =
-    current.url.origin === pageUrl.origin &&
-    current.url.pathname === pageUrl.pathname &&
-    current.url.search === pageUrl.search;
+    from.origin === pageUrl.origin &&
+    from.pathname === pageUrl.pathname &&
+    from.search === pageUrl.search;
   const blocking: [id: string, source: LoaderPage][] = [];
   for (const loader of loaders) {
     const id = loader.__id;
     const hash = loader.__qrl.getHash();
     const path = (page.loaderPaths[id] = paths?.[id] || paths?.[hash] || pageUrl.pathname);
-    const shared = loaderSignals.has(id);
-    const keep =
-      shared &&
-      (current.loaderPaths[hash] ||
-        current.loaderPaths[id] ||
-        (current === ctx.resumed && current.url.pathname)) === path &&
+    const shared = loaderSignals.get(id);
+    const isLoadedFor = (source: LoaderPage) =>
+      (source.loaderPaths[hash] ||
+        source.loaderPaths[id] ||
+        (source === ctx.resumed && source.url.pathname)) === path &&
       (reload
         ? loader.__cacheControl === 'immutable'
-        : !forceReload && hasSameListedSearch(current.url, pageUrl, loader.__search));
+        : !forceReload && hasSameListedSearch(source.url, pageUrl, loader.__search));
+    const keep = shared && isLoadedFor(current) && (!next || isLoadedFor(next));
     const prefetch = prefetches?.get(loader);
     let request = current.loaders.get(id);
     if (!keep) {
+      if (shared && signal) {
+        _preloadReaders(shared);
+      }
       const load =
         signal &&
         (() => fetchLoaderRequest(id, page, ctx, loader.__search, signal, false, prefetch));
@@ -839,28 +880,30 @@ export function prepareRouteLoaders(
   };
 }
 
+/** The visible page keeps its values until the view shows. */
 export function commitPageLoaders(
   router: LoaderRouter,
   ctx: ClientRouteLoaderCtx,
-  page: LoaderPage
+  page: LoaderPage,
+  view: { split(signal: ComputedSignal<unknown>): ComputedSignal<unknown> }
 ) {
   const { loaderSignals } = router;
   for (const [id, { loader }] of page.loaderUpdates ?? []) {
     const current = loaderSignals.get(id);
-    const signal = current ?? ensureRouteLoaderSignal(loader, loaderSignals, ctx);
-    const request = page.loaders.get(id);
-    if (current || request) {
-      current?.abort();
-      signal.invalidate({ request });
-    }
+    const signal = current
+      ? view.split(current)
+      : ensureRouteLoaderSignal(loader, loaderSignals, ctx);
+    signal.invalidate({ request: page.loaders.get(id), page });
   }
-  ctx.resumed = undefined;
   page.loaderUpdates = undefined;
 }
 
-/** The outgoing view can still read its signals until removed. */
+/** Drops the loaders of the page that was replaced or cancelled. */
 export function finalizePageLoaders(router: LoaderRouter, ctx: ClientRouteLoaderCtx) {
   const { current, loaderSignals } = router;
+  if (ctx.resumed !== current) {
+    ctx.resumed = undefined;
+  }
   for (const [id, signal] of loaderSignals) {
     if (!current.loaderPaths[id]) {
       (signal as _AsyncSignalImpl<unknown>).$dispose();

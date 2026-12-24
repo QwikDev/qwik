@@ -29,6 +29,7 @@ import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core
 import { describe, expect, it } from 'vitest';
 import type { ComputedSignal, ReadonlySignal } from '../reactive-primitives/signal.public';
 import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
 import { EffectProperty, NEEDS_COMPUTATION } from '../reactive-primitives/types';
 import { delay } from '../shared/utils/promises';
@@ -1605,4 +1606,108 @@ describe.each([
       expect(submit().disabled).toBe(false);
     }
   );
+});
+
+it('unsubscribes a component that retried after reading a pending value', async () => {
+  const count = createSignal(1);
+  const Child = component$(() => {
+    const data = useComputed$(async () => 7);
+    const value = data.value + count.value;
+    return <p id="result">{value}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document } = await domRender(<Parent />);
+  expect(document.getElementById('result')?.textContent).toBe('8');
+  expect((count as SignalImpl<number>).$effects$?.size).toBe(1);
+  await trigger(document.body, '#remove', 'click');
+  expect(document.getElementById('result')).toBeNull();
+  expect((count as SignalImpl<number>).$effects$?.size).toBe(0);
+});
+
+it('does not run a component again when it was removed while waiting for a value', async () => {
+  const id = createSignal(1);
+  const test = ((globalThis as any).removedWhileWaiting = { runs: 0, release: () => {} });
+  const Child = component$(() => {
+    const data = useComputed$(async () => {
+      await new Promise<void>((resolve) => {
+        (globalThis as any).removedWhileWaiting.release = resolve;
+      });
+      return 7;
+    });
+    (globalThis as any).removedWhileWaiting.runs++;
+    const value = id.value > 1 ? data.value : 0;
+    return <p id="result">{value}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  id.value = 2;
+  await delay(10);
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await delay(10);
+  expect(document.getElementById('result')).toBeNull();
+  const { runs } = test;
+
+  test.release();
+  await delay(10);
+  await waitForDrain(container);
+  expect(test.runs).toBe(runs);
+  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
+  delete (globalThis as any).removedWhileWaiting;
+});
+
+it('leaves no subscriber behind when an expression goes away while it waits for a value', async () => {
+  const id = createSignal(1);
+  const wait = ((globalThis as any).expressionWait = { release: () => {} });
+  const Child = component$(() => {
+    const data = useComputed$(async () => {
+      await new Promise<void>((resolve) => {
+        (globalThis as any).expressionWait.release = resolve;
+      });
+      return 7;
+    });
+    return <p id="result">{id.value > 1 ? data.value : 0}</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  id.value = 2;
+  await delay(10);
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await delay(10);
+  expect(document.getElementById('result')).toBeNull();
+
+  wait.release();
+  await delay(10);
+  await waitForDrain(container);
+  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
+  delete (globalThis as any).expressionWait;
 });

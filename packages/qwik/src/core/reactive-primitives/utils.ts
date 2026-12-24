@@ -50,17 +50,33 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
-export const ensureContainsSubscription = (
-  array: Set<EffectSubscription>,
-  effectSubscription: EffectSubscription
-) => {
-  array.add(effectSubscription);
-};
+type Effects = Set<EffectSubscription> | undefined;
 
-/** Ensure the item is in back refs set */
-export const ensureContainsBackRef = (array: EffectSubscription, value: any) => {
-  (array.backRef ||= new Set()).add(value);
-};
+/** Keep both sides of a subscription in sync. */
+export function addEffect(
+  source: EffectBackRef,
+  effect: EffectSubscription,
+  effects = new Set<EffectSubscription>()
+) {
+  effects.add(effect);
+  (effect.backRef ||= new Set()).add(source);
+  return effects;
+}
+
+export function moveEffects(
+  copy: EffectBackRef,
+  target: EffectBackRef,
+  from: Effects,
+  to: Effects
+) {
+  if (from) {
+    for (const effect of from) {
+      effect.backRef!.delete(copy);
+      to = addEffect(target, effect, to);
+    }
+  }
+  return to;
+}
 
 export const getEffectSerializationContainer = (
   renderContainer: Container | undefined,
@@ -137,7 +153,7 @@ const dispatchEffect = (
   if (isTask(consumer)) {
     consumer.$flags$ |= TaskFlags.DIRTY;
     consumer.$interruptRun$?.();
-    markVNodeDirty(container, consumer.$el$, ChoreBits.TASKS);
+    markVNodeDirty(container, consumer.$hostElement$, ChoreBits.TASKS);
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
   } else if (property === EffectProperty.VNODE) {

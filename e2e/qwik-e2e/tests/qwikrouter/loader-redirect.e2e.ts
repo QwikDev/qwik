@@ -121,6 +121,38 @@ test.describe('route loader redirects', () => {
     expect(redirected).toBe(false);
   });
 
+  const redirectWhileHomeRenders = async (page: Page) => {
+    const { check, redirect } = await clickWhileListLoads(page, 'Home');
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__holdRender = () => new Promise<void>((resolve) => (w.__release = resolve));
+    });
+    await check.continue();
+    await expect.poll(() => page.evaluate(() => !!(window as any).__release)).toBe(true);
+    await redirect();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+    // The list is still visible: Home did not show and the redirect did not start.
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#loader-redirect-loading')).toBeVisible();
+  };
+
+  test('ignores a late list redirect while Home renders', async ({ page }) => {
+    await redirectWhileHomeRenders(page);
+    await page.evaluate(() => (window as any).__release());
+    await expect(page.locator('#loader-redirect-home')).toBeVisible();
+    await expect(page.locator('#loader-redirect-list')).toHaveCount(0);
+    await expect(page).toHaveURL(base);
+  });
+
+  test('follows the late list redirect when Back cancels the render of Home', async ({ page }) => {
+    await redirectWhileHomeRenders(page);
+    await page.goBack();
+    await expect(page.locator('#loader-redirect-value')).toHaveText('3 items, sorted by new');
+    await expect(page).toHaveURL(/list\/\?sort=new$/);
+  });
+
   for (const target of ['Home', 'redirected Home']) {
     test(`follows the late list redirect when the ${target} check fails`, async ({ page }) => {
       const { check, redirect } = await clickWhileListLoads(page, 'Home');

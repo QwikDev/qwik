@@ -1,17 +1,13 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
+import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { assertTrue } from '../../shared/error/assert';
 import { qError, QError } from '../../shared/error/error';
-import type { Container } from '../../shared/types';
+import type { Container, HostElement } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
 import { tryGetInvokeContext } from '../../use/use-core';
-import {
-  ensureContainsBackRef,
-  ensureContainsSubscription,
-  getEffectSerializationContainer,
-  scheduleEffects,
-} from '../utils';
+import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
 import type { Signal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
@@ -24,6 +20,8 @@ const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToStr
 
 /** @internal */
 export class SignalImpl<T = any> implements Signal<T> {
+  declare $pendingView$?: PendingView;
+  declare $hostElement$?: HostElement;
   $untrackedValue$: T;
 
   /** Store a list of effects which are dependent on this signal. */
@@ -49,9 +47,22 @@ export class SignalImpl<T = any> implements Signal<T> {
     scheduleEffects(this.$container$, this, this.$effects$);
   }
 
-  // We need this to be getter/setter so subclasses can override them
-  get untrackedValue() {
+  /** Publish to existing readers before attaching the new ones. */
+  $merge$(copy: SignalImpl<T>, _inPlace?: boolean) {
+    this.value = copy.$untrackedValue$;
+    this.$effects$ = moveEffects(copy, this, copy.$effects$, this.$effects$);
+  }
+
+  protected $readTarget$(): this {
+    return this.$pendingView$?.$readCopy$(this) ?? this;
+  }
+
+  protected $readValue$(): T {
     return this.$untrackedValue$;
+  }
+
+  get untrackedValue() {
+    return this.$readTarget$().$readValue$();
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
@@ -59,8 +70,9 @@ export class SignalImpl<T = any> implements Signal<T> {
 
   get value() {
     // Important: first read, then subscribe. Otherwise, initial compute invalidation will cause the reading subscriber to be marked invalid.
-    const val = this.untrackedValue;
-    this.$subscribe$();
+    const signal = this.$readTarget$();
+    const val = signal.$readValue$();
+    signal.$subscribe$();
     return val;
   }
 
@@ -83,17 +95,7 @@ export class SignalImpl<T = any> implements Signal<T> {
     }
     const effectSubscriber = ctx.$effectSubscriber$;
     if (effectSubscriber) {
-      // Let's make sure that we have a reference to this effect.
-      // Adding reference is essentially adding a subscription, so if the signal
-      // changes we know who to notify.
-      const effects = (this.$effects$ ||= new Set());
-
-      ensureContainsSubscription(effects, effectSubscriber);
-      // But when effect is scheduled in needs to be able to know which signals
-      // to unsubscribe from. So we need to store the reference from the effect back
-      // to this signal.
-      ensureContainsBackRef(effectSubscriber, this);
-
+      addEffect(this, effectSubscriber, (this.$effects$ ||= new Set()));
       if (qTest ? isServerPlatform() : isServer) {
         getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
           this,

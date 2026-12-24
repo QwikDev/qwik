@@ -35,6 +35,7 @@ export function executeFlushPhase(cursor: Cursor, container: Container): void {
     // Keep the array: a chore waiting on a promise still writes to it.
     journal.length = 0;
   }
+  (container as ClientContainer).$pendingView$?.$flushed$(cursor);
   const loaderEvents = getPendingQwikLoaderEvents(cursorData);
   if (loaderEvents) {
     for (let i = 0; i < loaderEvents.length; i++) {
@@ -210,7 +211,7 @@ function executeAfterFlush(container: Container, cursorData: CursorData): void {
     if (!(task.$flags$ & TaskFlags.DIRTY)) {
       continue;
     }
-    runTask(task, container, task.$el$);
+    runTask(task, container, task.$hostElement$);
   }
   cursorData.afterFlushTasks = null;
 }

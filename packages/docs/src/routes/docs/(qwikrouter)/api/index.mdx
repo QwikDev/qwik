@@ -257,6 +257,8 @@ const url = new URL(serverDataUrl || 'https://unknown');
 
 <Note>`useLocation` is a read-only API, you should never attempt to mutate the values of the `loc` object returned. Instead look into the `useNavigate()` API.</Note>
 
+The page you see stays interactive while the next page renders. In its event handlers, read the location and `routeLoader$` data before the first `await`: after an `await`, they can already belong to the next page.
+
 ## `useNavigate()`
 
 The `useNavigate()` hook returns a function that programmatically navigates to the next page without requiring a user click or causing a full-page reload. This function can be called with a string argument to "push" a new path, or without arguments to cause an SPA refresh of the page. This is the API used by the `<Link>` component internally to support SPA navigation.

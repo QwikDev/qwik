@@ -5,12 +5,7 @@ import { tryGetInvokeContext } from '../../use/use-core';
 import { isObject, isSerializableObject } from '../../shared/utils/types';
 import type { Container } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
-import {
-  ensureContainsBackRef,
-  ensureContainsSubscription,
-  getEffectSerializationContainer,
-  scheduleEffects,
-} from '../utils';
+import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
 import {
   STORE_ALL_PROPS,
   STORE_HANDLER,
@@ -260,19 +255,12 @@ export function addStoreEffect(
   renderContainer?: Container
 ) {
   const effectsMap = (store.$effects$ ||= new Map());
-  let effects = effectsMap.get(prop);
-  if (!effects) {
-    effects = new Set();
-    effectsMap.set(prop, effects);
+  const effects = effectsMap.get(prop);
+  if (effects) {
+    addEffect(target, effectSubscription, effects);
+  } else {
+    effectsMap.set(prop, addEffect(target, effectSubscription));
   }
-  // Let's make sure that we have a reference to this effect.
-  // Adding reference is essentially adding a subscription, so if the signal
-  // changes we know who to notify.
-  ensureContainsSubscription(effects, effectSubscription);
-  // But when effect is scheduled in needs to be able to know which signals
-  // to unsubscribe from. So we need to store the reference from the effect back
-  // to this signal.
-  ensureContainsBackRef(effectSubscription, target);
   if (qTest ? isServerPlatform() : isServer) {
     getEffectSerializationContainer(renderContainer, store.$container$)?.$recordEffect$?.(
       target,

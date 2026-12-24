@@ -33,8 +33,7 @@ import {
   type ComputedOptions,
 } from '../types';
 import {
-  ensureContainsBackRef,
-  ensureContainsSubscription,
+  addEffect,
   getEffectSerializationContainer,
   invalidateDerived,
   pullSourcesIfCheck,
@@ -339,28 +338,39 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    */
   get pending(): boolean {
     const val = this.untrackedPending;
-    const ctx = tryGetInvokeContext();
-    if (ctx && (this.$container$ ||= ctx.$container$ || null)) {
-      isDev &&
-        assertTrue(
-          !ctx.$container$ || isSameContainer(ctx.$container$, this.$container$),
-          'Do not use signals across containers'
-        );
-      const effectSubscriber = ctx.$effectSubscriber$;
-      if (effectSubscriber) {
-        ensureContainsSubscription((this.$loadingEffects$ ||= new Set()), effectSubscriber);
-        ensureContainsBackRef(effectSubscriber, this);
-        if (qTest ? isServerPlatform() : isServer) {
-          getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
-            this,
-            effectSubscriber,
-            null,
-            SubscriptionPatchChannel.Pending
-          );
-        }
-      }
-    }
+    this.$subscribeState$(SubscriptionPatchChannel.Pending);
     return val;
+  }
+
+  private $subscribeState$(channel: SubscriptionPatchChannel) {
+    const ctx = tryGetInvokeContext();
+    if (!ctx || !(this.$container$ ||= ctx.$container$ || null)) {
+      return;
+    }
+    isDev &&
+      assertTrue(
+        !ctx.$container$ || isSameContainer(ctx.$container$, this.$container$),
+        'Do not use signals across containers'
+      );
+    const effect = ctx.$effectSubscriber$;
+    if (!effect) {
+      return;
+    }
+    const effects =
+      channel === SubscriptionPatchChannel.Pending
+        ? (this.$loadingEffects$ ||= new Set())
+        : (this.$errorEffects$ ||= new Set());
+    if (!effects.has(effect)) {
+      addEffect(this, effect, effects);
+    }
+    if (qTest ? isServerPlatform() : isServer) {
+      getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
+        this,
+        effect,
+        null,
+        channel
+      );
+    }
   }
 
   set untrackedPending(value: boolean) {
@@ -407,27 +417,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    */
   get error(): Error | undefined {
     const val = this.untrackedError;
-    const ctx = tryGetInvokeContext();
-    if (ctx && (this.$container$ ||= ctx.$container$ || null)) {
-      isDev &&
-        assertTrue(
-          !ctx.$container$ || isSameContainer(ctx.$container$, this.$container$),
-          'Do not use signals across containers'
-        );
-      const effectSubscriber = ctx.$effectSubscriber$;
-      if (effectSubscriber) {
-        ensureContainsSubscription((this.$errorEffects$ ||= new Set()), effectSubscriber);
-        ensureContainsBackRef(effectSubscriber, this);
-        if (qTest ? isServerPlatform() : isServer) {
-          getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
-            this,
-            effectSubscriber,
-            null,
-            SubscriptionPatchChannel.Error
-          );
-        }
-      }
-    }
+    this.$subscribeState$(SubscriptionPatchChannel.Error);
     return val;
   }
 

@@ -541,9 +541,12 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     if (this.$flags$ & ComputedSignalFlags.CHECK) {
       pullSourcesIfCheck(this);
     }
-    if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
-      return;
+    if (this.$flags$ & ComputedSignalFlags.INVALID) {
+      this.$compute$();
     }
+  }
+
+  private $compute$(): void {
     if (this.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
       return this.$computeAsync$();
     }

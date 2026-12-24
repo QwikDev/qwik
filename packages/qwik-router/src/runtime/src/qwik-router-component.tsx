@@ -1276,14 +1276,16 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       window._qRouterInitNavigate = startNavigation;
       patchHistory(() => currentScrollState(getScroller()));
     }
-    if (!routeLoaderCtx.goto) {
+    if (!routeLoaderCtx.prepareNavigation) {
       routeLoaderCtx.router = noSerialize(router);
-      routeLoaderCtx.goto = noSerialize((path, opt) => prepareNavigation(path, opt).prepared);
+      routeLoaderCtx.prepareNavigation = noSerialize(
+        (path, opt) => prepareNavigation(path, opt).prepared
+      );
     }
     return startNavigation(path, opt);
   });
 
-  routeLoaderCtx.onValue = goto;
+  routeLoaderCtx.goto = goto;
 
   useContextProvider(ContentContext, content);
   useContextProvider(ContentInternalContext, contentInternal);

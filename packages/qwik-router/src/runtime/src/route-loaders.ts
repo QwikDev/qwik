@@ -129,9 +129,11 @@ type LoaderNavigation = Pick<Navigation, 'prepared' | 'phase'> & {
 export type RouteLoaderCtx = {
   loaderPaths: Record<string, string | undefined>;
   /** Resolves after navigation prepares loader requests, before their results. */
-  goto?: NoSerialize<(path: string, options: { replaceState: boolean }) => Promise<void>>;
+  prepareNavigation?: NoSerialize<
+    (path: string, options: { replaceState: boolean }) => Promise<void>
+  >;
   /** Router callback that re-resolves the document head after a loader gets a new value. */
-  onValue?: RouteNavigate;
+  goto?: RouteNavigate;
   /** Client manifest hash for q-loader fetch URLs. */
   manifestHash?: string;
 };
@@ -505,12 +507,15 @@ const createRouteLoaderSignal = (
           pending = pendingLoaderNavigation(routeLoaderCtx, id, request);
         }
         const redirectUrl = toSafeRedirectUrl(response.r, owner.url);
-        const goto = routeLoaderCtx.goto;
-        if (!goto) {
+        const { prepareNavigation } = routeLoaderCtx;
+        if (!prepareNavigation) {
           location.href = redirectUrl.href;
           return new Promise<void>(() => {});
         }
-        await wrapWithAbort(goto(redirectUrl.href, { replaceState: true }), abortSignal);
+        await wrapWithAbort(
+          prepareNavigation(redirectUrl.href, { replaceState: true }),
+          abortSignal
+        );
         await wrapWithAbort(
           Promise.resolve(nextPageWithout(routeLoaderCtx, id, request)?.closed),
           abortSignal
@@ -533,11 +538,11 @@ const createRouteLoaderSignal = (
         current.untrackedValue = response.d;
       }
       lastFetch.e = undefined;
-      const onValue = routeLoaderCtx.onValue;
-      if (onValue) {
+      const { goto } = routeLoaderCtx;
+      if (goto) {
         Promise.resolve()
           .then(() => current.promise())
-          .then(() => onValue(REFRESH_HEAD as unknown as string));
+          .then(() => goto(REFRESH_HEAD as unknown as string));
       }
       return response.d;
     },

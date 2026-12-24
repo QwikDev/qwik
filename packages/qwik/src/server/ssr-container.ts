@@ -739,7 +739,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     if (!this.contextNodes || !this.contextSerializationRequired()) {
       return;
     }
-    for (const node of this.contextNodes) {
+    for (let index = 0; index < this.contextNodes.length; index++) {
+      const node = this.contextNodes[index];
       if (qDev) {
         const ctx = node.getProp(QCtxAttr);
         if (ctx) {

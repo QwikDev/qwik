@@ -152,6 +152,16 @@ describe('generate-routes: empty node pruning', () => {
     assert.notInclude(expr, '_M', 'empty group should not produce _M');
   });
 
+  test('empty node carrying mixed-case metadata is pruned from output', () => {
+    const root = makeNode();
+    root.children.set('anyschema', makeNode({ _C: 'AnySchema' }));
+
+    const expr = getRoutesExpr(root);
+    assert.include(expr, '= {}', 'root should be empty when only child is empty');
+    assert.notInclude(expr, 'anyschema', 'empty mixed-case child should not appear');
+    assert.notInclude(expr, '_C', 'metadata alone should not keep an empty node');
+  });
+
   test('non-empty group is preserved in _M array', () => {
     const root = makeNode();
     const group = makeNode();
@@ -412,6 +422,29 @@ describe('generate-routes: serverExcludePaths', () => {
       'the now-empty intermediate node is pruned, not emitted as {}'
     );
     assert.include(expr, '"static"', 'unrelated routes stay in the plan');
+  });
+
+  test('prunes a mixed-case intermediate node whose only route is excluded', () => {
+    const root = makeNode();
+    const routeFile = makeRouteFile('/test/api/AnySchema');
+    const anySchema = makeNode({ _C: 'AnySchema', _files: [routeFile] });
+    const api = makeNode({ children: new Map([['anyschema', anySchema]]) });
+    root.children.set('api', api);
+
+    const routes: BuiltRoute[] = [
+      {
+        ...makeBuiltRoute(routeFile.filePath),
+        pathname: '/api/AnySchema',
+        routeName: '/api/AnySchema',
+      },
+    ];
+    const expr = getRoutesExpr(root, routes, undefined, {
+      isSSR: true,
+      serverExcludePaths: new Set([routeFile.filePath]),
+    });
+    assert.notInclude(expr, 'anyschema', 'excluded leaf is omitted');
+    assert.notInclude(expr, 'api', 'the now-empty intermediate node is pruned');
+    assert.notInclude(expr, '_C', 'metadata alone should not keep the node');
   });
 
   test('keeps a shared intermediate node when a sibling leaf survives exclusion', () => {

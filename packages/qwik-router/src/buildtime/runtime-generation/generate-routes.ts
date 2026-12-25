@@ -195,10 +195,7 @@ function serializeBuildTrie(
   const lines: string[] = [];
   const nextIndent = indent + '  ';
 
-  // _C, _P, _0, _9 from node properties
-  if (node._C) {
-    lines.push(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
-  }
+  // _P, _0, _9 from node properties
   if (node._P) {
     lines.push(`${nextIndent}_P: ${JSON.stringify(node._P)},`);
   }
@@ -393,6 +390,11 @@ function serializeBuildTrie(
 
   if (lines.length === 0) {
     return '{}';
+  }
+  // Only emit _C for nodes that survived pruning, so metadata alone never keeps an empty or
+  // fully excluded node in the trie.
+  if (node._C) {
+    lines.unshift(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
   }
   return `{\n${lines.join('\n')}\n${indent}}`;
 }

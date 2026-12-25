@@ -388,7 +388,7 @@ export async function mainThread(sys: System) {
           const childNode = child as RouteData;
           await traverseRouteTree(
             childNode,
-            [...pathParts, childNode._C ?? unescapeStaticTrieKey(key)],
+            [...pathParts, unescapeStaticTrieKey(key, childNode)],
             [...selectionParts, unescapeStaticTrieKey(key)],
             basePathname,
             currentLoaders

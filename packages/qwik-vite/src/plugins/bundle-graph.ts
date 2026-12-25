@@ -1,3 +1,12 @@
+import {
+  BASE_GRAPH_SLICE_FILE,
+  getGraphSliceFileName,
+  getReachableNames,
+  indexBundleGraph,
+  isJSRegex,
+  REST_GRAPH_SLICE_FILE,
+  serializeGraphPart,
+} from '../../../qwik/src/core/shared/utils/graph-slices';
 import type { QwikBundle, QwikBundleGraph, QwikManifest } from '../types';
 
 const QRL_IMPORTS_MARKER = -1;
@@ -14,17 +23,8 @@ export type BundleGraphAdder = (
   manifest: QwikManifest
 ) => Record<string, { imports?: string[]; dynamicImports?: string[] }>;
 
-const getSymbolHash = (symbolName: string) => {
-  const index = symbolName.lastIndexOf('_');
-  if (index > -1) {
-    return symbolName.slice(index + 1);
-  }
-  return symbolName;
-};
-
 /**
- * This creates a compact array of dependencies for each bundle. It also contains the symbols. The
- * format is:
+ * This creates a compact array of dependencies for each bundle. The format is:
  *
  * ```
  *   [...(bundleName: string, kind?: -2 | -3 | -4, ...directImports: index[], ...qrlImports: [-1, ...index[]] | [])]
@@ -33,8 +33,7 @@ const getSymbolHash = (symbolName: string) => {
  * (index is the position of the dependency in the bundleGraph array; kind is -2 for a chunk that
  * holds a handler, -3 for one that holds other QRLs, -4 for one that only holds components)
  *
- * This format allows any string to denote a set of dependencies, which is useful for symbols and
- * SPA paths.
+ * This format allows any string to denote a set of dependencies, which is useful for SPA paths.
  */
 export function convertManifestToBundleGraph(
   manifest: QwikManifest,
@@ -44,15 +43,8 @@ export function convertManifestToBundleGraph(
   if (!manifest.bundles) {
     return [];
   }
-  // All known chunks and symbols
+  // All known chunks; the client hints chunks by name, never by symbol
   const graph = { ...manifest.bundles };
-  for (const [symbol, bundleName] of Object.entries(manifest.mapping)) {
-    const hash = getSymbolHash(symbol);
-    if (hash) {
-      // Hinting a symbol preloads its bundle through this qrl edge
-      graph[hash] = { qrlImports: [bundleName] } as QwikBundle;
-    }
-  }
   // Routes etc
   if (bundleGraphAdders) {
     const combined = { ...manifest, bundles: graph };
@@ -89,6 +81,10 @@ export function convertManifestToBundleGraph(
   notUsed.delete(manifest.core!);
   for (const eagerBundle of manifest.eagerBundles ?? []) {
     notUsed.delete(eagerBundle);
+  }
+  // A QRL's chunk can be hinted even when nothing imports it
+  for (const symbolBundle of Object.values(manifest.mapping ?? {})) {
+    notUsed.delete(symbolBundle);
   }
   for (const bundleName of Object.keys(graph)) {
     for (const dep of graph[bundleName].imports!) {
@@ -302,4 +298,45 @@ export function condenseImportGraph(graph: Record<string, QwikBundle>): Condense
   }
 
   return { componentOf, components, successors };
+}
+
+/** The part of a bundle graph its roots reach, in the same format and self-contained. */
+export function sliceBundleGraph(bundleGraph: QwikBundleGraph, roots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  return serializeGraphPart(bundleGraph, entries, getReachableNames(bundleGraph, entries, roots));
+}
+
+/**
+ * Splits a bundle graph into slices keyed by file name: a base slice with what `baseRoots` reach,
+ * one per route or layout key, and a rest slice with what none of those reach. Every page loads the
+ * base slice, so the others name its entries without repeating them.
+ */
+export function createBundleGraphSlices(bundleGraph: QwikBundleGraph, baseRoots: string[]) {
+  const entries = indexBundleGraph(bundleGraph);
+  const baseNames = getReachableNames(bundleGraph, entries, baseRoots);
+  const slices: Record<string, QwikBundleGraph> = {
+    [BASE_GRAPH_SLICE_FILE]: serializeGraphPart(bundleGraph, entries, baseNames),
+  };
+  const reached = new Set(baseNames);
+  for (const name of entries.keys()) {
+    if (isJSRegex.test(name)) {
+      continue;
+    }
+    const keyNames = getReachableNames(bundleGraph, entries, [name]);
+    slices[getGraphSliceFileName(name)] = serializeGraphPart(
+      bundleGraph,
+      entries,
+      keyNames,
+      baseNames
+    );
+    keyNames.forEach((keyName) => reached.add(keyName));
+  }
+  const unreached = [...entries.keys()].filter((name) => !reached.has(name));
+  slices[REST_GRAPH_SLICE_FILE] = serializeGraphPart(
+    bundleGraph,
+    entries,
+    getReachableNames(bundleGraph, entries, unreached),
+    baseNames
+  );
+  return slices;
 }

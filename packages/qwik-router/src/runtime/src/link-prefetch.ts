@@ -1,5 +1,5 @@
 import { event$ } from '@qwik.dev/core';
-import { preloadRouteBundles } from './client-navigate';
+import { discoverRouteGraph, preloadRouteBundles } from './client-navigate';
 import { prefetchRoute } from './prefetch-route';
 import { isSameOrigin, shouldPreload, toPath } from './utils';
 
@@ -25,7 +25,10 @@ export const linkPrefetchInit = event$((_: Event, element: Element) => {
 });
 
 export const createLinkPrefetchObserver = (manifestHash?: string): (() => void) => {
-  const anchors = document.querySelectorAll<HTMLAnchorElement>('a[q\\:link][data-q-prefetch]');
+  // Links without bundle prefetch are watched too, to fetch their route's graph
+  const anchors = document.querySelectorAll<HTMLAnchorElement>(
+    'a[q\\:link][data-q-prefetch], a[q\\:link][data-q-route]'
+  );
 
   const prefetchAnchor = (anchor: HTMLAnchorElement, observer?: IntersectionObserver) => {
     if (prefetchedLinks.has(anchor)) {
@@ -53,9 +56,13 @@ export const createLinkPrefetchObserver = (manifestHash?: string): (() => void) 
 
     const mode = anchor.getAttribute('data-q-prefetch') || '';
     const routeName = anchor.getAttribute('data-q-route');
-    if (mode.includes('b') && routeName) {
+    if (routeName) {
       const newLayoutKeys = anchor.getAttribute('data-q-layouts')?.split(' ');
-      preloadRouteBundles(routeName, VISIBLE_LINK_PRIORITY, newLayoutKeys);
+      if (mode.includes('b')) {
+        preloadRouteBundles(routeName, VISIBLE_LINK_PRIORITY, newLayoutKeys);
+      } else {
+        discoverRouteGraph(routeName, newLayoutKeys);
+      }
     }
     if (mode.includes('d')) {
       prefetchRoute(url, true, 0.8, manifestHash, false);

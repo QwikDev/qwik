@@ -460,6 +460,7 @@ function qwikRouterPlugin(
       qwikPlugin.api.registerBundleGraphAdder?.((manifest) => {
         return getRouteImports(ctx!.routes, manifest);
       });
+      qwikPlugin.api.enableBundleGraphSlices?.();
       registerRouterChunkAsEager(qwikPlugin.api);
       outDir = config.build?.outDir;
       serverEntryIds = getServerEntryIds(

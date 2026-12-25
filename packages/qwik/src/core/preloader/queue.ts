@@ -145,8 +145,9 @@ const processAdjustmentFrame = () => {
     const dep = frame.$deps$[index];
     frame.$index$ = index + 1;
 
-    const depBundle = getBundle(dep.$name$)!;
-    if (depBundle.$priority$ === 1) {
+    const depBundle = getBundle(dep.$name$);
+    // A slice may name an entry whose slice failed to load
+    if (!depBundle || depBundle.$priority$ === 1) {
       return true;
     }
 
@@ -333,14 +334,18 @@ export const preload = (item: string | string[], priority?: number, isPageToRend
   if (!item?.length) {
     return;
   }
+  const names = Array.isArray(item) ? item : [item];
+  if (priority === 0) {
+    // Only makes the names known: the graph slices that hold them are fetched
+    for (let i = 0; i < names.length; i++) {
+      getBundle(names[i]);
+    }
+    return;
+  }
   const hintPriority = priority || PAGE_PRIORITY;
   hintCount++;
-  if (Array.isArray(item)) {
-    for (let i = 0; i < item.length; i++) {
-      handleBundle(item[i], hintPriority, isPageToRender);
-    }
-  } else {
-    handleBundle(item, hintPriority, isPageToRender);
+  for (let i = 0; i < names.length; i++) {
+    handleBundle(names[i], hintPriority, isPageToRender);
   }
   if (isBrowser) {
     scheduleAdjustments();

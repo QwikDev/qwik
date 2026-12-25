@@ -4,6 +4,12 @@ import type { PathParams } from '../runtime/src/types';
 export const ensureSlash = (pathname: string) =>
   pathname.endsWith('/') ? pathname : pathname + '/';
 
+/** The bundle graph's key for a route name: `/products/[id]` gives `products/[id]/` */
+export const getRouteGraphKey = (routeName: string) => {
+  const key = ensureSlash(routeName);
+  return key.length > 1 && key.startsWith('/') ? key.slice(1) : key;
+};
+
 export function normalizePathname(pathname: string | undefined | null, basePathname: string) {
   if (typeof pathname === 'string') {
     pathname = pathname.trim();

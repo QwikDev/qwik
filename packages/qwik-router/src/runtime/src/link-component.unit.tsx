@@ -161,6 +161,12 @@ describe.each([
     expect(underTheSameLayouts.anchor.hasAttribute('data-q-layouts')).toBe(false);
   });
 
+  it('renders the layouts the link target needs with bundle prefetch off, so its graph can be fetched: a link to /docs/ under DocsLayout lists DocsLayout', async () => {
+    getClientNavPathMock.mockReturnValue('/docs/');
+    const { anchor } = await renderLink(render, { prefetchBundles: 'off' });
+    expect(anchor.getAttribute('data-q-layouts')).toBe('DocsLayout');
+  });
+
   it('renders a link whose href has a malformed escape, without a route name', async () => {
     getClientNavPathMock.mockReturnValue('/product/100%');
     const { anchor } = await renderLink(render, { prefetchBundles: 'off' });

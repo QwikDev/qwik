@@ -1099,6 +1099,38 @@ describe('processVnodeData', () => {
       second.element.querySelector('#second-done')
     );
   });
+
+  it('only appends a resolved segment without a placeholder for a Catch fallback', () => {
+    const render = (fallback: boolean) =>
+      createDocument({
+        html: `
+          <div id="container" q:container="paused">
+            <div q:rp="1"${fallback ? ' q:cf="1"' : ''}>
+            </div>
+            <template q:r="1"><span id="resolved">ready</span></template>
+            <script id="qO"></script>
+          </div>`,
+      });
+
+    for (const fallback of [false, true]) {
+      const document = render(fallback);
+      installOutOfOrderExecutor(document);
+      Object.defineProperty(document, 'currentScript', {
+        configurable: true,
+        value: document.querySelector('#qO'),
+      });
+      (globalThis as any).qO(1);
+      Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
+
+      const resultParent = document.querySelector('[q\\:rp="1"]')!;
+      if (fallback) {
+        expect(resultParent.querySelector('#resolved')?.textContent).toBe('ready');
+      } else {
+        expect(resultParent.querySelector('#resolved')).toBeFalsy();
+        expect(document.querySelector('template[q\\:r="1"]')).not.toBeNull();
+      }
+    }
+  });
   it('should process segment vnode patches during out-of-order segment processing', async () => {
     const document = createDocument({
       html: `

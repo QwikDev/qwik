@@ -37,7 +37,12 @@ import {
 import { delay } from '../shared/utils/promises';
 import { isServerPlatform } from '../shared/platform/platform';
 import { resetCatch } from '../shared/error/catch';
-import { vnode_getFirstChild, vnode_isProjection } from '../client/vnode-utils';
+import {
+  vnode_getFirstChild,
+  vnode_getText,
+  vnode_isProjection,
+  vnode_isTextVNode,
+} from '../client/vnode-utils';
 import {
   ERROR_CONTEXT,
   getOwnCatchStore,
@@ -999,6 +1004,15 @@ describe('Catch + fallback$', () => {
         for (let i = 0; i < 3; i++) {
           const n = i + 1;
           expect(document.querySelector(`#ready-${n}`)?.textContent).toBe('ready');
+        }
+        const domContainer = _getDomContainer(document.querySelector('[q\\:container]') as Element);
+        for (let i = 0; i < 3; i++) {
+          const readyVNode = domContainer.vNodeLocate(document.querySelector(`#ready-${i + 1}`)!);
+          const textVNode = vnode_getFirstChild(readyVNode);
+          expect(vnode_isTextVNode(textVNode!)).toBe(true);
+          if (vnode_isTextVNode(textVNode!)) {
+            expect(vnode_getText(textVNode)).toBe('ready');
+          }
         }
         expect(document.querySelectorAll('template[q\\:r]')).toHaveLength(0);
       });

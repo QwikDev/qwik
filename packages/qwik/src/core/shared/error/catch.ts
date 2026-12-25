@@ -302,10 +302,13 @@ export const SSRErrorFallbackHost =
       enqueue(
         /*#__PURE__*/ _jsxSorted(
           'div',
-          {
-            [deliverLate ? QPendingResultParent : QErrorFallbackHost]: String(boundaryId),
-            style: 'display:none',
-          },
+          deliverLate
+            ? {
+                [QPendingResultParent]: String(boundaryId),
+                [QErrorFallbackHost]: String(boundaryId),
+                style: 'display:none',
+              }
+            : { [QErrorFallbackHost]: String(boundaryId), style: 'display:none' },
           null,
           /*#__PURE__*/ _jsxSorted(
             Slot,

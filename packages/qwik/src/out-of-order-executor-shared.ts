@@ -3,6 +3,7 @@
 const Q_RESOLVED_SELECTOR = 'template[q\\:r="';
 const Q_RESOLVED_ATTR = 'q:r';
 const Q_RESULT_PARENT_SELECTOR = '[q\\:rp="';
+const Q_ERROR_FALLBACK_SELECTOR = '[q\\:cf]';
 const Q_GROUP_ATTR = 'q:g';
 const Q_INDEX_ATTR = 'q:i';
 const Q_ORDER_ATTR = 'q:o';
@@ -47,6 +48,10 @@ export const installOutOfOrderExecutor = (doc: Document) => {
     return script ? script.closest(Q_CONTAINER_SELECTOR) || doc : doc;
   };
 
+  const isInScope = (element: Element, scope: OutOfOrderScope): boolean => {
+    return scope === doc || element.closest(Q_CONTAINER_SELECTOR) === scope;
+  };
+
   const group = (
     scope: OutOfOrderScope,
     groupId: number | string,
@@ -74,20 +79,40 @@ export const installOutOfOrderExecutor = (doc: Document) => {
     if (
       previousElement &&
       previousElement.localName === 'template' &&
-      previousElement.getAttribute(Q_RESOLVED_ATTR) === String(boundaryId)
+      previousElement.getAttribute(Q_RESOLVED_ATTR) === String(boundaryId) &&
+      isInScope(previousElement, scope)
     ) {
       return previousElement as HTMLTemplateElement;
     }
     const templates = scope.querySelectorAll(Q_RESOLVED_SELECTOR + boundaryId + '"]');
-    return templates.length ? (templates[templates.length - 1] as HTMLTemplateElement) : null;
+    for (let i = templates.length - 1; i >= 0; i--) {
+      const template = templates[i];
+      if (isInScope(template, scope)) {
+        return template as HTMLTemplateElement;
+      }
+    }
+    return null;
   };
 
   const getPlaceholderTemplate = (revealHost: Element, boundaryId: number): OutOfOrderTemplate => {
-    return revealHost.querySelector(Q_RESOLVED_SELECTOR + boundaryId + '"]') as OutOfOrderTemplate;
+    const container = revealHost.closest(Q_CONTAINER_SELECTOR);
+    const templates = revealHost.querySelectorAll(Q_RESOLVED_SELECTOR + boundaryId + '"]');
+    for (let i = 0; i < templates.length; i++) {
+      if (templates[i].closest(Q_CONTAINER_SELECTOR) === container) {
+        return templates[i] as HTMLTemplateElement;
+      }
+    }
+    return null;
   };
 
   const getResultParent = (scope: OutOfOrderScope, boundaryId: number): Element | null => {
-    return scope.querySelector(Q_RESULT_PARENT_SELECTOR + boundaryId + '"]');
+    const hosts = scope.querySelectorAll(Q_RESULT_PARENT_SELECTOR + boundaryId + '"]');
+    for (let i = 0; i < hosts.length; i++) {
+      if (isInScope(hosts[i], scope)) {
+        return hosts[i];
+      }
+    }
+    return null;
   };
 
   const reveal = (revealHost: OutOfOrderHost, hideHost: OutOfOrderHost) => {
@@ -115,8 +140,10 @@ export const installOutOfOrderExecutor = (doc: Document) => {
     if (placeholder) {
       placeholder.parentNode!.insertBefore(resolved.content, placeholder);
       placeholder.remove();
-    } else {
+    } else if (revealHost.matches(Q_ERROR_FALLBACK_SELECTOR)) {
       revealHost.appendChild(resolved.content);
+    } else {
+      return null;
     }
     resolved.remove();
     return [revealHost, revealHost.previousElementSibling] as OutOfOrderEntry;

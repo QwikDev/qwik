@@ -396,6 +396,82 @@ test('keeps project info when a parent cache cannot be read: started in src with
 });
 
 test.skipIf(process.platform === 'win32')(
+  "reports paths from the reported root: started in src, list_routes files and get_project_info scripts point at the app's files",
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      {
+        devUrl: 'http://localhost:5199/',
+        pages: ['http://localhost:5199/'],
+        ignoredAddresses: [],
+        url: 'http://localhost:5199/',
+        selector: 'main',
+        matches: 1,
+        source: { file: '/src/routes/index.tsx', line: 3, column: 5, tag: 'main', exact: true },
+        routerInstalled: true,
+        routes: [
+          {
+            pathname: '/',
+            file: 'src/routes/index.tsx',
+            params: [],
+            layouts: ['src/routes/layout.tsx'],
+          },
+        ],
+      },
+      'src'
+    );
+    await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+    expect(
+      (await client.callTool({ name: 'list_routes', arguments: {} })).structuredContent
+    ).toMatchObject({ routes: [{ file: 'routes/index.tsx', layouts: ['routes/layout.tsx'] }] });
+    expect(
+      (await client.callTool({ name: 'locate_element', arguments: { selector: 'main' } }))
+        .structuredContent
+    ).toMatchObject({ source: { file: '/routes/index.tsx', line: 3 } });
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), scripts: ['dev'] });
+  }
+);
+
+test.skipIf(process.platform === 'win32')(
+  'rebases route files per selected server: list_routes with devUrl picks the src server or the app server',
+  async () => {
+    const appRoute = { pathname: '/', file: 'src/routes/index.tsx', params: [], layouts: [] };
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/', routerInstalled: true, routes: [appRoute] },
+      'src'
+    );
+    const srcRoute = { pathname: '/', file: 'routes/index.tsx', params: [], layouts: [] };
+    const nested = createHttpServer((_req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          result: { devUrl: 'http://localhost:5200/', routerInstalled: true, routes: [srcRoute] },
+        })
+      );
+    });
+    await new Promise<void>((resolve) => nested.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => void nested.close());
+    const address = nested.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const cache = join(root, 'src/node_modules/.cache/qwik-mcp');
+    await mkdir(cache, { recursive: true, mode: 0o700 });
+    await writeFile(
+      join(cache, `${process.pid}-nested.json`),
+      JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'nested' })
+    );
+    const routes = async (devUrl: string) =>
+      (await client.callTool({ name: 'list_routes', arguments: { devUrl } })).structuredContent;
+    expect(await routes('http://localhost:5199/')).toMatchObject({
+      routes: [{ file: 'routes/index.tsx' }],
+    });
+    expect(await routes('http://localhost:5200/')).toMatchObject({
+      routes: [{ file: 'routes/index.tsx' }],
+    });
+  }
+);
+
+test.skipIf(process.platform === 'win32')(
   'lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed',
   async () => {
     const devUrl = 'http://localhost:5199/';

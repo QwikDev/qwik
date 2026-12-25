@@ -9,8 +9,10 @@ import { loadDocs } from './docs';
 import {
   discoveryCaches,
   projectDirectories,
-  readDiscoveryFile,
-  UntrustedDiscoveryFile,
+  scriptsDirectory,
+  readProjectFile,
+  rebaseResult,
+  UntrustedFile,
 } from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
@@ -34,14 +36,21 @@ async function readProjectInfo() {
   }
   let scripts: string[] = [];
   try {
-    const project = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const directory = scriptsDirectory(directories);
+    // Without file owners to check, a parent folder's package.json cannot be trusted.
+    const fromParent = directory !== root && !!process.getuid;
+    const project = JSON.parse(
+      await readProjectFile(join(fromParent ? directory : root, 'package.json'), fromParent, 0o022)
+    );
     if (project.scripts && typeof project.scripts === 'object' && !Array.isArray(project.scripts)) {
       scripts = Object.keys(project.scripts).filter(
         (name) => typeof project.scripts[name] === 'string'
       );
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    const code = (error as NodeJS.ErrnoException).code;
+    // An untrusted parent package.json lists no scripts, like a missing one.
+    if (!(error instanceof UntrustedFile) && code !== 'ENOENT' && code !== 'ELOOP') {
       throw error;
     }
   }
@@ -79,7 +88,7 @@ async function callVite(
 serveStdio(() =>
   createMcpServer(async (name, args) => {
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
-    const files: { path: string; fromParent: boolean }[] = [];
+    const files: { path: string; fromParent: boolean; viteRoot: string }[] = [];
     let skipped = 0;
     let read = false;
     let error: unknown;
@@ -87,7 +96,11 @@ serveStdio(() =>
       try {
         const discovered = (await readdir(cache)).filter((file) => file.endsWith('.json'));
         const live = discovered.filter(isLiveDiscoveryFile);
-        files.push(...live.map((file) => ({ path: join(cache, file), fromParent: index > 0 })));
+        // Vite writes to <vite root>/node_modules/.cache/qwik-mcp.
+        const viteRoot = resolve(cache, '../../..');
+        files.push(
+          ...live.map((file) => ({ path: join(cache, file), fromParent: index > 0, viteRoot }))
+        );
         skipped += discovered.length - live.length;
         read = true;
       } catch (cause) {
@@ -108,9 +121,9 @@ serveStdio(() =>
     }
     let untrusted = 0;
     const sessions = await Promise.all(
-      files.map(async ({ path, fromParent }) => {
+      files.map(async ({ path, fromParent, viteRoot }) => {
         try {
-          const session = JSON.parse(await readDiscoveryFile(path, fromParent));
+          const session = JSON.parse(await readProjectFile(path, fromParent, 0o077));
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
@@ -125,12 +138,9 @@ serveStdio(() =>
             return null;
           }
           const reply = await callVite(session, 'get_project_info', {});
-          return { session, reply };
+          return { session, reply, viteRoot };
         } catch (error) {
-          if (
-            error instanceof UntrustedDiscoveryFile ||
-            (error as NodeJS.ErrnoException).code === 'ELOOP'
-          ) {
+          if (error instanceof UntrustedFile || (error as NodeJS.ErrnoException).code === 'ELOOP') {
             untrusted++;
           }
           return null;
@@ -148,10 +158,11 @@ serveStdio(() =>
         (entry, index, all) =>
           all.findIndex((other) => other.session.token === entry.session.token) === index
       )
-      .map(({ session, reply }) => {
+      .map(({ session, reply, viteRoot }) => {
         const { devUrl, pages, ignoredAddresses } = reply.result ?? {};
         return {
           session,
+          viteRoot,
           devUrl: typeof devUrl === 'string' ? devUrl : undefined,
           pages: strings(pages),
           ignoredAddresses: strings(ignoredAddresses),
@@ -178,7 +189,7 @@ serveStdio(() =>
         `No running Qwik MCP server. Found ${skipped} discovery ${skipped === 1 ? 'file' : 'files'} whose Vite process has exited or runs where this agent cannot see it, such as in a container or WSL. Start Vite with qwikMcp(), or run the agent where Vite runs.`
       );
     }
-    const { session } =
+    const { session, viteRoot } =
       name === 'list_routes'
         ? selectDevServer(servers, typeof args.devUrl === 'string' ? args.devUrl : undefined)
         : selectPageServer(servers, typeof args.url === 'string' ? args.url : undefined);
@@ -186,6 +197,7 @@ serveStdio(() =>
     if (reply.error) {
       throw new Error(reply.error);
     }
-    return reply.result!;
+    // Vite reports files from its own root; clients resolve them from the reported root.
+    return viteRoot === root ? reply.result! : rebaseResult(name, reply.result!, viteRoot, root);
   })
 );

@@ -34,6 +34,12 @@ describe('projectDirectories', () => {
     expect(projectDirectories(join(app, 'src'))).toEqual([join(app, 'src'), app]);
   });
 
+  test('keeps a file given as the project, so a wrong path is reported as is', () => {
+    writeFileSync(join(app, 'src/root.tsx'), '');
+    onTestFinished(() => rmSync(join(app, 'src/root.tsx')));
+    expect(projectDirectories(join(app, 'src/root.tsx'))).toEqual([join(app, 'src/root.tsx')]);
+  });
+
   test('keeps a path that does not exist, so a wrong path is reported as is', () => {
     expect(projectDirectories(join(app, 'apps/web'))).toEqual([join(app, 'apps/web')]);
   });

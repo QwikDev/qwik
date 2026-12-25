@@ -1,4 +1,4 @@
-import { constants, existsSync, statSync } from 'node:fs';
+import { constants, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -12,18 +12,24 @@ const isFile = (path: string) => {
 
 /** From `directory` up to the nearest one with a package.json: clients may start in a subdirectory. */
 export function projectDirectories(directory: string): string[] {
+  // A wrong path should fail on that path, not select another project.
+  try {
+    if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+      return [directory];
+    }
+  } catch {
+    return [directory];
+  }
   const directories: string[] = [];
-  for (let current = directory; existsSync(current); current = dirname(current)) {
+  for (let current = directory; ; current = dirname(current)) {
     directories.push(current);
     if (isFile(join(current, 'package.json'))) {
       return directories;
     }
     if (dirname(current) === current) {
-      break;
+      return [directory];
     }
   }
-  // A wrong path should fail on that path, not select another project.
-  return [directory];
 }
 
 /** Vite writes discovery files under its own root, which may be above where the client started. */

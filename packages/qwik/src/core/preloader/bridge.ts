@@ -1,25 +1,45 @@
-type Preload = (item: string | string[], probability?: number) => void;
+type Preload = (item: string | string[], priority?: number, isPageToRender?: boolean) => void;
 
-type PreloaderGlobal = typeof globalThis & {
+export type PreloaderGlobal = typeof globalThis & {
   qPreload?: Preload;
+  /** Hints sent before the preloader loaded; shared by core, qwikloader and the preloader. */
+  qPreloadQueue?: Parameters<Preload>[];
+  qPreloadStart?: () => void;
 };
 
-// Hints issued before the preloader chunk loads must not be lost
-let pendingRequests: Parameters<Preload>[] | undefined = [];
-
 /** @internal */
-export const requestPreload: Preload = (item, probability) => {
-  const preload = (globalThis as PreloaderGlobal).qPreload;
-  preload ? preload(item, probability) : pendingRequests?.push([item, probability]);
+export const requestPreload: Preload = (...hint) => {
+  const g = globalThis as PreloaderGlobal;
+  g.qPreload ? g.qPreload(...hint) : (g.qPreloadQueue ||= []).push(hint);
 };
 
 export const setPreloader = (preload: Preload | undefined) => {
-  (globalThis as PreloaderGlobal).qPreload = preload;
-  if (preload) {
-    const buffered = pendingRequests || [];
+  const g = globalThis as PreloaderGlobal;
+  g.qPreload = preload;
+  const buffered = g.qPreloadQueue;
+  if (preload && buffered) {
+    g.qPreloadQueue = undefined;
     for (let i = 0; i < buffered.length; i++) {
       preload(...buffered[i]);
     }
-    pendingRequests = undefined;
   }
+};
+
+const lowPriorityModulepreloads = /*#__PURE__*/ new WeakMap<Document, Set<string>>();
+
+export const modulepreloadAtLowPriority = (doc: Document, href: string) => {
+  let hrefs = lowPriorityModulepreloads.get(doc);
+  if (!hrefs) {
+    lowPriorityModulepreloads.set(doc, (hrefs = new Set()));
+  }
+  if (hrefs.has(href)) {
+    return;
+  }
+  hrefs.add(href);
+  const link = doc.createElement('link');
+  link.rel = 'modulepreload';
+  link.fetchPriority = 'low';
+  link.href = href;
+  link.onload = link.onerror = () => link.remove();
+  doc.head.appendChild(link);
 };

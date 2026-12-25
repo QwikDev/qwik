@@ -2,7 +2,8 @@ import { assertFalse } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import type { Container, HostElement } from '../../shared/types';
 import { ChoreBits } from '../../shared/vnode/enums/chore-bits.enum';
-import { trackSignal } from '../../use/use-core';
+import { isPromise, retryOnPromise } from '../../shared/utils/promises';
+import { invokeApply, newInvokeContext, trackSignal } from '../../use/use-core';
 import { getValueProp } from '../internal-api';
 import type { AllSignalFlags, EffectSubscription } from '../types';
 import { EffectProperty, NEEDS_COMPUTATION, ComputedSignalFlags } from '../types';
@@ -14,6 +15,7 @@ import { HOST_SIGNAL } from '../../shared/cursor/cursor-props';
 import { isDev } from '@qwik.dev/core/build';
 import { Brand, brandClass } from '../../shared/utils/brand';
 
+/** @internal */
 export class WrappedSignalImpl<T> extends SignalImpl<T> {
   $args$: any[];
   $func$: (...args: any[]) => T;
@@ -45,14 +47,36 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
     invalidateDerived(this);
   }
 
-  /** Recompute now; when that throws (e.g. a lazy QRL), defer to a COMPUTE chore on the host. */
+  /**
+   * Recompute now; when that throws (e.g. a lazy QRL), defer to a COMPUTE chore on the host. A
+   * signal without a host (e.g. a component prop) retries once the promise settles instead, so it
+   * is not left in CHECK with its sources unsubscribed.
+   */
   $pull$(): void {
     try {
       this.$computeIfNeeded$();
-    } catch (_) {
+    } catch (err) {
       if (this.$container$ && this.$hostElement$) {
         this.$container$.setHostProp(this.$hostElement$ as HostElement, HOST_SIGNAL, this);
         markVNodeDirty(this.$container$, this.$hostElement$, ChoreBits.COMPUTE);
+      } else if (isPromise(err)) {
+        const ctx = newInvokeContext();
+        ctx.$container$ = this.$container$ || undefined;
+        const running = retryOnPromise(() => {
+          // A consumer cleaned up while the QRL loaded must not be resubscribed
+          if (this.$effects$?.size) {
+            invokeApply.call(this, ctx, this.$computeIfNeeded$);
+          }
+        });
+        if (isPromise(running)) {
+          running.catch((error: unknown) => {
+            if (this.$container$) {
+              this.$container$.handleError(error, null);
+            } else {
+              console.error('Error during computation', error);
+            }
+          });
+        }
       }
     }
   }
@@ -105,3 +129,8 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
   }
 }
 brandClass(WrappedSignalImpl, Brand.WrappedSignal);
+
+/** A computed wrapped signal that read no reactive source can never change. */
+export const isConstantWrappedSignal = (value: WrappedSignalImpl<unknown>) =>
+  !(value.$flags$ & ComputedSignalFlags.INVALID) &&
+  !value[_EFFECT_BACK_REF]?.get(EffectProperty.VNODE)?.backRef?.size;

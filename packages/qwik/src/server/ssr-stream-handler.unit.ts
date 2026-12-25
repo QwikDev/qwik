@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { StreamHandler } from './ssr-stream-handler';
 import type { RenderToStreamOptions, StreamWriter } from './types';
 
@@ -11,6 +11,89 @@ const createDeferred = () => {
 };
 
 describe('StreamHandler', () => {
+  it.each(['auto', 'direct'] as const)(
+    'reports a failed background %s write at the final flush',
+    async (strategy) => {
+      const writeError = new Error('response closed');
+      const stream: StreamWriter = { write: vi.fn(() => Promise.reject(writeError)) };
+      const handler = new StreamHandler(
+        {
+          stream,
+          streaming: { inOrder: { strategy, maximumInitialChunk: 1, maximumChunk: 1 } },
+        } as RenderToStreamOptions,
+        { firstFlush: 0, render: 0, snapshot: 0 }
+      );
+
+      handler.stream.write('first');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handler.stream.write('second');
+
+      await expect(handler.flush()).rejects.toBe(writeError);
+      expect(stream.write).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('preserves an undefined background write rejection', async () => {
+    const handler = new StreamHandler(
+      {
+        stream: { write: () => Promise.reject(undefined) },
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+
+    handler.stream.write('first');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await expect(handler.flush()).rejects.toBeUndefined();
+  });
+
+  it('does not leak a rejected flush when its result is ignored', async () => {
+    const handler = new StreamHandler(
+      {
+        stream: { write: () => Promise.reject(undefined) },
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+    const rejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      handler.stream.write('first');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      void handler.flush();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(rejections).toEqual([]);
+  });
+
+  it('drops queued chunks when an in-flight write fails', async () => {
+    const writeError = new Error('response closed');
+    let rejectWrite!: (reason: unknown) => void;
+    const firstWrite = new Promise<void>((_, reject) => (rejectWrite = reject));
+    const stream: StreamWriter = { write: vi.fn(() => firstWrite) };
+    const handler = new StreamHandler(
+      {
+        stream,
+        streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 1, maximumChunk: 1 } },
+      } as RenderToStreamOptions,
+      { firstFlush: 0, render: 0, snapshot: 0 }
+    );
+
+    handler.stream.write('first');
+    handler.stream.write('queued');
+    const completion = expect(handler.flush()).rejects.toBe(writeError);
+    rejectWrite(writeError);
+    await completion;
+    handler.stream.write('ignored');
+
+    expect(stream.write).toHaveBeenCalledTimes(1);
+  });
+
   it('should clear pendingFlush after a queued synchronous flush completes', async () => {
     const firstWrite = createDeferred();
     const chunks: string[] = [];
@@ -61,5 +144,95 @@ describe('StreamHandler', () => {
     expect(thirdFlush).toBeUndefined();
     expect(chunks).toEqual(['a', 'b', 'c']);
     expect(handler.waitForPendingFlush()).toBeUndefined();
+  });
+
+  describe('first flush hold', () => {
+    const createHeldHandler = () => {
+      const chunks: string[] = [];
+      const handler = new StreamHandler(
+        {
+          stream: { write: (chunk: string) => void chunks.push(chunk) },
+          streaming: { inOrder: { strategy: 'auto', maximumInitialChunk: 10, maximumChunk: 10 } },
+        } as RenderToStreamOptions,
+        {
+          firstFlush: 0,
+          render: 0,
+          snapshot: 0,
+        }
+      );
+      handler.isFirstFlushHeld = true;
+      return { handler, chunks };
+    };
+
+    it('a held flush writes nothing', () => {
+      const { handler, chunks } = createHeldHandler();
+
+      handler.stream.write('a');
+      handler.flush();
+
+      expect(chunks).toEqual([]);
+      expect(handler.networkFlushes).toBe(0);
+    });
+
+    it('a held flush does not report the first write', () => {
+      const { handler } = createHeldHandler();
+      const onFirstWrite = vi.fn();
+      handler.onFirstWrite = onFirstWrite;
+
+      handler.stream.write('a');
+      handler.flush();
+      expect(onFirstWrite).not.toHaveBeenCalled();
+
+      handler.isFirstFlushHeld = false;
+      handler.flush();
+      expect(onFirstWrite).toHaveBeenCalledTimes(1);
+    });
+
+    it('the first flush after release writes the whole buffer', () => {
+      const { handler, chunks } = createHeldHandler();
+
+      handler.stream.write('a');
+      handler.flush();
+      handler.stream.write('b');
+      handler.isFirstFlushHeld = false;
+      expect(chunks).toEqual([]);
+
+      handler.flush();
+
+      expect(chunks).toEqual(['ab']);
+      expect(handler.networkFlushes).toBe(1);
+    });
+
+    it('a stream block that ends while held stays in the buffer', () => {
+      const { handler, chunks } = createHeldHandler();
+
+      handler.streamBlockStart();
+      handler.stream.write('block');
+      handler.streamBlockEnd();
+      expect(chunks).toEqual([]);
+
+      handler.isFirstFlushHeld = false;
+      handler.flush();
+
+      expect(chunks).toEqual(['block']);
+    });
+
+    it('a buffer past maximumInitialChunk stays held', () => {
+      const { handler, chunks } = createHeldHandler();
+
+      handler.stream.write('a'.repeat(20));
+
+      expect(chunks).toEqual([]);
+    });
+
+    it('the first write after release flushes a buffer past maximumInitialChunk', () => {
+      const { handler, chunks } = createHeldHandler();
+
+      handler.stream.write('a'.repeat(20));
+      handler.isFirstFlushHeld = false;
+      handler.stream.write('b');
+
+      expect(chunks).toEqual(['a'.repeat(20) + 'b']);
+    });
   });
 });

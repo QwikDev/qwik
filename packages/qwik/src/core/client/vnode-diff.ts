@@ -5,11 +5,10 @@ import { clearAllEffects, clearEffectSubscription } from '../reactive-primitives
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import type { Signal } from '../reactive-primitives/signal.public';
 import { SubscriptionData } from '../reactive-primitives/subscription-data';
-import { ComputedSignalFlags, EffectProperty, type Consumer } from '../reactive-primitives/types';
+import { EffectProperty } from '../reactive-primitives/types';
 import { isSignal } from '../reactive-primitives/utils';
 import { SERIALIZABLE_STATE, type OnRenderFn } from '../shared/component.public';
-import { isCursor, type Cursor } from '../shared/cursor/cursor';
-import { abandonCursor } from '../shared/cursor/cursor-queue';
+import type { Cursor } from '../shared/cursor/cursor';
 import { getCursorData, queueQwikLoaderEvent } from '../shared/cursor/cursor-props';
 import { assertDefined, assertFalse, assertTrue } from '../shared/error/assert';
 import { QError, qError } from '../shared/error/error';
@@ -35,7 +34,6 @@ import { isHtmlAttributeAnEventName } from '../shared/utils/event-names';
 import { getFileLocationFromJsx } from '../shared/utils/jsx-filename';
 import {
   ELEMENT_PROPS,
-  ELEMENT_SEQ,
   ITERATION_ITEM_MULTI,
   ITERATION_ITEM_SINGLE,
   OnRenderProp,
@@ -54,7 +52,7 @@ import {
 import { isPromise, retryOnPromise } from '../shared/utils/promises';
 import { isSlotProp, resolveSlotName } from '../shared/utils/prop';
 import { serializeAttribute, serializeClass, stringifyStyle } from '../shared/utils/styles';
-import { isArray, isObject, type ValueOrPromise } from '../shared/utils/types';
+import { isArray, type ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { TextVNode } from '../shared/vnode/text-vnode';
@@ -64,8 +62,6 @@ import type { VNode } from '../shared/vnode/vnode';
 import { addVNodeOperation, markVNodeDirty } from '../shared/vnode/vnode-dirty';
 import { updateDirtySubtreeCursorBoundary, type CursorBoundary } from '../use/use-cursor-boundary';
 import { trackSignalAndAssignHost, untrack } from '../use/use-core';
-import { TaskFlags, isTask } from '../use/use-task';
-import { cleanupDestroyable } from '../use/utils/destroyable';
 import { runEventHandlerQRL } from '../client/run-qrl';
 import { VNodeFlags, type ClientContainer } from './types';
 import { mapApp_findIndx, mapArray_set } from './util-mapArray';
@@ -85,7 +81,6 @@ import {
   vnode_insertElementBefore,
   vnode_insertVirtualBefore,
   vnode_isElementVNode,
-  vnode_isProjection,
   vnode_isTextVNode,
   vnode_isVNode,
   vnode_isVirtualVNode,
@@ -98,13 +93,16 @@ import {
   vnode_setProp,
   vnode_setText,
   vnode_truncate,
-  vnode_walkVNode,
   type VNodeJournal,
 } from './vnode-utils';
 import { isObjectEmpty } from '../shared/utils/objects';
 import { EMPTY_OBJ } from '../shared/utils/flyweight';
-import { setInlineComponentData } from '../shared/cursor/chore-execution';
-import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
+import {
+  getNodePropData,
+  setInlineComponentData,
+  setNodeDiffPayload,
+} from '../shared/cursor/chore-execution';
+import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
   $container$: ClientContainer;
@@ -399,10 +397,7 @@ function diff(
                   )) ||
                 _hasOwnProperty.call(diffContext.$jsxValue$.varProps, dangerouslySetInnerHTML);
               if (hasDangerousInnerHTML) {
-                // Only clean up children for existing nodes; new nodes have no children yet
-                if (!diffContext.$vNewNode$) {
-                  expectNoChildren(diffContext, false);
-                }
+                expectNoChildren(diffContext, false);
               } else {
                 descend(diffContext, diffContext.$jsxValue$.children, true);
               }
@@ -415,7 +410,7 @@ function diff(
                 expectNoTextNode(diffContext);
                 if (!expectSlot(diffContext)) {
                   // nothing to project, so try to render the Slot default content.
-                  descend(diffContext, diffContext.$jsxValue$.children, true);
+                  descend(diffContext, diffContext.$jsxValue$.children, true, true);
                 }
               } else if (type === Projection) {
                 expectProjection(diffContext);
@@ -436,6 +431,10 @@ function diff(
               }
             }
           } else if (Array.isArray(diffContext.$jsxValue$)) {
+            if (diffContext.$jsxValue$.length === 0) {
+              skipEmptyArray(diffContext);
+              continue;
+            }
             descend(diffContext, diffContext.$jsxValue$, false);
           } else if (isSignal(diffContext.$jsxValue$)) {
             expectVirtual(diffContext, VirtualType.WrappedSignal, null);
@@ -452,6 +451,7 @@ function diff(
             }
             if (!hasUnwrappedSignal) {
               const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+              clearBinding(diffContext, vHost, EffectProperty.VNODE);
               descend(
                 diffContext,
                 resolveSignalAndDescend(diffContext, () =>
@@ -467,10 +467,9 @@ function diff(
             }
           } else if (isPromise(diffContext.$jsxValue$)) {
             expectVirtual(diffContext, VirtualType.Awaited, null);
-            diffContext.$asyncQueue$.push(
-              diffContext.$jsxValue$,
-              diffContext.$vNewNode$ || diffContext.$vCurrent$
-            );
+            const vHost = (diffContext.$vNewNode$ || diffContext.$vCurrent$)!;
+            clearBinding(diffContext, vHost, EffectProperty.VNODE);
+            diffContext.$asyncQueue$.push(diffContext.$jsxValue$, vHost);
           }
         } else if (diffContext.$jsxValue$ === (SkipRender as JSXChildren)) {
           // do nothing, we are skipping this node
@@ -485,6 +484,20 @@ function diff(
     }
   } finally {
     diffContext.$isCreationMode$ = previousCreationMode;
+  }
+}
+
+/** The replaced signal, or its queued update, would otherwise overwrite the new value. */
+function clearBinding(diffContext: DiffContext, vnode: VNode, property: string) {
+  const effect = vnode[_EFFECT_BACK_REF]?.get(property);
+  if (!effect) {
+    return;
+  }
+  clearEffectSubscription(diffContext.$container$, effect);
+  if (property === EffectProperty.VNODE) {
+    setNodeDiffPayload(vnode, null);
+  } else {
+    getNodePropData(vnode)?.delete(property);
   }
 }
 
@@ -542,6 +555,23 @@ function advance(diffContext: DiffContext) {
     diffContext.$vNewNode$ = null;
   } else {
     diffContext.$vCurrent$ = peekNextSiblingWithinBoundary(diffContext, diffContext.$vCurrent$);
+  }
+}
+
+/** An empty JSX array renders nothing, so it must not consume `vCurrent`. */
+function skipEmptyArray(diffContext: DiffContext) {
+  const stack = diffContext.$stack$;
+  diffContext.$jsxIdx$++;
+  // Flattened arrays ending here skip `advance`, whose sibling step would consume `vCurrent`.
+  while (diffContext.$jsxIdx$ >= diffContext.$jsxCount$ && stack[stack.length - 1] === false) {
+    stack.pop(); // descendVNode
+    stack.pop(); // jsxValue
+    diffContext.$jsxCount$ = stack.pop();
+    diffContext.$jsxIdx$ = stack.pop() + 1;
+    diffContext.$jsxChildren$ = stack.pop();
+  }
+  if (diffContext.$jsxIdx$ < diffContext.$jsxCount$) {
+    diffContext.$jsxValue$ = diffContext.$jsxChildren$![diffContext.$jsxIdx$];
   }
 }
 
@@ -695,7 +725,7 @@ function descendContentToProject(
     if (props) {
       // we need to create empty projections for all the slots to remove unused slots content
       for (const prop in props) {
-        if (isSlotProp(prop)) {
+        if (isSlotProp(prop) && (props[prop] as VNode | null)?.slotParent) {
           const slotName = prop;
           mapArray_set(projections, slotName, createProjectionJSXNode(slotName), 0);
         }
@@ -758,9 +788,9 @@ function expectProjection(diffContext: DiffContext) {
       vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, DEBUG_TYPE, VirtualType.Projection);
     isDev && vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, 'q:code', 'expectProjection');
     vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, QSlot, slotName);
-    (diffContext.$vNewNode$ as VirtualVNode).slotParent = diffContext.$vParent$;
     vnode_setProp(diffContext.$vParent$ as VirtualVNode, slotName, diffContext.$vNewNode$);
   }
+  (diffContext.$vNewNode$ || diffContext.$vCurrent$)!.slotParent = diffContext.$vParent$;
 }
 
 function expectSlot(diffContext: DiffContext) {
@@ -781,7 +811,10 @@ function expectSlot(diffContext: DiffContext) {
       )
     : null;
 
-  if (vProjectedNode == null) {
+  if (
+    vProjectedNode == null ||
+    (!vProjectedNode.slotParent && vProjectedNode.flags & VNodeFlags.Deleted)
+  ) {
     diffContext.$vNewNode$ = vnode_newVirtual();
     vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, QSlot, slotNameKey);
     vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, QCursorBoundary, cursorBoundary);
@@ -798,6 +831,8 @@ function expectSlot(diffContext: DiffContext) {
     return false;
   } else if (vProjectedNode === diffContext.$vCurrent$) {
     // All is good.
+  } else if (diffContext.$vSideBuffer$?.has(vProjectedNode)) {
+    diffContext.$vCurrent$ = vProjectedNode;
   } else {
     // move from q:template to the target node
     const oldParent = vProjectedNode.parent;
@@ -819,13 +854,22 @@ function expectSlot(diffContext: DiffContext) {
       getInsertBefore(diffContext)
     );
 
+    const isUnclaimedProjection =
+      oldParent && vnode_isElementVNode(oldParent) && vnode_getElementName(oldParent) === QTemplate;
+    if (isUnclaimedProjection) {
+      const template = oldParent.node as QElement;
+      if (template._qInit) {
+        template._qInit = false;
+        queueQwikLoaderEvent(getCursorData(diffContext.$cursor$)!, QwikLoaderScanEvent.qinit);
+      }
+      if (template._qIdle) {
+        template._qIdle = false;
+        queueQwikLoaderEvent(getCursorData(diffContext.$cursor$)!, QwikLoaderScanEvent.qidle);
+      }
+    }
+
     // If we moved from a q:template and it's now empty, remove it
-    if (
-      oldParent &&
-      vnode_isElementVNode(oldParent) &&
-      !oldParent.firstChild &&
-      vnode_getElementName(oldParent) === QTemplate
-    ) {
+    if (isUnclaimedProjection && !oldParent.firstChild) {
       vnode_remove(
         diffContext.$journal$,
         oldParent.parent as ElementVNode | VirtualVNode,
@@ -834,7 +878,7 @@ function expectSlot(diffContext: DiffContext) {
       );
     }
   }
-  return true;
+  return !!vProjectedNode.slotParent;
 }
 
 function cleanupSideBuffer(diffContext: DiffContext) {
@@ -937,7 +981,8 @@ function cleanupDiffContext(diffContext: DiffContext): void {
 }
 
 function expectNoChildren(diffContext: DiffContext, removeDOM = true) {
-  const vFirstChild = diffContext.$vCurrent$ && vnode_getFirstChild(diffContext.$vCurrent$);
+  const vHost = diffContext.$vNewNode$ || diffContext.$vCurrent$;
+  const vFirstChild = vHost && vnode_getFirstChild(vHost);
   if (vFirstChild !== null) {
     let vChild: VNode | null = vFirstChild;
     while (vChild) {
@@ -946,7 +991,7 @@ function expectNoChildren(diffContext: DiffContext, removeDOM = true) {
     }
     vnode_truncate(
       diffContext.$journal$,
-      diffContext.$vCurrent$ as ElementVNode | VirtualVNode,
+      vHost as ElementVNode | VirtualVNode,
       vFirstChild,
       removeDOM
     );
@@ -1185,8 +1230,11 @@ function registerEventHandlers(
 
   const isQVisible = scopedKebabName === QwikLoaderScanEvent.qvisible;
   // window, document and qvisible events need attrs so qwik loader can find them
-  // TODO only do these when not already present
   if (key.charAt(2) !== 'e' || isQVisible) {
+    // Write once a handler exists: rewriting re-fires qinit/qidle.
+    if (vnode_getProp(vnode, key, null) !== null || !element._qDispatch?.[scopedKebabName]) {
+      return;
+    }
     vnode_setAttr(diffContext.$journal$, vnode, key, '');
   }
   if (
@@ -1279,7 +1327,7 @@ function diffProps(
       ) {
         patchProperty(diffContext, vnode, key, newValue, currentFile);
       }
-    } else if (newValue != null) {
+    } else if (newValue != null || (key === ITERATION_ITEM_SINGLE && newValue === null)) {
       patchProperty(diffContext, vnode, key, newValue, currentFile);
     }
   }
@@ -1294,7 +1342,13 @@ function diffProps(
         // we keep these handler props to indicate to qwikloader that these events are used
         !isHtmlAttributeAnEventName(key)
       ) {
-        patchProperty(diffContext, vnode, key, null, currentFile);
+        patchProperty(
+          diffContext,
+          vnode,
+          key,
+          key === ITERATION_ITEM_SINGLE ? undefined : null,
+          currentFile
+        );
       }
     }
   }
@@ -1332,15 +1386,12 @@ const patchProperty = (
     }
   }
 
-  const currentEffect = vnode[_EFFECT_BACK_REF]?.get(key);
   if (isSignal(value)) {
     const unwrappedSignal = value instanceof WrappedSignalImpl ? value.$unwrapIfSignal$() : value;
-    if (currentEffect?.backRef?.has(unwrappedSignal)) {
+    if (vnode[_EFFECT_BACK_REF]?.get(key)?.backRef?.has(unwrappedSignal)) {
       return;
     }
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
 
     const vHost = vnode as ElementVNode;
     value = resolveSignalValue(
@@ -1351,9 +1402,7 @@ const patchProperty = (
       diffContext.$subscriptionData$.$var$
     );
   } else {
-    if (currentEffect) {
-      clearEffectSubscription(diffContext.$container$, currentEffect);
-    }
+    clearBinding(diffContext, vnode, key);
   }
 
   if (isPromise(value)) {
@@ -1548,7 +1597,7 @@ function expectComponent(diffContext: DiffContext, component: Function) {
     }
 
     if (host) {
-      const vNodeProps = vnode_getProp<PropsProxy | null>(
+      const vNodeProps = vnode_getProp<PropsProxy | false | null>(
         host as VirtualVNode,
         ELEMENT_PROPS,
         diffContext.$container$.$getObjectById$
@@ -1616,7 +1665,13 @@ function expectComponent(diffContext: DiffContext, component: Function) {
         componentHost = componentHost.parent || vnode_getProjectionParentComponent(componentHost);
       }
 
-      setInlineComponentData(host, component, componentHost, jsxNode.props as Props | null);
+      setInlineComponentData(
+        host,
+        component,
+        componentHost,
+        jsxNode.props as Props | null,
+        diffContext.$scopedStyleIdPrefix$
+      );
       markVNodeDirty(
         diffContext.$container$,
         host,
@@ -1747,7 +1802,7 @@ function Projection() {}
 function handleProps(
   host: VirtualVNode,
   jsxProps: PropsProxy,
-  vNodeProps: PropsProxy | null,
+  vNodeProps: PropsProxy | false | null,
   container: ClientContainer
 ): boolean {
   let shouldRender = false;
@@ -1775,10 +1830,9 @@ function handleProps(
     // Update the owner after all props have been synced
     vNodeProps[_OWNER] = (jsxProps as PropsProxy)[_OWNER];
   } else if (jsxProps) {
-    // If there is no props instance, create a new one.
-    // We can do this because we are not using the props instance for anything else.
+    // SSR drops the props of hosts it didn't serialize; `false` means they had var props.
+    shouldRender = vNodeProps === false || !isPropsEmpty(jsxProps[_VAR_PROPS]);
     vnode_setProp(host as VirtualVNode, ELEMENT_PROPS, jsxProps);
-    vNodeProps = jsxProps;
   }
   return shouldRender;
 }
@@ -1873,207 +1927,6 @@ function isPropsEmpty(props: Record<string, any> | null | undefined): boolean {
   return isObjectEmpty(props);
 }
 
-/**
- * If vnode is removed, it is necessary to release all subscriptions associated with it.
- *
- * This function will traverse the vnode tree in depth-first order and release all subscriptions.
- *
- * The function takes into account:
- *
- * - Projection nodes by not recursing into them.
- * - Component nodes by recursing into the component content nodes (which may be projected).
- *
- * @param cursorRoot - Optional cursor root (vStartNode) to propagate dirty bits to during diff.
- */
-export function cleanup(
-  container: ClientContainer,
-  journal: VNodeJournal,
-  vNode: VNode,
-  cursorRoot: VNode | null = null
-) {
-  let vCursor: VNode | null = vNode;
-  const cursorRootData = cursorRoot && isCursor(cursorRoot) ? getCursorData(cursorRoot) : null;
-  // Depth first traversal
-  if (vnode_isTextVNode(vNode)) {
-    markVNodeAsDeleted(vCursor);
-    // Text nodes don't have subscriptions or children;
-    return;
-  }
-  let vParent: VNode | null = null;
-  do {
-    if (cursorRootData && vCursor !== cursorRoot && isCursor(vCursor)) {
-      abandonCursor(container, cursorRootData, vCursor);
-    }
-    const type = vCursor.flags;
-    if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
-      clearAllEffects(container, vCursor);
-      markVNodeAsDeleted(vCursor);
-
-      const isComponent =
-        type & VNodeFlags.Virtual &&
-        vnode_getProp<OnRenderFn<any> | null>(vCursor as VirtualVNode, OnRenderProp, null) !== null;
-      if (isComponent) {
-        // cleanup q:seq content
-        const seq = container.getHostProp<Array<any>>(vCursor as VirtualVNode, ELEMENT_SEQ);
-        if (seq) {
-          for (let i = 0; i < seq.length; i++) {
-            const obj = seq[i];
-            if (isObject(obj)) {
-              const objIsTask = isTask(obj);
-              if (objIsTask) {
-                clearAllEffects(container, obj);
-                if (obj.$flags$ & TaskFlags.VISIBLE_TASK) {
-                  obj.$flags$ |= TaskFlags.NEEDS_CLEANUP;
-                  markVNodeDirty(container, vCursor, ChoreBits.CLEANUP, cursorRoot);
-
-                  // don't call cleanupDestroyable yet, do it by the scheduler
-                  continue;
-                }
-                cleanupDestroyable(obj);
-              }
-              // Stores and plain signals are only producers; their subscriptions are removed
-              // when cleaning the consumers that read them. They don't own reactive backrefs.
-              else if (obj instanceof ComputedSignalImpl || obj instanceof WrappedSignalImpl) {
-                if (obj.$flags$ & ComputedSignalFlags.PRESERVE_ON_SEQ_CLEANUP) {
-                  continue;
-                }
-                if (obj instanceof ComputedSignalImpl) {
-                  obj.$dispose();
-                } else {
-                  clearAllEffects(container, obj as Consumer);
-                }
-              }
-            }
-          }
-        }
-
-        // SPECIAL CASE: If we are a component, we need to descend into the projected content and release the content.
-        const attrs = (vCursor as VirtualVNode).props;
-        if (attrs) {
-          const keys = Object.keys(attrs);
-          for (let i = 0; i < keys.length; i++) {
-            const key = keys[i];
-            if (isSlotProp(key)) {
-              const value = attrs[key];
-              if (value) {
-                attrs[key] = null; // prevent infinite loop
-                const projection =
-                  typeof value === 'string'
-                    ? vnode_locate(container.rootVNode, value)
-                    : (value as unknown as VNode);
-                let projectionChild = vnode_getFirstChild(projection);
-                while (projectionChild) {
-                  cleanup(container, journal, projectionChild, cursorRoot);
-                  projectionChild = projectionChild.nextSibling as VNode | null;
-                }
-
-                cleanupStaleUnclaimedProjection(container, journal, projection);
-              }
-            }
-          }
-        }
-      }
-
-      const isProjection = vnode_isProjection(vCursor);
-      // Descend into children
-      if (!isProjection) {
-        // Only if it is not a projection
-        const vFirstChild = vnode_getFirstChild(vCursor);
-        if (vFirstChild) {
-          vCursor = vFirstChild;
-          continue;
-        }
-      }
-      // TODO: probably can be removed
-      else if (vCursor === vNode) {
-        /**
-         * If it is a projection and we are at the root, then we should only walk the children to
-         * materialize the projection content. This is because we could have references in the vnode
-         * refs map which need to be materialized before cleanup.
-         */
-        const vFirstChild = vnode_getFirstChild(vCursor);
-        if (vFirstChild) {
-          vnode_walkVNode(vFirstChild);
-          return;
-        }
-        clearProjectionFromSlotParent(container, vCursor);
-      }
-    } else if (type & VNodeFlags.Text) {
-      markVNodeAsDeleted(vCursor);
-    }
-    // Out of children
-    if (vCursor === vNode) {
-      // we are where we started, this means that vNode has no children, so we are done.
-      return;
-    }
-    // Out of children, go to next sibling
-    const vNextSibling = vCursor.nextSibling as VNode | null;
-    if (vNextSibling) {
-      vCursor = vNextSibling;
-      continue;
-    }
-
-    // Out of siblings, go to parent
-    vParent = vCursor.parent;
-    while (vParent) {
-      if (vParent === vNode) {
-        // We are back where we started, we are done.
-        return;
-      }
-      const vNextParentSibling = vParent.nextSibling as VNode | null;
-      if (vNextParentSibling) {
-        vCursor = vNextParentSibling;
-        break;
-      }
-      vParent = vParent.parent;
-    }
-    if (vParent == null) {
-      // We are done.
-      return;
-    }
-  } while (true as boolean);
-}
-
-function clearProjectionFromSlotParent(container: ClientContainer, vNode: VNode) {
-  if (!vNode.slotParent) {
-    return;
-  }
-  const slotName = container.getHostProp<string>(vNode, QSlot);
-  if (slotName != null && container.getHostProp(vNode.slotParent, slotName) === vNode) {
-    vnode_setProp(vNode.slotParent, slotName, null);
-  }
-}
-
-function cleanupStaleUnclaimedProjection(
-  container: ClientContainer,
-  journal: VNodeJournal,
-  projection: VNode
-) {
-  // we are removing a node where the projection would go after slot render.
-  // This is not needed, so we need to cleanup still unclaimed projection
-  const projectionParent = projection.parent;
-  if (projectionParent) {
-    const projectionParentType = projectionParent.flags;
-    if (
-      projectionParentType & VNodeFlags.Element &&
-      vnode_getElementName(projectionParent as ElementVNode) === QTemplate
-    ) {
-      // if parent is the q:template element then projection is still unclaimed - remove it
-      clearProjectionFromSlotParent(container, projection);
-      vnode_remove(journal, projectionParent as ElementVNode | VirtualVNode, projection, true);
-    }
-  }
-}
-
-function markVNodeAsDeleted(vCursor: VNode) {
-  /**
-   * Marks vCursor as deleted. We need to do this to prevent chores from running after the vnode is
-   * removed. (for example signal subscriptions)
-   */
-
-  vCursor.flags |= VNodeFlags.Deleted;
-}
-
 function areDiffValuesEqual(newValue: any, oldValue: any): boolean {
   if (newValue === oldValue) {
     return true;
@@ -2146,12 +1999,11 @@ function areArgumentsEqual(oldArgs: any[] | undefined, newArgs: any[] | undefine
   return true;
 }
 
-function containsWrappedSignal(data: unknown[], signal: Signal<any>): boolean {
+function containsWrappedSignal(data: Set<unknown>, signal: Signal<any>): boolean {
   if (!(signal instanceof WrappedSignalImpl)) {
     return false;
   }
-  for (let i = 0; i < data.length; i++) {
-    const item = data[i];
+  for (const item of data) {
     if (item instanceof WrappedSignalImpl && areWrappedSignalsEqual(item, signal)) {
       return true;
     }

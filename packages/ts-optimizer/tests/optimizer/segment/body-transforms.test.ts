@@ -135,6 +135,12 @@ describe('body-transforms', () => {
       );
     });
 
+    it('keeps both directives on a member component tag', () => {
+      const body =
+        '<ui.Button passive:touchstart preventdefault:touchstart onTouchStart$={q_h}>x</ui.Button>';
+      expect(stripDiagnosticsAndDirectives(body)).toBe(body);
+    });
+
     it('leaves directive-shaped text inside a string literal alone', () => {
       const body = 'const s = "/* @qwik-disable-next-line foo */";';
       expect(stripDiagnosticsAndDirectives(body)).toBe(body);
@@ -279,7 +285,8 @@ describe('body-transforms', () => {
       );
 
       expect(out.indexOf('const firstHandler')).toBeLessThan(out.indexOf('const secondHandler'));
-      expect(out.indexOf('const secondHandler')).toBeLessThan(out.indexOf('function nested'));
+      expect(out.indexOf('const firstHandler')).toBeGreaterThan(out.indexOf('function nested'));
+      expect(out.indexOf('const secondHandler')).toBeLessThan(out.indexOf('return <>'));
     });
 
     it('ends a capture declaration at its statement, not a nested arrow semicolon', () => {

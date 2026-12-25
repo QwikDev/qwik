@@ -1,34 +1,7 @@
 import type { Rolldown } from 'vite';
 import { type NormalizedQwikPluginOptions } from './plugins/plugin';
-import { condenseImportGraph } from './plugins/bundle-graph';
+import { condenseImportGraph, createReachability } from './plugins/bundle-graph';
 import type { GlobalInjections, Path, QwikBundle, QwikManifest, SegmentAnalysis } from './types';
-
-// The handlers that are exported by the core package
-// See handlers.mjs
-const extraSymbols = new Set([
-  '_chk',
-  '_rsc',
-  '_res',
-  '_run',
-  '_task',
-  '_val',
-  // Each
-  '_eaC',
-  '_eaT',
-  // Show
-  '_shC',
-  '_shT',
-  // Pending
-  '_peC',
-  '_peT',
-  // Reveal
-  '_reR',
-  '_reC',
-  '_reT',
-  // Catch
-  '_caC',
-  '_caR',
-]);
 
 // This is just the initial prioritization of the symbols and entries
 // at build time so there's less work during each SSR. However, SSR should
@@ -264,89 +237,35 @@ export function getValidManifest(manifest: QwikManifest | undefined | null) {
   return undefined;
 }
 
-const getBundleInteractivity = (bundle: QwikBundle, manifest: QwikManifest) => {
-  let maxScore = 0;
-  if (bundle.symbols) {
-    for (const symbolName of bundle.symbols) {
-      let score = 1;
-      const symbol = manifest.symbols[symbolName];
-      if (symbol) {
-        if (symbol.ctxKind === 'function') {
-          if (/(component|useStyles|useStylesScoped)/i.test(symbol.ctxName)) {
-            score += 1;
-          } else if (/(useComputed|useTask|useVisibleTask|useOn)/i.test(symbol.ctxName)) {
-            score += 2;
-          }
-        } else {
-          score += 1;
-          if (/(click|mouse|pointer|touch|key|scroll|gesture|wheel)/i.test(symbol.ctxName)) {
-            score += 3;
-          }
-        }
-      }
-      maxScore = Math.max(maxScore, score);
+/** Sets each bundle's `total`: its own size plus every bundle it statically imports, each once. */
+export function computeTotals(graph: QwikManifest['bundles']): void {
+  const { components, successors } = condenseImportGraph(graph);
+  const reachOf = createReachability(successors);
+  const componentSizes = components.map((bundleNames) =>
+    bundleNames.reduce((sum, bundleName) => sum + graph[bundleName].size, 0)
+  );
+
+  components.forEach((bundleNames, component) => {
+    let total = componentSizes[component];
+    for (const reached of reachOf(component)) {
+      total += componentSizes[reached];
     }
-  }
-  return maxScore;
-};
+    for (const bundleName of bundleNames) {
+      graph[bundleName].total = total;
+    }
+  });
+}
 
 /**
- * Computes the total size of each bundle based on its dependencies. Written by ChatGPT ;) - it's
- * harder than you think to total nodes in a directed cyclic graph
+ * The files a chunk still loads with `import()`. `dynamicImports` keeps listing imports that
+ * tree-shaking removed, such as the `qrl()` of a library component the app doesn't use. A live
+ * import is a relative specifier ending in `/<file name>` and a quote, so this never drops one.
  */
-export function computeTotals(graph: QwikManifest['bundles']): void {
-  const { components: sccList, successors: sccDAG } = condenseImportGraph(graph);
-
-  // 1) Topological sort the SCC DAG
-  const visited = new Set<number>();
-  const order: number[] = [];
-
-  function dfsSCC(u: number) {
-    visited.add(u);
-    for (const v of sccDAG[u]) {
-      if (!visited.has(v)) {
-        dfsSCC(v);
-      }
-    }
-    order.push(u);
-  }
-
-  for (let i = 0; i < sccList.length; i++) {
-    if (!visited.has(i)) {
-      dfsSCC(i);
-    }
-  }
-  order.reverse(); // Now it's a topological order
-
-  // 2) Compute totals from bottom to top
-  const sccTotals = new Array<number>(sccList.length).fill(0);
-
-  // First compute the sum of 'size' in each SCC
-  for (let i = 0; i < sccList.length; i++) {
-    let sumSize = 0;
-    for (const nodeId of sccList[i]) {
-      sumSize += graph[nodeId].size;
-    }
-    sccTotals[i] = sumSize;
-  }
-
-  // Then add child totals in topological order (reversed)
-  for (let k = order.length - 1; k >= 0; k--) {
-    const sccId = order[k];
-    let total = sccTotals[sccId];
-    for (const child of sccDAG[sccId]) {
-      total += sccTotals[child];
-    }
-    sccTotals[sccId] = total;
-  }
-
-  // 3) Assign computed totals back to each node in the original graph
-  for (let i = 0; i < sccList.length; i++) {
-    const total = sccTotals[i];
-    for (const nodeId of sccList[i]) {
-      graph[nodeId].total = total;
-    }
-  }
+function getLiveDynamicImports(outputBundle: Rolldown.OutputChunk) {
+  return outputBundle.dynamicImports.filter((file) => {
+    const fileName = file.slice(file.lastIndexOf('/') + 1);
+    return ['"', "'", '`'].some((quote) => outputBundle.code.includes(`/${fileName}${quote}`));
+  });
 }
 
 /** The bundles this chunk reaches through `qrl(() => import(segment))`, per rollup module info. */
@@ -354,14 +273,20 @@ function getQrlImports(
   outputBundle: Rolldown.OutputChunk,
   bundleFileName: string,
   bundleByModuleId: Map<string, string>,
-  getModuleInfo: Rolldown.PluginContext['getModuleInfo']
+  getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
+  liveImportedIds: Set<string>
 ) {
   const qrlImports = new Set<string>();
   for (const moduleId of Object.keys(outputBundle.modules)) {
     for (const importedId of getModuleInfo(moduleId)?.dynamicallyImportedIds || []) {
       const importedBundle = bundleByModuleId.get(importedId);
       const isSegment = getModuleInfo(importedId)?.meta.segment;
-      if (importedBundle && importedBundle !== bundleFileName && isSegment) {
+      if (
+        importedBundle &&
+        importedBundle !== bundleFileName &&
+        isSegment &&
+        liveImportedIds.has(importedId)
+      ) {
         qrlImports.add(importedBundle);
       }
     }
@@ -369,9 +294,22 @@ function getQrlImports(
   return [...qrlImports];
 }
 
+const qwikDistFile = (file: string) =>
+  new RegExp(String.raw`[/\\](?:@qwik\.dev[/\\]core|packages[/\\]qwik)[/\\]dist[/\\]` + file + '$');
+
+const CORE_FILE = String.raw`core(?:\.prod|\.min)?\.qwik\.mjs`;
+
+export const CORE_MODULE = qwikDistFile(CORE_FILE);
+
+export const CORE_SEGMENT_MODULE = qwikDistFile(CORE_FILE + String.raw`_\w+\.\w+`);
+
+export const QWIK_LOADER_MODULE = qwikDistFile(String.raw`qwikloader\.js`);
+
+export const QWIK_PRELOADER_MODULE = qwikDistFile(String.raw`preloader\.[cm]js`);
+
 /**
  * Generates the Qwik build manifest from the Rollup output bundles. It also figures out the bundle
- * files for the preloader, core, qwikloader and handlers. This information is used during SSR.
+ * files for the preloader and qwikloader. This information is used during SSR.
  */
 export function generateManifestFromBundles(
   path: Path,
@@ -384,7 +322,7 @@ export function generateManifestFromBundles(
   getModuleInfo: Rolldown.PluginContext['getModuleInfo'],
   qwikLoaderFileName?: string,
   preloaderFileName?: string,
-  handlersFileName?: string
+  eagerModuleTests: Iterable<(id: string) => boolean> = []
 ) {
   // Note that this will be the order of the JSON file
   const manifest: QwikManifest = {
@@ -396,9 +334,10 @@ export function generateManifestFromBundles(
       // don't copy the insights stuff
       entryStrategy: opts.entryStrategy && { type: opts.entryStrategy.type },
     },
-    core: undefined,
     preloader: undefined,
     qwikLoader: undefined,
+    core: undefined,
+    eagerBundles: [],
     bundleGraphAsset: undefined,
     injections,
     mapping: {},
@@ -417,33 +356,40 @@ export function generateManifestFromBundles(
     return canonPath(bundle.fileName);
   };
 
-  let coreBundleName: string | undefined;
   let preloaderBundleName: string | undefined;
-  let qwikHandlersName: string | undefined;
 
-  // A /qwikloader route could shadow a chunk-name match.
-  manifest.qwikLoader = qwikLoaderFileName ? canonPath(qwikLoaderFileName) : undefined;
-
-  // Group names come from plugin.ts; qwik-core also holds the handlers.
+  // Group names come from plugin.ts.
   for (const outputBundle of Object.values(outputBundles)) {
     const bundleFileName = getBundleName(outputBundle.fileName);
-    if (outputBundle.name === 'qwik-core') {
-      coreBundleName = bundleFileName;
-      qwikHandlersName = bundleFileName;
-      manifest.core = bundleFileName;
-    }
     if (outputBundle.name === 'qwik-preloader') {
       preloaderBundleName = bundleFileName;
       manifest.preloader = bundleFileName;
+    }
+  }
+  const eagerTests = [...eagerModuleTests];
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    if (outputBundle.moduleIds.some((id) => CORE_MODULE.test(id))) {
+      manifest.core = getBundleName(outputBundle.fileName);
+    } else if (outputBundle.moduleIds.some((id) => eagerTests.some((isEager) => isEager(id)))) {
+      manifest.eagerBundles!.push(getBundleName(outputBundle.fileName)!);
     }
   }
   // Facades keep export names; a merged facade leaves no file.
   if (preloaderFileName && preloaderFileName in outputBundles) {
     manifest.preloader = canonPath(preloaderFileName);
   }
-  if (handlersFileName && handlersFileName in outputBundles) {
-    qwikHandlersName = canonPath(handlersFileName);
-  }
+  const qwikLoaderBundle =
+    qwikLoaderFileName && qwikLoaderFileName in outputBundles
+      ? qwikLoaderFileName
+      : Object.values(outputBundles).find(
+          (outputBundle) =>
+            outputBundle.type === 'chunk' &&
+            outputBundle.moduleIds.some((id) => QWIK_LOADER_MODULE.test(id))
+        )?.fileName;
+  manifest.qwikLoader = qwikLoaderBundle && canonPath(qwikLoaderBundle);
   // We need to find our QRL exports
   const qrlNames = new Set(segments.map((h) => h.name));
   const bundleByModuleId = new Map<string, string>();
@@ -452,6 +398,17 @@ export function generateManifestFromBundles(
       for (const moduleId of Object.keys(outputBundle.modules)) {
         bundleByModuleId.set(moduleId, getBundleName(outputBundle.fileName)!);
       }
+    }
+  }
+  // A re-exported segment's code sits in its group chunk, but only its facade exports the symbol
+  for (const outputBundle of Object.values(outputBundles)) {
+    const { facadeModuleId } = outputBundle as Rolldown.OutputChunk;
+    if (
+      outputBundle.type === 'chunk' &&
+      facadeModuleId &&
+      !(facadeModuleId in outputBundle.modules)
+    ) {
+      bundleByModuleId.set(facadeModuleId, getBundleName(outputBundle.fileName)!);
     }
   }
   for (const outputBundle of Object.values(outputBundles)) {
@@ -484,28 +441,42 @@ export function generateManifestFromBundles(
     }
     const bundleImports = outputBundle.imports
       .map((i) => getBundleName(i))
-      .filter((i) => i !== preloaderBundleName && i !== coreBundleName && i !== qwikHandlersName)
+      .filter((i) => i !== preloaderBundleName)
       .filter(Boolean) as string[];
     if (bundleImports.length > 0) {
       bundle.imports = bundleImports;
     }
-    const bundleDynamicImports = outputBundle.dynamicImports
+    const liveDynamicImports = getLiveDynamicImports(outputBundle);
+    const bundleDynamicImports = liveDynamicImports
       .map((i) => getBundleName(i))
       .filter(Boolean) as string[];
     if (bundleDynamicImports.length > 0) {
       bundle.dynamicImports = bundleDynamicImports;
+      // A segment is reached through its own chunk, a facade for it, or the chunk it was merged into
+      const liveImportedIds = new Set(
+        liveDynamicImports.flatMap((file) => {
+          const imported = outputBundles[file];
+          return imported?.type === 'chunk'
+            ? [imported.facadeModuleId ?? '', ...Object.keys(imported.modules)]
+            : [];
+        })
+      );
       const qrlImports = getQrlImports(
         outputBundle,
         bundleFileName,
         bundleByModuleId,
-        getModuleInfo
+        getModuleInfo,
+        liveImportedIds
       );
       if (qrlImports.length > 0) {
         bundle.qrlImports = qrlImports;
       }
     }
 
-    const ids = outputBundle.moduleIds || Object.keys(outputBundle.modules);
+    const moduleIds = outputBundle.moduleIds || Object.keys(outputBundle.modules);
+    // A facade holds no module; its origin is the one it exports, for same-parent preload ratings
+    const ids =
+      moduleIds.length || !outputBundle.facadeModuleId ? moduleIds : [outputBundle.facadeModuleId];
     const modulePaths = ids
       .filter((m) => !m.startsWith(`\u0000`))
       .map((m) => path.relative(opts.rootDir, m));
@@ -514,6 +485,23 @@ export function generateManifestFromBundles(
     }
 
     manifest.bundles[bundleFileName] = bundle;
+  }
+
+  for (const outputBundle of Object.values(outputBundles)) {
+    if (outputBundle.type !== 'chunk') {
+      continue;
+    }
+    for (const id of outputBundle.moduleIds) {
+      const symbol =
+        CORE_SEGMENT_MODULE.test(id) &&
+        (getModuleInfo(id)?.meta.segment as SegmentAnalysis | undefined)?.name;
+      if (symbol && !manifest.mapping[symbol]) {
+        throw new Error(
+          `Qwik core's QRL ${symbol} is in ${outputBundle.fileName}, but no chunk exports it. ` +
+            `Check that no codeSplitting group takes @qwik.dev/core's files.`
+        );
+      }
+    }
   }
 
   for (const segment of segments) {
@@ -537,29 +525,6 @@ export function generateManifestFromBundles(
       paramNames: segment.paramNames,
       captureNames: segment.captureNames,
     };
-  }
-  if (qwikHandlersName) {
-    for (const symbol of extraSymbols) {
-      manifest.symbols[symbol] = {
-        origin: 'Qwik core',
-        displayName: symbol,
-        canonicalFilename: '',
-        hash: symbol,
-        ctxKind: 'function',
-        ctxName: symbol,
-        captures: false,
-        parent: null,
-        loc: [0, 0],
-      };
-      manifest.mapping[symbol] = qwikHandlersName;
-    }
-  } else {
-    console.error('Qwik core bundle not found, is Qwik actually used in this project?');
-  }
-
-  for (const bundle of Object.values(manifest.bundles)) {
-    const interactivityScore = getBundleInteractivity(bundle, manifest);
-    bundle.interactivity = interactivityScore;
   }
 
   computeTotals(manifest.bundles);

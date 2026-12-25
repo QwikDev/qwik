@@ -5,6 +5,7 @@ import {
   fixTrailingSlash,
   resolveRequestHandlers,
   streamServerFunctionResult,
+  renderQwikMiddleware,
 } from './resolve-request-handlers-core';
 import { RequestEvHttpStatusMessage, RequestEvSharedActionId } from './request-event-core';
 import { createRequestEvent } from './request-event-core';
@@ -14,8 +15,9 @@ import type { RequestEvent, ServerRequestEvent } from './types';
 import { checkCSRF } from './resolve-request-handlers-core';
 import type { LoadedRoute, RouteModule } from '../../runtime/src/types';
 import { ServerError } from '@qwik.dev/router/middleware/request-handler';
-import { IsQLoader, QLoaderId } from './request-path';
+import { getLoaderName, IsQLoader, QLoaderId } from './request-path';
 import { getRouteLoaderValues } from '../../runtime/src/route-loaders';
+import { loadRoute } from '../../runtime/src/routing';
 
 const { prerenderedPaths } = vi.hoisted(() => ({ prerenderedPaths: new Set<string>() }));
 vi.mock('./static-paths', () => ({
@@ -55,6 +57,11 @@ function createMockServerRequestEvent(
 
 const justHiModule = { default: () => 'hi' };
 const mockRoute: LoadedRoute = { $routeName$: '/', $params$: {}, $mods$: [justHiModule] };
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
 function createMockRequestEvent(
   url = 'http://localhost:3000/test',
   trailingSlash = true,
@@ -66,6 +73,65 @@ function createMockRequestEvent(
 }
 
 describe('resolve-request-handler', () => {
+  describe('streamed SSR disconnect', () => {
+    const createStreamingRequest = () => {
+      const abortController = new AbortController();
+      const { readable, writable } = new TransformStream<Uint8Array>();
+      const request = new Request('http://localhost:3000/slow/', {
+        signal: abortController.signal,
+      });
+      const serverRequestEv = {
+        ...createMockServerRequestEvent(),
+        request,
+        getWritableStream: () => writable,
+      };
+      return {
+        abortController,
+        reader: readable.getReader(),
+        requestEv: createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn()),
+      };
+    };
+
+    it('finishes a render when the client disconnects after the first chunk', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('state after disconnect');
+        return { flushes: 2, size: 27, isStatic: false, timing: {} };
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).resolves.toBeUndefined();
+    });
+
+    it('preserves an application error after the client disconnects', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const renderError = new Error('render crashed');
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('ignored after disconnect');
+        throw renderError;
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).rejects.toBe(renderError);
+    });
+  });
+
   describe('getPathname', () => {
     it('should handle pathname with trailing slash', () => {
       globalThis.__NO_TRAILING_SLASH__ = false;
@@ -279,11 +345,11 @@ describe('resolve-request-handler', () => {
       expect(() => checkCSRF(ev)).toThrow(/CSRF check failed/);
     });
 
-    it('should allow same-origin form submissions', () => {
+    it.each(['text/plain; charset=utf-8', 'text/ping'])('should allow same-origin %s', (type) => {
       const ev: any = {
         request: {
           headers: new Headers({
-            'content-type': 'text/plain; charset=utf-8',
+            'content-type': type,
             origin: 'http://server',
           }),
         },
@@ -313,11 +379,11 @@ describe('resolve-request-handler', () => {
       checkCSRF(ev, 'lax-proto');
     });
 
-    it('should not check origin for non-form content-types', () => {
+    it.each(['application/json', 'text/ping'])('should reject cross-origin %s', (type) => {
       const ev: any = {
         request: {
           headers: new Headers({
-            'content-type': 'application/json',
+            'content-type': type,
             origin: 'http://evil.com',
           }),
         },
@@ -326,8 +392,18 @@ describe('resolve-request-handler', () => {
         error: (status: number, msg: string) => new Error(msg),
       };
 
-      // Should not throw
-      checkCSRF(ev);
+      expect(() => checkCSRF(ev)).toThrow(/CSRF check failed/);
+    });
+
+    it('should reject requests without an Origin header regardless of content type', () => {
+      const ev: any = {
+        request: { headers: new Headers({ 'content-type': 'application/json' }) },
+        url: new URL('http://server/path'),
+        method: 'POST',
+        error: (status: number, msg: string) => new Error(msg),
+      };
+
+      expect(() => checkCSRF(ev)).toThrow(/CSRF check failed/);
     });
 
     it('should throw for Content-Type smuggling via comma', () => {
@@ -635,6 +711,108 @@ describe('resolve-request-handler', () => {
         globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
       }
     });
+
+    it('preserves originalUrl for a strict page loader after a rewrite', async () => {
+      const previousStrictLoaders = globalThis.__STRICT_LOADERS__;
+      globalThis.__STRICT_LOADERS__ = true;
+      try {
+        const loaderFn = vi.fn(() => 'page');
+        const loader = makeLoader('page', loaderFn);
+        loader.__search = [];
+        const route = await loadRoute(
+          {
+            target: {
+              _W: {
+                _P: 'id',
+                _I: () => ({ default: () => null, usePage: loader }),
+                _D: ['page'],
+              },
+            },
+          },
+          false,
+          '/target/42/'
+        );
+        const originalUrl = new URL('http://localhost:3000/pretty/42/');
+        const targetUrl = new URL('http://localhost:3000/target/42/');
+        const handlers = resolveRequestHandlers(undefined, route, 'GET', true, exitRender());
+        const requestEv = createRequestEvent(
+          createMockServerRequestEvent(originalUrl.href),
+          route,
+          [],
+          '/',
+          vi.fn()
+        );
+        requestEv.resetRoute(route, handlers, targetUrl);
+
+        await requestEv.next();
+
+        expect(loaderFn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            url: targetUrl,
+            originalUrl,
+            params: { id: '42' },
+          })
+        );
+      } finally {
+        globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
+      }
+    });
+
+    for (const mode of ['document', 'loader']) {
+      for (const search of ['', '?ignored=1']) {
+        it(`keeps group params scoped at a fallback endpoint for ${mode}${search}`, async () => {
+          const previousStrictLoaders = globalThis.__STRICT_LOADERS__;
+          globalThis.__STRICT_LOADERS__ = true;
+          try {
+            const groupFn = vi.fn(() => 'group');
+            const pageFn = vi.fn(() => 'page');
+            const groupLoader = makeLoader('group', groupFn);
+            const pageLoader = makeLoader('page', pageFn);
+            groupLoader.__search = [];
+            pageLoader.__search = [];
+            const pageModule = { default: () => null, usePage: pageLoader };
+            const route = await loadRoute(
+              {
+                k: {
+                  _M: [
+                    {
+                      _L: () => ({ default: () => null, useGroup: groupLoader }),
+                      _R: ['group'],
+                      area: { _W: { _P: 'id', _I: () => pageModule, _D: ['page'] } },
+                    },
+                  ],
+                  _W: { _P: 'x', _I: () => ({ default: () => null }) },
+                },
+              },
+              false,
+              '/k/area/42/'
+            );
+            expect(route.$loaderPaths$?.group).toBe('/k/area/42/');
+            expect(route.$loaderParams$?.group).toEqual({});
+            const suffix = mode === 'loader' ? getLoaderName('group', 'manifest') : '';
+            const handlers = resolveRequestHandlers(undefined, route, 'GET', true, exitRender());
+            const requestEv = createRequestEvent(
+              createMockServerRequestEvent(`http://localhost:3000/k/area/42/${suffix}${search}`),
+              route,
+              handlers,
+              '/',
+              vi.fn()
+            );
+
+            await requestEv.next();
+
+            expect(groupFn).toHaveBeenCalledWith(expect.objectContaining({ params: {} }));
+            if (mode === 'document') {
+              expect(pageFn).toHaveBeenCalledWith(
+                expect.objectContaining({ params: { id: '42' } })
+              );
+            }
+          } finally {
+            globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
+          }
+        });
+      }
+    }
 
     it('does not await blockSSR:false loaders before render', async () => {
       let release!: () => void;

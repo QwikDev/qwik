@@ -28,6 +28,7 @@ import { render, setPlatform } from '@qwik.dev/core';
 import { _getDomContainer } from '@qwik.dev/core/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { ELEMENT_SEQ } from '../../server/qwik-copy';
+import { dispatch } from '../../testing/element-fixture';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { vnode_getProp } from '../client/vnode-utils';
 import { USE_ON_LOCAL } from '../shared/utils/markers';
@@ -44,6 +45,96 @@ export function useDelay(value: string) {
   });
   return ready;
 }
+
+describe("a visible task's chunk", () => {
+  const VisibleCmp = component$(() => {
+    const state = useSignal('SSR');
+    useVisibleTask$(() => {
+      state.value = 'CSR';
+    });
+    return <span>{state.value}</span>;
+  });
+  const modulepreloads = (document: Document) =>
+    Array.from(document.head.children)
+      .filter((element) => element.localName === 'link')
+      .map((link) => [(link as HTMLLinkElement).rel, (link as HTMLLinkElement).fetchPriority]);
+
+  it('is imported at low priority: a task that becomes visible after SSR adds a low modulepreload first', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    expect(modulepreloads(document)).toEqual([]);
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('is imported at low priority after load too: a task scrolled into view once the page has loaded adds a low modulepreload', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    (document as { readyState: string }).readyState = 'complete';
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('gets one modulepreload however many tasks share it: two instances of a component that become visible add one', async () => {
+    const { document } = await ssrRenderToDom(
+      <>
+        <VisibleCmp />
+        <VisibleCmp />
+      </>,
+      { debug }
+    );
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([['modulepreload', 'low']]);
+  });
+
+  it('leaves no modulepreload behind: the link is removed from <head> once it has loaded', async () => {
+    const { document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    await trigger(document.body, 'span', 'qvisible');
+    const link = Array.from(document.head.children).find(
+      (element) => element.localName === 'link'
+    ) as HTMLLinkElement;
+
+    link.onload!(new Event('load'));
+
+    expect(modulepreloads(document)).toEqual([]);
+  });
+
+  it('is not preloaded again once loaded: a task rendered on the client adds no modulepreload', async () => {
+    const { document } = await domRender(<VisibleCmp />, { debug });
+
+    await trigger(document.body, 'span', 'qvisible');
+
+    expect(modulepreloads(document)).toEqual([]);
+  });
+});
+
+describe("a visible task's trigger", () => {
+  it('does nothing once its element has left the page: qinit on a removed span raises no Q24 and keeps its SSR text', async () => {
+    const VisibleCmp = component$(() => {
+      const state = useSignal('SSR');
+      useVisibleTask$(
+        () => {
+          state.value = 'CSR';
+        },
+        { strategy: 'document-ready' }
+      );
+      return <span>{state.value}</span>;
+    });
+    const { container, document } = await ssrRenderToDom(<VisibleCmp />, { debug });
+    const span = document.querySelector('span');
+    expect(span?.hasAttribute('q-d:qinit')).toBe(true);
+    span?.remove();
+
+    await dispatch(span, new Event('qinit'), 'd:qinit', 'qinit');
+    await waitForDrain(container);
+
+    expect(span?.textContent).toBe('SSR');
+  });
+});
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -69,7 +160,7 @@ describe.each([
     );
   });
 
-  it('should execute visible task with strategy document-ready', async () => {
+  it.each([false, true])('should execute document-ready task (yield: %s)', async (shouldYield) => {
     const VisibleCmp = component$(() => {
       const state = useSignal('SSR');
       useVisibleTask$(
@@ -84,14 +175,25 @@ describe.each([
     });
 
     const { vNode, document } = await render(<VisibleCmp />, { debug });
-    await trigger(document.body, 'span', 'd:qinit');
-    expect(vNode).toMatchVDOM(
-      <Component ssr-required>
-        <span>
-          <Signal ssr-required>CSR</Signal>
-        </span>
-      </Component>
-    );
+    let now = 0;
+    // Force a yield before the resumed task finishes resolving.
+    const clock = shouldYield
+      ? vi.spyOn(performance, 'now').mockImplementation(() => (now += 20))
+      : undefined;
+    try {
+      await trigger(document.body, 'span', 'd:qinit');
+      await vi.waitFor(() => {
+        expect(vNode).toMatchVDOM(
+          <Component ssr-required>
+            <span>
+              <Signal ssr-required>CSR</Signal>
+            </span>
+          </Component>
+        );
+      });
+    } finally {
+      clock?.mockRestore();
+    }
   });
 
   it('should execute visible task with strategy document-idle', async () => {
@@ -753,6 +855,58 @@ describe.each([
       (globalThis as any).log = undefined;
     });
 
+    it('should execute cleanup visible task on unmount when the removed component has a pending re-render', async () => {
+      (globalThis as any).log = [] as string[];
+      // Not captured by the components: Qwik would serialize (= await) a captured promise.
+      let finishTask!: () => void;
+      (globalThis as any).taskDone = new Promise<void>((resolve) => (finishTask = resolve));
+      const Child = component$((props: { count: SignalType<number> }) => {
+        useVisibleTask$(({ cleanup }) => {
+          (globalThis as any).log.push('visible_task:');
+          cleanup(() => (globalThis as any).log.push('cleanup:'));
+        });
+        // render blocking: when `count` changes the re-render of the component waits for this task
+        useTask$(async ({ track }) => {
+          const count = track(props.count);
+          if (count > 0) {
+            (globalThis as any).log.push('task: waiting');
+            await (globalThis as any).taskDone;
+          }
+        });
+        // reading the signal in the body makes the whole component re-render when it changes
+        return <span>Child {props.count.value}</span>;
+      });
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const count = useSignal(0);
+        return (
+          <button
+            onClick$={() => {
+              // the child gets a pending re-render in the same moment it is removed
+              count.value++;
+              show.value = false;
+            }}
+          >
+            {show.value ? <Child count={count} /> : 'click'}
+          </button>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug });
+      await trigger(document.body, 'span', 'qvisible');
+      expect((globalThis as any).log).toEqual(['visible_task:']);
+      (globalThis as any).log = [];
+      // the pending task keeps the scheduler busy, so don't wait for it to go idle
+      const click = trigger(document.body, 'button', 'click', {}, { waitForIdle: false });
+      await vi.waitFor(() =>
+        expect((globalThis as any).log).toEqual(expect.arrayContaining(['cleanup:']))
+      );
+      finishTask();
+      await click;
+      (globalThis as any).log = undefined;
+      (globalThis as any).taskDone = undefined;
+    });
+
     it('#9203 - should run visible task cleanups for nested components', async () => {
       (globalThis as any).log = [] as string[];
       const Grandchild = component$(() => {
@@ -1388,6 +1542,35 @@ describe.each([
         'return /foo',
         'entry /',
       ]);
+    });
+
+    it('should run a visible task after the render of the signal it tracks', async () => {
+      const Cmp = component$(() => {
+        const isOpen = useSignal(true);
+        const status = useSignal('idle');
+        const rootRef = useSignal<Element>();
+        useVisibleTask$(async () => {
+          await Promise.resolve();
+          isOpen.value = false;
+        });
+        useVisibleTask$(({ track }) => {
+          if (track(isOpen)) {
+            return;
+          }
+          status.value = rootRef.value!.querySelector('#target') ? 'found' : 'missing';
+        });
+        return (
+          <div ref={rootRef}>
+            <span>{status.value}</span>
+            {!isOpen.value && <p id="target" />}
+          </div>
+        );
+      });
+
+      const { document, container } = await render(<Cmp />, { debug });
+      await trigger(document.body, 'div', 'qvisible');
+      await waitForDrain(container);
+      expect(document.querySelector('span')!.textContent).toBe('found');
     });
   });
   it('should await returned async cleanup before rerun', async () => {

@@ -24,11 +24,10 @@ export type AsyncFn<T> = ComputedFn<T>;
 // @public @deprecated
 export type AsyncSignal<T = unknown> = ComputedSignal<T>;
 
-// Warning: (ae-forgotten-export) The symbol "ComputedSignalImpl" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "AsyncQRL" needs to be exported by the entry point index.d.ts
 //
 // @internal
-export class _AsyncSignalImpl<T> extends ComputedSignalImpl<T, AsyncQRL<T>> implements AsyncSignal<T> {
+export class _AsyncSignalImpl<T> extends _ComputedSignalImpl<T, AsyncQRL<T>> implements AsyncSignal<T> {
     constructor(container: _Container | null, fn: AsyncQRL<T>, flags?: number, options?: AsyncSignalOptions<T>);
 }
 
@@ -36,7 +35,13 @@ export class _AsyncSignalImpl<T> extends ComputedSignalImpl<T, AsyncQRL<T>> impl
 export type AsyncSignalOptions<T> = ComputedOptions<T>;
 
 // @internal (undocumented)
-export const _caC: (props: CatchProps) => JSXOutput;
+export const _BIGINT_PAYLOAD_REGEXP: RegExp;
+
+// @internal
+export const _binaryStateToJson: (rootScript: string | null | undefined, patchScripts?: string[]) => unknown[];
+
+// @internal (undocumented)
+export const _canSerialize: (value: unknown, seen?: WeakSet<any>) => boolean;
 
 // @internal @deprecated
 export let _captures: Readonly<unknown[]> | null;
@@ -45,9 +50,6 @@ export let _captures: Readonly<unknown[]> | null;
 export const _capturesObj: {
     _: Readonly<unknown[]> | null;
 };
-
-// @internal (undocumented)
-export const _caR: () => void;
 
 // @public
 export const Catch: Component<CatchProps>;
@@ -93,6 +95,7 @@ export interface ClientContainer extends _Container {
     $getForwardRef$(id: number): number | string | undefined;
     // (undocumented)
     $locale$: string;
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
@@ -166,6 +169,86 @@ export interface ComputedSignal<T> extends Signal<T> {
     promise(): Promise<void>;
 }
 
+// Warning: (ae-forgotten-export) The symbol "ComputeQRL" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BackRef" needs to be exported by the entry point index.d.ts
+//
+// @internal
+export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> extends _SignalImpl<T> implements BackRef {
+    // (undocumented)
+    $computationTimeoutId$: ReturnType<typeof setTimeout> | undefined;
+    $computeAsync$(): void;
+    $computeIfNeeded$(): void;
+    $computeQrl$: S;
+    // (undocumented)
+    $concurrency$: number | undefined;
+    // Warning: (ae-forgotten-export) The symbol "Job" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    $current$: Job<T> | null | undefined;
+    $destroy$(): Promise<void>;
+    $dispose(): void;
+    // (undocumented)
+    $disposed$: boolean | undefined;
+    // (undocumented)
+    $errorEffects$: undefined | Set<_EffectSubscription>;
+    // (undocumented)
+    $flags$: number;
+    // (undocumented)
+    $info$: unknown | undefined;
+    // (undocumented)
+    $infoVersion$: number | undefined;
+    $invokeComputeFn$(fn: Function, job: Job<T>): T | Promise<T>;
+    // (undocumented)
+    $jobs$: Job<T>[] | undefined;
+    // (undocumented)
+    $loadingEffects$: undefined | Set<_EffectSubscription>;
+    $ownerSeq$: unknown[] | number | undefined;
+    $pull$(): void;
+    // (undocumented)
+    $requestCleanups$(job: Job<T>, reason?: any): void;
+    $runCleanupCallbacks$(job: Job<T>): Promise<void> | undefined;
+    $runCleanups$(job: Job<T>): Promise<void> | undefined;
+    // (undocumented)
+    $runComputation$(running: Job<T>): Promise<void>;
+    $scheduleEagerCleanup$(): void;
+    $setError$(job: Job<T>, error: unknown): void;
+    // (undocumented)
+    $setInvalid$(allowRecalc: boolean): void;
+    $settleComputation$(running: Job<T>, compute: () => ValueOrPromise<T>): Promise<void>;
+    // (undocumented)
+    $timeoutMs$: number | undefined;
+    // (undocumented)
+    $untrackedError$: Error | undefined;
+    // (undocumented)
+    $untrackedPending$: boolean | undefined;
+    // (undocumented)
+    [_EFFECT_BACK_REF]: Map<_EffectProperty | string, _EffectSubscription> | undefined;
+    constructor(container: _Container | null, fn: S, flags?: number, options?: ComputedOptions<T>);
+    abort(reason?: any): void;
+    clear(): void;
+    get error(): Error | undefined;
+    // (undocumented)
+    invalidate(info?: unknown): void;
+    // @deprecated (undocumented)
+    get loading(): boolean;
+    get pending(): boolean;
+    promise(): Promise<void>;
+    set untrackedError(value: Error | undefined);
+    // (undocumented)
+    get untrackedError(): Error | undefined;
+    // @deprecated (undocumented)
+    get untrackedLoading(): boolean;
+    set untrackedLoading(value: boolean);
+    set untrackedPending(value: boolean);
+    // (undocumented)
+    get untrackedPending(): boolean;
+    // (undocumented)
+    get untrackedValue(): T;
+    set untrackedValue(value: T);
+    get value(): T;
+    set value(value: T);
+}
+
 // @internal
 export interface _ComputedSignalInternal<T> extends ComputedSignal<T> {
     // @deprecated (undocumented)
@@ -222,19 +305,6 @@ export interface _Container {
     handleError(err: any, $host$: _HostElement | null, phase?: CatchPhase): void;
     // (undocumented)
     resolveContext<T>(host: _HostElement, contextId: ContextId<T>): T | undefined;
-    // Warning: (ae-forgotten-export) The symbol "SymbolToChunkResolver" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "SerializationContext" needs to be exported by the entry point index.d.ts
-    //
-    // (undocumented)
-    serializationCtxFactory(NodeConstructor: {
-        new (...rest: any[]): {
-            __brand__: 'SsrNode';
-        };
-    } | null, DomRefConstructor: {
-        new (...rest: any[]): {
-            __brand__: 'DomRef';
-        };
-    } | null, symbolToChunkResolver: SymbolToChunkResolver, writer?: StreamWriter): SerializationContext;
     // (undocumented)
     setContext<T>(host: _HostElement, context: ContextId<T>, value: T): void;
     // (undocumented)
@@ -245,11 +315,14 @@ export interface _Container {
 export interface _ContainerElement extends HTMLElement {
     // (undocumented)
     qContainer?: ClientContainer;
+    qDecodedVNodeScripts?: WeakSet<Element>;
     // (undocumented)
     qDestroy?: () => void;
     qSegmentVnodeData?: Map<string, string>;
     qVnodeData?: string;
-    qVNodeRefs?: Map<number, Element | _ElementVNode>;
+    qVNodeRefs?: Map<number, Element | _VNode>;
+    qVNodeSourceSlots?: Map<string | Element, number>;
+    qVNodeTableSlots?: number[];
 }
 
 // @public
@@ -285,7 +358,7 @@ export const createComputed$: <T>(qrl: (ctx: ComputeCtx) => ValueOrPromise<T>, o
 // Warning: (ae-internal-missing-underscore) The name "createComputedQrl" should be prefixed with an underscore because the declaration is marked as @internal
 //
 // @internal (undocumented)
-export const createComputedQrl: <T>(qrl: QRL<ComputedFn<T>>, options?: ComputedOptions<T>) => ComputedSignalImpl<T>;
+export const createComputedQrl: <T>(qrl: QRL<ComputedFn<T>>, options?: ComputedOptions<T>) => _ComputedSignalImpl<T>;
 
 // @public
 export const createContextId: <STATE = unknown>(name: string) => ContextId<STATE>;
@@ -306,7 +379,6 @@ export const _createQRL: <TYPE>(chunk: string | null, symbol: string, symbolRef?
 // @public
 export const createSerializer$: <T, S>(arg: SerializerArg<T, S>) => T extends Promise<any> ? never : SerializerSignal<T>;
 
-// Warning: (ae-forgotten-export) The symbol "SerializerSignalImpl" needs to be exported by the entry point index.d.ts
 // Warning: (ae-internal-missing-underscore) The name "createSerializerQrl" should be prefixed with an underscore because the declaration is marked as @internal
 //
 // @internal (undocumented)
@@ -314,7 +386,7 @@ export const createSerializerQrl: <T, S>(arg: QRL<{
     serialize: (data: S | undefined) => T;
     deserialize: (data: T) => S;
     initial?: S;
-}>) => SerializerSignalImpl<T, S>;
+}>) => _SerializerSignalImpl<T, S>;
 
 // @public
 export const createSignal: {
@@ -380,6 +452,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     // (undocumented)
     $instanceHash$: string;
     // (undocumented)
+    $peekObjectById$(id: number): unknown;
+    // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
     $qFuncs$: Array<(...args: unknown[]) => unknown>;
@@ -387,6 +461,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     $setRawState$(id: number, vParent: _VNode): void;
     // (undocumented)
     $storeProxyMap$: ObjToProxyMap;
+    // (undocumented)
+    $streamingObjectRefs$: WeakMap<object, object[]> | undefined;
     constructor(element: _ContainerElement);
     // (undocumented)
     document: _QDocument;
@@ -429,18 +505,10 @@ export { DomContainer as _DomContainer }
 // @internal (undocumented)
 export const _dumpState: (state: unknown[], color?: boolean, prefix?: string, limit?: number | null) => string;
 
-// Warning: (ae-forgotten-export) The symbol "EachProps" needs to be exported by the entry point index.d.ts
-//
-// @internal (undocumented)
-export const _eaC: (props: EachProps<any>) => JSXNode<unknown>;
-
 // Warning: (ae-forgotten-export) The symbol "EachComponent" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export const Each: EachComponent;
-
-// @internal (undocumented)
-export const _eaT: (input: TaskCtx) => Promise<void>;
 
 // @internal (undocumented)
 export const _EFFECT_BACK_REF: unique symbol;
@@ -451,6 +519,25 @@ export const enum _EffectProperty {
     COMPONENT = ":",
     // (undocumented)
     VNODE = "."
+}
+
+// @internal
+export class _EffectSubscription {
+    // (undocumented)
+    $ssrSegmentId$?: number;
+    constructor(consumer: Consumer, property: _EffectProperty | string, backRef?: Set<EffectBackRef> | null, data?: _SubscriptionData | null);
+    // Warning: (ae-forgotten-export) The symbol "EffectBackRef" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    backRef: Set<EffectBackRef> | null;
+    // Warning: (ae-forgotten-export) The symbol "Consumer" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    consumer: Consumer;
+    // (undocumented)
+    data: _SubscriptionData | null;
+    // (undocumented)
+    property: _EffectProperty | string;
 }
 
 // @internal (undocumented)
@@ -472,6 +559,9 @@ export const _EMPTY_ARRAY: any[];
 // @internal (undocumented)
 export const _EMPTY_OBJ: Record<string, any>;
 
+// @internal (undocumented)
+export const _EMPTY_OBJECT_PAYLOAD = 0;
+
 // @public (undocumented)
 export const event$: <T>(qrl: T) => QRL<T>;
 
@@ -491,10 +581,14 @@ export const eventQrl: <T>(qrl: QRL<T>) => QRL<T>;
 // @internal (undocumented)
 export function _executeSsrChores(container: SSRContainer, ssrNode: ISsrNode): ValueOrPromise<void>;
 
-// Warning: (ae-forgotten-export) The symbol "WrappedSignalImpl" needs to be exported by the entry point index.d.ts
-//
+// @internal
+export const _explicitUndefined: unique symbol;
+
 // @internal (undocumented)
-export const _fnSignal: <T extends (...args: any) => any>(fn: T, args: Parameters<T>, fnStr?: string) => WrappedSignalImpl<any>;
+export const _fastSkipSerialize: (obj: unknown) => boolean;
+
+// @internal (undocumented)
+export const _fnSignal: <T extends (...args: any) => any>(fn: T, args: Parameters<T>, fnStr?: string) => _WrappedSignalImpl<any>;
 
 // Warning: (ae-forgotten-export) The symbol "StoreTarget" needs to be exported by the entry point index.d.ts
 //
@@ -550,11 +644,16 @@ export function _getQContainerElement(element: Element): Element | null;
 // @internal
 export const _getSingleton: <T>(key: string) => T | undefined;
 
-// Warning: (ae-forgotten-export) The symbol "Consumer" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "EffectSubscription" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StoreHandler" needs to be exported by the entry point index.d.ts
 //
 // @internal (undocumented)
-export function _getSubscriber(effect: Consumer, prop: _EffectProperty | string, data?: _SubscriptionData): EffectSubscription;
+export const _getStoreHandler: (value: StoreTarget) => StoreHandler | null;
+
+// @internal (undocumented)
+export const _getStoreTarget: <T extends StoreTarget>(value: T) => T | null;
+
+// @internal (undocumented)
+export function _getSubscriber(effect: Consumer, prop: _EffectProperty | string, data?: _SubscriptionData): _EffectSubscription;
 
 // @internal
 export const _getVarProps: (props: PropsProxy | Record<string, unknown> | null | undefined) => Props | null;
@@ -574,10 +673,10 @@ export function _hasSlotProps(props: Props | null | undefined): boolean;
 export const _hasStoreEffects: (value: StoreTarget, prop: keyof StoreTarget) => boolean;
 
 // @internal
-export const _hmr: (this: string | undefined, event: CustomEvent<{
+export function _hmr(this: string | undefined, event: CustomEvent<{
     files: string[];
     t: number;
-}>, element: Element) => void | Promise<void>;
+}>, element: Element): void | Promise<void>;
 
 // @internal (undocumented)
 export type _HostElement = _VNode | ISsrNode;
@@ -612,12 +711,28 @@ export const inlinedQrlDEV: <T = any>(symbol: T, symbolName: string, opts: QRLDe
 // @internal
 export function _invoke<FN extends (...args: any[]) => any>(this: unknown, context: InvokeContext | undefined, fn: FN, ...args: Parameters<FN>): ReturnType<FN>;
 
+// @internal
+export const _isBinaryState: (text: string) => boolean;
+
 export { isBrowser }
 
 export { isDev }
 
 // @internal (undocumented)
 export const _isJSXNode: <T>(n: unknown) => n is JSXNodeInternal<T>;
+
+// @internal (undocumented)
+export const _isPropsProxy: (obj: any) => obj is PropsProxy;
+
+// @internal (undocumented)
+export const _isQwikComponent: <T extends Component<any>>(component: unknown) => component is T;
+
+// Warning: (ae-forgotten-export) The symbol "CustomSerializable" needs to be exported by the entry point index.d.ts
+//
+// @internal (undocumented)
+export const _isSerializerObj: <T extends {
+    [SerializerSymbol]: (obj: any) => any;
+}, S>(obj: unknown) => obj is CustomSerializable<T, S>;
 
 export { isServer }
 
@@ -653,6 +768,9 @@ export const _isStore: (value: object) => boolean;
 
 // @internal (undocumented)
 export function _isStringifiable(value: unknown): value is _Stringifiable;
+
+// @internal
+export const _isSyncQrl: (value: unknown) => boolean;
 
 // @internal (undocumented)
 export const _isTask: (value: any) => value is _Task;
@@ -741,9 +859,6 @@ export const _mapArray_get: <T>(array: (T | null)[], key: string, start: number)
 // @internal (undocumented)
 export const _mapArray_set: <T>(array: (T | null)[], key: string, value: T | null, start: number, allowNullValue?: boolean) => void;
 
-// @internal
-export const _markSignalAsExternallyOwned: (signal: ComputedSignal<unknown>) => void;
-
 // @public @deprecated (undocumented)
 export type NativeAnimationEvent = AnimationEvent;
 
@@ -780,6 +895,9 @@ export type NativeUIEvent = UIEvent;
 // @public @deprecated (undocumented)
 export type NativeWheelEvent = WheelEvent;
 
+// @internal
+export const _NEEDS_COMPUTATION: any;
+
 // Warning: (ae-forgotten-export) The symbol "PossibleEvents" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "RenderEvent" needs to be exported by the entry point index.d.ts
 //
@@ -811,9 +929,6 @@ export interface OnVisibleTaskOptions {
     strategy?: VisibleTaskStrategy;
 }
 
-// @internal (undocumented)
-export const _peC: (props: PendingProps) => JSXNodeInternal<string>[];
-
 // @public (undocumented)
 export const Pending: Component<PendingProps>;
 
@@ -822,9 +937,6 @@ export type PendingProps = {
     fallback$?: QRL<() => JSXOutput>;
     delay?: number;
 };
-
-// @internal (undocumented)
-export const _peT: (input: TaskCtx) => void;
 
 // @alpha @deprecated (undocumented)
 export const PrefetchGraph: (_opts?: {
@@ -868,12 +980,14 @@ export interface _QDocument extends Document {
     qProcessOOOS?: (boundaryId: number, revealNode: Element | null) => void;
     qProcessVNodeDataPatch?: (script: Element | null) => void;
     // (undocumented)
-    qVNodeData: WeakMap<Element, string>;
+    qVNodeData: WeakMap<Element, string | number>;
     qVNodeDataCallbacks?: Array<() => void>;
     qVNodeDataProcessed?: boolean;
     qVNodeDataReady?: boolean;
     qVNodeDataStarted?: boolean;
     qVNodeDataState?: unknown;
+    qVNodeFreeSlots?: number[];
+    qVNodeTables?: unknown[][];
 }
 
 // Warning: (ae-forgotten-export) The symbol "BivariantQrlFn" needs to be exported by the entry point index.d.ts
@@ -911,6 +1025,7 @@ export type _QRLInternal<TYPE = unknown> = QRL<TYPE> & QRLInternalMethods<TYPE>;
 // @internal
 export const _qrlSync: <TYPE extends Function>(fn: TYPE, serializedFn?: string) => SyncQRL<TYPE>;
 
+// Warning: (ae-forgotten-export) The symbol "SerializationContext" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "SyncQRLInternal" needs to be exported by the entry point index.d.ts
 //
 // @internal (undocumented)
@@ -949,6 +1064,16 @@ export interface QwikDOMAttributes extends DOMAttributes<Element> {
 
 // @public @deprecated (undocumented)
 export type QwikDragEvent<T = Element> = NativeDragEvent;
+
+// @public
+export type QwikErrorEvent = CustomEvent<{
+    importError?: 'sync' | 'async' | 'no-symbol';
+    error: unknown;
+    symbol: string;
+    element: Element;
+    reqTime?: number;
+    qBase?: string;
+}>;
 
 // @public @deprecated (undocumented)
 export type QwikFocusEvent<T = Element> = NativeFocusEvent;
@@ -1050,19 +1175,12 @@ export type QwikVisibleEvent = CustomEvent<IntersectionObserverEntry>;
 export type QwikWheelEvent<T = Element> = NativeWheelEvent;
 
 // @public @deprecated (undocumented)
-export interface ReadonlySignal<T = unknown> {
-    // (undocumented)
-    readonly value: T;
-}
+export type ReadonlySignal<T = unknown> = Readonly<Signal<T>>;
 
-// Warning: (ae-forgotten-export) The symbol "InternalServerComponent" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "SSRRevealSlotProps" needs to be exported by the entry point index.d.ts
-//
 // @internal (undocumented)
-export const _reC: (props: RevealProps) => JSXNodeInternal<FunctionComponent<    {
-name?: string;
-children?: JSXChildren;
-}>> | JSXNodeInternal<InternalServerComponent<SSRRevealSlotProps>>;
+export const _redactToGeneric: (err: unknown) => Error & {
+    digest: string;
+};
 
 // @internal
 export const _regInlinedQrl: (qrl: QRL) => void;
@@ -1120,9 +1238,6 @@ export interface RenderSSROptions {
 // @internal (undocumented)
 export const _requestPreload: Preload;
 
-// @internal (undocumented)
-export const _reR: () => boolean;
-
 // @internal
 export function _res(this: string | undefined, _: any, element: Element): void | Promise<void>;
 
@@ -1176,16 +1291,14 @@ export type ResourceReturn<T> = {
 // @internal (undocumented)
 export const _restProps: (props: unknown, omit?: string[], target?: Props) => Props;
 
-// @internal (undocumented)
-export const _reT: (input: TaskCtx) => void;
+// @internal
+export const _resumeRootsQrl: (roots: unknown[]) => QRL<typeof _res>;
 
 // @internal
 export function _retryOnPromise<T>(fn: () => ValueOrPromise<T>, onError?: (e: any) => ValueOrPromise<T>): ValueOrPromise<T>;
 
-// Warning: (ae-incompatible-release-tags) The symbol "Reveal" is marked as @public, but its signature references "_reC" which is marked as @internal
-//
 // @public (undocumented)
-export const Reveal: typeof _reC;
+export const Reveal: Component<RevealProps>;
 
 // @public (undocumented)
 export type RevealOrder = 'parallel' | 'sequential' | 'reverse' | 'together';
@@ -1197,21 +1310,37 @@ export type RevealProps = {
 };
 
 // @internal
-export const _rsc: <T>(arg: ResourceCtx<T>) => Promise<{
+export function _rsc<T>(arg: ResourceCtx<T>): Promise<{
     r: T;
 }>;
 
 // @internal
 export function _run(this: string, event: Event, element: Element): ValueOrPromise<unknown>;
 
-// @public
-export type SerializationStrategy = 'never' | 'always';
+// @internal (undocumented)
+export const _SERIALIZABLE_STATE: unique symbol;
 
-// @internal
-export function _serialize<T>(data: T): Promise<string>;
+// @public
+export type SerializationStrategy = 'never' | 'always' | 'auto';
+
+// Warning: (ae-incompatible-release-tags) The symbol "SerializerSignalImpl" is marked as @public, but its signature references "_ComputedSignalImpl" which is marked as @internal
+//
+// @public
+export class _SerializerSignalImpl<T, S> extends _ComputedSignalImpl<T> {
+    // (undocumented)
+    $computeIfNeeded$(): void;
+    // (undocumented)
+    $didInitialize$: boolean;
+    // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_Container" which is marked as @internal
+    // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_QRLInternal" which is marked as @internal
+    constructor(container: _Container | null, argQrl: _QRLInternal<SerializerArg<T, S>>);
+}
 
 // @public
 export const SerializerSymbol: unique symbol;
+
+// @internal (undocumented)
+export const _setDomRefCheck: (check: (obj: unknown) => boolean) => void;
 
 // Warning: (ae-forgotten-export) The symbol "SSRWriteChunk" needs to be exported by the entry point index.d.ts
 //
@@ -1268,25 +1397,12 @@ export abstract class _SharedContainer implements _Container {
     // (undocumented)
     abstract resolveContext<T>(host: _HostElement, contextId: ContextId<T>): T | undefined;
     // (undocumented)
-    serializationCtxFactory(NodeConstructor: {
-        new (...rest: any[]): {
-            __brand__: 'SsrNode';
-        };
-    } | null, DomRefConstructor: {
-        new (...rest: any[]): {
-            __brand__: 'DomRef';
-        };
-    } | null, symbolToChunkResolver: SymbolToChunkResolver, writer?: StreamWriter): SerializationContext;
-    // (undocumented)
     abstract setContext<T>(host: _HostElement, context: ContextId<T>, value: T): void;
     // (undocumented)
     abstract setHostProp<T>(host: _HostElement, name: string, value: T): void;
     // (undocumented)
     trackSignalValue<T>(signal: Signal, subscriber: _HostElement, property: string, data: _SubscriptionData): T;
 }
-
-// @internal (undocumented)
-export const _shC: (props: ShowProps<any>) => JSXNode<unknown>;
 
 // @public (undocumented)
 export const Show: ShowComponent;
@@ -1304,14 +1420,41 @@ export interface ShowProps<WHEN = unknown, THEN extends JSXOutput = JSXOutput, E
     when$: QRL<() => WHEN>;
 }
 
-// @internal (undocumented)
-export const _shT: (input: TaskCtx) => ValueOrPromise<void | undefined>;
-
 // @public
 export interface Signal<T = any> {
     trigger(): void;
     untrackedValue: T;
     value: T;
+}
+
+// @internal (undocumented)
+export class _SignalImpl<T = any> implements Signal<T> {
+    // (undocumented)
+    $container$: _Container | null;
+    $effects$: undefined | Set<_EffectSubscription>;
+    $subscribe$(): void;
+    // (undocumented)
+    $untrackedValue$: T;
+    // (undocumented)
+    $wrappedSignal$: _WrappedSignalImpl<T> | null;
+    constructor(container: _Container | null | undefined, value: T);
+    // @deprecated (undocumented)
+    force(): void;
+    // (undocumented)
+    toJSON(): {
+        value: T;
+    };
+    // (undocumented)
+    toString(): string;
+    trigger(): void;
+    // (undocumented)
+    get untrackedValue(): T;
+    set untrackedValue(value: T);
+    // (undocumented)
+    get value(): T;
+    set value(value: T);
+    // (undocumented)
+    valueOf(): void;
 }
 
 // @public (undocumented)
@@ -1416,6 +1559,9 @@ export interface SSRStreamWriter {
 }
 
 // @internal (undocumented)
+export const _STORE_ALL_PROPS: unique symbol;
+
+// @internal (undocumented)
 export const enum _StoreFlags {
     // (undocumented)
     IMMUTABLE = 2,
@@ -1449,11 +1595,15 @@ export class _SubscriptionData {
 
 // @internal (undocumented)
 export class _SubscriptionPatch {
-    constructor(rootId?: number, subscriptions?: Set<EffectSubscription> | Map<string | symbol, Set<EffectSubscription>>);
+    constructor(rootId?: number, subscriptions?: Set<_EffectSubscription> | Map<string | symbol, Set<_EffectSubscription>>, channel?: SubscriptionPatchChannel);
+    // Warning: (ae-forgotten-export) The symbol "SubscriptionPatchChannel" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    channel?: SubscriptionPatchChannel;
     // (undocumented)
     rootId: number;
     // (undocumented)
-    subscriptions: Set<EffectSubscription> | Map<string | symbol, Set<EffectSubscription>>;
+    subscriptions: Set<_EffectSubscription> | Map<string | symbol, Set<_EffectSubscription>>;
 }
 
 // Warning: (ae-forgotten-export) The symbol "AriaAttributes" needs to be exported by the entry point index.d.ts
@@ -1998,8 +2148,6 @@ export type SyncQRL<TYPE extends Function> = QRL<TYPE> & {
     dev?: QRLDev | null;
 } & BivariantQrlFn<QrlArgs<TYPE>, QrlReturn<TYPE>>;
 
-// Warning: (ae-forgotten-export) The symbol "BackRef" needs to be exported by the entry point index.d.ts
-//
 // @internal (undocumented)
 export class _Task<T = unknown, B = T> extends BackRef {
     // (undocumented)
@@ -2014,6 +2162,8 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $flags$: TaskFlags;
     // (undocumented)
     $index$: number;
+    // (undocumented)
+    $interruptRun$?: () => void;
     // (undocumented)
     $qrl$: _QRLInternal<T>;
     // (undocumented)
@@ -2134,7 +2284,7 @@ export const useSerializer$: typeof createSerializer$;
 // Warning: (ae-internal-missing-underscore) The name "useSerializerQrl" should be prefixed with an underscore because the declaration is marked as @internal
 //
 // @internal (undocumented)
-export const useSerializerQrl: <T, S>(qrl: QRL<SerializerArg<T, S>>) => SerializerSignalImpl<T, S>;
+export const useSerializerQrl: <T, S>(qrl: QRL<SerializerArg<T, S>>) => _SerializerSignalImpl<T, S>;
 
 // @public
 export function useServerData<T>(key: string): T | undefined;
@@ -2294,6 +2444,9 @@ export const _vnode_isTextVNode: (vNode: _VNode) => vNode is _TextVNode;
 export const _vnode_isVirtualVNode: (vNode: _VNode) => vNode is _VirtualVNode;
 
 // @internal (undocumented)
+export const _vnode_isVNode: (vNode: any) => vNode is _VNode;
+
+// @internal (undocumented)
 export const _vnode_newVirtual: () => _VirtualVNode;
 
 // @internal (undocumented)
@@ -2368,6 +2521,37 @@ export const _whenContainerDataReady: <T>(container: ClientContainer, callback: 
 
 // @public
 export function withLocale<T>(locale: string, fn: () => T): T;
+
+// @internal (undocumented)
+export class _WrappedSignalImpl<T> extends _SignalImpl<T> {
+    // (undocumented)
+    $args$: any[];
+    // (undocumented)
+    $computeIfNeeded$(): void;
+    // Warning: (ae-forgotten-export) The symbol "AllSignalFlags" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    $flags$: AllSignalFlags;
+    // (undocumented)
+    $func$: (...args: any[]) => T;
+    // (undocumented)
+    $funcStr$: string | null;
+    // (undocumented)
+    $hostElement$: _HostElement | undefined;
+    $pull$(): void;
+    // (undocumented)
+    $unwrapIfSignal$(): _SignalImpl<T> | _WrappedSignalImpl<T>;
+    // (undocumented)
+    [_EFFECT_BACK_REF]: Map<_EffectProperty | string, _EffectSubscription> | undefined;
+    constructor(container: _Container | null, fn: (...args: any[]) => T, args: any[], fnStr: string | null, flags?: AllSignalFlags);
+    // (undocumented)
+    invalidate(): void;
+    // (undocumented)
+    get untrackedValue(): T;
+    set value(_: any);
+    // (undocumented)
+    get value(): any;
+}
 
 // Warning: (ae-forgotten-export) The symbol "WrappedProp" needs to be exported by the entry point index.d.ts
 //

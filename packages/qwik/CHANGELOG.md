@@ -1,5 +1,324 @@
 # @qwik.dev/core
 
+## 2.0.0-rc.6
+
+### Major Changes
+
+- ✨ remove `QwikManifest.core`, so pages without event handlers or visible tasks no longer preload core (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- ✨ remove the `component` and `hook` entry strategies; use `smart` and `segment` instead (by [@maiieul](https://github.com/maiieul) in [#9480](https://github.com/QwikDev/qwik/pull/9480))
+
+### Minor Changes
+
+- feat!: default loader serialization to auto, including unrendered fields in html; set defaultLoadersSerializationStrategy to never for previous behavior (by [@Varixo](https://github.com/Varixo) in [#9430](https://github.com/QwikDev/qwik/pull/9430))
+
+- ✨ experimental `binaryState` flag serializes container state as a byte stream (by [@wmertens](https://github.com/wmertens) in [#9493](https://github.com/QwikDev/qwik/pull/9493))
+
+- ✨ core and the router start loading with the page's head, without waiting for its stylesheets, and core's handlers load with core. A Vite plugin can link its own chunks the same way with `registerEagerModules`. (by [@maiieul](https://github.com/maiieul) in [#9658](https://github.com/QwikDev/qwik/pull/9658))
+
+- ✨ remove the `statePrewarm` render option; state is always restored lazily (by [@maiieul](https://github.com/maiieul) in [#9580](https://github.com/QwikDev/qwik/pull/9580))
+
+### Patch Changes
+
+- 🐞🩹 vite plugin failing to load vite in strict package layouts (in [`062a66c`](https://github.com/QwikDev/qwik/commit/062a66c1931f9af30dcbeb435882c95572b17641))
+
+- 🐞🩹 every dynamic import was treated as slow to download when ranking preloads (by [@wmertens](https://github.com/wmertens) in [#9495](https://github.com/QwikDev/qwik/pull/9495))
+
+- 🐞🩹 bundle totals counted shared imports once per import path (by [@wmertens](https://github.com/wmertens) in [#9495](https://github.com/QwikDev/qwik/pull/9495))
+
+- 🐞🩹 a computed read through context or props stops working when the reading component unmounts (by [@Varixo](https://github.com/Varixo) in [#9624](https://github.com/QwikDev/qwik/pull/9624))
+
+- 🐞🩹 keep the dev server running when SSR can't serialize a function (by [@mmporong](https://github.com/mmporong) in [#9538](https://github.com/QwikDev/qwik/pull/9538))
+
+- 🐞🩹 vitest no longer reuses modules transformed with other experimental flags (by [@wmertens](https://github.com/wmertens) in [#9493](https://github.com/QwikDev/qwik/pull/9493))
+
+- 🐞🩹 async computeds read inside a streamed `<Pending>` no longer get aborted during SSR (by [@wmertens](https://github.com/wmertens) in [#9499](https://github.com/QwikDev/qwik/pull/9499))
+
+- perf: `<Show>`, `<Each>`, `<Pending>`, `<Reveal>` and `<Catch>` load only on pages that render them (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- refactor: core's own event and task handlers load as regular library segments (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- refactor: core's own QRLs compile like any Qwik library's (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- 🐞🩹 dev mode shows errors in Vite's overlay, instead of a wrapper that could freeze the page or lose elements (by [@maiieul](https://github.com/maiieul) in [#9628](https://github.com/QwikDev/qwik/pull/9628))
+
+- 🐞🩹 keep the dev server running after any qwik error during SSR, such as a missing context provider (by [@rapporian](https://github.com/rapporian) in [#9675](https://github.com/QwikDev/qwik/pull/9675))
+
+- 🐞🩹 keep devtools compatible with current framework apis and dependencies. (by [@JerryWu1234](https://github.com/JerryWu1234) in [#9507](https://github.com/QwikDev/qwik/pull/9507))
+
+- 🐞🩹 highest priority preloads go out before speculative ones after an early click (by [@maiieul](https://github.com/maiieul) in [#9479](https://github.com/QwikDev/qwik/pull/9479))
+
+- 🐞🩹 a click before the page's load event is preloaded like one after it (by [@maiieul](https://github.com/maiieul) in [#9625](https://github.com/QwikDev/qwik/pull/9625))
+
+- 🐞🩹 prevent malformed qwik-json from calling registered server functions while it is deserialized (by [@Varixo](https://github.com/Varixo) in [`6c086c6`](https://github.com/QwikDev/qwik/commit/6c086c647bc530b1e304a8d152d6fa4569b81e84))
+
+- 🐞🩹 prevent malformed qwik-json from exhausting server memory or changing shared objects (by [@Varixo](https://github.com/Varixo) in [`e665568`](https://github.com/QwikDev/qwik/commit/e66556849da179381fdeceffc594e3af4b31d5be))
+
+- 🐞🩹 prevent deeply nested qwik-json from using seconds of server cpu (by [@Varixo](https://github.com/Varixo) in [`f3198e9`](https://github.com/QwikDev/qwik/commit/f3198e9fc8e610c3f7b85fc7b5fcb88c25d451d7))
+
+- 🐞🩹 prevent malformed qwik-json from crashing the server with an unhandled rejection (by [@Varixo](https://github.com/Varixo) in [`6374f06`](https://github.com/QwikDev/qwik/commit/6374f0682359efed79b771fa52e83cd707a5cf0b))
+
+- 🐞🩹 prevent nested stores from causing exponential deserialization work (by [@Varixo](https://github.com/Varixo) in [`a4abcc1`](https://github.com/QwikDev/qwik/commit/a4abcc1ad08dbf91cf4984dca47dae02ea29e9fc))
+
+- 🐞🩹 a computed object key in a reactive prop no longer throws a ReferenceError (by [@maiieul](https://github.com/maiieul) in [#9487](https://github.com/QwikDev/qwik/pull/9487))
+
+- 🐞🩹 a signal read through a non-null assertion or cast no longer throws a ReferenceError (by [@maiieul](https://github.com/maiieul) in [#9487](https://github.com/QwikDev/qwik/pull/9487))
+
+- perf: with the preloader on, a streaming page loads core as soon as a handler needs it (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- 🐞🩹 an event handler's code starts loading at the event, without waiting for core or the streamed state (by [@wmertens](https://github.com/wmertens) in [#9496](https://github.com/QwikDev/qwik/pull/9496))
+
+- 🐞🩹 events fired while a page loads no longer report a false `sym:` error when a navigation cuts off the load (by [@rapporian](https://github.com/rapporian) in [#9677](https://github.com/QwikDev/qwik/pull/9677))
+
+- 🐞🩹 show completed updates without waiting for unrelated component code (by [@Varixo](https://github.com/Varixo) in [#9475](https://github.com/QwikDev/qwik/pull/9475))
+
+- 🐞🩹 keep the scoped style class on elements rendered by inline components (for example `<Resource>`) when they render or re-render on the client (by [@tzdesign](https://github.com/tzdesign) in [#9483](https://github.com/QwikDev/qwik/pull/9483))
+
+- 🐞🩹 content projected into a Slot that is removed and shown again no longer keeps a second running copy or shows stale data (by [@rapporian](https://github.com/rapporian) in [#9671](https://github.com/QwikDev/qwik/pull/9671))
+
+- 🐞🩹 member reads keep their values across writes in optimized code (by [@Varixo](https://github.com/Varixo) in [#9604](https://github.com/QwikDev/qwik/pull/9604))
+
+- 🐞🩹 keep projected content in place when preceding keys change (by [@ZainnQureshii](https://github.com/ZainnQureshii) in [#9503](https://github.com/QwikDev/qwik/pull/9503))
+
+- 🐞🩹 building a library with `bind:value` or `bind:checked` failed with the TS optimizer (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- 🐞🩹 `migrate-v2` handles more deprecated and removed v1 APIs (by [@wmertens](https://github.com/wmertens) in [#9548](https://github.com/QwikDev/qwik/pull/9548))
+
+- 🐞🩹 migrate-v2 no longer runs out of memory in large monorepos (by [@maiieul](https://github.com/maiieul) in [#9680](https://github.com/QwikDev/qwik/pull/9680))
+
+- 🐞🩹 migrate-v2 restarts with more memory when the machine has it (by [@maiieul](https://github.com/maiieul) in [#9680](https://github.com/QwikDev/qwik/pull/9680))
+
+- 🐞🩹 running migrate-v2 again migrates the files that still import Qwik 1 in an app already on v2 (by [@maiieul](https://github.com/maiieul) in [#9680](https://github.com/QwikDev/qwik/pull/9680))
+
+- 🐞🩹 update mixed sync and async computeds when tracked dependencies change (by [@Varixo](https://github.com/Varixo) in [#9662](https://github.com/QwikDev/qwik/pull/9662))
+
+- perf: the router loads as one chunk with the page, so a navigation or a form action no longer waits for it (by [@maiieul](https://github.com/maiieul) in [#9623](https://github.com/QwikDev/qwik/pull/9623))
+
+- perf: JavaScript loaded with the page no longer competes with the LCP image (by [@maiieul](https://github.com/maiieul) in [#9626](https://github.com/QwikDev/qwik/pull/9626))
+
+- 🐞🩹 clean up invalidated tasks without waiting for stale work (by [@akasakariko](https://github.com/akasakariko) in [#9630](https://github.com/QwikDev/qwik/pull/9630))
+
+- 🐞🩹 avoid extra sibling scripts during dev hmr (by [@azizu06](https://github.com/azizu06) in [#9577](https://github.com/QwikDev/qwik/pull/9577))
+
+- perf: more chunks are preloaded ahead of time, handlers first (by [@maiieul](https://github.com/maiieul) in [#9537](https://github.com/QwikDev/qwik/pull/9537))
+
+- 🐞🩹 a build base holding `</script>` or a quote broke the preloader's inline scripts (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- 🐞🩹 the preloader fetches equally likely bundles in the order the page hints them (by [@wmertens](https://github.com/wmertens) in [#9519](https://github.com/QwikDev/qwik/pull/9519))
+
+- 🐞🩹 highest priority chunks were preloaded at low priority after a lower preload hint (by [@maiieul](https://github.com/maiieul) in [#9410](https://github.com/QwikDev/qwik/pull/9410))
+
+- 🐞🩹 a preload that fails is tried again once, and again when the network comes back (by [@maiieul](https://github.com/maiieul) in [#9412](https://github.com/QwikDev/qwik/pull/9412))
+
+- 🐞🩹 the preloader no longer fetches chunks of components the app doesn't use (by [@wmertens](https://github.com/wmertens) in [#9505](https://github.com/QwikDev/qwik/pull/9505))
+
+- perf: handlers the user sees, hovers or focuses are preloaded first (by [@maiieul](https://github.com/maiieul) in [#9541](https://github.com/QwikDev/qwik/pull/9541))
+
+- 🐞🩹 `/* @__PURE__ */` annotations no longer make the Vite plugin probe Qwik libraries for decorators (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 every failed chunk download fires `qerror` and no longer triggers an error boundary (by [@maiieul](https://github.com/maiieul) in [#9591](https://github.com/QwikDev/qwik/pull/9591))
+
+- 🐞🩹 a `qerror` listener that fails no longer fires `qerror` again in a loop (by [@maiieul](https://github.com/maiieul) in [#9592](https://github.com/QwikDev/qwik/pull/9592))
+
+- 🐞🩹 the optimizer created a module's qrls before the statements above them had run (by [@wmertens](https://github.com/wmertens) in [#9549](https://github.com/QwikDev/qwik/pull/9549))
+
+- 🐞🩹 writing a state property such as `0note` no longer replaces a root (by [@wmertens](https://github.com/wmertens) in [#9493](https://github.com/QwikDev/qwik/pull/9493))
+
+- 🐞🩹 prevent unintended server-prefixed functions from becoming callable remotely (by [@Varixo](https://github.com/Varixo) in [`1dfe56d`](https://github.com/QwikDev/qwik/commit/1dfe56d3e34dd41b03163864278fe53436932901))
+
+- 🐞🩹 an app's own `codeSplitting` group that matched Qwik's files left the page without its qwikloader and its preloader (by [@maiieul](https://github.com/maiieul) in [#9658](https://github.com/QwikDev/qwik/pull/9658))
+
+- 🐞🩹 production SSR threw a missing chunk error for qrls of imported functions, like `$(importedFn)` (by [@wmertens](https://github.com/wmertens) in [#9529](https://github.com/QwikDev/qwik/pull/9529))
+
+- 🐞🩹 prevent stale fields and cache mutations in resource results (by [@Varixo](https://github.com/Varixo) in [#9567](https://github.com/QwikDev/qwik/pull/9567))
+
+- Preserve projected slot content when a reused JSXOutput is rendered by a remounted component. (by [@fixfon](https://github.com/fixfon) in [#9397](https://github.com/QwikDev/qwik/pull/9397))
+
+- 🐞🩹 `useStore` returns the store it is given instead of wrapping it in another store (by [@wmertens](https://github.com/wmertens) in [#9493](https://github.com/QwikDev/qwik/pull/9493))
+
+- 🐞🩹 the server manifest now includes the bundle graph it declares (by [@wmertens](https://github.com/wmertens) in [#9490](https://github.com/QwikDev/qwik/pull/9490))
+
+- perf: the server and serializer bundles share core's code instead of copying it (by [@wmertens](https://github.com/wmertens) in [#9406](https://github.com/QwikDev/qwik/pull/9406))
+
+- 🐞🩹 the optimizer now emits `_jsxSplit` for dynamic JSX tags with `on*$` props (including shorthand `{ onClick$ }`, lowercase `onclick$` and computed keys), so event listeners are registered when the tag is a string at runtime. `passive:*` directives on such tags are kept too. A computed string event key like `['onClick$']` in `jsx()` props is now handled like `onClick$`. (by [@fixfon](https://github.com/fixfon) in [#9356](https://github.com/QwikDev/qwik/pull/9356))
+
+- 🐞🩹 reduce preloader size and unused graph initialization work (by [@maiieul](https://github.com/maiieul) in [#9479](https://github.com/QwikDev/qwik/pull/9479))
+
+- 🐞🩹 running a task or computed no longer loads its component's render code (by [@maiieul](https://github.com/maiieul) in [#9477](https://github.com/QwikDev/qwik/pull/9477))
+
+- perf: ssrPreloads links the bundles the preloader would fetch first, ranked by probability (by [@wmertens](https://github.com/wmertens) in [#9520](https://github.com/QwikDev/qwik/pull/9520))
+
+- 🐞🩹 keep static attribute bindings out of streamed segment state (by [@akasakariko](https://github.com/akasakariko) in [#9631](https://github.com/QwikDev/qwik/pull/9631))
+
+- 🐞🩹 prevent client disconnects from crashing streamed SSR servers (by [@Varixo](https://github.com/Varixo) in [`abc25dd`](https://github.com/QwikDev/qwik/commit/abc25ddaf1dda7c62a3667022c69181e841bd93b))
+
+- 🐞🩹 useStyles$ styles could come out empty in production builds (by [@wmertens](https://github.com/wmertens) in [#9523](https://github.com/QwikDev/qwik/pull/9523))
+
+- 🐞🩹 the TS optimizer no longer hoists store reads that call an import into `_fnSignal` (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 the TS optimizer keeps object keys inside computed keys of hoisted `_fnSignal` (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 the TS optimizer no longer breaks a Qwik library's re-exported `isServer` or helper-named bindings (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 same-file helpers with handlers or tasks no longer break with the TypeScript optimizer (by [@maiieul](https://github.com/maiieul) in [#9159](https://github.com/QwikDev/qwik/pull/9159))
+
+- 🐞🩹 the TS optimizer no longer breaks modules that declare several constants in one statement (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 the TS optimizer tracks signals read through `!`, `as` and `satisfies` in JSX (by [@wmertens](https://github.com/wmertens) in [#9494](https://github.com/QwikDev/qwik/pull/9494))
+
+- 🐞🩹 visible task chunks below the fold are preloaded (by [@maiieul](https://github.com/maiieul) in [#9616](https://github.com/QwikDev/qwik/pull/9616))
+
+- 🐞🩹 a visible task whose element is removed while its trigger loads no longer logs a Q24 error (by [@rapporian](https://github.com/rapporian) in [#9678](https://github.com/QwikDev/qwik/pull/9678))
+
+- 🐞🩹 `maxIdlePreloads: 0` turns speculative preloading off instead of being ignored (by [@maiieul](https://github.com/maiieul) in [#9534](https://github.com/QwikDev/qwik/pull/9534))
+
+- Updated dependencies [[`8df62e9`](https://github.com/QwikDev/qwik/commit/8df62e90da501f00896126bd96b4499bd54318c1), [`ce30588`](https://github.com/QwikDev/qwik/commit/ce30588314660c2b8c46f33a33a840a4b9d29ca6), [`6a1b1f0`](https://github.com/QwikDev/qwik/commit/6a1b1f01bb71bac7a35cfd36c75196057210977b), [`609b5a8`](https://github.com/QwikDev/qwik/commit/609b5a8e8a70dfff2edd6db4a31dfd1b82da239f), [`ffa2938`](https://github.com/QwikDev/qwik/commit/ffa293805f122b229d657be45f65013e78ed25a2), [`fecd951`](https://github.com/QwikDev/qwik/commit/fecd951c8f7a415b58b6cfca0caa66bb4240101c), [`27b694e`](https://github.com/QwikDev/qwik/commit/27b694ef645b05e5a151f03f5a4b336379306d42)]:
+  - @qwik.dev/optimizer@3.0.0-rc.12
+
+## 2.0.0-rc.5
+
+### Minor Changes
+
+- ✨ running `migrate-v2` on a v2 app updates it to the current release (by [@wmertens](https://github.com/wmertens) in [#9185](https://github.com/QwikDev/qwik/pull/9185))
+
+- ✨ `migrate-v2` bundles libraries built with Qwik 1 on the server (by [@wmertens](https://github.com/wmertens) in [#9185](https://github.com/QwikDev/qwik/pull/9185))
+
+- ✨ `migrate-v2` overrides `@builder.io/qwik` with v2 for libraries built with Qwik 1 (by [@wmertens](https://github.com/wmertens) in [#9185](https://github.com/QwikDev/qwik/pull/9185))
+
+### Patch Changes
+
+- 🐞🩹 skip renders that read a cancelled async signal until it has a value (by [@Varixo](https://github.com/Varixo) in [#9300](https://github.com/QwikDev/qwik/pull/9300))
+
+- 🐞🩹 prevent synchronous async signal results from blocking settled reads (by [@Varixo](https://github.com/Varixo) in [#9300](https://github.com/QwikDev/qwik/pull/9300))
+
+- 🐞🩹 dev server crash on StackBlitz with `createOptimizer is not a constructor` (by [@wmertens](https://github.com/wmertens) in [#9405](https://github.com/QwikDev/qwik/pull/9405))
+
+- 🐞🩹 render `true` attributes as empty on the client, matching SSR (by [@intellix](https://github.com/intellix) in [#9355](https://github.com/QwikDev/qwik/pull/9355))
+
+- 🐞🩹 tables with event handlers on `<colgroup>` no longer get split during SSR (by [@wmertens](https://github.com/wmertens) in [#9377](https://github.com/QwikDev/qwik/pull/9377))
+
+- 🐞🩹 ssr no longer fails on deep props over objects holding functions (by [@intellix](https://github.com/intellix) in [#9302](https://github.com/QwikDev/qwik/pull/9302))
+
+- 🐞🩹 a page that crashed before sending content answered 200 instead of 500 (by [@maiieul](https://github.com/maiieul) in [#9348](https://github.com/QwikDev/qwik/pull/9348))
+
+- 🐞🩹 run client build without fetching an unrelated package (by [@Varixo](https://github.com/Varixo) in [`ecf178f`](https://github.com/QwikDev/qwik/commit/ecf178fd70cbb5619fbe6dda1d6364c851350ff8))
+
+- fix(cli): wait for an integration's `postInstall` script to finish before `qwik add` exits, and report when it fails (by [@ankur-arch](https://github.com/ankur-arch) in [#9371](https://github.com/QwikDev/qwik/pull/9371))
+
+- 🐞🩹 keep siblings after an empty list when a component re-renders (by [@Varixo](https://github.com/Varixo) in [#9372](https://github.com/QwikDev/qwik/pull/9372))
+
+- 🐞🩹 `useOn` no longer drops the element's own handler for the same event (by [@ybai08](https://github.com/ybai08) in [#9324](https://github.com/QwikDev/qwik/pull/9324))
+
+- 🐞🩹 keyed list re-render after resume no longer duplicates or drops the SSR-shared text of keyed fragments (by [@omerman](https://github.com/omerman) in [#9368](https://github.com/QwikDev/qwik/pull/9368))
+
+- 🐞🩹 inserting a new node without children no longer recreates the next sibling's children (by [@yiannis-psomadelis](https://github.com/yiannis-psomadelis) in [#9315](https://github.com/QwikDev/qwik/pull/9315))
+
+- perf: browser apps load the serializer only with segments that need it (by [@Varixo](https://github.com/Varixo) in [#9323](https://github.com/QwikDev/qwik/pull/9323))
+
+- 🐞🩹 preserve loop handler captures across scopes and assignments (by [@tuurbo](https://github.com/tuurbo) in [#9307](https://github.com/QwikDev/qwik/pull/9307))
+
+- 🐞🩹 settle failed action submissions and prevent duplicate form requests (by [@Varixo](https://github.com/Varixo) in [#9275](https://github.com/QwikDev/qwik/pull/9275))
+
+- 🐞🩹 preserve computed failures when thrown values are falsy (by [@Varixo](https://github.com/Varixo) in [#9300](https://github.com/QwikDev/qwik/pull/9300))
+
+- 🐞🩹 `<Pending>` and `<Catch>` content resolving inside an `<svg>` is no longer misplaced (by [@ybai08](https://github.com/ybai08) in [#9322](https://github.com/QwikDev/qwik/pull/9322))
+
+- 🐞🩹 remove unused callbacks retained after moving helpers into segments (by [@Varixo](https://github.com/Varixo) in [#9380](https://github.com/QwikDev/qwik/pull/9380))
+
+- 🐞🩹 a conditional element no longer moves to the end of its parent after resume (by [@yiannis-psomadelis](https://github.com/yiannis-psomadelis) in [#9313](https://github.com/QwikDev/qwik/pull/9313))
+
+- 🐞🩹 debug builds show readable names for event handler and visible task chunks (by [@maiieul](https://github.com/maiieul) in [#9386](https://github.com/QwikDev/qwik/pull/9386))
+
+- 🐞🩹 `useVisibleTask$` cleanups now run when a component is removed while it is about to re-render (for example, a `usePreventNavigate$` handler is now unregistered). (by [@omerman](https://github.com/omerman) in [#9345](https://github.com/QwikDev/qwik/pull/9345))
+
+- 🐞🩹 prevent user text from breaking serialized state scripts (by [@Varixo](https://github.com/Varixo) in [`f227fe4`](https://github.com/QwikDev/qwik/commit/f227fe4751ec3fda64e4ca2e68a9841cf5d7a6e6))
+
+- 🐞🩹 bundle image-size 2.0.4 to address its denial-of-service advisories (by [@wmertens](https://github.com/wmertens) in [#9296](https://github.com/QwikDev/qwik/pull/9296))
+
+- 🐞🩹 debug builds shorten chunk file names that would pass file system limits (by [@maiieul](https://github.com/maiieul) in [#9386](https://github.com/QwikDev/qwik/pull/9386))
+
+- 🐞🩹 keep event-only QRL dependencies outside component render chunks (by [@Varixo](https://github.com/Varixo) in [#9309](https://github.com/QwikDev/qwik/pull/9309))
+
+- 🐞🩹 dynamic `import()` of a css file no longer points to a missing chunk in production builds (by [@gioboa](https://github.com/gioboa) in [#9299](https://github.com/QwikDev/qwik/pull/9299))
+
+- 🐞🩹 resolve default entries consistently from the configured source directory (by [@tscpp](https://github.com/tscpp) in [#9152](https://github.com/QwikDev/qwik/pull/9152))
+
+- 🐞🩹 `track()` returns the value type for a `ReadonlySignal` (by [@Varixo](https://github.com/Varixo) in [#9340](https://github.com/QwikDev/qwik/pull/9340))
+
+- 🐞🩹 the TypeScript optimizer now handles destructured props used as JSX tags or shadowed by a local of the same name (by [@maiieul](https://github.com/maiieul) in [#9127](https://github.com/QwikDev/qwik/pull/9127))
+
+- 🐞🩹 `useOn` handlers no longer pile up on a JSX node reused across renders (by [@ybai08](https://github.com/ybai08) in [#9324](https://github.com/QwikDev/qwik/pull/9324))
+
+- 🐞🩹 run resumed visible tasks only after the render they depend on commits (by [@Varixo](https://github.com/Varixo) in [#9305](https://github.com/QwikDev/qwik/pull/9305))
+
+- 🐞🩹 QRL segments failing to load on vitest's warm module cache (by [@Varixo](https://github.com/Varixo) in [#9381](https://github.com/QwikDev/qwik/pull/9381))
+
+- Updated dependencies [[`0e88000`](https://github.com/QwikDev/qwik/commit/0e88000819435e4f87112a97a3452558a138596c), [`5248e3b`](https://github.com/QwikDev/qwik/commit/5248e3b8aa31385bf609cd15c3d896a6a8164168), [`88d5c81`](https://github.com/QwikDev/qwik/commit/88d5c815cc3c02bdf256b00084a9296c8dd21b54)]:
+  - @qwik.dev/optimizer@2.1.0-rc.11
+
+## 2.0.0-rc.4
+
+### Minor Changes
+
+- ✨ `migrate-v2` now includes all v1 migrations and runs with `npx @qwik.dev/core@latest migrate-v2`. (by [@wmertens](https://github.com/wmertens) in [#9178](https://github.com/QwikDev/qwik/pull/9178))
+
+### Patch Changes
+
+- 🐞🩹 reject oversized or malformed BigInt values in serialized state (by [@Varixo](https://github.com/Varixo) in [`271d87f`](https://github.com/QwikDev/qwik/commit/271d87fd1aac314dbafb330939d4eb763a7a7d79))
+
+- 🐞🩹 a resumed child component rerenders when its props change (by [@yiannis-psomadelis](https://github.com/yiannis-psomadelis) in [#9272](https://github.com/QwikDev/qwik/pull/9272))
+
+- 🐞🩹 click-to-source now finds elements created in the browser during dev (by [@Aejkatappaja](https://github.com/Aejkatappaja) in [#9210](https://github.com/QwikDev/qwik/pull/9210))
+
+- 🐞🩹 SSR subscribes qwikloader to event names as soon as their elements render, so interactions during streaming are not lost (by [@Varixo](https://github.com/Varixo) in [#9226](https://github.com/QwikDev/qwik/pull/9226))
+
+- 🐞🩹 preserve resumed state when pending segments finish before the shell (by [@Varixo](https://github.com/Varixo) in [#9254](https://github.com/QwikDev/qwik/pull/9254))
+
+- 🐞🩹 rewrite destructured props used as computed keys in nested closures (by [@Varixo](https://github.com/Varixo) in [#9215](https://github.com/QwikDev/qwik/pull/9215))
+
+- 🐞🩹 preserve zero content in streamed pending boundaries (by [@Varixo](https://github.com/Varixo) in [#9280](https://github.com/QwikDev/qwik/pull/9280))
+
+- 🐞🩹 defer visible tasks inside unclaimed projections (by [@Varixo](https://github.com/Varixo) in [#9029](https://github.com/QwikDev/qwik/pull/9029))
+
+- 🐞🩹 computed signals recompute once and without stale sources in diamond dependency graphs (by [@Varixo](https://github.com/Varixo) in [#9212](https://github.com/QwikDev/qwik/pull/9212))
+
+- 🐞🩹 inserting a component no longer drops the next sibling's signal bindings (by [@ybai08](https://github.com/ybai08) in [#9230](https://github.com/QwikDev/qwik/pull/9230))
+
+- 🐞🩹 removing or reordering elements no longer re-inserts the siblings that stay in place (by [@ybai08](https://github.com/ybai08) in [#9229](https://github.com/QwikDev/qwik/pull/9229))
+
+- 🐞🩹 preserve shared objects without retaining completed streaming state (by [@Varixo](https://github.com/Varixo) in [#9258](https://github.com/QwikDev/qwik/pull/9258))
+
+- 🐞🩹 re-export `createOptimizer` from `@qwik.dev/core/optimizer` so the runtime exports match the published types (and the v1 contract where `@builder.io/qwik/optimizer` exported it). (by [@A-Raphie](https://github.com/A-Raphie) in [#9248](https://github.com/QwikDev/qwik/pull/9248))
+
+- 🐞🩹 a throw inside out-of-order `<Pending>` content no longer crashes the server (by [@Varixo](https://github.com/Varixo) in [`75454ad`](https://github.com/QwikDev/qwik/commit/75454ad87e23f8b00334350c6fa554e7baf803a3))
+
+- 🐞🩹 the preloader applies hints sent before it loaded, and holds speculative preloads while needed bundles load (by [@Varixo](https://github.com/Varixo) in [#9223](https://github.com/QwikDev/qwik/pull/9223))
+
+- 🐞🩹 editing a plainly imported css file no longer reloads the page (by [@jantimon](https://github.com/jantimon) in [#9269](https://github.com/QwikDev/qwik/pull/9269))
+
+- 🐞🩹 a component serialized twice no longer resumes without its render function (by [@yiannis-psomadelis](https://github.com/yiannis-psomadelis) in [#9272](https://github.com/QwikDev/qwik/pull/9272))
+
+- 🐞🩹 preserve pre-resume interactions on WebKit while HTML streaming stalls. (by [@akasakariko](https://github.com/akasakariko) in [#9208](https://github.com/QwikDev/qwik/pull/9208))
+
+  The default `module` qwikloader strategy now starts the loader from a small inline bootstrap script instead of an external `<script type="module" src>` tag. The bootstrap receives the CSP nonce like other Qwik inline scripts, so nonce-based policies keep working. Deployments that allow inline scripts by hash instead (for example `script-src 'self'` plus a fixed list of `'sha256-...'` hashes) must add a hash for the new bootstrap script, otherwise the browser will block it.
+
+- 🐞🩹 keep resolved pending content visible after parent updates (by [@Varixo](https://github.com/Varixo) in [#9280](https://github.com/QwikDev/qwik/pull/9280))
+
+- 🐞🩹 preserve child state and prop bindings after parent updates (by [@Varixo](https://github.com/Varixo) in [#9280](https://github.com/QwikDev/qwik/pull/9280))
+
+- 🐞🩹 isolate subscriptions between pending boundaries sharing reactive state (by [@Varixo](https://github.com/Varixo) in [#9258](https://github.com/QwikDev/qwik/pull/9258))
+
+- 🐞🩹 keep client-only callbacks outside smart render bundles (by [@Varixo](https://github.com/Varixo) in [#9263](https://github.com/QwikDev/qwik/pull/9263))
+
+- 🐞🩹 with the TypeScript optimizer, elements with spread props and a `key` no longer lose children or props, or throw `_createElement is not defined` (by [@maiieul](https://github.com/maiieul) in [#9107](https://github.com/QwikDev/qwik/pull/9107))
+
+- 🐞🩹 the TypeScript optimizer keeps outer loop items in scope for handlers in nested loops (by [@SahinurDEV](https://github.com/SahinurDEV) in [#9231](https://github.com/QwikDev/qwik/pull/9231))
+
+- 🐞🩹 a component prop derived from a computed no longer goes stale when that computed first reads a lazy QRL during an update (by [@intellix](https://github.com/intellix) in [#9285](https://github.com/QwikDev/qwik/pull/9285))
+
+- Updated dependencies [[`51dc669`](https://github.com/QwikDev/qwik/commit/51dc6692c6b345caaf4767be4069ad6ddfa55225), [`42a901d`](https://github.com/QwikDev/qwik/commit/42a901d3667c0b9d96e6e78f6d05e13eee979b50)]:
+  - @qwik.dev/optimizer@2.1.0-rc.10
+
 ## 2.0.0-rc.3
 
 ### Patch Changes

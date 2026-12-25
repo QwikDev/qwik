@@ -1,6 +1,6 @@
 import { getFileStem } from '../../paths.js';
 
-type EntryStrategyType = 'smart' | 'segment' | 'hook' | 'component' | 'single' | 'inline' | 'hoist';
+type EntryStrategyType = 'smart' | 'segment' | 'single' | 'inline' | 'hoist';
 
 interface EntrySegment {
   symbolName: string;
@@ -10,6 +10,8 @@ interface EntrySegment {
   ctxName: string;
   captures: boolean;
 }
+
+const RENDER_CTX_NAMES = new Set(['component$', 'useStyles$', 'useStylesScoped$']);
 
 const routeParamFileStem = /^\[\[\.\.\.(.+)\]\]$|^\[(.+)\]$/;
 
@@ -24,9 +26,9 @@ function getRootEntryName(segment: EntrySegment): string | null {
   return routeParam === root ? fileStem : root;
 }
 
-function getRootEntry(segment: EntrySegment): string | null {
+function getRootEntry(segment: EntrySegment, group: 'entry' | 'render' = 'entry'): string | null {
   const root = getRootEntryName(segment);
-  return root ? `${segment.origin}_entry_${root}` : null;
+  return root ? `${segment.origin}_${group}_${root}` : null;
 }
 
 export function resolveEntryField(
@@ -44,15 +46,8 @@ export function resolveEntryField(
     case 'inline':
     case 'hoist':
     case 'segment':
-    case 'hook':
       return null;
-    case 'component':
-      return getRootEntry(segment) ?? 'entry_segments';
     case 'smart':
-      // Capture-free handlers load on their own; everything else loads with its root.
-      if (!segment.captures && (segment.ctxKind !== 'function' || segment.ctxName === 'event$')) {
-        return null;
-      }
-      return getRootEntry(segment);
+      return getRootEntry(segment, RENDER_CTX_NAMES.has(segment.ctxName) ? 'render' : 'entry');
   }
 }

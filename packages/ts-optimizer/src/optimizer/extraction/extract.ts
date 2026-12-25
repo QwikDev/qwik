@@ -29,6 +29,7 @@ import {
   isEventProp,
   transformEventPropName,
   collectPassiveDirectives,
+  jsxPropKeyName,
 } from '../jsx/event-handlers.js';
 import { collectJsxFunctionNamesFromIterable } from '../jsx/jsx-call-transform.js';
 import { getBasename, getDirectory, getExtension, getFileStem } from '../../paths.js';
@@ -131,6 +132,7 @@ interface ExtractionPhaseFields {
    * Recorded at promotion time (before strip-mode clears captures) — drives the `.m()` marker.
    */
   movedCaptures?: boolean;
+  captureParamNames?: string[];
   /** At least one lifted capture is a non-const binding (param/let) — the entry classifies var. */
   liftedNonConst?: boolean;
   parent: SymbolName | null;
@@ -149,6 +151,8 @@ interface ExtractionPhaseFields {
   /** Dynamic prop defaults keyed by their original local binding. */
   propsFieldDynamicDefaults?: Map<string, string>;
   constLiterals?: Map<string, string>;
+  freeBindingStarts?: ReadonlyMap<string, number>;
+  propsBindingStarts?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -783,14 +787,18 @@ export function createExtractionCollector(
         pushCount++;
       }
 
-      if (node.type === 'Property' && node.key?.type === 'Identifier') {
+      if (
+        node.type === 'Property' &&
+        (node.key?.type === 'Identifier' || jsxPropKeyName(node) !== null)
+      ) {
         // When the surrounding ObjectExpression was tagged as a peer-tool JSX
         // props bag (see the JSX-runtime CallExpression arm below), apply the
         // same naming rules JSX syntax uses for `<tag onProp$=...>` —
         // `q_e_<event>` for HTML tags, `<key without $>` for components.
+        // String keys like `'window:onScroll$'` name the segment too, as in Rust.
         const jsxKind =
           parent?.type === 'ObjectExpression' ? ctx.jsxPropObjects.get(parent) : undefined;
-        const rawKey = node.key.name;
+        const rawKey = node.key.type === 'Identifier' ? node.key.name : jsxPropKeyName(node)!;
         // Skip the `children` key when naming a JSX props bag, so a handler
         // nested under `{ children: _jsxDEV("button", …) }` is named
         // `…_button_…`, not `…_children_button_…`. Plain object literals don't
@@ -1402,14 +1410,13 @@ export function createExtractionCollector(
       // function values.
       if (
         node.type === 'Property' &&
-        !node.computed &&
         !hasNonQwikJsxImportSource &&
         parent?.type === 'ObjectExpression' &&
         ctx.jsxPropObjects.has(parent) &&
         (node.value?.type === 'ArrowFunctionExpression' ||
           node.value?.type === 'FunctionExpression')
       ) {
-        const rawKey = getObjectPropertyKeyName(node.key);
+        const rawKey = jsxPropKeyName(node);
 
         if (rawKey !== null && rawKey.endsWith('$')) {
           const propKey = rawKey;

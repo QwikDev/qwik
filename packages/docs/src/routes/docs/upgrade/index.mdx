@@ -38,30 +38,34 @@ Qwik v2 is a ground-up rewrite of the framework. This guide covers what's new, h
 
 ## Run the Migration CLI
 
+Qwik v2 builds with Vite 8, which needs Node.js `^20.19.0` or `>=22.12.0`. Upgrade Node first if you are on an older version.
+
 <PackageManagerTabs>
 <span q:slot="pnpm">
 ```shell
-pnpm qwik migrate-v2
+pnpm dlx @qwik.dev/core@latest migrate-v2
 ```
 </span>
 <span q:slot="npm">
 ```shell
-npx qwik migrate-v2
+npx @qwik.dev/core@latest migrate-v2
 ```
 </span>
 <span q:slot="yarn">
 ```shell
-yarn qwik migrate-v2
+yarn dlx @qwik.dev/core@latest migrate-v2
 ```
 </span>
 <span q:slot="bun">
 ```shell
-bunx qwik migrate-v2
+bunx @qwik.dev/core@latest migrate-v2
 ```
 </span>
 </PackageManagerTabs>
 
-The CLI handles package renames, identifier changes, config updates, and dependency migration automatically.
+Yarn 1 has no `dlx`, so on Yarn 1 update `@builder.io/qwik` to the latest 1.x release first, then run `yarn qwik migrate-v2`.
+
+Run it in the root of your v1 project. The CLI handles package renames, identifier changes, config updates, and dependency migration automatically.
 
 <LongNote title="What the CLI renames">
 
@@ -100,15 +104,11 @@ Redirect the old package name so your package manager doesn't install v1 alongsi
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
-```json
-{
-  "pnpm": {
-    "overrides": {
-      "@builder.io/qwik": "npm:@qwik.dev/core@^2",
-      "@builder.io/qwik-city": "npm:@qwik.dev/router@^2"
-    }
-  }
-}
+```yaml
+# pnpm-workspace.yaml
+overrides:
+  '@builder.io/qwik': 'npm:@qwik.dev/core@^2'
+  '@builder.io/qwik-city': 'npm:@qwik.dev/router@^2'
 ```
 </span>
 <span q:slot="npm">
@@ -142,6 +142,8 @@ Redirect the old package name so your package manager doesn't install v1 alongsi
 ```
 </span>
 </PackageManagerTabs>
+
+Before pnpm 10.6, put the pnpm overrides in `package.json` under `pnpm.overrides`.
 
 ### ssr.noExternal
 
@@ -315,7 +317,7 @@ component$(() => {
 });
 ```
 
-See [Module-level variables cannot be mutated after extraction](../../advanced/dollar/index.mdx#module-level-variables-cannot-be-mutated-after-extraction).
+See [Module-level variables cannot be mutated after extraction](/docs/(qwik)/advanced/dollar/index.mdx#module-level-variables-cannot-be-mutated-after-extraction).
 
 ### Serialization
 
@@ -421,7 +423,7 @@ What changed:
 
 ### `ReadonlySignal` → `Readonly<Signal<T>>`
 
-In v1 `ReadonlySignal<T>` was an alias for `Readonly<Signal<T>>`. In v2 it is a standalone interface exposing only `value`, so it is no longer interchangeable with a real signal. Replace it:
+`ReadonlySignal<T>` is a deprecated alias for `Readonly<Signal<T>>`. Replace it:
 
 ```typescript
 // v1

@@ -1,10 +1,15 @@
 import path, { resolve } from 'node:path';
-import type { Rolldown } from 'vite';
-import { assert, describe, test } from 'vitest';
+import { build, parseAst, type BuildOptions, type Rolldown } from 'vite';
+import { assert, describe, expect, test, vi } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { OptimizerOptions } from '../types';
 import { flattenToChunkName } from './vite-utils';
-import { qwikVite, type QwikVitePlugin, type QwikVitePluginOptions } from './vite';
+import {
+  qwikVite,
+  stubRemovedChunkImports,
+  type QwikVitePlugin,
+  type QwikVitePluginOptions,
+} from './vite';
 import {
   createBuildWorkerCoreChunkResolver,
   createBuildWorkerQrlChunkResolver,
@@ -51,6 +56,7 @@ const includeDeps = undefined;
 const noExternal = [
   '@qwik.dev/core',
   '@qwik.dev/core/internal',
+  '@qwik.dev/core/internal/serializer',
   '@qwik.dev/core/server',
   '@qwik.dev/core/build',
 ];
@@ -58,6 +64,7 @@ const noExternal = [
 const excludeDeps = [
   '@qwik.dev/core',
   '@qwik.dev/core/internal',
+  '@qwik.dev/core/internal/serializer',
   '@qwik.dev/core/server',
   '@qwik.dev/core/jsx-runtime',
   '@qwik.dev/core/jsx-dev-runtime',
@@ -535,6 +542,63 @@ test('command: build, --mode lib', async () => {
   assert.deepEqual(opts.resolveQwikBuild, true);
 });
 
+describe('client manifest output', () => {
+  const srcDir = resolve(import.meta.dirname, 'fixtures');
+  const entry = resolve(srcDir, 'manifest-entry.tsx');
+
+  const buildFixture = async (
+    mode: 'lib' | 'production',
+    buildOptions: BuildOptions,
+    options?: QwikVitePluginOptions
+  ) => {
+    const result = await build({
+      configFile: false,
+      publicDir: false,
+      root: resolve(import.meta.dirname, '../../../..'),
+      mode,
+      logLevel: 'silent',
+      plugins: [qwikVite({ ...options, srcDir, tsOptimizer: true })],
+      build: { ...buildOptions, write: false },
+    });
+    const outputs = Array.isArray(result) ? result : [result as Rolldown.RolldownOutput];
+    return outputs.flatMap(({ output }) => output);
+  };
+
+  test('skips client manifest assets and warnings when Qwik is external to a library', async ({
+    onTestFinished,
+  }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const transformedModuleOutput = vi.fn();
+    const output = await buildFixture(
+      'lib',
+      { lib: { entry, formats: ['es'] } },
+      { transformedModuleOutput }
+    );
+
+    expect(output.flatMap((file) => (file.type === 'chunk' ? file.imports : []))).toContain(
+      '@qwik.dev/core'
+    );
+    expect(transformedModuleOutput).toHaveBeenCalledOnce();
+    expect
+      .soft(output.filter((file) => file.type === 'asset').map((file) => file.fileName))
+      .toEqual([]);
+    expect
+      .soft(warn)
+      .not.toHaveBeenCalledWith(expect.stringContaining('Client manifest generation:'));
+  });
+
+  test('emits the manifest and bundle graph for a client build', async () => {
+    const output = await buildFixture('production', { rolldownOptions: { input: entry } });
+    const assetNames = output.filter((file) => file.type === 'asset').map((file) => file.fileName);
+
+    expect(assetNames).toContain('q-manifest.json');
+    expect(assetNames).toContainEqual(expect.stringMatching(/-bundle-graph\.json$/));
+  });
+});
+
 test('command: build, --mode lib with multiple outputs', async () => {
   const initOpts = {
     optimizerOptions: mockOptimizerOptions(),
@@ -750,18 +814,40 @@ describe('configEnvironment', () => {
     const hook = (plugin as any).configEnvironment;
     assert.isFunction(hook);
 
-    const result = hook('ssr', { consumer: 'server' }, { command: 'serve', mode: 'development' });
+    const result = await hook(
+      'ssr',
+      { consumer: 'server' },
+      { command: 'serve', mode: 'development' }
+    );
     assert.deepEqual(result.resolve.noExternal, noExternal);
   });
 
-  test('should set resolve conditions for client environments in production', async () => {
+  test('should preserve Vite default conditions for the production client', async () => {
     const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
     await plugin.config.call(configHookPluginContext, {}, { command: 'build', mode: 'production' });
 
     const hook = (plugin as any).configEnvironment;
-    const result = hook('client', { consumer: 'client' }, { command: 'build', mode: 'production' });
-    assert.deepEqual(result.resolve.conditions, ['min']);
+    const result = await hook('client', {}, { command: 'build', mode: 'production' });
+    assert.deepEqual(result.resolve.conditions, [
+      'module',
+      'browser',
+      'development|production',
+      'min',
+    ]);
   });
+
+  test.each([{ conditions: ['custom'] }, { conditions: [] }])(
+    'should only append min to explicit client conditions ($conditions)',
+    async ({ conditions }) => {
+      const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
+      const env = { command: 'build', mode: 'production' } as const;
+      await plugin.config.call(configHookPluginContext, {}, env);
+
+      const hook = (plugin as any).configEnvironment;
+      const result = await hook('client', { resolve: { conditions } }, env);
+      assert.deepEqual(result.resolve.conditions, ['min']);
+    }
+  );
 
   test('should return empty config for client environments in development', async () => {
     const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() });
@@ -772,7 +858,7 @@ describe('configEnvironment', () => {
     );
 
     const hook = (plugin as any).configEnvironment;
-    const result = hook(
+    const result = await hook(
       'client',
       { consumer: 'client' },
       { command: 'serve', mode: 'development' }
@@ -780,6 +866,145 @@ describe('configEnvironment', () => {
     // In development, we don't set conditions to avoid overriding adapter-provided conditions
     // (e.g. ['webworker', 'worker'] for edge adapters). Empty object is the correct result.
     assert.deepEqual(result, {});
+  });
+});
+
+describe('hotUpdate', () => {
+  const sentHmrFiles = (modules: { url: string; importers?: string[] }[]) => {
+    // configureServer and hotUpdate live on the post plugin
+    const plugin = qwikVite({
+      optimizerOptions: mockOptimizerOptions(),
+      devTools: { imageDevTools: false },
+    })[1];
+    const sent: { data: { files: string[] } }[] = [];
+    plugin.configureServer({
+      environments: { client: { hot: { send: (payload: any) => sent.push(payload) } } },
+    });
+    const ctx = {
+      modules: modules.map(({ url, importers = [] }) => ({
+        url,
+        type: 'js',
+        importers: new Set(importers.map((importer) => ({ url: importer, type: 'js' }))),
+      })),
+      timestamp: 1,
+    };
+    plugin.hotUpdate.call({ environment: { name: 'ssr' } }, ctx);
+    return sent.map((payload) => payload.data.files);
+  };
+
+  test('sends a changed source file', () => {
+    assert.deepEqual(sentHmrFiles([{ url: '/src/a.tsx' }]), [['/src/a.tsx']]);
+  });
+
+  test('sends the importers of a ?inline stylesheet', () => {
+    assert.deepEqual(sentHmrFiles([{ url: '/src/a.css?inline', importers: ['/src/a.tsx'] }]), [
+      ['/src/a.tsx'],
+    ]);
+  });
+
+  test('sends the importers of a css module', () => {
+    assert.deepEqual(sentHmrFiles([{ url: '/src/a.module.css', importers: ['/src/a.tsx'] }]), [
+      ['/src/a.tsx'],
+    ]);
+  });
+
+  test.each([
+    '/src/a.css',
+    '/src/a.scss',
+    '/src/a.pcss',
+    '/src/a.postcss',
+    '/src/a.sss',
+    '/src/theme.module.dark.css',
+  ])('sends nothing for the plain stylesheet %s', (url) => {
+    assert.deepEqual(sentHmrFiles([{ url, importers: ['/src/a.tsx'] }]), []);
+  });
+});
+
+describe('stubRemovedChunkImports', () => {
+  const createChunk = (fileName: string, code: string, dynamicImports: string[]) => ({
+    type: 'chunk',
+    fileName,
+    code,
+    dynamicImports,
+  });
+  const stubImports = (chunk: ReturnType<typeof createChunk>, keptFiles: string[] = []) => {
+    const bundle: Record<string, unknown> = { [chunk.fileName]: chunk };
+    for (const file of keptFiles) {
+      bundle[file] = { type: 'asset' };
+    }
+    const fileNamesBeforeCssCleanup = new Set([chunk.fileName, ...chunk.dynamicImports]);
+    stubRemovedChunkImports(
+      bundle as unknown as Rolldown.OutputBundle,
+      fileNamesBeforeCssCleanup,
+      parseAst
+    );
+  };
+
+  test('stubs dynamic imports of chunks removed from the bundle', () => {
+    const chunk = createChunk(
+      'build/q-segment.js',
+      'await import(`./q-css.js`);await import("./q-kept.js");',
+      ['build/q-css.js', 'build/q-kept.js']
+    );
+
+    stubImports(chunk, ['build/q-kept.js']);
+
+    assert.equal(chunk.code, 'await Promise.resolve({ });await import("./q-kept.js");');
+  });
+
+  test('keeps the code length so source maps stay valid', () => {
+    const code = 'await import("./q-BvRk9kiK.js");throw Error();';
+    const chunk = createChunk('build/q-segment.js', code, ['build/q-BvRk9kiK.js']);
+
+    stubImports(chunk);
+
+    assert.equal(chunk.code.length, code.length);
+    assert.equal(chunk.code.indexOf('throw'), code.indexOf('throw'));
+  });
+
+  test('keeps strings that look like a removed import', () => {
+    const chunk = createChunk(
+      'build/q-segment.js',
+      'await import("./probe.js");export const s = "import(\'./probe.js\')";',
+      ['build/probe.js']
+    );
+
+    stubImports(chunk);
+
+    assert.equal(
+      chunk.code,
+      'await Promise.resolve({ });export const s = "import(\'./probe.js\')";'
+    );
+  });
+
+  test('keeps relative external dynamic imports', () => {
+    const externalImports = 'await import("../widget.js");await import("./worker%.js");';
+    const chunk = createChunk(
+      'build/q-segment.js',
+      `await import("./q-css.js");${externalImports}`,
+      ['build/q-css.js', 'widget.js', 'worker%.js']
+    );
+    const bundle = { [chunk.fileName]: chunk };
+
+    stubRemovedChunkImports(
+      bundle as unknown as Rolldown.OutputBundle,
+      new Set([chunk.fileName, 'build/q-css.js']),
+      parseAst
+    );
+
+    assert.equal(chunk.code, `await Promise.resolve({ });${externalImports}`);
+  });
+
+  test('matches the full path of a removed chunk, not its basename', () => {
+    const chunk = createChunk(
+      'build/js/q-segment.js',
+      'await import("../css/shared.js");await import("./shared.js");',
+      ['build/css/shared.js', 'build/js/shared.js']
+    );
+
+    stubImports(chunk, ['build/js/shared.js']);
+
+    assert.equal(chunk.code, 'await Promise.resolve({       });await import("./shared.js");');
   });
 });
 
@@ -1147,4 +1372,43 @@ describe('qwik libraries as server externals', () => {
       await fs.promises.rm(root, { recursive: true, force: true });
     }
   });
+});
+
+test('opts Qwik-compiled modules out of the vitest module cache', () => {
+  const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() }) as any;
+  let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+  plugin.configureVitest({
+    defineCacheKeyGenerator: (generator: typeof generateCacheKey) => (generateCacheKey = generator),
+  });
+
+  assert.equal(generateCacheKey({ id: '/app/src/routes/index.tsx' }), false);
+  assert.equal(generateCacheKey({ id: '/app/node_modules/lib/index.qwik.mjs' }), false);
+  assert.notEqual(generateCacheKey({ id: '/app/node_modules/lodash/index.js' }), false);
+});
+
+test('keys cached modules by the experimental flags the transform bakes in', async () => {
+  const keyFor = async (experimental: string[]) => {
+    const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions(), experimental } as any);
+    await plugin.config.call(configHookPluginContext, {}, { command: 'serve', mode: 'test' });
+    let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+    plugin.configureVitest({
+      defineCacheKeyGenerator: (generator: typeof generateCacheKey) =>
+        (generateCacheKey = generator),
+    });
+    return generateCacheKey({ id: '/app/node_modules/@qwik.dev/core/dist/serializer.mjs' });
+  };
+
+  assert.notEqual(await keyFor(['binaryState']), await keyFor([]));
+});
+
+test('supports vitest 4 cache key generator name and older vitest without one', () => {
+  const plugin = getPlugin({ optimizerOptions: mockOptimizerOptions() }) as any;
+  let generateCacheKey: (ctx: { id: string }) => string | false | undefined = () => '';
+  plugin.configureVitest({
+    experimental_defineCacheKeyGenerator: (generator: typeof generateCacheKey) =>
+      (generateCacheKey = generator),
+  });
+
+  assert.equal(generateCacheKey({ id: '/app/src/routes/index.tsx' }), false);
+  assert.doesNotThrow(() => plugin.configureVitest({}));
 });

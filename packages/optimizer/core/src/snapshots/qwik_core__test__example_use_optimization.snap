@@ -1,6 +1,6 @@
 ---
 source: packages/optimizer/core/src/test.rs
-assertion_line: 679
+assertion_line: 1734
 expression: output
 ---
 ==INPUT==
@@ -34,12 +34,14 @@ q_Works_component_t45qL4vNGv0.s((props)=>{
             count: 0
         }
     });
-    return <div ciao={store.value.countNested.hello.bye.italian.ciao}>{foo}</div>;
+    const bye = store.value.countNested.hello.bye;
+    const { ciao } = bye.italian;
+    return <div ciao={ciao}>{foo}</div>;
 });
 export const Works = /*#__PURE__*/ componentQrl(q_Works_component_t45qL4vNGv0);
 
 
-Some("{\"version\":3,\"sources\":[\"/user/qwik/src/test.tsx\"],\"names\":[],\"mappings\":\";;;;;gCAGgC,CAAC;IAChC,MAAM,QAAgB,SAAS;QAAC,OAAM;YAAC,OAAM;QAAC;IAAC;IAO/C,QACE,IAAI,MAJS,AADH,MAHsC,MAA3C,YAEA,MACW,GAAG,CACF,OAAO,CAAnB,OAIa,MAAM;AAE3B;AAXA,OAAO,MAAM,sBAAQ,4CAWlB\"}")
+Some("{\"version\":3,\"sources\":[\"/user/qwik/src/test.tsx\"],\"names\":[],\"mappings\":\";;;;;gCAGgC,CAAC;IAChC,MAAM,QAAgB,SAAS;QAAC,OAAM;YAAC,OAAM;QAAC;IAAC;IAG/C,MAAM,MAAM,MAHsC,MAA3C,YAEA,MACW,GAAG;IACrB,MAAM,EAAC,IAAI,EAAC,GAAG,IAAI,OAAO;IAG1B,QACE,IAAI,MAAM,OAAQ,MAAM;AAE3B;AAXA,OAAO,MAAM,sBAAQ,4CAWlB\"}")
 == DIAGNOSTICS ==
 
 []

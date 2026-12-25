@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 import {
   assertPage,
   getScrollHeight,
@@ -81,6 +82,26 @@ test.describe('nav', () => {
       await expect(increment).toHaveText('Click me 1');
     });
 
+    test('a Link navigates while another button is still fetching data', async ({ page }) => {
+      await page.goto('/qwikrouter-test/products/hat/');
+      await waitForQwikloader(page);
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/products/hat/', async (route) => {
+        await pending;
+        await route.continue();
+      });
+      try {
+        const request = page.waitForRequest('**/products/hat/');
+        await page.getByRole('button', { name: /fetch/ }).click();
+        await request;
+        await page.locator('[data-test-link="products-jacket"]').click();
+        await expect(page.locator('h1')).toHaveText('Product: jacket', { timeout: 5000 });
+      } finally {
+        release();
+      }
+    });
+
     test('should update history and render immediately during SPA nav', async ({ page }) => {
       let releaseRoute!: () => void;
       let markRouteRequested!: () => void;
@@ -117,6 +138,103 @@ test.describe('nav', () => {
       await expect(heading).toHaveText('Product: jacket');
       await expect(page.getByText('Price: $48.96')).toBeVisible();
       await expect(navigationStatus).toHaveText('idle');
+    });
+
+    test('issue9247: keeps Back while the init popstate handler is loading', async ({ page }) => {
+      let releasePopstate!: () => void;
+      const popstateHeld = new Promise<void>((resolve) => (releasePopstate = resolve));
+      await page.route('**/*qrouterpopstate*.js*', async (route) => {
+        await popstateHeld;
+        await route.continue();
+      });
+
+      await page.goto('/qwikrouter-test/issue9247/');
+      const filter = page.locator('#filter');
+      const list = page.locator('#list li');
+      await expect(list).toHaveText(['Bianchi', 'Rossi', 'Verdi']);
+      await page.waitForFunction(() => (window as any)._qRouterInitPopstate);
+      await page.evaluate(async () => {
+        // The route is cached; only the lazy popstate handler stays blocked
+        const routeUrl = new URL('/qwikrouter-test/build/issue9247.js', location.href);
+        await import(routeUrl.href);
+        (window as any).__issue9247Back = new Promise<void>((resolve) => {
+          addEventListener('popstate', () => resolve(), { once: true });
+        });
+        (window as any).__issue9247HoldRender = () =>
+          new Promise<void>((resolve) => {
+            (window as any).__issue9247ReleaseRender = resolve;
+          });
+      });
+
+      try {
+        await filter.click();
+        await page.waitForFunction(() => !!(window as any).__issue9247ReleaseRender);
+        await expect(page).toHaveURL('/qwikrouter-test/issue9247/?q=Bianchi');
+        expect(await page.evaluate(() => !!(window as any)._qRouterSPA)).toBe(false);
+
+        await page.goBack();
+        await page.evaluate(() => (window as any).__issue9247Back);
+        await page.evaluate(() => {
+          delete (window as any).__issue9247HoldRender;
+          (window as any).__issue9247ReleaseRender();
+        });
+        // Recovery must finish without waiting for the popstate QRL
+        await expect(filter).toHaveAttribute('data-completed-navigations', '1');
+        await expect(page.locator('#nav-status')).toHaveText('idle');
+        await expect(page).toHaveURL('/qwikrouter-test/issue9247/');
+        await expect(page.locator('#q')).toHaveValue('');
+        await expect(list).toHaveText(['Bianchi', 'Rossi', 'Verdi']);
+      } finally {
+        releasePopstate();
+      }
+    });
+
+    test('issue9247: keeps Back while the navigation render is held', async ({ page }) => {
+      await page.goto('/qwikrouter-test/issue9247/');
+      const filter = page.locator('#filter');
+      const list = page.locator('#list li');
+      const navigationStatus = page.locator('#nav-status');
+
+      // Initialize SPA handling before testing the goto render window
+      await filter.click();
+      await expect(filter).toHaveAttribute('data-completed-navigations', '1');
+      await expect(list).toHaveText(['Bianchi']);
+      await page.goBack();
+      await expect(list).toHaveText(['Bianchi', 'Rossi', 'Verdi']);
+      await expect(navigationStatus).toHaveText('idle');
+
+      await page.evaluate(() => {
+        const state = window as any;
+        state.__issue9247HoldRender = () =>
+          new Promise<void>((resolve) => {
+            state.__issue9247ReleaseRender = resolve;
+          });
+        // The warmed SPA handler receives Back before this listener
+        state.__issue9247BackHandled = new Promise<void>((resolve) => {
+          addEventListener('popstate', () => resolve(), { once: true });
+        });
+      });
+
+      await filter.click();
+      await page.waitForFunction(() => !!(window as any).__issue9247ReleaseRender);
+      try {
+        await expect(page).toHaveURL('/qwikrouter-test/issue9247/?q=Bianchi');
+        await expect(page.locator('#url-search')).toBeEmpty();
+        await page.goBack();
+        await page.evaluate(() => (window as any).__issue9247BackHandled);
+      } finally {
+        await page.evaluate(() => {
+          delete (window as any).__issue9247HoldRender;
+          (window as any).__issue9247ReleaseRender();
+        });
+      }
+
+      // Require fresh completion rather than the warm-up's stale idle state
+      await expect(filter).toHaveAttribute('data-completed-navigations', '2');
+      await expect(navigationStatus).toHaveText('idle');
+      await expect(page).toHaveURL('/qwikrouter-test/issue9247/');
+      await expect(page.locator('#q')).toHaveValue('');
+      await expect(list).toHaveText(['Bianchi', 'Rossi', 'Verdi']);
     });
 
     test.describe('scroll-restoration', () => {

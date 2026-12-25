@@ -1,5 +1,5 @@
-import { isDev } from '@qwik.dev/core/build';
-import { logErrorAndStop } from '../utils/log';
+import { isDev, isServer } from '@qwik.dev/core/build';
+import { logError, logErrorAndStop } from '../utils/log';
 import { isObject } from '../utils/types';
 
 const baseUrl = 'https://qwikdev-build-v2.qwik-8nx.pages.dev/docs/errors/#q';
@@ -48,6 +48,9 @@ export const codeToText = (code: number, ...parts: any[]): string => {
       'Invalid serialized Promise dependency', // 37
       'Invalid serialized Uint8Array payload', // 38
       'Computed signal was disposed', // 39
+      'Missing streaming object references for a late patch', // 40
+      'Invalid serialized BigInt payload', // 41
+      'Invalid serialized {{0}} payload', // 42
     ];
     let text = MAP[code] ?? '';
     if (parts.length) {
@@ -106,9 +109,15 @@ export const enum QError {
   invalidPromiseDependency = 37,
   invalidUint8ArrayPayload = 38,
   computedSignalDisposed = 39,
+  missingStreamingObjectRefs = 40,
+  invalidBigIntPayload = 41,
+  invalidSerializedPayload = 42,
 }
 
 export const qError = (code: number, errorMessageArgs: any[] = []): Error => {
   const text = codeToText(code, ...errorMessageArgs);
-  return logErrorAndStop(text, ...errorMessageArgs);
+  // On the server, nothing catches the async rethrow, so it ends the process.
+  return isServer
+    ? logError(text, ...errorMessageArgs)
+    : logErrorAndStop(text, ...errorMessageArgs);
 };

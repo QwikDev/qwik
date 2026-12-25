@@ -4,6 +4,7 @@ import { resolveEntryField } from '../../../src/optimizer/segment/entry-strategy
 // Prod-mode symbol names carry only the hash; grouping must come from the context stack.
 const segment = {
   symbolName: 's_abc123',
+  canonicalFilename: 'test.tsx_App_component_abc123',
   rootContext: 'App' as string | null,
   origin: 'test.tsx',
   ctxKind: 'function' as const,
@@ -13,58 +14,61 @@ const segment = {
 
 describe('resolveEntryField', () => {
   describe('smart strategy', () => {
-    it('keeps capture-free event handlers separate', () => {
-      expect(
-        resolveEntryField('smart', { ...segment, ctxKind: 'eventHandler' }, undefined)
-      ).toBeNull();
+    it.each([false, true])('groups ordinary QRLs with their root (captures: %s)', (captures) => {
+      expect(resolveEntryField('smart', { ...segment, ctxName: '$', captures }, undefined)).toBe(
+        'test.tsx_entry_App'
+      );
     });
-
-    it('keeps capture-free event$ functions separate', () => {
-      expect(resolveEntryField('smart', { ...segment, ctxName: 'event$' }, undefined)).toBeNull();
-    });
-
-    it('groups event handlers that capture with their component', () => {
+    it('groups captured JSX prop callbacks with their root', () => {
       expect(
         resolveEntryField(
           'smart',
-          { ...segment, ctxKind: 'eventHandler', captures: true },
+          { ...segment, ctxKind: 'jSXProp', ctxName: 'onSelect$', captures: true },
+          undefined
+        )
+      ).toBe('test.tsx_entry_App');
+    });
+    it('groups capture-free event handlers with their root', () => {
+      expect(
+        resolveEntryField(
+          'smart',
+          { ...segment, ctxKind: 'eventHandler', ctxName: 'onClick$' },
           undefined
         )
       ).toBe('test.tsx_entry_App');
     });
 
+    it.each([false, true])('groups explicit events with their root (captures: %s)', (captures) => {
+      expect(
+        resolveEntryField('smart', { ...segment, ctxName: 'event$', captures }, undefined)
+      ).toBe('test.tsx_entry_App');
+    });
+
+    it('groups captured JSX handlers with their root', () => {
+      expect(
+        resolveEntryField(
+          'smart',
+          { ...segment, ctxKind: 'eventHandler', ctxName: 'onClick$', captures: true },
+          undefined
+        )
+      ).toBe('test.tsx_entry_App');
+    });
+
+    it.each(['component$', 'useStyles$', 'useStylesScoped$'])(
+      'puts a %s segment in the render group',
+      (ctxName) => {
+        expect(resolveEntryField('smart', { ...segment, ctxName }, undefined)).toBe(
+          'test.tsx_render_App'
+        );
+      }
+    );
+
     it('returns null for segment strategy (alias of smart)', () => {
       expect(resolveEntryField('segment', segment, undefined)).toBeNull();
     });
 
-    it('returns null for hook strategy (alias of smart)', () => {
-      expect(resolveEntryField('hook', segment, undefined)).toBeNull();
-    });
-
     it('leaves stripped inline segments ungrouped', () => {
       expect(resolveEntryField('inline', segment, undefined)).toBeNull();
-    });
-  });
-
-  describe('component strategy', () => {
-    it('groups inner segments with their root', () => {
-      expect(resolveEntryField('component', { ...segment, ctxName: 'useTask$' }, undefined)).toBe(
-        'test.tsx_entry_App'
-      );
-    });
-
-    it('groups the component segment itself', () => {
-      expect(resolveEntryField('component', segment, undefined)).toBe('test.tsx_entry_App');
-    });
-
-    it('falls back to the shared entry without a root context', () => {
-      expect(
-        resolveEntryField(
-          'component',
-          { ...segment, rootContext: null, ctxKind: 'eventHandler' },
-          undefined
-        )
-      ).toBe('entry_segments');
     });
   });
 
@@ -76,7 +80,7 @@ describe('resolveEntryField', () => {
 
     it('falls back to the selected strategy when symbol is not mapped', () => {
       const manual = { s_other: 'vendor' };
-      expect(resolveEntryField('smart', segment, manual)).toBe('test.tsx_entry_App');
+      expect(resolveEntryField('smart', segment, manual)).toBe('test.tsx_render_App');
     });
   });
 
@@ -88,7 +92,9 @@ describe('resolveEntryField', () => {
 
   describe('smart strategy grouping', () => {
     it('groups function segments by root component', () => {
-      expect(resolveEntryField('smart', segment, undefined)).toBe('test.tsx_entry_App');
+      expect(resolveEntryField('smart', { ...segment, ctxName: 'useTask$' }, undefined)).toBe(
+        'test.tsx_entry_App'
+      );
     });
 
     it('groups the segments of a hook by the hook', () => {
@@ -112,7 +118,7 @@ describe('resolveEntryField', () => {
           { ...segment, rootContext: 'slug', origin: 'routes/[[...slug]].tsx' },
           undefined
         )
-      ).toBe('routes/[[...slug]].tsx_entry_[[...slug]]');
+      ).toBe('routes/[[...slug]].tsx_render_[[...slug]]');
     });
   });
 });

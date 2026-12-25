@@ -5,6 +5,8 @@ export const QVisibleRoot = component$(() => {
   const showClientTaskSentinel = useSignal(false);
   const log = useSignal('');
   const taskRuns = useSignal(0);
+  const showQInit = useSignal(false);
+  const qinits = useSignal(0);
   return (
     <div>
       <p id="log" style={{ position: 'fixed', top: 0, right: 0 }}>
@@ -19,6 +21,11 @@ export const QVisibleRoot = component$(() => {
       <button id="show-task" onClick$={() => (showClientTaskSentinel.value = true)}>
         Show client task sentinel
       </button>
+      <button id="show-qinit" onClick$={() => (showQInit.value = true)}>
+        Show qinit element
+      </button>
+      <p id="qinits">{qinits.value}</p>
+      {showQInit.value && <QInitElement inits={qinits} />}
       {showClientSentinel.value && (
         <div
           id="csr-sentinel"
@@ -57,5 +64,20 @@ export const VisibleTaskSentinel = component$<{
     <div id={id} style={{ marginTop: '2000px' }}>
       {prefix} sentinel
     </div>
+  );
+});
+
+export const QInitElement = component$<{ inits: Signal<number> }>(({ inits }) => {
+  const renders = useSignal(0);
+  const n = renders.value;
+  return (
+    <button
+      id="qinit-element"
+      data-renders={n}
+      onClick$={() => renders.value++}
+      document:onQInit$={() => inits.value++}
+    >
+      Render again
+    </button>
   );
 });

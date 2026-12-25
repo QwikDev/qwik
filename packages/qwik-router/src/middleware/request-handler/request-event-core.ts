@@ -15,6 +15,7 @@ import { createCacheControl } from './cache-control';
 import { Cookie } from './cookie';
 import {
   IsQAction,
+  IsQLoader,
   QActionId,
   QLoaderId,
   recognizeRequest,
@@ -46,8 +47,11 @@ export const RequestEvIsRewrite = '@rewrite';
 export const RequestEvShareServerTiming = '@serverTiming';
 export const RequestEvETagCacheKey = '@eTagCacheKey';
 export const RequestEvCaughtError = '@caughtError';
+export const RequestEvSentServerError = '@sentServerError';
 export const RequestEvHttpStatusMessage = '@httpStatusMessage';
+export const RequestEvManifestHash = '@manifestHash';
 
+/** Builds shared request state and controls route handler execution. */
 export function createRequestEvent(
   serverRequestEv: ServerRequestEvent,
   loadedRoute: LoadedRoute,
@@ -68,7 +72,10 @@ export function createRequestEvent(
   if (recognized) {
     url.pathname = trimRecognizedInternalPathname(url.pathname, recognized);
     sharedMap.set(recognized.type, true);
-    internalRequest = 'loader';
+    // A route-resolve request is a navigation, so middleware (e.g. rewrites) must treat it as one.
+    if (recognized.type === IsQLoader) {
+      internalRequest = 'loader';
+    }
     if (recognized.data?.loaderId) {
       sharedMap.set(QLoaderId, recognized.data.loaderId);
     }
@@ -120,14 +127,18 @@ export function createRequestEvent(
     }
   };
 
+  /** Exits the route synchronously while handling stream failures asynchronously. */
   const send = (statusOrResponse: number | Response, body: string | Uint8Array) => {
     check();
+    let responseWrite: Promise<unknown>;
     if (typeof statusOrResponse === 'number') {
       status = statusOrResponse;
       const writableStream = requestEv.getWritableStream();
       const writer = writableStream.getWriter();
-      writer.write(typeof body === 'string' ? encoder.encode(body) : body);
-      writer.close();
+      responseWrite = Promise.all([
+        writer.write(typeof body === 'string' ? encoder.encode(body) : body),
+        writer.close(),
+      ]);
     } else {
       status = statusOrResponse.status;
       statusOrResponse.headers.forEach((value, key) => {
@@ -147,11 +158,21 @@ export function createRequestEvent(
       });
       if (statusOrResponse.body) {
         const writableStream = requestEv.getWritableStream();
-        statusOrResponse.body.pipeTo(writableStream);
+        responseWrite = statusOrResponse.body.pipeTo(writableStream);
       } else {
-        requestEv.getWritableStream().getWriter().close();
+        responseWrite = requestEv.getWritableStream().getWriter().close();
       }
     }
+    void responseWrite.catch((error) => {
+      const signal = request.signal;
+      if (
+        signal.aborted &&
+        ((error instanceof Error && error.name === 'AbortError') || error === signal.reason)
+      ) {
+        return;
+      }
+      console.error('Response stream failed:', error);
+    });
     return exit();
   };
 
@@ -535,6 +556,9 @@ export const formToObj = (formData: FormData): Record<string, any> => {
         const childNode = pathNode.children.get(key)!;
         const nextValue = object[key];
         if (nextValue !== undefined) {
+          if (!Array.isArray(nextValue) && Object.getPrototypeOf(nextValue) !== null) {
+            break;
+          }
           object = nextValue;
           pathNode = childNode;
           continue;

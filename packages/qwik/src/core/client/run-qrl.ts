@@ -6,7 +6,7 @@ import {
   setCaptures,
   type QRLInternal,
 } from '../shared/qrl/qrl-class';
-import { assertQrl } from '../shared/qrl/qrl-utils';
+import { assertQrl, isSyncQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
 import { ITERATION_ITEM_MULTI, ITERATION_ITEM_SINGLE } from '../shared/utils/markers';
 import { retryOnPromise } from '../shared/utils/promises';
@@ -16,7 +16,7 @@ import { invokeApply, newInvokeContextFromDOM, type InvokeContext } from '../use
 import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
-import { CatchPhase } from '../shared/error/error-handling';
+import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
 
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
@@ -46,7 +46,12 @@ export function runEventHandlerQRL(
   const container = ctx.$container$!;
   const hostElement = ctx.$hostElement$ as ElementVNode;
   vnode_ensureElementInflated(container, hostElement);
-  let realHandler = handler;
+  // Sync handlers must not defer subsequent handlers.
+  const handlerFn = isSyncQrl(handler)
+    ? (...args: any[]) =>
+        ((handler as QRLInternal).$lazy$.$load$() as (...args: any[]) => void)(...args)
+    : handler;
+  let realHandler = handlerFn;
 
   if (hostElement.flags & VNodeFlags.HasIterationItems) {
     let shouldInflate: boolean | undefined;
@@ -56,12 +61,12 @@ export function runEventHandlerQRL(
     }
     const getObj = shouldInflate ? container.$getObjectById$ : null;
     const singleItem = vnode_getProp<unknown>(hostElement, ITERATION_ITEM_SINGLE, getObj);
-    if (singleItem !== null) {
-      realHandler = (() => handler(event, element, singleItem)) as typeof handler;
+    if (singleItem !== null || hostElement.props?.[ITERATION_ITEM_SINGLE] === null) {
+      realHandler = (() => handlerFn(event, element, singleItem)) as typeof handler;
     } else {
       const multiItems = vnode_getProp<unknown[]>(hostElement, ITERATION_ITEM_MULTI, getObj);
       if (multiItems !== null) {
-        realHandler = (() => handler(event, element, ...multiItems)) as typeof handler;
+        realHandler = (() => handlerFn(event, element, ...multiItems)) as typeof handler;
       }
     }
   }
@@ -76,18 +81,8 @@ export function runEventHandlerQRL(
     (err) => {
       if (isQrlImportError(err)) {
         // Import failures bypass error boundaries, matching qwikloader (#8962).
-        const doc = element.ownerDocument;
-        if (doc) {
-          doc.dispatchEvent(
-            new CustomEvent('qerror', {
-              detail: {
-                importError: 'async',
-                error: err,
-                element,
-                symbol: (handler as QRLInternal).getSymbol(),
-              },
-            })
-          );
+        if (event.type !== 'qerror') {
+          dispatchQrlImportError(element, err);
         }
         return;
       }

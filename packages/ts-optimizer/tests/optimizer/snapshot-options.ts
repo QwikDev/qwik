@@ -37,6 +37,191 @@ export const DEFAULT_OPTIONS: Required<
 };
 
 export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
+  migrated_qrl_pure: {
+    filename: 'node_modules/library/index.qwik.mjs',
+    entryStrategy: { type: 'smart' },
+    mode: 'prod',
+    isServer: false,
+  },
+  should_transform_loop_stable_hoisted_var: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_stable_hoisted_var_declarators: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_hoisted_function_reference: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_hoisted_function_chain: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_hoisted_function_chain_initialization: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+
+  should_transform_loop_logical_property_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_array_property_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_object_property_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_stable_logical_property_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_hoisted_helper_initialization: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_stable_hoisted_helper: { transpileTs: true, transpileJsx: true },
+
+  should_transform_loop_property_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_pushed_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_setter_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_property_helper_across_initialization: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_stable_property_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_nullable_capture: { transpileTs: true, transpileJsx: true },
+  should_track_signal_read_through_non_null_assertion: { transpileTs: true, transpileJsx: true },
+
+  should_transform_loop_named_factory: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_function_argument: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_conditional_factory: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_factory_returning_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_named_factory_across_initialization: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_argument_across_initialization: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_in_nested_blocks: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_in_try: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_in_label: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_in_nested_branch: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_in_while: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_shared_padding_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_shadowed_helper_name: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_assigned_helper_alias: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_assigned_alias_across_initialization: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_branch_assigned_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_factory_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_factory_across_initialization: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_in_call_result: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_handler_with_awaited_map_argument: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_stable_var_in_block: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_stable_var_in_branch: { transpileTs: true, transpileJsx: true },
+  should_transform_promoted_capture_consolidated_props: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_destructured_array_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_destructured_object_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_conditional_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_destructured_helper_across_initialization: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_capture_named_padding: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_for_of_var_head: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_for_in_var_head: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_function_scoped_var_in_block: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_function_scoped_var_in_for: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_uncaptured_var_initializers: { transpileTs: true, transpileJsx: true },
+  should_transform_inline_component_var_props_destructure: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_inline_component_let_props_destructure: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_array_pattern: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_object_pattern: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_between_declarators: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_between_alias_calls: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_between_branch_calls: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_first_var_initialization_between_helper_calls: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_var_capture_after_helper_storage: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_handler_before_single_var_initializer: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_var_reinitialized_before_helper: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_var_reinitialized_between_helper_calls: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_helper_call_after_capture_declarator: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_stable_var_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_in_array: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_in_array_declaration: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_handler_before_var_initializer: { transpileTs: true, transpileJsx: true },
+
+  should_transform_loop_handler_in_arrow_parameter_default: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_helper_multiple_declarators: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_call_in_declaration: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_parenthesized_update_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_for_of_head_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_for_in_head_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_handler_in_parameter_default: { transpileTs: true, transpileJsx: true },
+
+  should_transform_loop_destructuring_default_read: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_destructuring_key_read: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_object_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_array_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_shadowed_write: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_stable_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_callback_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_alias_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_for_of_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_assigned_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_forward_const_capture: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_helper_forward_capture: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_branches: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_alias: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_helper_repeated_calls: { transpileTs: true, transpileJsx: true },
+  should_transform_nested_loop_handler_in_destructuring_default: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_handler_with_awaited_default_receiver: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_handler_in_awaited_destructuring_default: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_handler_in_destructuring_default: { transpileTs: true, transpileJsx: true },
+  should_transform_loop_handler_between_declarators: { transpileTs: true, transpileJsx: true },
+  smart_visible_task_heavy_library: {
+    entryStrategy: { type: 'smart' },
+    transpileTs: true,
+    transpileJsx: true,
+    mode: 'prod',
+  },
+  smart_lifted_event_captures: {
+    entryStrategy: { type: 'smart' },
+    transpileTs: true,
+    transpileJsx: true,
+    mode: 'prod',
+  },
   example_1: {},
   example_2: {},
   example_3: {},
@@ -116,6 +301,7 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   example_invalid_segment_expr1: { transpileTs: true, transpileJsx: true },
   example_capture_imports: { transpileTs: true, transpileJsx: true },
   example_capturing_fn_class: { transpileTs: true, transpileJsx: true },
+  example_reexport_imported_styles: { transpileTs: true, transpileJsx: true },
   example_renamed_exports: { transpileTs: true, transpileJsx: true },
   example_jsx: { transpileTs: true, transpileJsx: true },
   example_jsx_listeners: { transpileTs: true, transpileJsx: true },
@@ -131,6 +317,7 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   example_ts_enums_issue_1341: { transpileTs: true, transpileJsx: true },
   example_ts_enums: { transpileTs: true, transpileJsx: true },
   example_spread_jsx: { transpileTs: true, transpileJsx: true },
+  example_moved_helper_spread_with_key: { transpileTs: true, transpileJsx: true },
   example_export_issue: { transpileTs: true, transpileJsx: true },
   example_getter_generation: { transpileTs: true, transpileJsx: true },
   issue_5008: { transpileTs: true, transpileJsx: true },
@@ -349,6 +536,11 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileJsx: true,
     regCtxName: ['server'],
   },
+  only_server_dollar_registers_rpc_symbols: {
+    entryStrategy: { type: 'hoist' },
+    transpileTs: true,
+    regCtxName: ['server'],
+  },
 
   example_props_optimization: {
     transpileJsx: true,
@@ -407,6 +599,45 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileTs: true,
     transpileJsx: true,
   },
+  destructured_props_as_jsx_tags: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  destructured_props_as_jsx_tags_inline: {
+    transpileTs: true,
+    transpileJsx: true,
+    entryStrategy: { type: 'inline' },
+  },
+  captured_props_as_jsx_tags: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  captured_props_as_jsx_tags_inline: {
+    transpileTs: true,
+    transpileJsx: true,
+    entryStrategy: { type: 'inline' },
+  },
+  captured_props_shadowed_in_segment: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  captured_props_shadowed_in_segment_inline: {
+    transpileTs: true,
+    transpileJsx: true,
+    entryStrategy: { type: 'inline' },
+  },
+  should_not_consolidate_loop_params_named_like_props: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_not_consolidate_locals_named_like_props: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_keep_loop_params_named_like_imports: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
   nested_segments_number_captured_raw_props: {
     transpileTs: true,
     transpileJsx: true,
@@ -438,6 +669,8 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   destructure_args_inline_cmp_block_stmt2: { transpileTs: true, transpileJsx: true },
   destructure_args_inline_cmp_expr_stmt: { transpileTs: true, transpileJsx: true },
   example_component_with_event_listeners_inside_loop: { transpileTs: true, transpileJsx: true },
+  fn_signal_deps_carry_computed_keys: { transpileTs: true, transpileJsx: true },
+  fn_signal_deps_hold_only_variables: { transpileTs: true, transpileJsx: true },
   hmr: { transpileTs: true, transpileJsx: true, mode: 'hmr' },
   hoisted_fn_signal_in_loop: { transpileTs: true, transpileJsx: true },
   issue_7216_add_test: { transpileTs: true, transpileJsx: true },
@@ -485,7 +718,37 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   },
   should_keep_root_var_used_by_export_decl_and_qrl: { transpileTs: true, transpileJsx: true },
   should_keep_root_var_used_by_exported_function_and_qrl: { transpileTs: true, transpileJsx: true },
+  should_keep_passive_directive_on_dynamic_tag_jsx_split: { transpileTs: true, transpileJsx: true },
+  should_make_dynamic_tag_jsx_split_with_strip_event_handlers: {
+    transpileTs: true,
+    transpileJsx: true,
+    stripEventHandlers: true,
+  },
   should_make_component_jsx_split_with_bind: { transpileTs: true, transpileJsx: true },
+  should_make_dynamic_tag_jsx_split_with_event_handlers: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_make_dynamic_tag_jsx_split_with_computed_event_prop: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_treat_computed_string_event_key_like_plain_key_on_dynamic_tag: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_treat_computed_string_event_key_with_comment_like_plain_key: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_make_dynamic_tag_jsx_split_with_lowercase_event_props: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_make_dynamic_tag_jsx_split_with_shorthand_event_prop: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
   should_mark_props_as_var_props_for_inner_cmp: { transpileTs: true, transpileJsx: true },
   should_merge_attributes_with_spread_props: { transpileTs: true, transpileJsx: true },
   should_merge_attributes_with_spread_props_before_and_after: {
@@ -510,6 +773,7 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   should_not_auto_export_var_shadowed_in_labeled_block: { transpileTs: true, transpileJsx: true },
   should_not_auto_export_var_shadowed_in_switch: { transpileTs: true, transpileJsx: true },
   should_not_inline_exported_var_into_segment: { transpileTs: true, transpileJsx: true },
+  should_not_split_member_expression_spreads: { transpileTs: true, transpileJsx: true },
   should_not_transform_bind_checked_in_var_props_for_jsx_split: {
     transpileTs: true,
     transpileJsx: true,
@@ -522,6 +786,7 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   should_not_wrap_ternary_function_operator_with_fn: { transpileTs: true, transpileJsx: true },
   should_not_wrap_var_template_string: { transpileTs: true, transpileJsx: true },
   should_only_disable_the_next_line: { transpileTs: true, transpileJsx: true },
+  should_split_props_with_key_after_spread: { transpileTs: true, transpileJsx: true },
   should_split_spread_props: { transpileTs: true, transpileJsx: true },
   should_split_spread_props_with_additional_prop: { transpileTs: true, transpileJsx: true },
   should_split_spread_props_with_additional_prop2: { transpileTs: true, transpileJsx: true },
@@ -539,6 +804,18 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileTs: true,
     transpileJsx: true,
   },
+  should_transform_loop_handler_after_capture_reassignment: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_handler_assigned_to_const_before_use: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_loop_handler_in_function_declared_after_return: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
   should_transform_loop_multiple_handler_with_different_captures: {
     transpileTs: true,
     transpileJsx: true,
@@ -553,6 +830,14 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   },
   should_transform_multiple_event_handlers: { transpileTs: true, transpileJsx: true },
   should_transform_multiple_event_handlers_case2: { transpileTs: true, transpileJsx: true },
+  should_transform_nested_loop_handlers_in_expression_bodied_component: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_nested_loop_handlers_in_paren_less_callbacks: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
   should_transform_nested_loops: { transpileTs: true, transpileJsx: true },
   should_transform_nested_loops_handler_captures_only_inner_scope: {
     transpileTs: true,
@@ -560,6 +845,10 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   },
   should_transform_qrls_in_ternary_expression: { transpileTs: true, transpileJsx: true },
   should_transform_same_element_one_handler_with_captures_one_without: {
+    transpileTs: true,
+    transpileJsx: true,
+  },
+  should_transform_single_loop_handler_in_expression_bodied_component: {
     transpileTs: true,
     transpileJsx: true,
   },
@@ -582,6 +871,12 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
 
   component_level_self_referential_qrl: {},
   example_segment_variable_migration: {},
+  should_move_inline_component_with_event_handler: { transpileTs: true, transpileJsx: true },
+  should_move_hook_with_task: { transpileTs: true, transpileJsx: true },
+  should_move_inline_component_function_declaration: { transpileTs: true, transpileJsx: true },
+  should_move_hook_function_declaration: { transpileTs: true, transpileJsx: true },
+  should_move_component_qrl_into_its_only_consumer: { transpileTs: true, transpileJsx: true },
+  should_move_qrl_into_its_only_consumer: { transpileTs: true, transpileJsx: true },
   rename_builder_io: { transpileJsx: true },
   root_level_self_referential_qrl: {},
   should_not_transform_events_on_non_elements: {},
@@ -673,6 +968,11 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileTs: true,
     transpileJsx: true,
   },
+
+  preserves_captured_reads_before_mutating_the_binding: {
+    entryStrategy: { type: 'inline' },
+  },
+  removes_inlined_declarators_from_mixed_const_statements: { minify: 'none' },
 
   relative_paths: {
     srcDir: '/path/to/app/src/thing',

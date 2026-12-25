@@ -135,11 +135,6 @@ export interface ProcessPropsOptions {
   tagIsHtml: boolean;
   passiveEvents: Set<string>;
   inLoop?: boolean;
-  /**
-   * Skip signal analysis for prop values; set when lowering to `_createElement` (spread + key),
-   * whose path emits prop values verbatim so any `_fnSignal` hoists would be unreachable.
-   */
-  skipSignalAnalysis?: boolean;
   /** Loop iteration vars in scope — a wrapProp rooted on one stays var. */
   loopIterVars?: readonly string[];
 }
@@ -225,6 +220,8 @@ export interface ScopeAwareBindings {
    * (e.g. `_capturesObj._[i]` unpacking bindings). Inner-scope bindings still shadow.
    */
   addProgramScopeConst(name: string): void;
+  /** Whether `name` at `atPosition` is bound inside a function or block, not in `program`'s scope. */
+  isInnerScopeBinding(name: string, atPosition: number, program: AstProgram): boolean;
 }
 
 class ScopeAwareBindingsImpl implements ScopeAwareBindings {
@@ -250,6 +247,19 @@ class ScopeAwareBindingsImpl implements ScopeAwareBindings {
     if (this.alwaysConst.has(name)) {
       return 'const';
     }
+    return this.innermostScope(name, atPosition)?.kind;
+  }
+
+  isInnerScopeBinding(name: string, atPosition: number, program: AstProgram): boolean {
+    const scope = this.innermostScope(name, atPosition);
+    return (
+      scope !== undefined &&
+      (scope.start !== (program.start ?? 0) ||
+        scope.end !== (program.end ?? Number.MAX_SAFE_INTEGER))
+    );
+  }
+
+  private innermostScope(name: string, atPosition: number): ScopeRange | undefined {
     const scopes = this.nameToScopes.get(name);
     if (!scopes) {
       return undefined;
@@ -265,7 +275,7 @@ class ScopeAwareBindingsImpl implements ScopeAwareBindings {
         }
       }
     }
-    return best?.kind;
+    return best;
   }
 
   addProgramScopeConst(name: string): void {

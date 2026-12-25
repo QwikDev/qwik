@@ -1,6 +1,7 @@
 #![allow(unused_must_use)]
 
 use super::*;
+use crate::transform::SegmentKind;
 use serde_json::to_string_pretty;
 use swc_atoms::Atom;
 
@@ -85,6 +86,482 @@ fn test_input_fn(input: TestInput) -> Result<TransformOutput, anyhow::Error> {
 		is_server: input.is_server,
 		// filler to maintain line offsets
 	})
+}
+
+#[test]
+fn qrl_declared_before_the_statement_creating_it() {
+	let code = r#"
+import { $ } from '@qwik.dev/core';
+export const before = 1;
+export const first = $(() => before);
+export const between = 2;
+export const second = $(() => $(() => between));
+"#;
+	for entry_strategy in [
+		EntryStrategy::Segment,
+		EntryStrategy::Inline,
+		EntryStrategy::Hoist,
+	] {
+		let output = test_input_fn(TestInput {
+			code: code.to_string(),
+			entry_strategy,
+			snapshot: false,
+			..TestInput::default()
+		})
+		.unwrap();
+		let parent = &output
+			.modules
+			.iter()
+			.find(|module| module.segment.is_none())
+			.unwrap()
+			.code;
+		let at = |needle: &str| {
+			parent
+				.find(needle)
+				.unwrap_or_else(|| panic!("{entry_strategy:?}: no `{needle}` in\n{parent}"))
+		};
+		let order = [
+			at("before = 1"),
+			at("const q_first"),
+			at("const first ="),
+			at("between = 2"),
+			at("const q_second"),
+			at("const second ="),
+		];
+		assert!(order.is_sorted(), "{entry_strategy:?}:\n{parent}");
+		for module in &output.modules {
+			for line in module.code.lines() {
+				assert!(
+					!line.starts_with("/*#__PURE__*/ qrl("),
+					"{entry_strategy:?}:\n{}",
+					module.code
+				);
+			}
+		}
+		let declarations = output
+			.modules
+			.iter()
+			.map(|module| module.code.matches("const q_second_1_").count())
+			.sum::<usize>();
+		assert_eq!(
+			declarations, 1,
+			"{entry_strategy:?}: the nested qrl is declared once"
+		);
+	}
+}
+
+fn parent_code(code: &str, entry_strategy: EntryStrategy) -> String {
+	let output = test_input_fn(TestInput {
+		code: code.to_string(),
+		entry_strategy,
+		snapshot: false,
+		..TestInput::default()
+	})
+	.unwrap();
+	output
+		.modules
+		.into_iter()
+		.find(|module| module.segment.is_none())
+		.unwrap()
+		.code
+}
+
+#[test]
+fn preserves_indexed_reads_before_mutating_the_index() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const value = values[index];
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn preserves_captured_reads_before_mutating_the_binding() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader() {
+  let index = 0;
+  return (_) => {
+    const value = index;
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn removes_inlined_declarators_from_mixed_const_statements() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const label = 42, value = values[index];
+    index++;
+    return label + value;
+  };
+}
+"#
+		.to_string(),
+		minify: MinifyMode::None,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn qrl_used_through_a_function_comes_before_code_calling_it() {
+	let code = r#"
+import { $ } from '@qwik.dev/core';
+export const handler = make();
+function make() { return $(() => 1); }
+"#;
+	for entry_strategy in [
+		EntryStrategy::Segment,
+		EntryStrategy::Inline,
+		EntryStrategy::Hoist,
+	] {
+		let parent = parent_code(code, entry_strategy);
+		let declaration = parent.find("const q_").unwrap();
+		assert!(
+			declaration < parent.find("handler = make()").unwrap(),
+			"{entry_strategy:?}:\n{parent}"
+		);
+	}
+}
+
+#[test]
+fn unused_qrl_is_created_after_the_rest_of_the_module() {
+	let parent = parent_code(
+		r#"
+import { $, component$ } from '@qwik.dev/core';
+const greet = $(() => console.log('hi'));
+export const Greeter = component$(() => {
+	greet();
+	return <p>hi</p>;
+});
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.rfind("qrl(").unwrap() > parent.find("export const Greeter").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn user_variables_named_like_qrls_keep_their_order() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+const q_log = console.log('first');
+console.log('second');
+export const x = q_log;
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("'first'").unwrap() < parent.find("'second'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_of_an_exported_function_stays_before_code_that_may_call_it() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { run } from './b';
+run();
+export function make() { return $(() => 1); }
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("const q_").unwrap() < parent.find("run();").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_of_an_anonymous_default_function_stays_before_code_that_may_call_it() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { run } from './b';
+run();
+export default function () { return $(() => 1); }
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("const q_").unwrap() < parent.find("run();").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn invoked_qrl_statement_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+qrl(() => import('./a'), 'a').resolve();
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find(".resolve()").unwrap() < parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_statement_with_side_effects_in_its_arguments_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+import { load } from './load';
+qrl(load(), 'a');
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("load()").unwrap() < parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn unused_qrl_statement_with_pure_arguments_moves_to_the_end() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+(qrl)(() => import('./unused'), 'unused', { file: 'a.tsx', lo: 1, list: [1, 'x'] });
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("./unused").unwrap() > parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_declaration_that_runs_code_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+import { load } from './load';
+const a = qrl(load(), 'a');
+const b = qrl(() => import('./b'), 'b').resolve();
+console.log('after');
+export const x = [a, b];
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	let after = parent.find("'after'").unwrap();
+	assert!(parent.find("load()").unwrap() < after, "{parent}");
+	assert!(parent.find(".resolve()").unwrap() < after, "{parent}");
+}
+
+#[test]
+fn user_qrl_function_from_another_module_keeps_its_order() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { qrl } from './mine';
+const q_a = qrl(console.log('first'));
+console.log('second');
+export const x = q_a;
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("'first'").unwrap() < parent.find("'second'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn migrated_qrl_pure() {
+	let code = include_str!("fixtures/migrated-qrl-pure.js").to_string();
+	for minify in [MinifyMode::None, MinifyMode::Simplify] {
+		let output = test_input_fn(TestInput {
+			code: code.clone(),
+			filename: "node_modules/library/index.qwik.mjs".into(),
+			entry_strategy: EntryStrategy::Smart,
+			mode: EmitMode::Prod,
+			minify,
+			is_server: Some(false),
+			..TestInput::default()
+		})
+		.unwrap();
+		let parent = output
+			.modules
+			.iter()
+			.find(|module| module.segment.is_none())
+			.unwrap();
+		let calls: Vec<_> = parent
+			.code
+			.lines()
+			.filter(|line| line.contains("qrl("))
+			.collect();
+		assert!(!calls.is_empty());
+		for call in calls {
+			assert!(call.contains("/*#__PURE__*/"), "{call}");
+		}
+		assert!(parent.code.contains("KEEP_SIDE_EFFECT"));
+		let render = output
+			.modules
+			.iter()
+			.find(|module| {
+				module
+					.segment
+					.as_ref()
+					.is_some_and(|segment| segment.display_name.ends_with("_App_component"))
+			})
+			.unwrap();
+		assert!(render.code.contains("useRead"));
+		assert!(render.code.contains("q_s_CCC333ccc33"));
+		if matches!(minify, MinifyMode::Simplify) {
+			snapshot_res!(
+				Ok::<_, anyhow::Error>(output),
+				format!("==INPUT==\n\n{}", code)
+			);
+		}
+	}
+}
+
+#[test]
+fn smart_visible_task_heavy_library() {
+	test_input!(TestInput {
+		code: include_str!("fixtures/smart-visible-task-heavy-library.tsx").to_string(),
+		entry_strategy: EntryStrategy::Smart,
+		transpile_ts: true,
+		transpile_jsx: true,
+		mode: EmitMode::Prod,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn smart_lifted_event_captures() {
+	let code = include_str!("fixtures/smart-lifted-captures.tsx").to_string();
+	let result = test_input_fn(TestInput {
+		code: code.clone(),
+		entry_strategy: EntryStrategy::Smart,
+		transpile_ts: true,
+		transpile_jsx: true,
+		mode: EmitMode::Prod,
+		..TestInput::default()
+	});
+	let output = result.as_ref().unwrap();
+	let handlers: Vec<_> = output
+		.modules
+		.iter()
+		.filter_map(|module| module.segment.as_ref())
+		.filter(|segment| segment.ctx_kind == SegmentKind::EventHandler)
+		.collect();
+	assert_eq!(handlers.len(), 2);
+	let lifted = handlers
+		.iter()
+		.find(|segment| {
+			segment
+				.param_names
+				.as_ref()
+				.is_some_and(|params| params.len() > 2)
+		})
+		.unwrap();
+	assert!(!lifted.captures);
+	let callback = output
+		.modules
+		.iter()
+		.filter_map(|module| module.segment.as_ref())
+		.find(|segment| segment.ctx_name == "$")
+		.unwrap();
+	let render = output
+		.modules
+		.iter()
+		.filter_map(|module| module.segment.as_ref())
+		.find(|segment| segment.ctx_name == "component$")
+		.unwrap();
+	assert_eq!(callback.entry.as_deref(), Some("test.tsx_entry_App"));
+	assert_eq!(render.entry.as_deref(), Some("test.tsx_render_App"));
+	assert!(handlers
+		.iter()
+		.all(|segment| segment.entry == callback.entry));
+	let event = output
+		.modules
+		.iter()
+		.filter_map(|module| module.segment.as_ref())
+		.find(|segment| segment.ctx_name == "event$")
+		.unwrap();
+	assert_eq!(event.entry, callback.entry);
+	snapshot_res!(&result, format!("==INPUT==\n\n{}", code));
+}
+
+#[test]
+fn smart_render_alone() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$, useComputed$, useSignal, useStylesScoped$, useTask$ } from '@qwik.dev/core';
+export const App = component$(() => {
+  useStylesScoped$('.app { color: red }');
+  const count = useSignal(0);
+  const double = useComputed$(() => count.value * 2);
+  useTask$(({ track }) => console.log(track(count)));
+  return <button onClick$={() => count.value++}>{double.value}</button>;
+});"#
+			.to_string(),
+		entry_strategy: EntryStrategy::Smart,
+		transpile_ts: true,
+		transpile_jsx: true,
+		mode: EmitMode::Prod,
+		..TestInput::default()
+	})
+	.unwrap();
+	let segments: Vec<_> = output
+		.modules
+		.iter()
+		.filter_map(|module| module.segment.as_ref())
+		.collect();
+	assert_eq!(segments.len(), 5);
+	for segment in segments {
+		let is_render = matches!(segment.ctx_name.as_ref(), "component$" | "useStylesScoped$");
+		let entry = if is_render {
+			"test.tsx_render_App"
+		} else {
+			"test.tsx_entry_App"
+		};
+		assert_eq!(
+			segment.entry.as_deref(),
+			Some(entry),
+			"{}",
+			segment.ctx_name
+		);
+	}
 }
 
 #[test]
@@ -725,6 +1202,269 @@ export const Cmp = component$((props: { flag?: boolean; className?: string }) =>
 }
 
 #[test]
+fn destructured_props_as_jsx_tags() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+import { Fallback, fallback, getFallback } from './x';
+
+export const Cmp = component$((props: { Model?: any; ui?: any; icons: any; 'my-icon': any }) => {
+	const { Model = Fallback, ui = fallback, icons, 'my-icon': Icon } = props;
+	return (
+		<Model>
+			<ui.Home />
+			<icons.Star />
+			<Icon />
+		</Model>
+	);
+});
+
+export const Cmp2 = component$(({ Model = getFallback() }: { Model?: any }) => {
+	return <Model />;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn destructured_props_as_jsx_tags_inline() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+import { Fallback, fallback, getFallback } from './x';
+
+export const Cmp = component$((props: { Model?: any; ui?: any; icons: any; 'my-icon': any }) => {
+	const { Model = Fallback, ui = fallback, icons, 'my-icon': Icon } = props;
+	return (
+		<Model>
+			<ui.Home />
+			<icons.Star />
+			<Icon />
+		</Model>
+	);
+});
+
+export const Cmp2 = component$(({ Model = getFallback() }: { Model?: any }) => {
+	return <Model />;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn captured_props_as_jsx_tags() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+import { Fallback, fallback, render } from './x';
+
+export const Cmp = component$(({ Model = Fallback }: { Model?: any }) => {
+	return <button onClick$={() => render(<Model />)} />;
+});
+
+export const Cmp2 = component$(
+	({ Model, ui = fallback, icons, 'my-icon': Icon }: { Model: any; ui?: any; icons: any; 'my-icon': any }) => {
+		return (
+			<button
+				onClick$={() =>
+					render(
+						<Model>
+							<ui.Home />
+							<icons.Star />
+							<Icon />
+						</Model>
+					)
+				}
+			/>
+		);
+	}
+);
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn captured_props_as_jsx_tags_inline() {
+	test_input!(TestInput {
+		code: r#"
+import { $, component$ } from '@qwik.dev/core';
+import { Fallback, fallback, render } from './x';
+
+export const Cmp = component$(
+	({
+		Model = Fallback,
+		Layout,
+		ui = fallback,
+		icons,
+		'my-icon': Icon,
+	}: {
+		Model?: any;
+		Layout: any;
+		ui?: any;
+		icons: any;
+		'my-icon': any;
+	}) => {
+		const view = $(() =>
+			render(
+				<Layout>
+					<Model />
+					<ui.Home />
+					<icons.Star />
+					<Icon />
+				</Layout>
+			)
+		);
+		return <button onClick$={view} />;
+	}
+);
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn captured_props_shadowed_in_segment() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+import { Fallback, render } from './x';
+
+export const Cmp = component$(({ Model = Fallback }: { Model?: any }) => {
+	return <button onClick$={() => render(Model, [1].map((Model) => Model))} />;
+});
+
+export const Cmp2 = component$(({ Model }: { Model: any }) => {
+	return <button onClick$={() => render(<Model />, [1].map((Model) => <Model />))} />;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn captured_props_shadowed_in_segment_inline() {
+	test_input!(TestInput {
+		code: r#"
+import { $, component$ } from '@qwik.dev/core';
+import { Fallback, render } from './x';
+
+export const Cmp = component$(({ Model = Fallback, Layout }: { Model?: any; Layout: any }) => {
+	const read = $(() => render(Model, [1].map((Model) => Model)));
+	const view = $(() => render(<Layout />, [1].map((Layout) => <Layout />)));
+	return <button onClick$={read} onDblClick$={view} />;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_not_consolidate_loop_params_named_like_props() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal } from '@qwik.dev/core';
+
+export const List = component$(({ item, items }: any) => {
+	return <ul>{items.map((item: any) => <li onClick$={() => console.log(item)} />)}</ul>;
+});
+
+export const Tabs = component$(({ tab, tabs }: any) => {
+	const selected = useSignal('');
+	return <div>{tabs.map((tab: string) => <button onClick$={() => (selected.value = tab)} />)}</div>;
+});
+
+export const Rows = component$(({ item, items }: any) => {
+	return (
+		<ul>
+			{items.map((item: any, idx: number) => (
+				<li onClick$={() => console.log(item)} onDblClick$={() => console.log(idx)} />
+			))}
+		</ul>
+	);
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_not_consolidate_locals_named_like_props() {
+	test_input!(TestInput {
+		code: r#"
+import { $, component$ } from '@qwik.dev/core';
+import { render } from './x';
+
+export const Nested = component$(({ Model }: { Model: any }) => {
+	return <button onClick$={() => render(Model, [1].map((Model) => $(() => render(Model))))} />;
+});
+
+export const Block = component$(({ item, other }: { item: string; other: string }) => {
+	if (other) {
+		const item = other.toUpperCase();
+		return <button onClick$={() => console.log(item)} />;
+	}
+	return <p>{item}</p>;
+});
+
+export const Helper = component$(({ label }: { label: string }) => {
+	const renderButton = (label: string) => <button onClick$={() => console.log(label)} />;
+	return <div>{renderButton(label + '!')}</div>;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_keep_loop_params_named_like_imports() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+import { item } from './x';
+
+export const List = component$(({ items }: { items: string[] }) => {
+	console.log(item);
+	return <ul>{items.map((item) => <li onClick$={() => console.log(item)} />)}</ul>;
+});
+"#
+		.to_string(),
+		transpile_jsx: true,
+		transpile_ts: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
 fn local_shadowing_destructured_prop() {
 	test_input!(TestInput {
 		code: r#"
@@ -1259,6 +1999,30 @@ export const Works = component$((props) => {
 }
 
 #[test]
+fn only_server_dollar_registers_rpc_symbols() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { server$, serverCokolwiek$ } from './marker';
+export const rpc = server$(() => 'rpc');
+export const internal = serverCokolwiek$(() => 'internal');
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Hoist,
+		reg_ctx_name: Some(vec!["server".into()]),
+		transpile_ts: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = output
+		.modules
+		.iter()
+		.map(|module| module.code.as_str())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert_eq!(code.matches("_regSymbol(").count(), 1, "{code}");
+}
+
+#[test]
 fn reports_import_used_only_in_stripped_segment() {
 	let output = test_input!(TestInput {
 		code: r#"
@@ -1483,6 +2247,24 @@ import css3 from './style.css';
 export const App = component$(() => {
 	useStyles$(`${css1}${css2}`);
 	useStyles$(css3);
+})
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn example_reexport_imported_styles() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useStyles$ } from '@qwik.dev/core';
+import data from './styles.json' with { type: 'json' };
+
+export const App = component$(() => {
+	useStyles$(data);
 })
 "#
 		.to_string(),
@@ -2857,6 +3639,26 @@ export const RouterHead = component$(() => {
 }
 
 #[test]
+fn example_moved_helper_spread_with_key() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+const Item = (props: { href: string }) => <a href={props.href} />;
+const List = (props: { links: { href: string }[] }) => (
+	<div>{props.links.map((link) => <Item key={link.href} {...link} />)}</div>
+);
+
+export const Cmp = component$(() => <List links={[{ href: '/a' }]} />);
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
 fn example_export_issue() {
 	test_input!(TestInput {
 		code: r#"
@@ -3888,6 +4690,14 @@ export const Local = component$(() => {
 	snapshot_res!(&res, snapshot_inputs);
 }
 #[test]
+fn removed_entry_strategies_are_rejected() {
+	for name in ["component", "hook"] {
+		let parsed = serde_json::from_str::<EntryStrategy>(&format!("\"{name}\""));
+		assert!(parsed.is_err(), "{name}");
+	}
+}
+
+#[test]
 fn consistent_hashes() {
 	let code = r#"
 import { component$, $ } from '@qwik.dev/core';
@@ -3911,27 +4721,21 @@ export const Greeter = component$(() => {
 	let options = vec![
 		(EmitMode::Test, EntryStrategy::Segment, true),
 		(EmitMode::Test, EntryStrategy::Single, true),
-		(EmitMode::Test, EntryStrategy::Component, true),
 		// (EmitMode::Test, EntryStrategy::Inline, true),
 		(EmitMode::Prod, EntryStrategy::Segment, true),
 		(EmitMode::Prod, EntryStrategy::Single, true),
-		(EmitMode::Prod, EntryStrategy::Component, true),
 		// (EmitMode::Prod, EntryStrategy::Inline, true),
 		(EmitMode::Dev, EntryStrategy::Segment, true),
 		(EmitMode::Dev, EntryStrategy::Single, true),
-		(EmitMode::Dev, EntryStrategy::Component, true),
 		// (EmitMode::Dev, EntryStrategy::Inline, true),
 		(EmitMode::Test, EntryStrategy::Segment, false),
 		(EmitMode::Test, EntryStrategy::Single, false),
-		(EmitMode::Test, EntryStrategy::Component, false),
 		// (EmitMode::Test, EntryStrategy::Inline, false),
 		(EmitMode::Prod, EntryStrategy::Segment, false),
 		(EmitMode::Prod, EntryStrategy::Single, false),
-		(EmitMode::Prod, EntryStrategy::Component, false),
 		// (EmitMode::Prod, EntryStrategy::Inline, false),
 		(EmitMode::Dev, EntryStrategy::Segment, false),
 		(EmitMode::Dev, EntryStrategy::Single, false),
-		(EmitMode::Dev, EntryStrategy::Component, false),
 		// (EmitMode::Dev, EntryStrategy::Inline, false),
 	];
 
@@ -5218,6 +6022,59 @@ fn should_split_spread_props_with_additional_prop5() {
 }
 
 #[test]
+fn should_not_split_member_expression_spreads() {
+	test_input!(TestInput {
+		code: r#"
+		import { component$ } from '@qwik.dev/core';
+		import { Item } from './item';
+
+		export default component$((props: any) => {
+			return (
+				<>
+					<Item {...props.a} />
+					<Item {...props.a} title="x" />
+					<div {...props.a} />
+					<div {...props.a} title="x" />
+					<div title="x" {...props.a} />
+				</>
+			);
+		});
+
+		export const Destructured = component$(({ a }: any) => <div {...a} />);
+		"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_split_props_with_key_after_spread() {
+	test_input!(TestInput {
+		code: r#"
+		import { component$ } from '@qwik.dev/core';
+		import { Item } from './item';
+
+		export default component$((props: any) => {
+			return (
+				<>
+					<Item {...props.a} key="children">child</Item>
+					<Item {...props.a} {...props.b} key="spreads" />
+					<div title="x" {...props.a} key="attribute" />
+					<Item {...props.a} key="between" {...props.b} />
+				</>
+			);
+		});
+		"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
 fn should_not_generate_conflicting_props_identifiers() {
 	test_input!(TestInput {
 		code: r#"
@@ -6262,6 +7119,201 @@ export default component$(() => {
 }
 
 #[test]
+fn should_make_dynamic_tag_jsx_split_with_event_handlers() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a'
+  return (
+    <div>
+      <Cmp onClick$={() => console.log('clicked')} />
+    </div>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_make_dynamic_tag_jsx_split_with_shorthand_event_prop() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, $ } from '@qwik.dev/core';
+import { jsx } from '@qwik.dev/core/jsx-runtime';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a';
+  const onClick$ = $(() => console.log('clicked'));
+  return jsx(Cmp, { onClick$ });
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_make_dynamic_tag_jsx_split_with_lowercase_event_props() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a'
+  return (
+    <div>
+      <Cmp onclick$={() => console.log('clicked')} />
+      <Cmp window:onresize$={() => console.log('resized')} />
+      <Cmp document:onscroll$={() => console.log('scrolled')} />
+    </div>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_make_dynamic_tag_jsx_split_with_computed_event_prop() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, $ } from '@qwik.dev/core';
+import { jsx } from '@qwik.dev/core/jsx-runtime';
+import { Child } from './child';
+
+export default component$((props: { eventName: string }) => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a';
+  const handler = $(() => console.log('clicked'));
+  return jsx('div', {
+    children: [
+      jsx(Cmp, { [props.eventName]: handler }),
+      jsx(Cmp, { ['onClick$']: handler }),
+      jsx(Cmp, { ['title']: 'static' }),
+      jsx(Child, { [props.eventName]: handler }),
+    ],
+  });
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_treat_computed_string_event_key_like_plain_key_on_dynamic_tag() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, $ } from '@qwik.dev/core';
+import { jsx } from '@qwik.dev/core/jsx-runtime';
+import { Child } from './child';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a';
+  const handler = $(() => console.log('clicked'));
+  return jsx('div', {
+    children: [
+      jsx(Cmp, { onClick$: handler }),
+      jsx(Cmp, { ['onClick$']: handler }),
+      jsx(Cmp, { ['onInput$']: () => console.log('input') }),
+      jsx(Cmp, { ['window:onScroll$']: () => console.log('scrolled') }),
+      jsx(Child, { ['onClick$']: handler }),
+    ],
+  });
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_treat_computed_string_event_key_with_comment_like_plain_key() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, $ } from '@qwik.dev/core';
+import { jsx } from '@qwik.dev/core/jsx-runtime';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a';
+  const handler = $(() => console.log('clicked'));
+  return jsx('div', {
+    children: [
+      jsx(Cmp, { ['onClick$' /* ] */]: handler }),
+      jsx(Cmp, { [/* [ */ 'onBlur$']: () => console.log('blur') }),
+    ],
+  });
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_keep_passive_directive_on_dynamic_tag_jsx_split() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'div' : 'section'
+  return (
+    <div>
+      <Cmp passive:wheel onWheel$={() => console.log('wheel')} />
+      <Cmp passive:touchstart preventdefault:touchstart onTouchStart$={() => console.log('touch')} />
+    </div>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_make_dynamic_tag_jsx_split_with_strip_event_handlers() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  const Cmp = Math.random() >= 0.5 ? 'button' : 'a'
+  return (
+    <div>
+      <button onClick$={() => console.log('stripped')} />
+      <Cmp onClick$={() => console.log('clicked')} />
+    </div>
+  );
+});
+"#
+		.to_string(),
+		strip_event_handlers: true,
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
 fn should_transform_block_scoped_variables_in_loop() {
 	test_input!(TestInput {
 		code: r#"
@@ -6423,6 +7475,166 @@ export default component$(() => {
       })}
     </div>
   );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_nested_loop_handlers_in_expression_bodied_component() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const Facets = component$((props) => (
+  <div>
+    {props.facets.map((facet) => (
+      <div key={facet.slug}>
+        {facet.items.map((item) => (
+          <input key={item.slug} onChange$={() => props.toggle$(facet.slug, item.slug)} />
+        ))}
+      </div>
+    ))}
+  </div>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_nested_loop_handlers_in_paren_less_callbacks() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const Facets = component$((props) => <div>{props.facets.map((facet) => <div>{facet.items.map((item) => <input onChange$={() => props.toggle$(facet.slug, item.slug)} />)}</div>)}</div>);
+
+export const Groups = component$((props) => {
+  return <div>{props.groups.map((group) => <div>{group.items.map((item) => <input onChange$={() => props.toggle$(group.slug, item.slug)} />)}</div>)}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_single_loop_handler_in_expression_bodied_component() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const List = component$((props) => (
+  <ul>
+    {props.items.map((item) => (
+      <li key={item.id} onClick$={() => props.select$(item.id)} />
+    ))}
+  </ul>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_after_capture_reassignment() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const List = component$((props) => {
+  let prefix = props.prefix;
+  prefix = `${prefix}!`;
+  return (
+    <ul>
+      {props.items.map((item) => (
+        <li key={item.id} onClick$={() => props.select$(prefix, item.id)} />
+      ))}
+    </ul>
+  );
+});
+
+export const Groups = component$((props) => (
+  <div>
+    {props.groups.map((group) => {
+      let label = group.label;
+      label = label.toUpperCase();
+      return group.items.map((item) => (
+        <button key={item.id} onClick$={() => props.select$(label, item.id)} />
+      ));
+    })}
+  </div>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_assigned_to_const_before_use() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const List = component$((props) => {
+  const rows = props.items.map((item) => (
+    <li key={item.id} onClick$={() => props.select$(item.id)} />
+  ));
+  const title = props.title.toUpperCase();
+  return (
+    <ul title={title}>
+      {rows}
+    </ul>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_in_function_declared_after_return() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const List = component$((props) => {
+  return <ul>{renderRows()}</ul>;
+
+  function renderRows() {
+    return props.items.map((item) => (
+      <li key={item.id} onClick$={() => props.select$(item.id)} />
+    ));
+  }
+});
+
+export const Table = component$((props) => {
+  return <table><Rows /></table>;
+
+  function Rows() {
+    return props.rows.map((row) => (
+      <tr key={row.id} onClick$={() => props.select$(row.id)} />
+    ));
+  }
 });
 "#
 		.to_string(),
@@ -6714,11 +7926,152 @@ export const Other = component$(() => {
 	});
 }
 
+#[test]
+fn should_move_inline_component_with_event_handler() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+const Row = (props: { n: number }) => (
+	<tr onClick$={() => console.log('row')}>
+		<td>{props.n}</td>
+	</tr>
+);
+
+export const Table = component$(() => (
+	<table>
+		<Row n={1} />
+	</table>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_move_hook_with_task() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal, useTask$ } from '@qwik.dev/core';
+
+const useLogger = () => {
+	const count = useSignal(0);
+	useTask$(() => console.log(count.value));
+	return count;
+};
+
+export const Counter = component$(() => {
+	const count = useLogger();
+	return <p>{count.value}</p>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_move_inline_component_function_declaration() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+function Row(props: { n: number }) {
+	return (
+		<tr onClick$={() => console.log('row')}>
+			<td>{props.n}</td>
+		</tr>
+	);
+}
+
+export const Table = component$(() => (
+	<table>
+		<Row n={1} />
+	</table>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_move_hook_function_declaration() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal, useTask$ } from '@qwik.dev/core';
+
+function useLogger() {
+	const count = useSignal(0);
+	useTask$(() => console.log(count.value));
+	return count;
+}
+
+export const Counter = component$(() => {
+	const count = useLogger();
+	return <p>{count.value}</p>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_move_component_qrl_into_its_only_consumer() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+const Inner = component$(() => <p onClick$={() => console.log('inner')}>inner</p>);
+
+export const Outer = component$(() => (
+	<div>
+		<Inner />
+	</div>
+));
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
 /// Regression test: when a root variable is pulled in as a transitive dependency
 /// for migration to segment A, but is also directly used by segment B, it must NOT
 /// be migrated. Otherwise segment B loses access to it (the export is removed).
 /// This reproduces the qwik-router bug where `currentScrollState` and `saveScrollHistory`
 /// were migrated to the useTask segment but also needed by the goto segment.
+#[test]
+fn should_move_qrl_into_its_only_consumer() {
+	test_input!(TestInput {
+		code: r#"
+import { $, component$ } from '@qwik.dev/core';
+
+const greet = $(() => console.log('hi'));
+
+export const Greeter = component$(() => {
+	greet();
+	return <p>hi</p>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
 #[test]
 fn variable_migration_transitive_dep_used_by_other_segment() {
 	let res = test_input!(TestInput {
@@ -8482,4 +9835,1715 @@ export const task = inlinedQrl(() => {
 		"expected transformed capture array [left, true, right] to be preserved, got:\n{}",
 		entry_module.code
 	);
+}
+
+#[test]
+fn should_transform_loop_handler_between_declarators() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const prefix = props.prefix, rows = props.items.map((item) => (
+    <button onClick$={() => props.select$(prefix, item)} />
+  ));
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_in_destructuring_default() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const { prefix, rows = props.items.map((item) => (
+    <button onClick$={() => props.select$(prefix, item)} />
+  )) } = props;
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_in_awaited_destructuring_default() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$(async (props) => {
+  const { prefix, rows = await Promise.resolve(props.items.map((item) => (
+    <button onClick$={() => props.select$(prefix, item)} />
+  ))) } = props;
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_handler_with_awaited_default_receiver() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$(async (props) => {
+  const { prefix, rows = (await props.loadItems()).map((item) => (
+    <button onClick$={() => props.select$(prefix, item)} />
+  )) } = props;
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_nested_loop_handler_in_destructuring_default() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const Facets = component$((props) => {
+  const { rows = props.facets.map((facet) => facet.items.map((item) => (
+    <input onChange$={() => props.toggle$(facet.slug, item.slug)} />
+  ))) } = props;
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_helper_repeated_calls() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = props.prefix; function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item)} />); } const first = renderRows(); prefix = 'updated'; return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_alias() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = props.prefix; const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item)} />); const alias = renderRows; prefix = 'updated'; return <div>{alias()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_branches() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = props.prefix; const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item)} />); if (props.updated) { prefix = 'updated'; return <div>{renderRows()}</div>; } return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_forward_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item)} />); let prefix = props.prefix; prefix = 'updated'; return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_forward_const_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+ const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item)} />);
+ const prefix = props.prefix;
+ return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true,  ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_assigned_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = 'initial';
+return <div>{props.items.map(item => {
+  prefix = item.name;
+  return <button onClick$={() => props.select$(prefix, item.name)} />;
+})}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_for_of_assigned_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = 'initial';
+const rows = [];
+for (const item of props.items) {
+  prefix = item.name;
+  rows.push(<button onClick$={() => props.select$(prefix, item.name)} />);
+}
+return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_helper_assigned_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = 'initial';
+const setPrefix = value => { prefix = value; };
+return <div>{props.items.map(item => { setPrefix(item.name); return <button onClick$={() => props.select$(prefix, item.name)} />; })}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_alias_assigned_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+let prefix = 'initial';
+const setPrefix = value => { prefix = value; }; const alias = setPrefix;
+return <div>{props.items.map(item => { alias(item.name); return <button onClick$={() => props.select$(prefix, item.name)} />; })}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_callback_assigned_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+ let prefix = 'initial';
+ const run = action => action();
+ return <div>{props.items.map(item => {
+   run(() => { prefix = item.name; });
+   return <button onClick$={() => props.select$(prefix, item.name)} />;
+ })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_stable_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+const prefix = props.prefix;
+
+return <div>{props.items.map(item => {  return <button onClick$={() => props.select$(prefix, item.name)} />; })}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_shadowed_write() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+const prefix = props.prefix;
+const setPrefix = prefix => { prefix = props.change$(prefix); props.log$(prefix, prefix); };
+return <div>{props.items.map(item => { setPrefix(item.name); return <button onClick$={() => props.select$(prefix, item.name)} />; })}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_array_assigned_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+ let prefix = 'initial';
+ return <div>{props.items.map(item => {
+ [prefix] = [item.name];
+ return <button onClick$={() => props.select$(prefix, item.name)} />;
+ })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_object_assigned_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+ let prefix = 'initial';
+ return <div>{props.items.map(item => {
+ ({ name: prefix } = item);
+ return <button onClick$={() => props.select$(prefix, item.name)} />;
+ })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_destructuring_key_read() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const key = props.key;
+  let prefix = 'initial';
+  return <div>{props.items.map(item => {
+    ({ [key]: prefix } = item);
+    props.log$(prefix);
+    return <button onClick$={() => props.select$(key, item.name)} />;
+  })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let component = output
+		.modules
+		.iter()
+		.find(|module| module.code.contains("props.items.map"))
+		.unwrap();
+	assert!(!component.code.contains("\"q:ps\""));
+}
+
+#[test]
+fn should_transform_loop_destructuring_default_read() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const fallback = props.fallback;
+  let prefix = 'initial';
+  return <div>{props.items.map(item => {
+    ({ prefix = fallback } = item);
+    props.log$(prefix);
+    return <button onClick$={() => props.select$(fallback, item.name)} />;
+  })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let component = output
+		.modules
+		.iter()
+		.find(|module| module.code.contains("props.items.map"))
+		.unwrap();
+	assert!(!component.code.contains("\"q:ps\""));
+}
+
+#[test]
+fn should_transform_loop_helper_multiple_declarators() {
+	test_input!(TestInput {
+ code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />), prefix = props.prefix;
+  return <div>{renderRows()}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_call_in_declaration() {
+	test_input!(TestInput {
+ code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />), prefix = props.prefix, rows = renderRows();
+  return <div>{rows}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_parenthesized_update_capture() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let prefix = 0;
+  return <div>{props.items.map(item => {
+    (prefix)++;
+    return <button onClick$={() => props.select$(prefix, item.name)} />;
+  })}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_for_of_head_capture() {
+	test_input!(TestInput {
+ code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let prefix = props.prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const rows = [];
+  for (prefix of ['first', 'second']) { rows.push(...renderRows()); }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_for_in_head_capture() {
+	test_input!(TestInput {
+ code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let prefix = props.prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const rows = [];
+  for (prefix in { first: 0, second: 0 }) { rows.push(...renderRows()); }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_handler_in_parameter_default() {
+	test_input!(TestInput {
+ code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  function renderRows({ prefix, rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />) } = props) { return rows; }
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_handler_in_arrow_parameter_default() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = ({ prefix, rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />) } = props) => rows;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_in_array() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const callbacks = [renderRows];
+  const prefix = props.prefix;
+  return <div>{callbacks[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_in_array_declaration() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />), callbacks = [renderRows], prefix = props.prefix;
+  return <div>{callbacks[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_handler_before_var_initializer() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix, rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />), prefix = 'later';
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_reinitialized_before_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = 'first';
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const callbacks = [renderRows];
+  var prefix = 'second';
+  return <div>{callbacks[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_reinitialized_between_helper_calls() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = 'first';
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const first = renderRows();
+  var prefix = 'second';
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_call_after_capture_declarator() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const callbacks = [renderRows];
+  const prefix = props.prefix, rows = callbacks[0]();
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_var_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  return <div>{renderRows()}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_capture_after_helper_storage() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const callbacks = [renderRows];
+  var prefix = props.prefix;
+  return <div>{callbacks[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_handler_before_single_var_initializer() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  var prefix = props.prefix;
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_between_helper_calls() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_between_declarators() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  var first = renderRows(), prefix = props.prefix, second = renderRows();
+  return <div>{first}{second}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_between_alias_calls() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let alias = renderRows;
+  const first = alias();
+  var prefix = props.prefix;
+  alias = renderRows;
+  return <div>{first}{alias()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_between_branch_calls() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let first;
+  if (props.items.length) {
+    first = renderRows();
+  }
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_array_pattern() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const first = renderRows();
+  var [prefix] = [props.prefix];
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_first_var_initialization_object_pattern() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const first = renderRows();
+  var { prefix } = props;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_inline_component_var_props_destructure() {
+	test_input!(TestInput {
+		code: r#"
+export const List = (props) => {
+  var { prefix } = props;
+  prefix = 'updated';
+  return <div>{prefix}</div>;
+};
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_inline_component_let_props_destructure() {
+	test_input!(TestInput {
+		code: r#"
+export const List = (props) => {
+  let { prefix } = props;
+  prefix = 'updated';
+  return <div>{prefix}</div>;
+};
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_destructured_array_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const [render] = [renderRows];
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_destructured_object_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const { render } = { render: renderRows };
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_conditional_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const render = props.items.length ? renderRows : renderRows;
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_destructured_helper_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const [render] = [renderRows];
+  const first = render();
+  var prefix = props.prefix;
+  return <div>{first}{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_capture_named_padding() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let _2 = props.prefix;
+  const change = () => { _2 = 'changed'; };
+  return <div>{props.items.map(item => <button onClick$={() => props.select$(_2, item.name)} />)}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_for_of_var_head() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const rows = [];
+  for (var prefix of ['first', 'second']) { rows.push(...renderRows()); }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_for_in_var_head() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const rows = [];
+  for (var prefix in { first: 1, second: 2 }) { rows.push(...renderRows()); }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_function_scoped_var_in_block() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  if (props.items.length) {
+    var prefix = props.prefix;
+    props.select$('setup', 'ready');
+  }
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_function_scoped_var_in_for() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const rows = [];
+  for (var prefix = props.prefix; rows.length < 1;) { rows.push(...renderRows()); }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_uncaptured_var_initializers() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var first = props.first, second = props.second;
+  return <div title={[first, second]}>{props.items.map(item => <button onClick$={() => props.select$(props.prefix, item.name)} />)}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_promoted_capture_consolidated_props() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const Panel = component$(({ showAll }) => {
+  return <button onClick$={() => { showAll.value = true; }}>Show all</button>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_shared_padding_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let first = props.prefix + ':first';
+  let _2 = props.prefix + ':second';
+  const change = () => { first = 'x'; _2 = 'y'; };
+  return <div>{props.items.map(item => <button onClick$={() => props.select$(first, item.name)} onMouseDown$={() => props.select$(_2, item.name)} />)}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_shadowed_helper_name() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  function independent() { const renderRows = () => []; return renderRows(); }
+  independent();
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_assigned_helper_alias() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let render;
+  render = renderRows;
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_assigned_alias_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let render;
+  render = renderRows;
+  const first = render();
+  var prefix = props.prefix;
+  return <div>{first}{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_branch_assigned_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let render;
+  if (props.items.length) { render = renderRows; }
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_factory_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = (() => () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />))();
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_factory_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = (() => () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />))();
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_helper_in_call_result() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const renders = [renderRows].map(fn => fn);
+  var prefix = props.prefix;
+  return <div>{renders[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_handler_with_awaited_map_argument() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$(async (props) => {
+  const { rows = props.items.map(item => <button onClick$={() => props.select$(props.prefix, item.name)} />, await props.context) } = props;
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_var_in_block() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  {
+    var prefix = props.prefix;
+    return <div>{props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />)}</div>;
+  }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_var_in_branch() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let rows = [];
+  if (props.items.length) {
+    var prefix = props.prefix;
+    rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  }
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_named_factory() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const makeRender = () => () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const renderRows = makeRender();
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_function_argument() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const identity = fn => fn;
+  const renderRows = identity(() => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />));
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_conditional_factory() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = (() => props.items.length ? () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />) : () => [])();
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_factory_returning_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const makeRender = () => renderRows;
+  const render = makeRender();
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_named_factory_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const makeRender = () => () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const renderRows = makeRender();
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_argument_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const identity = fn => fn;
+  const renderRows = identity(() => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />));
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_in_nested_blocks() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  {
+    const marker = props.prefix;
+    props.select$('setup', marker);
+    {
+      var prefix = marker;
+      return <div>{props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />)}</div>;
+    }
+  }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_in_try() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  try {
+    var prefix = props.prefix;
+    return <div>{props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />)}</div>;
+  } finally { props.select$('setup', 'ready'); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_in_label() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let rows = [];
+  render: {
+    var prefix = props.prefix;
+    if (!props.items.length) break render;
+    rows = props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  }
+  return <div>{rows}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn should_transform_loop_var_in_nested_branch() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  if (props.items.length) {
+    const marker = props.prefix;
+    props.select$('setup', marker);
+    {
+      var prefix = marker;
+      return <div>{props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />)}</div>;
+    }
+  }
+  return <div />;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_var_in_while() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const rows = [];
+  let index = 0;
+  while (index < 2) {
+    var prefix = String(index++);
+    rows.push(...props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />));
+  }
+  return <div>{rows}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_property_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const holder = {};
+  holder.render = renderRows;
+  var prefix = props.prefix;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_pushed_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const callbacks = [];
+  callbacks.push(renderRows);
+  var prefix = props.prefix;
+  return <div>{callbacks[0]()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_setter_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  let render;
+  const holder = { set callback(value) { render = value; } };
+  holder.callback = renderRows;
+  var prefix = props.prefix;
+  return <div>{render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_property_helper_across_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const holder = {};
+  holder.render = renderRows;
+  const first = holder.render();
+  var prefix = props.prefix;
+  return <div>{first}{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_property_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix;
+  const renderRows = () => props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />);
+  const holder = {};
+  holder.render = renderRows;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_nullable_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  let prefix = props.prefix;
+  if (props.change) prefix = 'changed';
+  return <div>{props.items.map(item => <button onClick$={() => props.select$(prefix, 'fixed')} />)}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_track_signal_read_through_non_null_assertion() {
+	test_input!(TestInput { code: r#"
+import { component$, type Signal } from '@qwik.dev/core';
+export const List = component$((props: { rows: { open?: Signal<boolean>; error: unknown }[] }) => {
+  return <div>{props.rows.map((row) => <p aria-expanded={!row.open!.value}>{row.open!.value ? 'open' : 'closed'}{(row.error as Error).message}</p>)}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_logical_property_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => { for (const item of props.items) { return <button onClick$={() => prefix === 'stable' ? props.select$('stable', item.name) : props.select$('wrong', item.name)} />; } };
+  const holder = {};
+  holder.render ||= renderRows;
+  var prefix = props.prefix;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_array_property_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => { for (const item of props.items) { return <button onClick$={() => prefix === 'stable' ? props.select$('stable', item.name) : props.select$('wrong', item.name)} />; } };
+  const holder = {};
+  [holder.render] = [renderRows];
+  var prefix = props.prefix;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_object_property_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const renderRows = () => { for (const item of props.items) { return <button onClick$={() => prefix === 'stable' ? props.select$('stable', item.name) : props.select$('wrong', item.name)} />; } };
+  const holder = {};
+  ({ render: holder.render } = { render: renderRows });
+  var prefix = props.prefix;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_logical_property_capture() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix;
+  const renderRows = () => { for (const item of props.items) { return <button onClick$={() => prefix === 'stable' ? props.select$('stable', item.name) : props.select$('wrong', item.name)} />; } };
+  const holder = {};
+  holder.render ||= renderRows;
+  return <div>{holder.render()}</div>;
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_hoisted_helper_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+  function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_hoisted_helper() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+  function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_hoisted_var() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+  function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_stable_hoisted_var_declarators() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix, rows = renderRows();
+  return <div>{rows}</div>;
+  function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_hoisted_function_reference() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const callbacks = [renderRows];
+  var prefix = props.prefix;
+  return <div>{callbacks[0]()}</div>;
+  function renderRows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_hoisted_function_chain() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  var prefix = props.prefix;
+  return <div>{renderRows()}</div>;
+  function renderRows() { return rows(); }
+  function rows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn should_transform_loop_hoisted_function_chain_initialization() {
+	test_input!(TestInput { code: r#"
+import { component$ } from '@qwik.dev/core';
+export const List = component$((props) => {
+  const first = renderRows();
+  var prefix = props.prefix;
+  return <div>{first}{renderRows()}</div>;
+  function renderRows() { return rows(); }
+  function rows() { return props.items.map(item => <button onClick$={() => props.select$(prefix, item.name)} />); }
+});
+"#.to_string(), transpile_ts: true, transpile_jsx: true, ..TestInput::default() });
+}
+
+#[test]
+fn fn_signal_deps_hold_only_variables() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, type Signal } from '@qwik.dev/core';
+
+type Flag = Signal<boolean>;
+type Output = { shorten?: Flag; a?: any; b?: any };
+
+export const List = component$((props: { outputs: Output[] }) => {
+  return (
+    <div>
+      {props.outputs.map((o) => (
+        <button
+          aria-expanded={!o.shorten!.value}
+          aria-pressed={(o.shorten as Flag).value}
+          aria-busy={(o.a || o.b).shorten.value}
+          aria-hidden={(o.a as Flag) ? o.b.value : false}
+        />
+      ))}
+    </div>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn fn_signal_deps_carry_computed_keys() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal } from '@qwik.dev/core';
+
+export const List = component$((props: { outputs: any[] }) => {
+  const sig = useSignal(false);
+  return (
+    <div>
+      {props.outputs.map((o) => (
+        <button
+          class={{ [o.name]: sig.value }}
+          data-flags={{ [o]: sig.value }}
+          aria-busy={(o.a || { [o.name]: sig }).shorten.value}
+        />
+      ))}
+    </div>
+  );
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn member_read_keeps_value_across_write() {
+	test_input!(TestInput {
+		code: r#"
+export const make = (data, allocate, needsInflation, pending) => {
+  const restoreRoot = (id) => {
+    const typeIndex = id * 2;
+    const typeId = data[typeIndex];
+    const value = data[typeIndex + 1];
+    if (typeId === 0) {
+      return value;
+    }
+    const target = allocate(typeId, value);
+    data[typeIndex] = 0;
+    data[typeIndex + 1] = target;
+    if (needsInflation(typeId)) {
+      pending.push([target, typeId, value]);
+    }
+    return target;
+  };
+  return restoreRoot;
+};
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn member_read_through_alias_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readThroughAlias = (data) => {
+	const alias = data;
+	const value = alias[0];
+	data[0] = 1;
+	return value;
+};
+
+export const readThroughDestructuredAlias = (data) => {
+	const { items } = data;
+	const value = items[0];
+	data.items[0] = 1;
+	return value;
+};
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias.title;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["data[0]", "data.items[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+	assert!(code.contains("return props.title;"), "{code}");
+}
+
+#[test]
+fn member_read_in_mixed_const_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+export const read = (data) => {
+	const first = data[0], zero = 0, second = data[1];
+	data[0] = 1;
+	return [first, zero, second];
+};
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const first = data[0], second = data[1];\n    data[0] = 1;"),
+		"{code}"
+	);
+}
+
+#[test]
+fn member_read_keeps_value_from_mutable_prop() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readDestructuredProp = component$(({ data }) => {
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+
+export const readThroughPropField = component$((props) => {
+	const alias = props;
+	const data = alias.data;
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["_rawProps.data[0]", "props.data[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+}
+
+#[test]
+fn member_read_evaluates_dynamic_prop_key_before_next_statement() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias[props.getKey()];
+	props.mark();
+	return value;
+});
+
+export const readStaticKey = component$((props) => {
+	const alias = props;
+	const key = 'title';
+	const value = alias[key];
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const value = props[props.getKey()];\n    props.mark();\n    return value;"),
+		"{code}"
+	);
+	assert!(code.contains("return props['title'];"), "{code}");
+}
+
+#[test]
+fn mixed_const_keeps_rest_binding_before_its_use() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readRest = component$((props) => {
+	const { a, ...rest } = props, value = Object.keys(rest);
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("...rest } = props, value = Object.keys(rest);"),
+		"{code}"
+	);
+}
+
+#[test]
+fn alias_keeps_original_value_when_parameter_is_reassigned() {
+	for write in [
+		"data = [1];",
+		"(data) = [1];",
+		"([data] = [[1]]);",
+		"([(data)] = [[1]]);",
+		"for (data of [[1]]) {}",
+		"for (var data of [[1]]) {}",
+		"var data = [1];",
+		"(() => { data = [1]; })();",
+	] {
+		let output = test_input_fn(TestInput {
+			code: format!(
+				r#"
+export const read = (data) => {{
+	const alias = data;
+	{write}
+	return alias[0];
+}};
+"#
+			),
+			mode: EmitMode::Lib,
+			minify: MinifyMode::None,
+			..TestInput::default()
+		})
+		.unwrap();
+		let code = &output.modules[0].code;
+		assert!(code.contains("const alias = data;"), "{write}:\n{code}");
+		assert!(code.contains("return alias[0];"), "{write}:\n{code}");
+	}
+}
+
+#[test]
+fn props_alias_keeps_original_value_when_parameter_is_reassigned() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const read = component$((props) => {
+	const alias = props;
+	props = { title: 'new' };
+	const title = alias.title;
+	return title;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(code.contains("const alias = props;"), "{code}");
+	assert!(code.contains("const title = alias.title;"), "{code}");
+}
+
+#[test]
+fn keeps_return_apart_from_a_folded_constant() {
+	test_input!(TestInput {
+		code: r#"
+import { $ } from '@qwik.dev/core';
+
+export const isReady = $((value) => {
+  if (value === null) return!0;
+  if (value === 0) return-1+2;
+  return!1;
+});
+"#
+		.to_string(),
+		..TestInput::default()
+	});
 }

@@ -15,6 +15,9 @@
  * - `wp:` for passive window events
  *
  * `QwikEvContainerReady, instanceHash` marks a streamed container's serialized state as complete.
+ *
+ * Handler attributes hold `chunk#symbol#captures#otherChunks` QRLs separated by `|`. `otherChunks`
+ * is an optional comma-separated list of chunks to import alongside `chunk`.
  */
 
 import type {
@@ -22,6 +25,7 @@ import type {
   QwikSymbolEvent,
   QwikVisibleEvent,
 } from './core/shared/jsx/types/jsx-qwik-events';
+import type { PreloaderGlobal } from './core/preloader/bridge';
 import type {
   QContainerElement,
   QElement,
@@ -66,6 +70,9 @@ const querySelectorAll = (query: string) => {
   return elements;
 };
 
+const getUnclaimedProjection = (element: Element) =>
+  element.closest('q\\:template') as QElement | null;
+
 const addEventListener = (
   el: EventTarget,
   eventName: string,
@@ -106,22 +113,6 @@ const queueTasks = (tasks: Task[], eventName: string) => {
   }
 };
 
-const resolveContainer = (containerEl: QContainerElement) => {
-  if (containerEl._qwikjson_ === undefined) {
-    const parentJSON = containerEl === doc.documentElement ? doc.body : containerEl;
-    let script = parentJSON.lastElementChild;
-    while (script) {
-      if (script.tagName === 'SCRIPT' && script.getAttribute('type') === 'qwik/json') {
-        containerEl._qwikjson_ = JSON.parse(
-          script.textContent!.replace(/\\x3C(\/?script)/gi, '<$1')
-        );
-        break;
-      }
-      script = script.previousElementSibling;
-    }
-  }
-};
-
 const markContainerReady = (hash: string) => {
   readyContainers[hash] = 1;
   emitEvent(readyStateChange);
@@ -133,10 +124,10 @@ const waitForContainerReady = (container: QContainerElement) => {
     container.getAttribute('q:container') === 'paused' &&
     doc.readyState === 'loading' &&
     !readyContainers[hash] &&
-    new Promise<void>((resolve) => {
+    new Promise<boolean>((resolve) => {
       const ready = () => {
         if (doc.readyState !== 'loading' || readyContainers[hash]) {
-          resolve();
+          resolve(!!readyContainers[hash]);
         }
       };
       addEventListener(doc, readyStateChange, ready);
@@ -186,7 +177,10 @@ const resolveHandler = (
   base: URL,
   chunk: string,
   symbol: string,
+  otherChunks: string | undefined,
   reqTime: number,
+  isUserEvent: boolean,
+  isQErrorEvent: boolean,
   reportSyncError = true
 ) => {
   const eventData: QwikSymbolEvent['detail'] = {
@@ -195,16 +189,19 @@ const resolveHandler = (
     element,
     reqTime,
   };
-  if (!chunk) {
-    const handler = ((doc as any)['qFuncs_' + container.getAttribute('q:instance')] || [])[+symbol];
-    if (!handler && reportSyncError) {
-      const error = new Error('sym:' + symbol);
+  const reportImportError = (importError: 'sync' | 'no-symbol' | 'async', error: unknown) => {
+    isQErrorEvent ||
       emitEvent<QwikErrorEvent>('qerror', {
-        importError: 'sync',
+        importError,
         error,
         ...eventData,
       });
-      console.error(error);
+    console.error(error);
+  };
+  if (!chunk) {
+    const handler = ((doc as any)['qFuncs_' + container.getAttribute('q:instance')] || [])[+symbol];
+    if (!handler && reportSyncError) {
+      reportImportError('sync', new Error('sym:' + symbol));
     }
     return handler as Handler | undefined;
   }
@@ -215,20 +212,30 @@ const resolveHandler = (
     return handler;
   }
 
+  const chunks = otherChunks ? [chunk, ...otherChunks.split(',')] : [chunk];
+  // Told now, the preloader fetches what these chunks import while they download.
+  // Page lifecycle handlers stay out, or their whole import graph would load with the page.
+  if (isUserEvent) {
+    const preloaderGlobal = win as unknown as PreloaderGlobal;
+    if (preloaderGlobal.qPreload) {
+      preloaderGlobal.qPreload(chunks, 1);
+    } else {
+      (preloaderGlobal.qPreloadQueue ||= []).push([chunks, 1]);
+      preloaderGlobal.qPreloadStart?.();
+    }
+  }
+
   const href = new URL(chunk, base).href;
   const module = import(/* @vite-ignore */ href);
-  resolveContainer(container);
+  for (let i = 1; i < chunks.length; i++) {
+    // Only starts the download, whoever needs the chunk imports it and reports failures
+    import(/* @vite-ignore */ new URL(chunks[i], base).href).catch(() => {});
+  }
   return module.then(
     (module) => {
       const handler = module[symbol] as Handler | undefined;
       if (!handler) {
-        const error = new Error(`${symbol} not in ${href}`);
-        emitEvent<QwikErrorEvent>('qerror', {
-          importError: 'no-symbol',
-          error,
-          ...eventData,
-        });
-        console.error(error);
+        reportImportError('no-symbol', new Error(`${symbol} not in ${href}`));
       } else {
         symbols.set(key, handler);
         emitEvent<QwikSymbolEvent>('qsymbol', eventData);
@@ -236,12 +243,7 @@ const resolveHandler = (
       return handler;
     },
     (error) => {
-      emitEvent<QwikErrorEvent>('qerror', {
-        importError: 'async',
-        error,
-        ...eventData,
-      });
-      console.error(error);
+      reportImportError('async', error);
       return undefined;
     }
   );
@@ -262,7 +264,6 @@ const dispatch = (
   kebabName?: string,
   allowPreventDefault = true
 ) => {
-  let defer = false;
   if (kebabName) {
     if (allowPreventDefault && element.hasAttribute('preventdefault:' + kebabName)) {
       ev.preventDefault();
@@ -271,44 +272,25 @@ const dispatch = (
       ev.stopPropagation();
     }
   }
-  // The DOM renderer attaches qDispatchEvent to elements, call that if it exists. This bypasses QRL lookups.
+
+  // Only handlers in this dispatch wait for each other's results.
+  let pending: Promise<void> | undefined;
+  const invoke = (run: Task) => {
+    const result = pending ? pending.then(run) : run();
+    if (isPromise(result)) {
+      pending = result;
+    }
+  };
+
   const handlers = (element as QElement)._qDispatch?.[scopedKebabName];
   if (handlers) {
     if (typeof handlers === 'function') {
-      const run = () => handlers(ev, element);
-      if (defer) {
-        tasks.push(async () => {
-          const result = run();
-          if (isPromise(result)) {
-            await result;
-          }
-        });
-      } else {
-        const result = run();
-        if (isPromise(result)) {
-          defer = true;
-          tasks.push(() => result);
-        }
-      }
-    } else if (handlers.length) {
+      handlers(ev, element);
+    } else {
       for (let i = 0; i < handlers.length; i++) {
         const handler = handlers[i];
         if (handler) {
-          const run = () => handler(ev, element);
-          if (defer) {
-            tasks.push(async () => {
-              const result = run();
-              if (isPromise(result)) {
-                await result;
-              }
-            });
-          } else {
-            const result = run();
-            if (isPromise(result)) {
-              defer = true;
-              tasks.push(() => result);
-            }
-          }
+          invoke(() => handler(ev, element));
         }
       }
     }
@@ -325,20 +307,24 @@ const dispatch = (
     const base = new URL(qBase, doc.baseURI);
     const qrls = attrValue.split('|');
     const waitForReady = waitForContainerReady(container);
+    const isQErrorEvent = ev.type == 'qerror';
+    let defer = false;
     for (let i = 0; i < qrls.length; i++) {
       const qrl = qrls[i];
       const reqTime = performance.now();
-      const [chunk, symbol, capturedIds] = qrl.split('#');
+      const [chunk, symbol, capturedIds, otherChunks] = qrl.split('#');
       const run = (handler: Handler | undefined): void | Promise<void> => {
         if (handler && element.isConnected) {
           const onError = (error: any) => {
-            emitEvent<QwikErrorEvent>('qerror', {
-              error,
-              qBase,
-              symbol,
-              element,
-              reqTime,
-            });
+            isQErrorEvent
+              ? console.error(error)
+              : emitEvent<QwikErrorEvent>('qerror', {
+                  error,
+                  qBase,
+                  symbol,
+                  element,
+                  reqTime,
+                });
           };
           try {
             const result = handler.call(capturedIds, ev, element);
@@ -351,28 +337,33 @@ const dispatch = (
         }
       };
       const resolve = (reportSyncError = true) =>
-        resolveHandler(container, element, qBase, base, chunk, symbol, reqTime, reportSyncError);
-      const handler = waitForReady ? undefined : resolve();
-      if (waitForReady) {
+        resolveHandler(
+          container,
+          element,
+          qBase,
+          base,
+          chunk,
+          symbol,
+          otherChunks,
+          reqTime,
+          // A user event named q* only misses the early hint, loading its QRLs still hints
+          !isQwikLifecycleEvent(ev.type),
+          isQErrorEvent,
+          reportSyncError
+        );
+      // Sync handlers only exist once the container is ready, chunks can load meanwhile
+      const waitForSync = waitForReady && !chunk;
+      const handler = waitForSync ? undefined : resolve();
+      if (waitForReady || isPromise(handler) || defer) {
         defer = true;
         tasks.push(async () => {
-          await waitForReady;
-          await run(chunk ? await resolve() : (await resolve(false)) || (await resolve()));
-        });
-      } else if (isPromise(handler)) {
-        defer = true;
-        tasks.push(() => handler.then(run));
-      } else if (defer) {
-        defer = true;
-        tasks.push(async () => {
-          await run(handler || (await resolve()));
+          // A cut-off page load may never send its container's sync handlers
+          const ready = waitForReady && (await waitForReady);
+          const resolved = waitForSync ? await resolve(ready) : await handler;
+          invoke(() => run(resolved));
         });
       } else {
-        const result = run(handler);
-        if (isPromise(result)) {
-          defer = true;
-          tasks.push(() => result);
-        }
+        invoke(() => run(handler));
       }
     }
   }
@@ -472,7 +463,7 @@ const processPassiveWindowEvent = (ev: Event) => {
 
 /**
  * Called when the document is ready and whenever a container is added, so make this idempotent. For
- * qidle and qinit we remove the attributes immediately, and for qvisible we add an attribute
+ * qidle and qinit attributes are removed when processed, and qvisible adds an attribute.
  */
 const processReadyStateChange = () => {
   const readyState = doc.readyState;
@@ -489,6 +480,11 @@ const processReadyStateChange = () => {
       const tasks: Task[] = [];
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i];
+        const projection = getUnclaimedProjection(el);
+        if (projection) {
+          projection._qInit = true;
+          continue;
+        }
         dispatch(el, ev, 'd:qinit', tasks);
         el.removeAttribute('q-d:qinit');
       }
@@ -504,6 +500,11 @@ const processReadyStateChange = () => {
         const tasks: Task[] = [];
         for (let i = 0; i < elements.length; i++) {
           const el = elements[i];
+          const projection = getUnclaimedProjection(el);
+          if (projection) {
+            projection._qIdle = true;
+            continue;
+          }
           dispatch(el, ev, 'd:qidle', tasks);
           el.removeAttribute('q-d:qidle');
         }

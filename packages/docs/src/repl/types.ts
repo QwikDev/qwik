@@ -1,4 +1,4 @@
-import type { NoSerialize, Signal } from '@qwik.dev/core';
+import type { NoSerialize } from '@qwik.dev/core';
 import type {
   Diagnostic,
   QwikManifest,
@@ -14,6 +14,7 @@ export interface ReplAppInput {
   entryStrategy: string;
   debug?: boolean;
   outOfOrderStreaming?: boolean;
+  rustOptimizer?: boolean;
 }
 
 export type PkgUrls = { [pkgName: string]: { [path: string]: string; version: string } };
@@ -31,6 +32,7 @@ export interface ReplStore {
   transformedModules: TransformModule[];
   clientBundles: ReplModuleOutput[];
   ssrModules: ReplModuleOutput[];
+  vnodeTreeModule: string;
   diagnostics: Diagnostic[];
   monacoDiagnostics: Diagnostic[];
   selectedInputPath: string;
@@ -58,7 +60,6 @@ export interface ReplModuleOutput {
   path: string;
   code: string;
   size?: string;
-  shorten?: Signal<boolean>;
 }
 
 export interface ReplEvent {
@@ -85,6 +86,8 @@ export interface ReplResult {
   transformedModules: TransformModule[];
   clientBundles: ReplModuleOutput[];
   ssrModules: ReplModuleOutput[];
+  /** ES module that prints the VNode tree of a document, built with the selected Qwik version. */
+  vnodeTreeModule: string;
   manifest: QwikManifest | undefined;
   diagnostics: Diagnostic[];
   events: ReplEvent[];

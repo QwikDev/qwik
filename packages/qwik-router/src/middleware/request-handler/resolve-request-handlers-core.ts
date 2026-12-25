@@ -1,5 +1,6 @@
 import { inlinedQrl, isDev, type QRL } from '@qwik.dev/core';
-import { _serialize, _verifySerializable } from '@qwik.dev/core/internal';
+import { _verifySerializable } from '@qwik.dev/core/internal';
+import { _serialize } from '@qwik.dev/core/internal/serializer';
 import type { Render, RenderToStreamResult, RenderToStringResult } from '@qwik.dev/core/server';
 import type {
   ActionInternal,
@@ -27,6 +28,7 @@ import {
   RequestEvCaughtError,
   RequestEvETagCacheKey,
   RequestEvHttpStatusMessage,
+  RequestEvManifestHash,
   RequestEvShareServerTiming,
   RequestEvSharedActionFormData,
   RequestEvSharedActionId,
@@ -36,6 +38,7 @@ import {
 import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
 import { jsonRequestWrapper } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
+import { routeResolveHandler } from './handlers/route-resolve-handler';
 import { IsQLoader, QLoaderId } from './request-path';
 import { isStaticPath } from './static-paths';
 import type { ErrorCodes, RequestEvent, RequestEventBase, RequestHandler } from './types';
@@ -51,7 +54,7 @@ import {
 } from './etag';
 import { HttpStatus } from './http-status-codes';
 import { getQwikRouterServerData } from './response-page';
-import { encoder, isContentType } from './request-utils';
+import { encoder } from './request-utils';
 import { ServerError, throwIfControlFlowSignal } from './server-error';
 
 const loadHttpError = () => import('../../runtime/src/http-error');
@@ -119,6 +122,7 @@ function createResolveRequestHandlers() {
 
     if (isPageRoute) {
       // Per-loader handler: returns JSON with metadata and exits if IsQLoader is set
+      requestHandlers.push(routeResolveHandler());
       requestHandlers.push(loaderHandler(routeLoaders, route));
       // Per-action handler: returns JSON and exits if IsQAction + Accept: json
       requestHandlers.push(actionHandler(routeActions));
@@ -686,37 +690,24 @@ function createResolveRequestHandlers() {
   }
 
   function checkCSRF(requestEv: RequestEvent, laxProto?: 'lax-proto') {
-    const contentType = requestEv.request.headers.get('content-type');
+    const inputOrigin = requestEv.request.headers.get('origin');
+    const origin = requestEv.url.origin;
+    let forbidden = inputOrigin !== origin;
 
-    const isSimpleRequest =
-      !contentType ||
-      isContentType(
-        requestEv.request.headers,
-        'application/x-www-form-urlencoded',
-        'multipart/form-data',
-        'text/plain'
-      );
+    if (
+      forbidden &&
+      laxProto &&
+      inputOrigin?.replace(/^http(s)?/g, '') === origin.replace(/^http(s)?/g, '')
+    ) {
+      forbidden = false;
+    }
 
-    if (isSimpleRequest) {
-      const inputOrigin = requestEv.request.headers.get('origin');
-      const origin = requestEv.url.origin;
-      let forbidden = inputOrigin !== origin;
-
-      if (
-        forbidden &&
-        laxProto &&
-        inputOrigin?.replace(/^http(s)?/g, '') === origin.replace(/^http(s)?/g, '')
-      ) {
-        forbidden = false;
-      }
-
-      if (forbidden) {
-        throw requestEv.error(
-          403,
-          `CSRF check failed. Cross-site ${requestEv.method} form submissions are forbidden.
+    if (forbidden) {
+      throw requestEv.error(
+        403,
+        `CSRF check failed. Cross-site ${requestEv.method} requests are forbidden.
 The request origin "${inputOrigin}" does not match the server origin "${origin}".`
-        );
-      }
+      );
     }
   }
 
@@ -741,8 +732,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       let responseWriter: WritableStreamDefaultWriter<Uint8Array> | undefined;
       const lazyResponseSink = new WritableStream<Uint8Array>({
         write(chunk) {
+          if (requestEv.signal.aborted) {
+            return;
+          }
           responseWriter ||= requestEv.getWritableStream().getWriter();
-          return responseWriter.write(chunk);
+          return responseWriter.write(chunk).catch((error) => {
+            if (!requestEv.signal.aborted) {
+              throw error;
+            }
+          });
         },
       });
 
@@ -760,11 +758,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       let pipeError: unknown;
+      let hasPipeError = false;
       let boundaryErrored = false;
       let noStoreSent = false;
       let overrodeCacheControl = false;
       const pipe = pipeSource.pipeTo(lazyResponseSink, { preventClose: true }).catch((error) => {
-        pipeError = error;
+        if (!requestEv.signal.aborted) {
+          hasPipeError = true;
+          pipeError = error;
+        }
       });
       const stream = writable.getWriter();
       try {
@@ -792,6 +794,13 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
             }
           },
         });
+        if (isStatic) {
+          const renderedAttributes = serverData.containerAttributes as Record<string, string>;
+          requestEv.sharedMap.set(
+            RequestEvManifestHash,
+            renderedAttributes['q:manifest-hash'] ?? result.manifest?.manifestHash
+          );
+        }
         if (typeof (result as any as RenderToStringResult).html === 'string') {
           await stream.write((result as any as RenderToStringResult).html);
         }
@@ -803,13 +812,21 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
         try {
           await stream.ready;
           await stream.close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            // eslint-disable-next-line no-unsafe-finally
+            throw error;
+          }
         } finally {
           await pipe;
           responseWriter?.releaseLock();
         }
       }
-      if (pipeError) {
+      if (hasPipeError) {
         throw pipeError;
+      }
+      if (requestEv.signal.aborted) {
+        return;
       }
 
       // Only worth a log when the developer configured caching and the error disabled it.
@@ -838,7 +855,13 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       if (responseWriter) {
-        await requestEv.getWritableStream().close();
+        try {
+          await requestEv.getWritableStream().close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            throw error;
+          }
+        }
       }
     };
   }

@@ -10,6 +10,28 @@ test.describe('loaders', () => {
     test.use({ javaScriptEnabled: true });
     tests();
 
+    test('nav() refreshes a retained loader after a hash link', async ({ page }) => {
+      const token = page.locator('#search-cache-token');
+      // Link keeps this attribute until its navigation settles.
+      const navigating = page.locator('[data-navigating]');
+      await page.goto('/qwikrouter-test/loaders/search-cache/alpha/?keep=one&noise=first');
+      await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
+      const firstToken = await token.innerText();
+
+      await page.locator('#link-search-cache-alpha-second').click();
+      await expect(page).toHaveURL(/noise=second$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#link-search-cache-hash').click();
+      await expect(page).toHaveURL(/noise=second#details$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#search-cache-refresh').click();
+      await expect(token).not.toHaveText(firstToken);
+    });
+
     for (const child of [
       { link: 'static', path: 'child', title: 'static child' },
       { link: 'dynamic', path: '42', title: 'child 42' },
@@ -116,6 +138,35 @@ test.describe('loaders', () => {
       await expect(page).toHaveURL(/#anchor$/);
       await page.locator('#refresh-parent-loader').click();
       await expect(token).not.toHaveAttribute('content', previous!);
+    });
+
+    test('pathless group loaders avoid dynamic sibling routes', async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/qwikrouter-test.prod/group-loader/');
+      await page.evaluate(() => ((window as any).__groupLoaderNavigation = true));
+      await page.route('**/q-loader-group-layout.*', async (route) => {
+        const headers = { ...route.request().headers() };
+        // Exercise strict loaders despite the suite's legacy configuration.
+        delete headers['x-qwik-fullpath'];
+        delete headers['x-qwik-route-path'];
+        await route.continue({ headers });
+      });
+      const response = page.waitForResponse((response) =>
+        response.url().includes('/q-loader-group-layout.')
+      );
+      await page.getByRole('link', { name: 'Open group page' }).click();
+      const loaderResponse = await response;
+      expect(loaderResponse.status()).toBe(200);
+      expect(new URL(loaderResponse.url()).pathname).toContain('/group-loader/area/page/q-loader-');
+      await expect(page.getByRole('heading', { name: 'Group page' })).toBeVisible();
+      await expect(page.locator('#group-user')).toHaveText('group user: Ada');
+      expect(await page.evaluate(() => (window as any).__groupLoaderNavigation)).toBe(true);
+      expect(errors).toEqual([]);
+
+      await page.reload();
+      await expect(page.locator('#group-user')).toHaveText('group user: Ada');
+      await expect(page.getByRole('heading', { name: 'Group page' })).toBeVisible();
     });
 
     test('catch-all q-loader requests run server plugins before route loaders', async ({
@@ -414,6 +465,39 @@ test.describe('loaders', () => {
       await expect(page.locator('#prop-unwrapped')).toHaveText('test');
     });
 
+    test('should not rerun loader subscribers when the first client fetch matches SSR', async ({
+      page,
+      javaScriptEnabled,
+    }) => {
+      test.skip(!javaScriptEnabled, 'needs client resume');
+      await page.goto('/qwikrouter-test/loaders/resume/');
+      await expect(page.locator('#resume-label')).toHaveText('label:same');
+
+      const qLoaderResponse = page.waitForResponse((r) => r.url().includes('/q-loader-'));
+      await page.locator('#resume-read').click();
+      await qLoaderResponse;
+      await expect.poll(() => page.evaluate(() => (window as any).__resumeRead)).toBe('same');
+
+      expect(await page.evaluate(() => (window as any).__resumeComputeRuns)).toBeUndefined();
+      await expect(page.locator('#resume-label')).toHaveText('label:same');
+    });
+
+    test('should rerun loader subscribers when the first client fetch differs from SSR', async ({
+      page,
+      javaScriptEnabled,
+    }) => {
+      test.skip(!javaScriptEnabled, 'needs client resume');
+      await page.goto('/qwikrouter-test/loaders/resume/?changed');
+      const ssrLabel = await page.locator('#resume-label').textContent();
+
+      const qLoaderResponse = page.waitForResponse((r) => r.url().includes('/q-loader-'));
+      await page.locator('#resume-read').click();
+      await qLoaderResponse;
+
+      await expect(page.locator('#resume-label')).not.toHaveText(ssrLabel!);
+      expect(await page.evaluate(() => (window as any).__resumeComputeRuns)).toBe(1);
+    });
+
     test('should modify ServerError in middleware', async ({ page }) => {
       const response = await page.goto('/qwikrouter-test/loaders/loader-error');
       const contentType = await response?.headerValue('Content-Type');
@@ -445,15 +529,15 @@ test.describe('loaders', () => {
       await expect(page.locator('#non-blocking-fail')).toHaveText('background-fail');
     });
 
-    test('should not serialize loaders by default and serialize with serializationStrategy: always', async ({
+    test('should serialize small loaders by default and preserve serializationStrategy: always', async ({
       page,
       javaScriptEnabled,
     }) => {
       await page.goto('/qwikrouter-test/loaders-serialization/');
       const stateData = page.locator('script[type="qwik/state"]');
 
-      expect(await stateData.textContent()).not.toContain('some test value');
-      expect(await stateData.textContent()).not.toContain('should not serialize this');
+      expect(await stateData.textContent()).toContain('some test value');
+      expect(await stateData.textContent()).toContain('should not serialize this');
       expect(await stateData.textContent()).toContain('some eager test value');
       expect(await stateData.textContent()).toContain('should serialize this');
 

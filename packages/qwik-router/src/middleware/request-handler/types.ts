@@ -1,4 +1,5 @@
-import type { _deserialize, _serialize, _verifySerializable } from '@qwik.dev/core/internal';
+import type { _deserialize, _verifySerializable } from '@qwik.dev/core/internal';
+import type { _serialize } from '@qwik.dev/core/internal/serializer';
 import type { Render, RenderOptions } from '@qwik.dev/core/server';
 import type { Action, FailReturn, Loader } from '@qwik.dev/router';
 import type { ServerError } from './server-error';
@@ -49,8 +50,8 @@ export interface ServerRenderOptions extends RenderOptions {
   /**
    * Protection against cross-site request forgery (CSRF) attacks.
    *
-   * When `true`, for every incoming POST, PUT, PATCH, or DELETE form submissions, the request
-   * origin is checked to match the server's origin. `lax-proto` is for SSL-terminating proxies
+   * When `true`, for every incoming POST, PUT, PATCH, or DELETE request, the request origin is
+   * checked to match the server's origin. `lax-proto` is for SSL-terminating proxies
    *
    * Be careful when disabling this option as it may lead to CSRF attacks.
    *

@@ -541,7 +541,12 @@ import { Form, routeAction$ } from '@qwik.dev/router';
 // this action will be called when the form is submitted
 export const useLoginAction = routeAction$((data, { cookies, redirect }) => {
   if (validate(data.username, data.password)) {
-    cookies.set('auth', getAuthToken(data.username));
+    cookies.set('auth', getAuthToken(data.username), {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: import.meta.env.PROD,
+    });
     throw redirect(302, '/dashboard');
   }
 });
@@ -607,6 +612,21 @@ export default component$(() => {
   );
 });
 ```
+
+### Navigating state
+
+While a client-side navigation started by a `Link` is in progress, the clicked `<a>` carries a
+`data-navigating` attribute. It is removed when the navigation finishes or fails, so you can use it
+to style the clicked link right away:
+
+```css
+a[data-navigating] {
+  opacity: 0.6;
+}
+```
+
+For a page-wide loading indicator, use `isNavigating` from
+[`useLocation()`](/docs/(qwikrouter)/api/index.mdx#uselocation) instead.
 
 ### Prefetch
 

@@ -4,10 +4,12 @@ description: Learn a few debugging tips to streamline your journey with Qwik.
 contributors:
   - gioboa
   - KyeongJooni
-updated_at: '2025-12-13T00:00:00Z'
+  - kukanggg89
+updated_at: '2026-12-03T00:00:00Z'
 created_at: '2025-08-08T00:00:00Z'
 ---
 
+import PackageManagerTabs from '~/components/package-manager-tabs/index.tsx';
 import { Note } from '~/components/note/note';
 
 # Debugging
@@ -101,3 +103,73 @@ console.log = (...args: any[]) => {
 ```
 
 <Note>Remember to remove these overrides after debugging. The filter regex should be adjusted based on your specific build setup.</Note>
+
+## Debugging large JavaScript chunks
+
+When you build or preview your app, Vite and Rollup warn when a chunk is bigger than 500 kB after minification:
+
+```
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+```
+
+The chunk names in that warning are minified, so they don't say which library or file is behind the size. A bundle visualizer draws the build output as a treemap, where each rectangle is a module and its area is its share of the bundle, so the big one is easy to spot.
+
+### Visualizing the bundle with vite-bundle-visualizer
+
+The quickest way is `npx vite-bundle-visualizer`. It runs your build with the visualizer enabled and opens the report in your browser. No config change is needed:
+
+```shell
+npx vite-bundle-visualizer
+```
+
+In the treemap, click a large rectangle to zoom in and see what is inside it. Look for a single library taking most of a chunk, the same library showing up twice in different versions, or code that only one route needs sitting in a shared chunk. In the case that prompted this guide, the whole chunk turned out to be `faker`, a library only used to generate test data while developing.
+
+Once you know what is big, fix the cause instead of silencing the warning. Load the code with a dynamic `import()` only when it is needed, and check whether a dependency that is only used while developing ended up in the production bundle. Raising `build.chunkSizeWarningLimit` only hides the warning, it does not shrink the chunk. The [Bundle Optimization](/docs/(qwikrouter)/guides/bundle/index.mdx) guide covers how symbols are grouped into chunks once you know what to move.
+
+### Keeping the report with rollup-plugin-visualizer
+
+If you want the report on every build, install `rollup-plugin-visualizer` as a dev dependency:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm add -D rollup-plugin-visualizer
+```
+</span>
+<span q:slot="npm">
+```shell
+npm install --save-dev rollup-plugin-visualizer
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn add --dev rollup-plugin-visualizer
+```
+</span>
+<span q:slot="bun">
+```shell
+bun add -d rollup-plugin-visualizer
+```
+</span>
+</PackageManagerTabs>
+
+Then add it to the plugins in `vite.config.ts`:
+
+```ts
+import { qwikRouter } from '@qwik.dev/router/vite';
+import { qwikVite } from '@qwik.dev/core/optimizer';
+import { visualizer } from 'rollup-plugin-visualizer';
+import { defineConfig, type PluginOption } from 'vite';
+
+export default defineConfig(() => {
+  return {
+    plugins: [qwikRouter(), qwikVite(), visualizer({ open: true }) as PluginOption],
+  };
+});
+```
+
+The next build writes `stats.html` to your project root. Open it in a browser to see the same treemap.
+One catch: a Qwik app builds twice, once for the client and once for the server, and both builds write to the same `stats.html`, so the second build overwrites the first. After `qwik build preview`, the report you open shows the server bundle, not the client chunk behind the warning. To keep the client report, run the client build on its own (`npm run build.client`), or give each build its own file, for example `visualizer({ filename: 'stats.client.html' })`.

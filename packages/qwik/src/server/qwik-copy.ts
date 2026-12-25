@@ -1,17 +1,11 @@
 /**
  * @file
  *
- *   Importing directly from `qwik` is not allowed because the SSR package would end up with two
- *   copies of the code. Instead, the SSR package should import from `@qwik.dev/core`.
- *
- *   The exception to this rule is importing types, because those get elided by TypeScript. To make
- *   ensuring that this rule is followed, this file is the only place where relative `../` imports
- *   of types only are allowed.
- *
- *   Some code is OK to import and make a copy of because it will have no adverse affect. This file
- *   lists code which we are OK to have duplicated.
+ *   Core modules the server imports directly. Core's build bundles the server as an entry, so these
+ *   resolve to core's own modules, the same ones `@qwik.dev/core` exports.
  */
 
+export { isConstantWrappedSignal } from '../core/reactive-primitives/impl/wrapped-signal-impl';
 export {
   mapApp_remove,
   mapArray_get,
@@ -20,7 +14,8 @@ export {
 } from '../core/client/util-mapArray';
 export { QError, qError } from '../core/shared/error/error';
 export { SYNC_QRL } from '../core/shared/qrl/qrl-utils';
-export { DEBUG_TYPE, QContainerValue, VirtualType } from '../core/shared/types';
+export { hmrQrl } from '../core/shared/qrl/handler-qrls';
+export { DEBUG_TYPE, QContainerValue, VirtualType, EffectProperty } from '../core/shared/types';
 export {
   escapeHTML,
   encodeVNodeDataKey,
@@ -38,6 +33,9 @@ export {
   QBaseAttr,
   QContainerAttr,
   QCtxAttr,
+  QHmrAttr,
+  QHmrEvent,
+  QHmrTargets,
   QDefaultSlot,
   QInstanceAttr,
   QLocaleAttr,
@@ -47,8 +45,8 @@ export {
   QScopedStyle,
   QSlot,
   QSlotParent,
-  QStatePrewarmAttr,
   QStatePatchAttr,
+  QStateStreamAttr,
   QStyle,
   QPendingResolved,
   QTemplate,
@@ -66,11 +64,14 @@ export {
 } from '../core/shared/utils/scoped-styles';
 export { serializeAttribute } from '../core/shared/utils/styles';
 export {
+  BINARY_VNODE_CODES,
+  BinaryVNodeKind,
+  BinaryVNodeOther,
   VNodeDataChar,
   VNodeDataSeparator,
   getSegmentVNodeRefId,
 } from '../core/shared/vnode-data-types';
-export { preload } from '../core/preloader/queue';
+export { getPreloadOrder, preload } from '../core/preloader/queue';
 export { initPreloader } from '../core/preloader/bundle-graph';
 export { qTest } from '../core/shared/utils/qdev';
 export { SsrNodeFlags } from '../core/shared/types';
@@ -80,6 +81,7 @@ export { isHtmlAttributeAnEventName, isPreventDefault } from '../core/shared/uti
 export { ITERATION_ITEM_SINGLE, ITERATION_ITEM_MULTI } from '../core/shared/utils/markers';
 export { isObjectEmpty } from '../core/shared/utils/objects';
 export { CatchPhase } from '../core/shared/error/catch-phase';
+export { SubscriptionPatchChannel } from '../core/shared/serdes/subscription-patch';
 export {
   createStringStreamWriter,
   stringifyRootRefPath,

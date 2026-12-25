@@ -221,7 +221,7 @@ export function processProps(
     bindings,
     allDeclaredNames,
   } = ctx;
-  const { tagIsHtml, passiveEvents, inLoop, skipSignalAnalysis, loopIterVars } = opts;
+  const { tagIsHtml, passiveEvents, inLoop, loopIterVars } = opts;
   const varEntries: string[] = [];
   const constEntries: string[] = [];
   const beforeSpreadEntries: string[] = [];
@@ -308,13 +308,15 @@ export function processProps(
       continue;
     }
 
-    if (isPassiveDirective(propName)) {
+    // Only HTML tags consume passive:* here. A component or dynamic tag keeps it, so _jsxSplit can
+    // still create a passive listener when the tag turns out to be a string at runtime.
+    if (isPassiveDirective(propName) && tagIsHtml) {
       continue;
     }
 
     if (propName.startsWith('preventdefault:')) {
       const eventName = propName.slice('preventdefault:'.length);
-      if (!passiveEvents.has(eventName)) {
+      if (!tagIsHtml || !passiveEvents.has(eventName)) {
         pushNamed(constEntries, `"${propName}": true`, 'const', attr.start);
       }
       continue;
@@ -358,7 +360,7 @@ export function processProps(
 
     if (isBindProp(propName) && !tagIsHtml) {
       let bindValue = valueText;
-      if (valueNode && !skipSignalAnalysis) {
+      if (valueNode) {
         const bindSignal = analyzeSignalExpression(
           valueNode,
           source,
@@ -511,7 +513,7 @@ export function processProps(
       continue;
     }
 
-    if (valueNode && !skipSignalAnalysis) {
+    if (valueNode) {
       const signalResult = analyzeSignalExpression(
         valueNode,
         source,

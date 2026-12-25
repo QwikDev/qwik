@@ -32,7 +32,8 @@ export function executeFlushPhase(cursor: Cursor, container: Container): void {
   const journal = cursorData.journal;
   if (journal && journal.length > 0) {
     _flushJournal(journal);
-    cursorData.journal = null;
+    // Keep the array: a chore waiting on a promise still writes to it.
+    journal.length = 0;
   }
   const loaderEvents = getPendingQwikLoaderEvents(cursorData);
   if (loaderEvents) {
@@ -172,7 +173,8 @@ export function _flushJournal(journal: VNodeJournal): void {
           : null;
       const shouldRemove = attrValue == null || attrValue === false;
       if (isBooleanAttr(element, attrName)) {
-        (element as any)[attrName] = parseBoolean(attrValue);
+        // `true` serializes to '', which parseBoolean() reads as false
+        (element as any)[attrName] = rawValue === true || parseBoolean(attrValue);
       } else if (attrName === dangerouslySetInnerHTML) {
         if (batchParent === element) {
           flush();

@@ -15,7 +15,8 @@ import {
   useVisibleTask$,
   type JSXOutput,
 } from '@qwik.dev/core';
-import { _deserialize, _getDomContainer, _serialize } from '@qwik.dev/core/internal';
+import { _deserialize, _getDomContainer } from '@qwik.dev/core/internal';
+import { _serialize } from '@qwik.dev/core/internal/serializer';
 import {
   createDocument,
   domRender,
@@ -27,13 +28,16 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import * as logUtils from '../shared/utils/log';
 import { qrl } from '../shared/qrl/qrl';
+import { dispatch } from '../../testing/element-fixture';
 import {
   emulateExecutionOfStreamingOutOfOrderScripts,
+  parseStateScript,
   rerenderComponent,
 } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
 import { isServerPlatform } from '../shared/platform/platform';
 import { resetCatch } from '../shared/error/catch';
+import { vnode_getFirstChild, vnode_isProjection } from '../client/vnode-utils';
 import {
   ERROR_CONTEXT,
   getOwnCatchStore,
@@ -325,7 +329,7 @@ describe('Catch + fallback$', () => {
         expect(contentHost.style.display).toBe('none');
         expect(contentHost.contains(el.querySelector('#fb-inner'))).toBe(true);
         const state = el.querySelector('script[type="qwik/state"]')!;
-        const rootCount = (JSON.parse(state.textContent!) as unknown[]).length / 2;
+        const rootCount = (parseStateScript(state) as unknown[]).length / 2;
         for (let i = 0; i < rootCount; i++) {
           container.$getObjectById$(i);
         }
@@ -1231,6 +1235,41 @@ describe('Catch + fallback$', () => {
         return <>{pending}</>;
       });
 
+      it('a throw arriving while the shell renders an svg swaps in the fallback after the svg', async () => {
+        let rejectLate!: (error: Error) => void;
+        const late = new Promise<JSXOutput>((_resolve, reject) => {
+          rejectLate = reject;
+        });
+        let resolveIcon!: (value: JSXOutput) => void;
+        const icon = new Promise<JSXOutput>((resolve) => {
+          resolveIcon = resolve;
+        });
+        const Late = component$(() => <>{late}</>);
+        const Icon = component$(() => <>{icon}</>);
+
+        const rendered = streamAndResume(
+          <main>
+            <Catch fallback$={fb()}>
+              <Pending fallback$={() => <span id="skel">loading</span>}>
+                <Late />
+              </Pending>
+            </Catch>
+            <svg>
+              <Icon />
+            </svg>
+          </main>,
+          OOOS
+        );
+        await delay(10);
+        rejectLate(new Error('late boom'));
+        await delay(10);
+        resolveIcon(<circle r="10" />);
+        const { html, document } = await rendered;
+
+        expect(html.indexOf('id="fb"')).toBeGreaterThan(html.indexOf('</svg>'));
+        expect(document.querySelector('#fb')?.textContent).toContain('caught: late boom');
+      });
+
       it('a throw arriving after the segment deferred still swaps in the fallback', async () => {
         const { container } = await ssrRenderToDom(
           <main>
@@ -1245,6 +1284,11 @@ describe('Catch + fallback$', () => {
         const el = container.element;
         emulateExecutionOfStreamingOutOfOrderScripts(el.ownerDocument);
         expect(el.querySelector('#fb')?.textContent).toContain('caught: late boom');
+        const fallbackHost = el.querySelector('#fb')!.closest('[q\\:rp]')!;
+        const projection = vnode_getFirstChild(container.vNodeLocate(fallbackHost))!;
+        expect(vnode_isProjection(projection)).toBe(true);
+        expect(projection.slotParent).toBeNull();
+        expect(vnode_getFirstChild(projection)).not.toBeNull();
       });
 
       // https://github.com/QwikDev/qwik/issues/8885
@@ -1365,7 +1409,7 @@ describe('Catch + fallback$', () => {
         );
         const el = container.element;
         const state = el.querySelector('script[type="qwik/state"]')!;
-        const rootCount = (JSON.parse(state.textContent!) as unknown[]).length / 2;
+        const rootCount = (parseStateScript(state) as unknown[]).length / 2;
         let store: Record<string, unknown> | undefined;
         for (let i = 0; i < rootCount; i++) {
           const root = container.$getObjectById$(i);
@@ -1972,7 +2016,7 @@ describe('qerror (client event channel)', () => {
     });
 
     it('a failed handler-chunk import in core dispatch is reported as an importError qerror, not routed to the boundary (#8962)', async () => {
-      const importFailure = new Error('Failed to fetch dynamically imported module: /q-h.js');
+      const importFailure = new TypeError('Failed to fetch dynamically imported module: /q-h.js');
       const failingHandler = qrl(() => Promise.reject(importFailure), 's_failingHandler') as any;
       const { container } = await domRender(
         <Catch fallback$={fb()}>
@@ -2006,6 +2050,41 @@ describe('qerror (client event channel)', () => {
       expect(seen[0].error).toBe(importFailure);
       expect(seen[0].element).toBe(container.element.querySelector('#target'));
       expect(seen[0].symbol).toBe('s_failingHandler');
+    });
+
+    it("a failed chunk import of a qerror listener doesn't fire qerror again", async () => {
+      const importFailure = new TypeError('Failed to fetch dynamically imported module: /q-l.js');
+      const failingListener = qrl(() => Promise.reject(importFailure), 's_failingListener') as any;
+      const { container } = await domRender(
+        <div id="listener" document:onQError$={failingListener} />,
+        { debug }
+      );
+      const doc = container.element.ownerDocument;
+      const seen: any[] = [];
+      const listener = (e: Event) => seen.push((e as CustomEvent).detail);
+      doc.addEventListener('qerror', listener);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const originalCustomEvent = globalThis.CustomEvent;
+      vi.stubGlobal('CustomEvent', doc.createEvent('CustomEvent').constructor);
+      let loggedErrors: unknown[][] = [];
+      try {
+        await dispatch(
+          container.element.querySelector('#listener'),
+          new Event('qerror'),
+          'd:qerror',
+          'qerror'
+        );
+        await waitForDrain(container).catch(() => {});
+        await delay(0);
+        loggedErrors = [...errorSpy.mock.calls];
+      } finally {
+        doc.removeEventListener('qerror', listener);
+        errorSpy.mockRestore();
+        vi.stubGlobal('CustomEvent', originalCustomEvent);
+      }
+
+      expect(seen).toEqual([]);
+      expect(loggedErrors).toEqual([['qrl s_failingListener failed to load', importFailure]]);
     });
 
     it('a handler that resolves but throws in core dispatch still reaches the boundary', async () => {

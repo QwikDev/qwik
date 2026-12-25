@@ -13,6 +13,7 @@ import {
   Slot,
   useContext,
   useContextProvider,
+  useOnDocument,
   useSignal,
   useStore,
   useTask$,
@@ -22,13 +23,19 @@ import {
   $,
 } from '@qwik.dev/core';
 import { renderToString } from '@qwik.dev/core/server';
-import { createDocument, domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
+import {
+  createDocument,
+  domRender,
+  ssrRenderToDom,
+  trigger,
+  waitForDrain,
+} from '@qwik.dev/core/testing';
 import { _useHmr } from '../internal';
 import { cleanupAttrs } from 'packages/qwik/src/testing/element-fixture';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { vnode_getProp, vnode_locate } from '../client/vnode-utils';
 import { HTML_NS, QContainerAttr, QDefaultSlot, SVG_NS } from '../shared/utils/markers';
-import { QContainerValue } from '../shared/types';
+import { QContainerValue, type QElement } from '../shared/types';
 import { VNodeFlags } from '../client/types';
 import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 
@@ -46,6 +53,8 @@ const ChildSlotInline = (props: { children: any }) => {
     </span>
   );
 };
+
+const InlineDefaultSlot = () => <Slot />;
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -123,6 +132,98 @@ describe.each([
       </Component>
     );
   });
+  it('should render nested Slots in the owner of default content', async () => {
+    const Child = component$(() => (
+      <section id="slot-default-owner">
+        <Slot name="fallback">
+          <InlineDefaultSlot />
+        </Slot>
+      </section>
+    ));
+    const Parent = component$(() => (
+      <Child>
+        <span id="slot-owned-content">owned</span>
+      </Child>
+    ));
+    const { document } = await render(<Parent />, { debug: DEBUG });
+    expect(document.querySelector('#slot-default-owner #slot-owned-content')?.textContent).toBe(
+      'owned'
+    );
+  });
+
+  it('should preserve default Slot content when its parent re-renders', async () => {
+    const Child = component$(() => (
+      <Slot name="fallback">
+        <span id="slot-fallback">fallback</span>
+      </Slot>
+    ));
+    const Parent = component$(() => {
+      const version = useSignal(0);
+      if (version.value > 1) {
+        return null;
+      }
+      return (
+        <main>
+          <button onClick$={() => version.value++} />
+          <Child />
+        </main>
+      );
+    });
+    const { document, container } = await render(<Parent />, { debug: DEBUG });
+    const fallback = document.querySelector('#slot-fallback');
+    expect(fallback?.textContent).toBe('fallback');
+
+    await trigger(document.body, 'button', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('#slot-fallback')).toBe(fallback);
+    expect(fallback?.textContent).toBe('fallback');
+  });
+
+  it('should clean up default Slot children when its element is removed', async () => {
+    const Content = component$(() => {
+      useTask$(({ cleanup }) => {
+        cleanup(() => {
+          (globalThis as any).defaultSlotCleanups++;
+        });
+      });
+      const count = useSignal(0);
+      return (
+        <button id="slot-default-counter" onClick$={() => count.value++}>
+          {count.value}
+        </button>
+      );
+    });
+    const Parent = component$(() => {
+      const show = useSignal(true);
+      return (
+        <>
+          <button id="slot-default-toggle" onClick$={() => (show.value = !show.value)} />
+          {show.value && (
+            <section>
+              <Slot name="fallback">
+                <Content />
+              </Slot>
+            </section>
+          )}
+        </>
+      );
+    });
+    (globalThis as any).defaultSlotCleanups = 0;
+    const { document } = await render(<Parent />, { debug: DEBUG });
+    (globalThis as any).defaultSlotCleanups = 0;
+
+    await trigger(document.body, '#slot-default-toggle', 'click');
+
+    expect(document.querySelector('section')).toBeFalsy();
+    expect((globalThis as any).defaultSlotCleanups).toBe(render === ssrRenderToDom ? 0 : 1);
+
+    await trigger(document.body, '#slot-default-toggle', 'click');
+    expect(document.querySelector('#slot-default-counter')?.textContent).toBe('0');
+    await trigger(document.body, '#slot-default-counter', 'click');
+    expect(document.querySelector('#slot-default-counter')?.textContent).toBe('1');
+  });
+
   it('should save default value in q:template if not used', async () => {
     const Child = component$(() => {
       return <Slot>default-value</Slot>;
@@ -1745,6 +1846,77 @@ describe.each([
   });
 
   describe('q:template', () => {
+    it('should defer visible tasks until their projection is rendered', async () => {
+      (globalThis as any).projectionTaskRuns = [];
+
+      const Nested = component$(() => <div id="projected-content">Content</div>);
+      const Projected = component$(() => {
+        useVisibleTask$(() => {
+          (globalThis as any).projectionTaskRuns.push('visible');
+        });
+        useVisibleTask$(
+          () => {
+            (globalThis as any).projectionTaskRuns.push('ready');
+          },
+          { strategy: 'document-ready' }
+        );
+        useVisibleTask$(
+          () => {
+            (globalThis as any).projectionTaskRuns.push('idle');
+          },
+          { strategy: 'document-idle' }
+        );
+        return <Nested />;
+      });
+      const Parent = component$(() => {
+        const show = useSignal(false);
+        return (
+          <>
+            <button id="show-projection" onClick$={() => (show.value = true)}></button>
+            {show.value && <Slot />}
+          </>
+        );
+      });
+
+      const { document } = await render(
+        <Parent>
+          <Projected />
+        </Parent>,
+        { debug: DEBUG }
+      );
+      if (render == ssrRenderToDom) {
+        const template = document.querySelector('q\\:template') as QElement;
+        template._qInit = true;
+        template._qIdle = true;
+      } else {
+        expect(document.querySelector('q\\:template')).toBeUndefined();
+      }
+      (document.defaultView as any)._qwikEv = [];
+
+      const initialTaskRuns = render == ssrRenderToDom ? [] : ['ready', 'idle'];
+      expect((globalThis as any).projectionTaskRuns).toEqual(initialTaskRuns);
+      await trigger(document.body, '#show-projection', 'click');
+
+      expect((globalThis as any).projectionTaskRuns).toEqual(initialTaskRuns);
+      expect((document.defaultView as any)._qwikEv).toEqual(
+        render == ssrRenderToDom ? ['d:qinit', 'd:qidle'] : []
+      );
+      if (render == ssrRenderToDom) {
+        expect(document.querySelector('q\\:template')).toBeUndefined();
+      }
+
+      await trigger(document.body, '[q-d\\:qinit]', 'd:qinit');
+      expect((globalThis as any).projectionTaskRuns).toEqual(
+        render == ssrRenderToDom ? ['visible', 'ready'] : ['ready', 'idle', 'visible']
+      );
+
+      await trigger(document.body, '[q-d\\:qidle]', 'd:qidle');
+      expect((globalThis as any).projectionTaskRuns).toEqual(
+        render == ssrRenderToDom ? ['visible', 'ready', 'idle'] : ['ready', 'idle', 'visible']
+      );
+      (globalThis as any).projectionTaskRuns = undefined;
+    });
+
     it('should add and delete projection content inside q:template if slot is initially not visible', async () => {
       const Cmp = component$(() => {
         const show = useSignal(false);
@@ -2201,6 +2373,263 @@ describe.each([
             </Component>
           </Fragment>
         </Component>
+      );
+    });
+  });
+
+  describe('a Slot removed while the author of its content stays', () => {
+    it('keeps one running copy of the content: after hiding and showing the Slot twice, a signal change runs its task once', async () => {
+      (globalThis as any).log = [];
+      const Projected = component$((props: { count: Signal<number> }) => {
+        useTask$(({ track }) => {
+          (globalThis as any).log.push(`run ${track(props.count)}`);
+        });
+        return <span>projected</span>;
+      });
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const count = useSignal(0);
+        // read in the body so the author renders again on every switch
+        const isShown = show.value;
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="count" onClick$={() => count.value++} />
+            <View show={isShown}>
+              <Projected count={count} />
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      for (let i = 0; i < 4; i++) {
+        await trigger(document.body, '#toggle', 'click');
+      }
+      await expect(document.querySelector('div')).toMatchDOM(
+        <div>
+          <span>projected</span>
+        </div>
+      );
+      const log = (globalThis as any).log as string[];
+      log.length = 0;
+      await trigger(document.body, '#count', 'click');
+      expect(log).toEqual(['run 1']);
+    });
+
+    it('keeps the content out of the page while the Slot is removed: an element added meanwhile appears when the Slot returns', async () => {
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const extra = useSignal(false);
+        const isShown = show.value;
+        const hasExtra = extra.value;
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="extra" onClick$={() => (extra.value = true)} />
+            <View show={isShown}>
+              <b>always</b>
+              {hasExtra && <i>extra</i>}
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#toggle', 'click');
+      await trigger(document.body, '#extra', 'click');
+      await expect(document.querySelector('div')).toMatchDOM(<div></div>);
+      expect(document.querySelectorAll('b, i').length).toBe(0);
+      await trigger(document.body, '#toggle', 'click');
+      await expect(document.querySelector('div')).toMatchDOM(
+        <div>
+          <b>always</b>
+          <i>extra</i>
+        </div>
+      );
+    });
+
+    it('cleans up the content with its author: after the author unmounts with the Slot removed, a signal change runs no task', async () => {
+      (globalThis as any).log = [];
+      const Projected = component$((props: { count: Signal<number> }) => {
+        useTask$(({ track }) => {
+          (globalThis as any).log.push(`run ${track(props.count)}`);
+        });
+        return <span>projected</span>;
+      });
+      const View = component$((props: { show: boolean }) => <div>{props.show && <Slot />}</div>);
+      const Author = component$((props: { show: boolean; count: Signal<number> }) => {
+        // read in the body so the author renders again on every switch
+        const isShown = props.show;
+        return (
+          <View show={isShown}>
+            <Projected count={props.count} />
+          </View>
+        );
+      });
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        const hasAuthor = useSignal(true);
+        const count = useSignal(0);
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            <button id="remove" onClick$={() => (hasAuthor.value = false)} />
+            <button id="count" onClick$={() => count.value++} />
+            {hasAuthor.value && <Author show={show.value} count={count} />}
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      for (let i = 0; i < 3; i++) {
+        await trigger(document.body, '#toggle', 'click');
+      }
+      await trigger(document.body, '#remove', 'click');
+      const log = (globalThis as any).log as string[];
+      log.length = 0;
+      await trigger(document.body, '#count', 'click');
+      expect(log).toEqual([]);
+    });
+
+    it('keeps the state of the content when the Slot moves to another element in one render: a counter keeps its value', async () => {
+      const Counter = component$(() => {
+        const n = useSignal(0);
+        return (
+          <button id="inc" onClick$={() => n.value++}>
+            count {n.value}
+          </button>
+        );
+      });
+      const View = component$((props: { wide: boolean }) =>
+        props.wide ? (
+          <article>
+            <Slot />
+          </article>
+        ) : (
+          <aside>
+            <Slot />
+          </aside>
+        )
+      );
+      const Parent = component$(() => {
+        const wide = useSignal(true);
+        const isWide = wide.value;
+        return (
+          <>
+            <button id="switch" onClick$={() => (wide.value = !wide.value)} />
+            <View wide={isWide}>
+              <Counter />
+            </View>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#inc', 'click');
+      await trigger(document.body, '#switch', 'click');
+      await expect(document.querySelector('aside')).toMatchDOM(
+        <aside>
+          <button id="inc">count 1</button>
+        </aside>
+      );
+      await trigger(document.body, '#inc', 'click');
+      await trigger(document.body, '#switch', 'click');
+      await expect(document.querySelector('article')).toMatchDOM(
+        <article>
+          <button id="inc">count 2</button>
+        </article>
+      );
+      expect(document.querySelectorAll('#inc').length).toBe(1);
+    });
+
+    it('renders projected components with new props while the Slot is removed: the items show the new props when the Slot returns', async () => {
+      const Item = component$<{ n: number; tick: number }>(({ n, tick }) => (
+        <div class="item">
+          item {n}: {tick % 2 === 0 ? <b>even</b> : <i>odd</i>}
+        </div>
+      ));
+      const Boundary = component$<{ path: string }>(({ path }) =>
+        path === 'a' ? (
+          <Fragment key="projected">
+            <Slot />
+          </Fragment>
+        ) : (
+          <Fragment key="own">
+            <p>own content for {path}</p>
+          </Fragment>
+        )
+      );
+      const Parent = component$(() => {
+        const path = useSignal('a');
+        const tick = useSignal(0);
+        return (
+          <main>
+            <button id="path" onClick$={() => (path.value = path.value === 'a' ? 'b' : 'a')} />
+            <button id="tick" onClick$={() => tick.value++} />
+            <Boundary path={path.value}>
+              {[1, 2, 3].map((n) => (
+                <Item key={n} n={n} tick={tick.value} />
+              ))}
+            </Boundary>
+          </main>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#path', 'click');
+      await trigger(document.body, '#tick', 'click');
+      expect(document.querySelectorAll('.item').length).toBe(0);
+      await trigger(document.body, '#path', 'click');
+      expect(
+        Array.from(document.querySelectorAll('.item')).map((item) => item.textContent)
+      ).toEqual(['item 1: odd', 'item 2: odd', 'item 3: odd']);
+    });
+
+    it('updates content whose Slot its host hides and shows: new data from the author appears after the Slot returns', async () => {
+      const Frame = component$(() => {
+        // the Slot is not in the server output, so the client shows it first
+        const open = useSignal(false);
+        return (
+          <section>
+            <button id="open" onClick$={() => (open.value = !open.value)} />
+            {open.value && <Slot />}
+          </section>
+        );
+      });
+      const Area = component$((props: { value: string }) => <p>{props.value}</p>);
+      const Parent = component$(() => {
+        const data = useSignal('v1');
+        // read in the body so the author renders again when the data changes
+        const value = data.value;
+        return (
+          <>
+            <button id="reload" onClick$={() => (data.value = 'v2')} />
+            <Frame>
+              <Area value={value} />
+            </Frame>
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug: DEBUG });
+      await trigger(document.body, '#open', 'click');
+      await trigger(document.body, '#open', 'click');
+      await trigger(document.body, '#open', 'click');
+      await expect(document.querySelector('section')).toMatchDOM(
+        <section>
+          <button id="open"></button>
+          <p>v1</p>
+        </section>
+      );
+      await trigger(document.body, '#reload', 'click');
+      await expect(document.querySelector('section')).toMatchDOM(
+        <section>
+          <button id="open"></button>
+          <p>v2</p>
+        </section>
       );
     });
   });
@@ -3489,7 +3918,10 @@ describe.each([
 describe('slot-projected head/body', () => {
   it('defers the useOn placeholder into <head> instead of under <html>', async () => {
     const Provider = component$(() => {
-      _useHmr('provider.tsx');
+      useOnDocument(
+        'click',
+        $(() => {})
+      );
       return <Slot />;
     });
 

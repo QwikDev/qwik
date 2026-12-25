@@ -15,12 +15,17 @@ export const QSlot = 'q:slot';
 export const QSlotParent = 'q:sparent';
 export const QSlotS = 'q:s';
 export const QStatePatchAttr = 'q:patch';
+export const QStateStreamAttr = 'q:stream';
 export const QStatePatchAttrSelector = '[q\\:patch]';
 export const QPendingResolved = 'q:r';
 export const QPendingResultParent = 'q:rp';
 export const QErrorContentHost = 'q:cc';
 export const QErrorFallbackHost = 'q:cf';
 export const QStyle = 'q:style';
+export const QHmrEvent = 'd:q-hmr';
+export const QHmrAttr = 'q-' + QHmrEvent;
+export const QHmrPath = 'q:hmr-path';
+export const QHmrTargets = 'q:hmr-targets';
 export const QStyleSelector = 'style[q\\:style]';
 export const QStyleSSelector = 'style[q\\:sstyle]';
 export const QStylesAllSelector = QStyleSelector + ',' + QStyleSSelector;
@@ -44,7 +49,6 @@ export const QBaseAttr = 'q:base';
 export const QLocaleAttr = 'q:locale';
 export const QManifestHashAttr = 'q:manifest-hash';
 export const QInstanceAttr = 'q:instance';
-export const QStatePrewarmAttr = 'q:prewarm';
 export const QContainerIsland = 'q:container-island';
 export const QContainerIslandEnd = '/' + QContainerIsland;
 export const QIgnore = 'q:ignore';
@@ -86,6 +90,7 @@ export const enum QwikLoaderScanEvent {
 
 /** `<q:slot name="...">` */
 export const QDefaultSlot = '';
+export const QFallbackSlot = '_f';
 
 /**
  * Attribute to mark that this VNode has a pointer to itself from the `qwik/json` state.

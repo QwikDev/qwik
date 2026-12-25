@@ -1,6 +1,7 @@
 import type {
   ConfigEnv,
   EnvironmentOptions,
+  Rolldown,
   UserConfig,
   ViteDevServer,
   Plugin as VitePlugin,
@@ -15,7 +16,7 @@ import type {
   TransformModule,
 } from '../types';
 import { type BundleGraphAdder } from './bundle-graph';
-import { configurePreviewServer, getViteIndexTags } from './dev';
+import { configurePreviewServer, getViteIndexTags, isViteErrorOverlayEnabled } from './dev';
 import { getImageSizeServer } from './dev/image-size-server';
 import {
   createQwikPlugin,
@@ -23,6 +24,7 @@ import {
   QWIK_CLIENT_MANIFEST_ID,
   QWIK_CORE_ID,
   QWIK_CORE_INTERNAL_ID,
+  QWIK_CORE_SERIALIZER_ID,
   QWIK_CORE_SERVER,
   QWIK_JSX_DEV_RUNTIME_ID,
   QWIK_JSX_RUNTIME_ID,
@@ -55,12 +57,30 @@ const DEDUPE = [
   QWIK_JSX_RUNTIME_ID,
   QWIK_JSX_DEV_RUNTIME_ID,
   QWIK_CORE_INTERNAL_ID,
+  QWIK_CORE_SERIALIZER_ID,
   '@builder.io/qwik',
   '@builder.io/qwik/jsx-runtime',
   '@builder.io/qwik/jsx-dev-runtime',
 ];
 
-const STYLING = ['.css', '.scss', '.sass', '.less', '.styl', '.stylus'];
+const STYLING = [
+  '.css',
+  '.scss',
+  '.sass',
+  '.less',
+  '.styl',
+  '.stylus',
+  '.pcss',
+  '.postcss',
+  '.sss',
+];
+
+/** Checks for .js, .jsx, .ts, .tsx, .mjs, .cjs, .mts, .cts, .md, .mdx ignoring the query string */
+const isSourceUrl = (url: string) => /^[^?]*\.([mc]?[jt]sx?|mdx?)(\?|$)/.test(url);
+
+/** Stylesheet imported without a query that is not a css module */
+const isPlainStylesheetUrl = (url: string) =>
+  STYLING.some((ext) => url.endsWith(ext) && !url.endsWith(`.module${ext}`));
 
 const QWIK_HMR_BRIDGE_ID = '@qwik-hmr-bridge';
 /**
@@ -94,6 +114,18 @@ const QWIK_HMR_BRIDGE_CODE = `
   }
 `;
 
+/** The vitest hook we use, typed locally so vitest stays optional for these types. */
+type DefineCacheKeyGenerator = (
+  generate: (ctx: { id: string }) => string | false | undefined
+) => void;
+
+interface VitestPlugin {
+  configureVitest(ctx: {
+    defineCacheKeyGenerator?: DefineCacheKeyGenerator;
+    experimental_defineCacheKeyGenerator?: DefineCacheKeyGenerator;
+  }): void;
+}
+
 /**
  * Workaround to make the api be defined in the type.
  *
@@ -112,6 +144,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
   let viteCommand: 'build' | 'serve' = 'serve';
   let clientOutDir: string | null = null;
   let basePathname: string = '/';
+  let isErrorOverlayEnabled = true;
   let clientPublicOutDir: string | null = null;
   let srcDir: string | null = null;
   let rootDir: string | null = null;
@@ -128,6 +161,8 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     ? (id, type) => TRANSFORM_REGEX.test(id) || qwikViteOpts.fileFilter!(id, type)
     : () => true;
   const injections: GlobalInjections[] = [];
+  // Keyed by environment: shared plugins can run environment builds concurrently.
+  const bundleFileNamesBeforeCssCleanup = new WeakMap<object, Set<string>>();
   const qwikPlugin = createQwikPlugin({
     tsOptimizer: qwikViteOpts.tsOptimizer,
     ...qwikViteOpts.optimizerOptions,
@@ -143,6 +178,9 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
     getClientOutDir: () => clientOutDir,
     getClientPublicOutDir: () => clientPublicOutDir,
     registerBundleGraphAdder: (adder: BundleGraphAdder) => bundleGraphAdders.add(adder),
+    registerEagerModules: (isEager: (id: string) => boolean) => {
+      qwikPlugin.eagerModuleTests.add(isEager);
+    },
     onSegment: (callback: SegmentCallback) => {
       qwikPlugin.segmentCallbacks.add(callback);
     },
@@ -153,10 +191,23 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
   // Vite hooks. The second plugin is a post plugin that is called after the build has finished.
   // The post plugin is used to generate the Qwik manifest file that is used during SSR to
   // generate QRLs for event handlers.
-  const vitePluginPre: P<QwikVitePluginApi> = {
+  const vitePluginPre: P<QwikVitePluginApi> & VitestPlugin = {
     name: 'vite-plugin-qwik',
     enforce: 'pre',
     api,
+
+    configureVitest({ defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
+      // vitest 5 renamed the 4.x experimental API; earlier versions have no fs module cache.
+      const defineGenerator = defineCacheKeyGenerator ?? experimental_defineCacheKeyGenerator;
+      defineGenerator?.(({ id }) => {
+        // Cache hits skip transform/load, which register QRL segments in memory.
+        if (qwikPlugin.isCompiledModule(id)) {
+          return false;
+        }
+        // The transform turns `__EXPERIMENTAL__.x` reads into literals.
+        return JSON.stringify(qwikPlugin.getOptions().experimental ?? {});
+      });
+    },
 
     async config(viteConfig, viteEnv) {
       await qwikPlugin.init();
@@ -265,7 +316,13 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       const updatedViteConfig: UserConfig = {
         // Duplicated in configEnvironment to support legacy vite build --ssr compatibility
         ssr: {
-          noExternal: [QWIK_CORE_ID, QWIK_CORE_INTERNAL_ID, QWIK_CORE_SERVER, QWIK_BUILD_ID],
+          noExternal: [
+            QWIK_CORE_ID,
+            QWIK_CORE_INTERNAL_ID,
+            QWIK_CORE_SERIALIZER_ID,
+            QWIK_CORE_SERVER,
+            QWIK_BUILD_ID,
+          ],
         },
         envPrefix: ['VITE_', 'PUBLIC_'],
         resolve: {
@@ -290,6 +347,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
             // this breaks Qwik because it relies a lot on module scoped symbols
             QWIK_CORE_ID,
             QWIK_CORE_INTERNAL_ID,
+            QWIK_CORE_SERIALIZER_ID,
             QWIK_CORE_SERVER,
             QWIK_JSX_RUNTIME_ID,
             QWIK_JSX_DEV_RUNTIME_ID,
@@ -362,6 +420,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
           updatedViteConfig.build!.rolldownOptions.external = [
             QWIK_CORE_ID,
             QWIK_CORE_INTERNAL_ID,
+            QWIK_CORE_SERIALIZER_ID,
             QWIK_CORE_SERVER,
             QWIK_JSX_RUNTIME_ID,
             QWIK_JSX_DEV_RUNTIME_ID,
@@ -385,24 +444,33 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       return updatedViteConfig;
     },
 
-    configEnvironment(name: string, _config: EnvironmentOptions, _env: ConfigEnv) {
-      // Use environment name to distinguish server vs client — config.consumer is not yet set
-      // at the time this hook is called. Adapters may add their own server environment (e.g. `ssg`
-      // for static generation), which needs the same server treatment as `ssr`.
+    async configEnvironment(name: string, config: EnvironmentOptions, _env: ConfigEnv) {
+      // Some adapters use an `ssg` environment, which needs the same treatment as `ssr`.
       const isServer = name === 'ssr' || name === 'ssg';
       if (isServer) {
         return {
           resolve: {
-            noExternal: [QWIK_CORE_ID, QWIK_CORE_INTERNAL_ID, QWIK_CORE_SERVER, QWIK_BUILD_ID],
+            noExternal: [
+              QWIK_CORE_ID,
+              QWIK_CORE_INTERNAL_ID,
+              QWIK_CORE_SERIALIZER_ID,
+              QWIK_CORE_SERVER,
+              QWIK_BUILD_ID,
+            ],
           },
         } satisfies EnvironmentOptions;
       }
-      // Client environment — only add 'min' conditions in production to avoid overriding
-      // adapter-provided conditions (e.g. ['webworker', 'worker'] for edge adapters).
       if (buildMode === 'production') {
+        const consumer = config.consumer ?? (name === 'client' ? 'client' : 'server');
+        let conditions = ['min'];
+        if (consumer === 'client' && config.resolve?.conditions === undefined) {
+          // Vite applies its defaults after this hook, only if conditions are still unset.
+          const { defaultClientConditions } = await import('vite');
+          conditions = [...defaultClientConditions, ...conditions];
+        }
         return {
           resolve: {
-            conditions: ['min'],
+            conditions,
           },
         } satisfies EnvironmentOptions;
       }
@@ -411,6 +479,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
 
     async configResolved(config) {
       basePathname = config.base;
+      isErrorOverlayEnabled = isViteErrorOverlayEnabled(config.server.hmr);
       if (!(basePathname.startsWith('/') && basePathname.endsWith('/'))) {
         throw new Error(`vite's config.base must begin and end with /`);
       }
@@ -445,6 +514,14 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
           }
         }
       }
+    },
+
+    // Runs before Vite deletes pure CSS chunks, to tell them apart from externals.
+    generateBundle: {
+      order: 'pre',
+      handler(_, rollupBundle) {
+        bundleFileNamesBeforeCssCleanup.set(this.environment, new Set(Object.keys(rollupBundle)));
+      },
     },
 
     async buildStart() {
@@ -532,7 +609,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
 
       return qwikPlugin.transform(this, code, id, transformOpts);
     },
-  } as const satisfies VitePlugin<QwikVitePluginApi>;
+  } as const satisfies VitePlugin<QwikVitePluginApi> & VitestPlugin;
 
   const vitePluginPost: VitePlugin<never> = {
     name: 'vite-plugin-qwik-post',
@@ -545,8 +622,18 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
         const isSSR = this.environment.config.consumer === 'server';
 
         if (isClient) {
-          // client build
           const opts = qwikPlugin.getOptions();
+
+          stubRemovedChunkImports(
+            rollupBundle,
+            bundleFileNamesBeforeCssCleanup.get(this.environment) ?? new Set(),
+            (code) => this.parse(code)
+          );
+
+          if (opts.target === 'lib') {
+            await opts.transformedModuleOutput?.(qwikPlugin.getTransformedOutputs());
+            return;
+          }
 
           for (const [fileName, b] of Object.entries(rollupBundle)) {
             if (b.type === 'asset') {
@@ -658,7 +745,7 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
       if (viteCommand !== 'serve') {
         return;
       }
-      return getViteIndexTags(qwikPlugin.getOptions(), basePathname);
+      return getViteIndexTags(qwikPlugin.getOptions(), basePathname, isErrorOverlayEnabled);
     },
     configureServer(server: ViteDevServer) {
       viteServer = server;
@@ -690,8 +777,11 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
           // is not a JS/TS file. For those, emit their JS importers instead, since
           // the component that needs to re-render is the importer.
           const files = new Set<string>();
-          const isSourceUrl = (url: string) => /\.([mc]?[jt]sx?|mdx?)$/.test(url.split('?')[0]);
           for (const m of ctx.modules) {
+            // Vite swaps plain stylesheets in place and their importers render the same output
+            if (isPlainStylesheetUrl(m.url)) {
+              continue;
+            }
             const url = m.url.split('?')[0];
             if (m.type === 'js' && isSourceUrl(m.url)) {
               files.add(url);
@@ -1056,6 +1146,87 @@ const LOG_COLOR = {
   debug: ANSI_COLOR.BrightBlack,
 };
 
+type AstNode = { type?: string; start: number; end: number; [key: string]: any };
+
+const findImportExpressions = (ast: unknown) => {
+  const importExpressions: AstNode[] = [];
+  const stack = [ast];
+  while (stack.length > 0) {
+    const node = stack.pop() as AstNode | null;
+    if (!node || typeof node !== 'object') {
+      continue;
+    }
+    if (node.type === 'ImportExpression') {
+      importExpressions.push(node);
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          stack.push(child);
+        }
+      } else {
+        stack.push(value);
+      }
+    }
+  }
+  return importExpressions;
+};
+
+const getStaticSpecifier = (source: AstNode | undefined): string | undefined => {
+  if (source?.type === 'Literal' && typeof source.value === 'string') {
+    return source.value;
+  }
+  if (source?.type === 'TemplateLiteral' && source.expressions.length === 0) {
+    return source.quasis[0].value.cooked;
+  }
+};
+
+const resolveBundleFileName = (importer: string, specifier: string) => {
+  const segments = importer.split('/').slice(0, -1);
+  for (const segment of specifier.split('/')) {
+    if (segment === '..') {
+      segments.pop();
+    } else if (segment !== '.') {
+      segments.push(segment);
+    }
+  }
+  return segments.join('/');
+};
+
+// Same-length stub keeps the chunk's source map columns valid.
+const createImportStub = (length: number) =>
+  `Promise.resolve({${' '.repeat(Math.max(0, length - 19))}})`;
+
+/** Vite deletes pure CSS chunks; we removed the plugin that stubs their imports. */
+export const stubRemovedChunkImports = (
+  bundle: Rolldown.OutputBundle,
+  fileNamesBeforeCssCleanup: Set<string>,
+  parse: (code: string) => unknown
+) => {
+  for (const chunk of Object.values(bundle)) {
+    if (chunk.type !== 'chunk') {
+      continue;
+    }
+    const removedFiles = new Set(
+      chunk.dynamicImports.filter((file) => fileNamesBeforeCssCleanup.has(file) && !bundle[file])
+    );
+    if (removedFiles.size === 0) {
+      continue;
+    }
+    const removedImports = findImportExpressions(parse(chunk.code))
+      .filter((node) => {
+        const specifier = getStaticSpecifier(node.source);
+        const isRelative = specifier?.startsWith('./') || specifier?.startsWith('../');
+        return isRelative && removedFiles.has(resolveBundleFileName(chunk.fileName, specifier!));
+      })
+      .sort((a, b) => b.start - a.start);
+    for (const { start, end } of removedImports) {
+      chunk.code =
+        chunk.code.slice(0, start) + createImportStub(end - start) + chunk.code.slice(end);
+    }
+  }
+};
+
 export const isNotNullable = <T>(v: T): v is NonNullable<T> => {
   return v != null;
 };
@@ -1229,6 +1400,8 @@ export interface QwikVitePluginApi {
   getClientOutDir: () => string | null;
   getClientPublicOutDir: () => string | null;
   registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
+  /** Every page links, when its head opens, the chunks that hold a module `isEager` takes. */
+  registerEagerModules: (isEager: (id: string) => boolean) => void;
   /** Register a callback that fires for each segment emitted during transform. */
   onSegment: (callback: SegmentCallback) => void;
   /** @internal */

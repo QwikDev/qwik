@@ -11,13 +11,15 @@ import {
 } from '@qwik.dev/core';
 import {
   _deserialize,
+  _getContextContainer,
   _injectAsyncSignalValue,
-  _markSignalAsExternallyOwned,
+  _invoke,
   _resolveContextWithoutSequentialScope,
   _verifySerializable,
   SerializerSymbol,
   type _AsyncSignalImpl,
   type _ComputedSignalInternal,
+  type _Container,
   type SerializationStrategy,
 } from '@qwik.dev/core/internal';
 import type {
@@ -27,6 +29,7 @@ import type {
 // Import directly from leaf modules to avoid circular dependency:
 // route-loaders.ts → middleware barrel → runtime/src/ (same module group)
 import { _asyncRequestStore } from '../../middleware/request-handler/async-request-store';
+import { normalizeETag, resolvePreETag } from '../../middleware/request-handler/etag-hash';
 import { getLoaderName } from '../../middleware/request-handler/request-path';
 import { RedirectMessage } from '../../middleware/request-handler/redirect-handler';
 import {
@@ -38,6 +41,7 @@ import { DEFAULT_LOADERS_SERIALIZATION_STRATEGY } from './constants';
 import { RouteLoaderCtxContext, RouteStateContext } from './contexts';
 import { REFRESH_HEAD } from './navigation-state';
 import { getBasePathname } from './router-config';
+import { toSafeRedirectUrl } from './utils';
 import type {
   DataValidator,
   LoaderConstructor,
@@ -93,6 +97,7 @@ export type LoaderResponse = {
 export type LoaderFetchResult = {
   raw?: string;
   r?: string;
+  eTag?: string;
 };
 
 /**
@@ -125,8 +130,8 @@ const wrapWithAbort = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 /** Shared SSR paths and client-only loader navigation state. */
 export type RouteLoaderCtx = {
   loaderPaths: Record<string, string | undefined>;
-  /** SPA navigation function. Client-only and intentionally omitted from SSR state. */
-  goto?: NoSerialize<(path: string, options: { replaceState: boolean }) => unknown>;
+  /** Resolves after navigation prepares loader requests, before their results. */
+  goto?: NoSerialize<(path: string, options: { replaceState: boolean }) => Promise<void>>;
   /** Router callback that re-resolves the document head after a loader gets a new value. */
   onValue?: RouteNavigate;
   /** Client manifest hash for q-loader fetch URLs. */
@@ -140,6 +145,8 @@ type LoaderRequest = {
   hash?: string;
   /** An interrupting navigation aborted this request's fetch before it settled. */
   isAborted?: boolean;
+  /** Keep redirect reads pending until navigation installs the next request. */
+  redirect?: Promise<void>;
 };
 
 type LoaderNavigation = {
@@ -210,8 +217,21 @@ class ServerRouteLoaderCapture {
     readonly qrl: QRL<(event: RequestEventLoader) => unknown>,
     readonly validators: DataValidator[] | undefined,
     readonly blockSSR: boolean,
+    readonly loader: LoaderInternal,
     readonly requestEv?: RequestEvent
   ) {}
+
+  /** The eTag the q-loader endpoint will send for a value that isn't serialized. */
+  eTag() {
+    const option = this.loader.__eTag;
+    if (
+      this.requestEv &&
+      option !== undefined &&
+      this.loader.__serializationStrategy !== 'always'
+    ) {
+      return resolvePreETag(option, getLoaderRequestEvent(this.loader, this.requestEv));
+    }
+  }
 
   load() {
     const requestEv = this.requestEv;
@@ -284,7 +304,8 @@ export const fetchRouteLoaderData = async (
     }
   }
 
-  const cacheKey = `${url}\n${headers[FULLPATH_HEADER] ?? ''}`;
+  const pagePath = headers[FULLPATH_HEADER] ?? headers[ROUTE_PATH_HEADER] ?? '';
+  const cacheKey = `${url}\n${pagePath}`;
   const cache = navFetchCache;
   if (!opts?.ignoreCache) {
     const entry = cache.get(cacheKey);
@@ -321,7 +342,7 @@ export const fetchRouteLoaderData = async (
     }
     const raw = await response.text();
     opts?.signal?.throwIfAborted();
-    return { raw };
+    return { raw, eTag: response.headers.get('ETag') ?? undefined };
   };
 
   if (opts?.ignoreCache) {
@@ -357,11 +378,22 @@ export const fetchRouteLoaderData = async (
   return promise;
 };
 
+const retainLoaderValue = (previous: unknown, abortSignal: AbortSignal) => {
+  if (previous !== undefined) {
+    return previous;
+  }
+  return new Promise<never>((_, reject) => {
+    abortSignal.throwIfAborted();
+    abortSignal.addEventListener('abort', () => reject(abortSignal.reason), { once: true });
+  });
+};
+
 const createRouteLoaderSignal = (
   loader: LoaderInternal,
   routeLoaderCtx: RouteLoaderCtx,
   state: RouteLoaderState,
-  requestEv?: RequestEvent
+  requestEv: RequestEvent | undefined,
+  container: _Container | undefined
 ) => {
   const id = loader.__id;
   const capture = isServer
@@ -370,18 +402,24 @@ const createRouteLoaderSignal = (
         loader.__qrl,
         loader.__validators,
         loader.__blockSSR,
-        requestEv ?? useServerData<QwikRouterEnvData>('qwikrouter')?.ev
+        loader,
+        requestEv
       )
     : id;
   const searchFilter = loader.__search;
   const loaderHash = isDev ? loader.__qrl.getHash() : id;
   // Raw text of the last successful fetch, to skip deserialization and keep object
   // identity (no rerenders) when a refetch returns unchanged data.
-  const lastFetch: { raw?: string } = {};
+  // `e`: eTag of the SSR value, so the first client fetch can match it.
+  const lastFetch: { raw?: string; e?: string } = {};
   const signal = createComputed$(
     async (ctx) => {
       const { info, previous, abortSignal } = ctx;
       const hasInjectedValue = !!info && typeof info === 'object' && '__v' in (info as object);
+      const eTag = isServer && (capture as ServerRouteLoaderCapture).eTag();
+      if (eTag) {
+        lastFetch.e = eTag;
+      }
       // Pre-loaded value injection (from middleware via setLoaderSignalValue).
       if (hasInjectedValue) {
         const value = (info as { __v: unknown }).__v;
@@ -394,13 +432,7 @@ const createRouteLoaderSignal = (
       }
       const request = getLoaderRequest(routeLoaderCtx, state, id, loaderHash);
       if (!request.active) {
-        if (previous === undefined) {
-          return new Promise((_, reject) => {
-            abortSignal.throwIfAborted();
-            abortSignal.addEventListener('abort', () => reject(abortSignal.reason), { once: true });
-          });
-        }
-        return previous;
+        return retainLoaderValue(previous, abortSignal);
       }
       const pageUrl = new URL(request.pageUrl);
       const mHash = untrack(() => routeLoaderCtx.manifestHash) || 'dev';
@@ -442,29 +474,48 @@ const createRouteLoaderSignal = (
       }
       assertCurrentLoaderRequest(routeLoaderCtx, state[id], request, abortSignal);
       if (response.r) {
-        // Redirect — fire SPA goto if available, else full page nav. We don't
-        // await or coordinate with the current nav: the new nav starts while
-        // this one finishes committing, producing a brief flash of stale data
-        // before the new route's loaders resolve. That trade-off is intentional
-        // — awaiting all loader promises just to catch redirects is too costly
-        // for the common case.
-        //
+        const redirectUrl = toSafeRedirectUrl(response.r, pageUrl);
         const goto = routeLoaderCtx.goto;
-        if (goto) {
-          goto(response.r, { replaceState: true });
-        } else {
-          location.href = response.r;
-        }
-        // Return `previous` (stale data) rather than throwing:  a ComputedSignal
-        // in error state can drop Resource subscriptions, which would prevent
-        // the redirect-target fetch from updating the UI once it arrives.
-        return previous;
+        // Mark the redirect pending before navigation can abort requests.
+        const prepared = Promise.resolve().then(() => {
+          assertCurrentLoaderRequest(routeLoaderCtx, state[id], request, abortSignal);
+          if (goto) {
+            return goto(redirectUrl.href, { replaceState: true });
+          }
+          location.href = redirectUrl.href;
+          return new Promise<void>(() => {});
+        });
+        request.redirect = prepared;
+        return wrapWithAbort(prepared, abortSignal)
+          .then(() => {
+            assertCurrentLoaderRequest(routeLoaderCtx, state[id], request, abortSignal);
+            // Reading the stored value distinguishes undefined from missing data.
+            try {
+              return state[id].untrackedValue;
+            } catch {
+              throw new Error('Route loader redirect completed without data.');
+            }
+          })
+          .finally(() => {
+            if (request.redirect === prepared) {
+              request.redirect = undefined;
+            }
+          });
       }
       if (response.e) {
         // Error — throw so signal enters error state
         throw response.e;
       }
       lastFetch.raw = result.raw;
+      // Same eTag as during SSR: subscribers already rendered this data.
+      if (
+        previous === undefined &&
+        lastFetch.e &&
+        lastFetch.e === normalizeETag(result.eTag || '')
+      ) {
+        (state[id] as _ComputedSignalInternal<unknown>).untrackedValue = response.d;
+      }
+      lastFetch.e = undefined;
       const onValue = routeLoaderCtx.onValue;
       if (onValue) {
         Promise.resolve()
@@ -476,9 +527,9 @@ const createRouteLoaderSignal = (
 
     {
       serializationStrategy: loader.__serializationStrategy,
+      container,
     }
   );
-  _markSignalAsExternallyOwned(signal);
   return signal;
 };
 
@@ -697,7 +748,9 @@ export function abortRouteLoaderNavigation(ctx: RouteLoaderCtx) {
     if ((signal as _ComputedSignalInternal<unknown>).untrackedPending) {
       request.isAborted = true;
     }
-    signal.abort();
+    if (!request.redirect) {
+      signal.abort();
+    }
   }
 }
 
@@ -720,13 +773,19 @@ export function prepareRouteLoaders(
   previousUrl: URL,
   navCount: number,
   forceIds?: readonly string[] | null,
-  navigationKey?: object
+  navigationKey?: object,
+  forceReload?: boolean
 ) {
   const client = getClientRouteLoaders(ctx, previousUrl.href);
   if (navigationKey && client.navigationKey === navigationKey) {
     return ensureRouteLoaderSignals(mods, state, ctx);
   }
   const previous = client.current;
+  const previousPageUrl = new URL(previous.pageUrl);
+  const reloadsCurrentPage =
+    previousPageUrl.origin === pageUrl.origin &&
+    previousPageUrl.pathname === pageUrl.pathname &&
+    previousPageUrl.search === pageUrl.search;
   if (client.navCount === undefined) {
     for (const id in state) {
       getLoaderRequest(ctx, state, id, id);
@@ -762,9 +821,9 @@ export function prepareRouteLoaders(
       old?.active &&
       !old.isAborted &&
       old.routePath === routePath &&
-      (old.pageUrl === pageUrl.href
+      (reloadsCurrentPage
         ? isImmutableLoader(id)
-        : hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
+        : !forceReload && hasSameListedSearch(new URL(old.pageUrl), pageUrl, loader?.__search));
     current.requests.set(
       signal,
       keepRequest ? old : { routePath, pageUrl: pageUrl.href, active: true, hash }
@@ -832,7 +891,22 @@ export const ensureRouteLoaderSignal = (
   if (loader.__cacheControl === 'immutable') {
     immutableLoaderIds.add(loader.__id);
   }
-  return (state[loader.__id] ||= createRouteLoaderSignal(loader, routeLoaderCtx, state, requestEv));
+  const id = loader.__id;
+  if (!state[id]) {
+    const ev =
+      requestEv ?? (isServer ? useServerData<QwikRouterEnvData>('qwikrouter')?.ev : undefined);
+    // made outside the render, so no component owns the loader signal
+    state[id] = _invoke(
+      undefined,
+      createRouteLoaderSignal,
+      loader,
+      routeLoaderCtx,
+      state,
+      ev,
+      _getContextContainer()
+    );
+  }
+  return state[id];
 };
 
 export const ensureRouteLoaderSignals = (
@@ -945,14 +1019,15 @@ export const getLoaderRequestEvent = (
   const filteredSearch = loader.__search
     ? filterSearchParams(url.searchParams, loader.__search)
     : rootRequestEv.url.search;
-  if (pathname === rootRequestEv.url.pathname && filteredSearch === rootRequestEv.url.search) {
+  const isSameUrl =
+    pathname === rootRequestEv.url.pathname && filteredSearch === rootRequestEv.url.search;
+  const params = globalThis.__STRICT_LOADERS__
+    ? (getRouteLoaderParams(rootRequestEv)[loader.__id] ??
+      (pathname === rootRequestEv.url.pathname ? rootRequestEv.params : {}))
+    : rootRequestEv.params;
+  if (isSameUrl && params === rootRequestEv.params) {
     return rootRequestEv;
   }
-  // An ancestor path only sees params matched up to it; fail closed if none were recorded.
-  const params =
-    pathname === rootRequestEv.url.pathname
-      ? rootRequestEv.params
-      : getRouteLoaderParams(rootRequestEv)[loader.__id] || {};
 
   let events: Map<string, RequestEvent> = rootRequestEv.sharedMap.get(REQUEST_ROUTE_LOADER_EVENTS);
   if (!events) {
@@ -960,15 +1035,21 @@ export const getLoaderRequestEvent = (
     rootRequestEv.sharedMap.set(REQUEST_ROUTE_LOADER_EVENTS, events);
   }
 
-  const eventKey = `${pathname}\n${filteredSearch}`;
+  // Layouts sharing an endpoint can have different params.
+  const eventKey = `${pathname}\n${filteredSearch}\n${params === rootRequestEv.params ? '' : loader.__id}`;
   let loaderRequestEv = events.get(eventKey);
   if (!loaderRequestEv) {
     url.pathname = pathname;
     url.search = filteredSearch;
-    const request = new Request(url, rootRequestEv.request);
+    // Actions may have already consumed the original request body.
+    const request = new Request(url, {
+      method: rootRequestEv.request.method,
+      headers: rootRequestEv.request.headers,
+      signal: rootRequestEv.request.signal,
+    });
     loaderRequestEv = Object.create(rootRequestEv, {
       originalUrl: {
-        value: new URL(url),
+        value: isSameUrl ? rootRequestEv.originalUrl : new URL(url),
         enumerable: true,
       },
       params: {

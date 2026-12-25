@@ -9,7 +9,10 @@ import {
   groupPropsFieldsByBinding,
   inlineConstCaptures,
   rawPropsBindingNames,
+  resolveDeferredTagReads,
   resolveRawPropsSlots,
+  type DeferredTagReads,
+  type RawPropsTransformResult,
 } from '../rewrite/index.js';
 import { hasUnderscorePlaceholderParams } from '../rewrite/predicates.js';
 import type { ConsolidatedSegment } from '../extraction/extract.js';
@@ -147,7 +150,7 @@ function replacePropsFieldReferences(
   propsName: string,
   defaultValues?: ReadonlyMap<string, string>,
   dynamicDefaults?: ReadonlyMap<string, string>
-): string {
+): RawPropsTransformResult {
   return rewritePropsFieldReferences(bodyText, fieldMap, {
     propsName,
     defaultValues,
@@ -670,7 +673,11 @@ function applyBodyTransforms(
   nestedCallSites: NestedCallSiteInfo[] | undefined,
   enumValueMap: Map<string, Map<string, string>> | undefined,
   preserveOffsets: boolean
-): { bodyText: string; captureInfo: SegmentCaptureInfo | undefined } {
+): {
+  bodyText: string;
+  captureInfo: SegmentCaptureInfo | undefined;
+  deferredTagReads: DeferredTagReads[];
+} {
   // Internal helpers work on plain string; the BodyText brand applies only at
   // the ExtractionResult boundary.
   let bodyText: string = extraction.bodyText;
@@ -700,8 +707,17 @@ function applyBodyTransforms(
   // `_rawProps`. Doing so renamed the param while the body still referenced the
   // original binding and dropped the closing brace, producing an unbalanced,
   // unparseable segment.
+  const deferredTagReads: DeferredTagReads[] = [];
   if (!extraction.isInlinedQrl) {
-    bodyText = applyRawPropsToSegmentBody(bodyText, parts, rawPropsInfo?.fieldDynamicDefaults);
+    const rawProps = applyRawPropsToSegmentBody(
+      bodyText,
+      parts,
+      rawPropsInfo?.fieldDynamicDefaults
+    );
+    bodyText = rawProps.code;
+    if (rawProps.deferredTagReads) {
+      deferredTagReads.push(rawProps.deferredTagReads);
+    }
   }
   bodyText = stripDiagnosticsAndDirectives(bodyText);
 
@@ -713,13 +729,17 @@ function applyBodyTransforms(
       bindingNames
     );
     for (const [propsName, fields] of groups) {
-      bodyText = replacePropsFieldReferences(
+      const rewritten = replacePropsFieldReferences(
         bodyText,
         fields,
         propsName,
         captureInfo?.propsFieldDefaults,
         captureInfo?.propsFieldDynamicDefaults
       );
+      bodyText = rewritten.code;
+      if (rewritten.deferredTagReads) {
+        deferredTagReads.push(rewritten.deferredTagReads);
+      }
     }
   }
 
@@ -747,7 +767,7 @@ function applyBodyTransforms(
     bodyText = injectCapturesUnpacking(bodyText, liveCaptureInfo.captureNames);
   }
 
-  return { bodyText, captureInfo: liveCaptureInfo };
+  return { bodyText, captureInfo: liveCaptureInfo, deferredTagReads };
 }
 
 export function generateSegmentCode(
@@ -790,7 +810,7 @@ export function generateSegmentCode(
       nestedCallSites,
       liveCaptureInfo
     );
-    bodyText = jsxResult.bodyText;
+    bodyText = resolveDeferredTagReads(jsxResult.bodyText, transformed.deferredTagReads);
     segmentKeyCounterValue = jsxResult.keyCounterValue;
   }
 
@@ -851,7 +871,7 @@ export function generateSegmentCode(
     // The nested-call rewrite above turned the body into `workerQrl(q_X)`;
     // wrap it in the delegating handler that forwards event/element + lifted
     // params positionally.
-    const lifted = eventHandlerQpParams(extraction.paramNames);
+    const lifted = eventHandlerQpParams(extraction.paramNames, extraction.captureParamNames);
     const params = ['event', 'element', ...lifted].join(', ');
     bodyText = `(${params})=>${bodyText}(${params})`;
   } else if (hasUnderscorePlaceholderParams(extraction.paramNames, extraction.movedCaptures)) {
@@ -877,10 +897,64 @@ export function generateSegmentCode(
   const paramNames = createFunctionTransformSession(bodyText, { tolerateErrors: true })
     ?.fn.params.map(formatBindingPattern)
     .filter((name) => name !== undefined);
-  parts.push(`export const ${extraction.symbolName} = ${bodyText};`);
+  parts.push(
+    takeImportAsReExport(parts, bodyText.trim(), extraction.symbolName) ??
+      `export const ${extraction.symbolName} = ${bodyText};`
+  );
   return {
     code: parts.join('\n'),
     keyCounterValue: segmentKeyCounterValue,
     paramNames: paramNames?.length ? paramNames : undefined,
   };
+}
+
+const IDENTIFIER = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
+// The source keeps any import attributes, e.g. `"./x.json" with { type: 'json' }`.
+const SOURCE = String.raw`(["'][^"']+["'](?:\s+with\s*\{[^}]*\})?)`;
+const DEFAULT_IMPORT = new RegExp(String.raw`^import (${IDENTIFIER}) from ${SOURCE};$`, 'u');
+const NAMED_IMPORT = new RegExp(
+  String.raw`^import \{ (${IDENTIFIER})(?: as (${IDENTIFIER}))? \} from ${SOURCE};$`,
+  'u'
+);
+
+/**
+ * A re-export keeps a live binding, so loading the segment never reads an import that a chunk cycle
+ * has not initialized yet.
+ */
+function takeImportAsReExport(parts: string[], body: string, symbolName: string): string | null {
+  const importIndex = parts.findIndex((part) => parseSingleImport(part)?.local === body);
+  if (importIndex < 0) {
+    return null;
+  }
+  const { imported, source } = parseSingleImport(parts[importIndex])!;
+  const reference = new RegExp(
+    String.raw`(?<![\p{ID_Continue}$])${body.replace(/\$/g, '\\$')}(?![\p{ID_Continue}$])`,
+    'u'
+  );
+  const isUsedElsewhere = parts.some(
+    (part, index) => index !== importIndex && !part.startsWith('import ') && reference.test(part)
+  );
+  if (!isUsedElsewhere) {
+    parts.splice(importIndex, 1);
+    if (parts.every((part) => part === '//')) {
+      parts.length = 0;
+    }
+  }
+  return `export { ${imported} as ${symbolName} } from ${source};`;
+}
+
+function parseSingleImport(part: string) {
+  const defaultImport = DEFAULT_IMPORT.exec(part);
+  if (defaultImport) {
+    return { imported: 'default', local: defaultImport[1], source: defaultImport[2] };
+  }
+  const namedImport = NAMED_IMPORT.exec(part);
+  if (namedImport) {
+    return {
+      imported: namedImport[1],
+      local: namedImport[2] ?? namedImport[1],
+      source: namedImport[3],
+    };
+  }
+  return null;
 }

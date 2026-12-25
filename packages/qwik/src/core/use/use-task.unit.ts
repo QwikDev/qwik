@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it, test, vi } from 'vitest';
+import type { ReadonlySignal } from '../reactive-primitives/signal.public';
 import { component$ } from '../shared/component.public';
 import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { Container, HostElement } from '../shared/types';
@@ -13,7 +14,9 @@ describe('types', () => {
   test('track', () => () => {
     component$(() => {
       const sig = useSignal(1);
+      const readonlySig: ReadonlySignal<number> = sig;
       const store = useStore({ count: 1 });
+      const valueStore = useStore({ value: 1 });
       useResource$(({ track }) => {
         expectTypeOf(track(store)).toEqualTypeOf(store);
         expectTypeOf(track(sig)).toEqualTypeOf<number>();
@@ -22,7 +25,9 @@ describe('types', () => {
       });
       useTask$(({ track }) => {
         expectTypeOf(track(store)).toEqualTypeOf(store);
+        expectTypeOf(track(valueStore)).toEqualTypeOf(valueStore);
         expectTypeOf(track(sig)).toEqualTypeOf<number>();
+        expectTypeOf(track(readonlySig)).toEqualTypeOf<number>();
         expectTypeOf(track(() => sig.value)).toEqualTypeOf<number>();
         expectTypeOf(track(() => store.count)).toEqualTypeOf<number>();
       });
@@ -67,6 +72,26 @@ const createTask = (fn: (...args: any[]) => any) => {
 };
 
 describe('runTask', () => {
+  it.each([false, true])('only retries the current run (interrupted: %s)', async (interrupted) => {
+    let resume!: () => void;
+    const dependency = new Promise<void>((resolve) => (resume = resolve));
+    const taskFn = vi.fn().mockImplementationOnce(() => {
+      throw dependency;
+    });
+    const { host, task } = createTask(taskFn);
+    const container = createMockContainer();
+    const first = runTask(task, container, host);
+    if (interrupted) {
+      task.$interruptRun$!();
+      await first;
+      await runTask(task, container, host);
+    }
+    resume();
+    await dependency;
+    await first;
+    expect(taskFn).toHaveBeenCalledTimes(2);
+  });
+
   it('reports a rejected thrown promise once and allows a later rerun', async () => {
     const error = new Error('dependency failed');
     const container = createMockContainer();

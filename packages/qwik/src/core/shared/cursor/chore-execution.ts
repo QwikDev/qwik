@@ -1,9 +1,4 @@
-import {
-  type VNodeJournal,
-  vnode_createErrorDiv,
-  vnode_insertElementBefore,
-  vnode_isElementVNode,
-} from '../../client/vnode-utils';
+import { type VNodeJournal } from '../../client/vnode-utils';
 import { vnode_diff } from '../../client/vnode-diff';
 import { Task, TaskFlags, runTask, type TaskFn } from '../../use/use-task';
 import { executeComponent } from '../component-execution';
@@ -22,12 +17,11 @@ import type { NodeProp } from '../../reactive-primitives/subscription-data';
 import { isSignal } from '../../reactive-primitives/utils';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import type { ElementVNode } from '../vnode/element-vnode';
-import type { VirtualVNode } from '../vnode/virtual-vnode';
 import { createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
 import type { JSXOutput } from '../jsx/types/jsx-node';
 import {
   HOST_SIGNAL,
-  ERROR_DATA_KEY,
+  blockEarlyCommit,
   NODE_DIFF_DATA_KEY,
   NODE_PROPS_DATA_KEY,
   type CursorData,
@@ -47,6 +41,8 @@ interface InlineComponentData {
   componentFn: Function;
   subscriptionHost: HostElement | null;
   props: Props | null;
+  /** Scoped style prefix of the JSX that rendered the inline component. */
+  scopedStyleIdPrefix: string | null;
 }
 
 /**
@@ -96,6 +92,7 @@ export function executeTasks(
       if (task.$flags$ & TaskFlags.VISIBLE_TASK) {
         // VisibleTasks: store for execution after flush (don't execute now)
         (cursorData.afterFlushTasks ||= []).push(task);
+        blockEarlyCommit(cursorData, vNode);
       } else {
         // Regular tasks: chain promises only between each other
         const isRenderBlocking = !!(task.$flags$ & TaskFlags.RENDER_BLOCKING);
@@ -121,13 +118,15 @@ export function setInlineComponentData(
   vNode: VNode,
   componentFn: Function,
   subscriptionHost: VNode | null,
-  jsxProps: Props | null
+  jsxProps: Props | null,
+  scopedStyleIdPrefix: string | null
 ): void {
   const props = (vNode.props ||= {}) as Props;
   props[INLINE_COMPONENT_DATA_KEY] = {
     componentFn,
     subscriptionHost,
     props: jsxProps,
+    scopedStyleIdPrefix,
   } satisfies InlineComponentData;
 }
 
@@ -148,49 +147,6 @@ function getNodeDiffPayload(vNode: VNode): JSXOutput | null {
 export function setNodeDiffPayload(vNode: VNode, payload: JSXOutput | Signal<JSXOutput>): void {
   const props = (vNode.props ||= {}) as Props;
   props[NODE_DIFF_DATA_KEY] = payload;
-}
-
-function getErrorPayload(vNode: VNode): Error | null {
-  const props = vNode.props as Props;
-  return (props?.[ERROR_DATA_KEY] as Error) ?? null;
-}
-
-export function setErrorPayload(vNode: VNode, error: Error | null): void {
-  const props = (vNode.props ||= {}) as Props;
-  props[ERROR_DATA_KEY] = error;
-}
-
-export function executeErrorWrap(vNode: VNode, journal: VNodeJournal): void {
-  vNode.dirty &= ~ChoreBits.ERROR_WRAP;
-
-  const err = getErrorPayload(vNode);
-  if (!err) {
-    return;
-  }
-  // cleanup payload
-  setErrorPayload(vNode, null);
-
-  const vHost = vNode;
-  const vHostParent = vHost.parent;
-  const vHostNextSibling = vHost.nextSibling as VNode | null;
-  const vErrorDiv = vnode_createErrorDiv(journal, document, vHost, err);
-  // If the host is an element node, we need to insert the error div into its parent.
-  const insertHost = vnode_isElementVNode(vHost) ? vHostParent || vHost : vHost;
-  // If the host is different then we need to insert errored-host in the same position as the host.
-  const insertBefore = insertHost === vHost ? null : vHostNextSibling;
-  vnode_insertElementBefore(
-    journal,
-    insertHost as ElementVNode | VirtualVNode,
-    vErrorDiv,
-    insertBefore
-  );
-  // vnode_createErrorDiv moves children into the errored-host element, which can
-  // mark the host with CHILDREN dirty bit. Clear it along with dirtyChildren to
-  // avoid an infinite loop — those children are now under errored-host, not this host.
-  // This is safe because CHILDREN is always processed before ERROR_WRAP in the walker,
-  // so any pre-existing child work has already completed.
-  vNode.dirty &= ~ChoreBits.CHILDREN;
-  vNode.dirtyChildren = null;
 }
 
 export function executeNodeDiff(
@@ -250,7 +206,7 @@ export function executeComponentChore(
     return;
   }
 
-  const props = container.getHostProp<Props | null>(host, ELEMENT_PROPS) || null;
+  const props = container.getHostProp<Props | false | null>(host, ELEMENT_PROPS) || null;
 
   return executeComponentFunction(container, host, host, componentQRL, props, journal, cursor);
 }
@@ -275,7 +231,8 @@ export function executeInlineComponentChore(
     inlineComponentData.componentFn as OnRenderFn<unknown>,
     inlineComponentData.props,
     journal,
-    cursor
+    cursor,
+    inlineComponentData.scopedStyleIdPrefix
   );
 }
 
@@ -286,12 +243,20 @@ function executeComponentFunction(
   componentFn: OnRenderFn<unknown> | QRLInternal<OnRenderFn<unknown>>,
   props: Props | null,
   journal: VNodeJournal,
-  cursor: Cursor
+  cursor: Cursor,
+  /**
+   * Inline components have no `q:sstyle` of their own, so they pass the prefix of the JSX that
+   * rendered them. `undefined` means: read it from the component host after execution.
+   */
+  scopedStyleIdPrefix?: string | null
 ) {
   const result = safeCall(
     () => executeComponent(container, host, subscriptionHost, componentFn, props),
     (jsx) => {
-      const styleScopedId = container.getHostProp<string>(host, QScopedStyle);
+      const styleScopedIdPrefix =
+        scopedStyleIdPrefix === undefined
+          ? addComponentStylePrefix(container.getHostProp<string>(host, QScopedStyle))
+          : scopedStyleIdPrefix;
       return retryOnPromise(() =>
         vnode_diff(
           container as ClientContainer,
@@ -299,7 +264,7 @@ function executeComponentFunction(
           jsx,
           host as VNode,
           cursor,
-          addComponentStylePrefix(styleScopedId)
+          styleScopedIdPrefix
         )
       );
     },
@@ -321,7 +286,7 @@ function executeComponentFunction(
  * @param vNode - The vNode to get node prop data from
  * @returns Array of NodeProp, or null if none
  */
-function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
+export function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
   const props = (vNode.props ||= {}) as Props;
   return (props[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | null) ?? null;
 }
@@ -493,7 +458,7 @@ export function executeReconcile(
     return;
   }
   const host = vNode as ElementVNode;
-  const props = container.getHostProp<Props | null>(host, ELEMENT_PROPS) || null;
+  const props = container.getHostProp<Props | false | null>(host, ELEMENT_PROPS) || null;
   if (!props) {
     return;
   }

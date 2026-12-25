@@ -3,16 +3,14 @@ import type { ContainerElement, QDocument } from '../../client/types';
 import { mapArray_get } from '../../client/util-mapArray';
 import { createContextId } from '../../use/use-context';
 import type { HostElement } from '../types';
-import { setErrorPayload } from '../cursor/chore-execution';
 import { hashCode } from '../utils/hash_code';
 import { logError, logWarn } from '../utils/log';
 import { QContainerSelector, QCtxAttr } from '../utils/markers';
 import { isPromise } from '../utils/promises';
-import { ChoreBits } from '../vnode/enums/chore-bits.enum';
 import type { VNode } from '../vnode/vnode';
-import { markVNodeDirty } from '../vnode/vnode-dirty';
 import { CatchPhase } from './catch-phase';
 import { qwikSymbol, registerSingleton } from '../singletons';
+import { getFailedImportSymbol } from '../qrl/qrl-class';
 
 export { CatchPhase } from './catch-phase';
 
@@ -45,8 +43,6 @@ export interface CatchStore {
 
 export const ERROR_CONTEXT = /*#__PURE__*/ createContextId<CatchStore>('qk-error');
 
-export const CATCH_QRL_SYMBOL = '_caC';
-
 const safeRead = <T>(read: () => T, fallback: T): T => {
   try {
     return read();
@@ -71,6 +67,7 @@ const errorDigest = (err: unknown): string =>
 
 const REDACTED: unique symbol = /*#__PURE__*/ qwikSymbol('redacted');
 
+/** @internal */
 export const redactToGeneric = (err: unknown): Error & { digest: string } => {
   const redacted = new Error(GENERIC_BOUNDARY_ERROR_MESSAGE) as Error & { digest: string };
   redacted.digest = errorDigest(err);
@@ -227,6 +224,14 @@ const handleQError = (e: Event) => {
   }
 };
 
+export const dispatchQrlImportError = (element: Element, error: unknown) => {
+  element.ownerDocument?.dispatchEvent(
+    new CustomEvent('qerror', {
+      detail: { importError: 'async', error, element, symbol: getFailedImportSymbol(error) },
+    })
+  );
+};
+
 /**
  * One listener per document, routed by target, so no container is retained by the document. The
  * marker lives on the document so a second bundle on the page reuses it instead of
@@ -239,19 +244,20 @@ export function installQErrorListener(doc: QDocument): void {
   }
 }
 
-export function handleDevError(container: DomContainer, err: any, host: VNode) {
-  if (typeof document !== 'undefined') {
-    setErrorPayload(host, err);
-    markVNodeDirty(container, host, ChoreBits.ERROR_WRAP);
-  }
+export function handleDevError(container: DomContainer, err: any, host: VNode | null) {
   try {
-    if (err instanceof Error && !('hostElement' in err)) {
+    if (host && err instanceof Error && !('hostElement' in err)) {
       (err as any)['hostElement'] = String(host);
     }
   } catch {
     // ignore
   }
-  if (!isRecoverable(err)) {
+  try {
+    container.document.dispatchEvent(new CustomEvent('qdeverror', { detail: { error: err } }));
+  } catch {
+    // ignore
+  }
+  if (host && !isRecoverable(err)) {
     throw err;
   }
 }

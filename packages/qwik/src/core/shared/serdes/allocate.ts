@@ -4,6 +4,7 @@ import {
   vnode_getNode,
   vnode_isVNode,
   vnode_locate,
+  type VNodeRefId,
 } from '../../client/vnode-utils';
 import { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
 import { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
@@ -24,7 +25,7 @@ import type { DeserializeContainer } from '../types';
 import { _UNINITIALIZED } from '../utils/constants';
 import type { ElementVNode } from '../vnode/element-vnode';
 import type { VNode } from '../vnode/vnode';
-import { _constants, TypeIds, type Constants } from './constants';
+import { _constants, BIGINT_PAYLOAD_REGEXP, TypeIds, type Constants } from './constants';
 import { needsInflation } from './deser-proxy';
 import { createQRLWithBackChannel } from './qrl-to-string';
 import { SubscriptionPatch } from './subscription-patch';
@@ -68,6 +69,17 @@ export const endDeserialization = (
   }
 };
 
+/** Request bodies choose root ids, so only an integer may index the roots. */
+export const toRootId = (id: number | string): number => {
+  if (typeof id === 'string') {
+    id = parseInt(id, 10);
+  }
+  if (!Number.isInteger(id)) {
+    throw qError(QError.invalidSerializedPayload, ['RootRef']);
+  }
+  return id;
+};
+
 export const allocate = (container: DeserializeContainer, typeId: number, value: unknown): any => {
   switch (typeId) {
     case TypeIds.Plain:
@@ -84,9 +96,20 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
     case TypeIds.ForwardRefs:
       return value;
     case TypeIds.Constant:
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value >= _constants.length
+      ) {
+        throw qError(QError.invalidSerializedPayload, ['Constant']);
+      }
       return _constants[value as Constants];
     case TypeIds.Array:
-      return Array((value as any[]).length / 2);
+      if (!Array.isArray(value)) {
+        throw qError(QError.invalidSerializedPayload, ['Array']);
+      }
+      return Array(value.length / 2);
     case TypeIds.Object:
       return {};
     case TypeIds.QRL: {
@@ -178,7 +201,10 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
     case TypeIds.JSXNode:
       return new JSXNodeImpl(null!, null, null, null, 0, null);
     case TypeIds.BigInt:
-      return BigInt(value as string);
+      if (typeof value !== 'string' || !BIGINT_PAYLOAD_REGEXP.test(value)) {
+        throw qError(QError.invalidBigIntPayload);
+      }
+      return BigInt(value);
     case TypeIds.Set:
       return new Set();
     case TypeIds.Map:
@@ -251,18 +277,20 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
     case TypeIds.EffectSubscriptionNoData:
       return new EffectSubscription(null!, null!, null, null);
     case TypeIds.SubscriptionPatch:
-      return new SubscriptionPatch();
-    default:
-      throw qError(QError.serializeErrorCannotAllocate, [typeId]);
+      if (__EXPERIMENTAL__.pendingBoundary) {
+        return new SubscriptionPatch();
+      }
   }
+  throw qError(QError.serializeErrorCannotAllocate, [typeId]);
 };
 export function retrieveVNodeOrDocument(
   container: DeserializeContainer,
   value: unknown | null
 ): VNode | Document | undefined {
-  return value
+  // Binary state writes element 0 as the number 0.
+  return value != null && value !== ''
     ? (container as any).rootVNode
-      ? vnode_locate((container as any).rootVNode, value as string)
+      ? vnode_locate((container as any).rootVNode, value as VNodeRefId)
       : undefined
     : container.element?.ownerDocument;
 }

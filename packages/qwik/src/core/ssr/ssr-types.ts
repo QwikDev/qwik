@@ -17,6 +17,7 @@ import type { SsrNodeFlags } from '../shared/types';
 import type { _EFFECT_BACK_REF } from '../reactive-primitives/backref';
 import type { EffectProperty, EffectSubscription } from '../reactive-primitives/types';
 import type { ResourceReturnInternal } from '../use/use-resource';
+import type { SubscriptionPatchChannel } from '../shared/serdes/subscription-patch';
 
 /** @internal */
 export interface SSRRootRefPathChunk {
@@ -112,6 +113,12 @@ export interface SSRContainer extends Container {
   readonly symbolToChunkResolver: SymbolToChunkResolver;
   readonly resolvedManifest: ResolvedManifest;
   readonly outOfOrderStreaming: boolean;
+  $recordEffect$(
+    producer: unknown,
+    effect: EffectSubscription,
+    prop?: string | symbol | null,
+    channel?: SubscriptionPatchChannel
+  ): void;
   readonly $transformError$: ((error: unknown) => unknown) | undefined;
   additionalHeadNodes: Array<JSXNodeInternal>;
   additionalBodyNodes: Array<JSXNodeInternal>;
@@ -128,6 +135,7 @@ export interface SSRContainer extends Container {
    * which case the caller must not inject it into the component's JSX.
    */
   $deferRootPlaceholder$(scriptNode: JSXNodeInternal<string>): boolean;
+  $hmrTargets$?: Map<string, Set<number>>;
 
   write(text: string): void;
 
@@ -168,6 +176,8 @@ export interface SSRContainer extends Container {
   $runQueuedRender$<T>(render: () => ValueOrPromise<T>): ValueOrPromise<T>;
   nextOutOfOrderId(markUsed?: boolean): number;
   emitOutOfOrderSegmentScripts(scripts: string): void;
+  /** Runs `emit` now, or once the shell can hold scripts again. */
+  $emitWhenScriptSafe$(emit: () => void): void;
   segment(
     segmentId: string,
     jsx: JSXOutput,
@@ -178,7 +188,7 @@ export interface SSRContainer extends Container {
   emitErrorSwapExecutorIfNeeded(): void;
   $registerErrorSwap$(boundaryId: number): void;
   /** Keeps the node re-renderable after resume. */
-  $retainForResume$(node: ISsrNode | null | undefined): void;
+  $retainForResume$(node: ISsrNode | null | undefined): number | undefined;
   emitInlineScript(script: string): void;
   writeScript(attrs: Props, body?: string): void;
 
@@ -199,12 +209,6 @@ export interface SSRContainer extends Container {
 export interface SSRSegmentContainer extends SSRContainer {
   $rootContainer$: SSRContainer;
   $errorSwapIds$: number[] | null;
-  $recordExternalRootEffect$(
-    producer: unknown,
-    effect: EffectSubscription,
-    prop: string | symbol | null,
-    sourceEffects?: Map<string | symbol, Set<EffectSubscription>>
-  ): void;
   $finalizeOutOfOrderSegment$(
     segmentId: string,
     segment: SSROutOfOrderSegment
@@ -213,6 +217,7 @@ export interface SSRSegmentContainer extends SSRContainer {
 
 /** @internal */
 export interface IStreamHandler {
+  isFirstFlushHeld: boolean;
   flush(): ValueOrPromise<void>;
   waitForPendingFlush(): ValueOrPromise<void>;
   streamBlockStart(): void;

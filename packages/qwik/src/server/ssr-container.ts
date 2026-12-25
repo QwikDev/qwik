@@ -5,16 +5,28 @@ import {
   _SharedContainer,
   _jsxSorted,
   _jsxSplit,
-  _res,
+  _resumeRootsQrl,
   _setEvent,
   _walkJSX,
   _handleSSRError,
-  _createQRL as createQRL,
+  _isTask as isTask,
+  _getVarProps,
   isSignal,
   type Signal,
 } from '@qwik.dev/core/internal';
+import {
+  BINARY_VNODE_PREFIX,
+  BinaryStateWriter,
+  createSerializationContext,
+  getBinaryStream,
+  serializeBinaryState,
+  serializeBinaryStatePatch,
+} from '@qwik.dev/core/internal/serializer';
 import type { ResolvedManifest } from '@qwik.dev/core/optimizer';
 import {
+  BINARY_VNODE_CODES,
+  BinaryVNodeKind,
+  BinaryVNodeOther,
   ATTR_EQUALS_QUOTE,
   BRACKET_CLOSE,
   BRACKET_OPEN,
@@ -28,6 +40,7 @@ import {
   ELEMENT_SEQ,
   ELEMENT_SEQ_IDX,
   EMPTY_ATTR,
+  EffectProperty,
   CatchPhase,
   GT,
   ITERATION_ITEM_MULTI,
@@ -41,6 +54,9 @@ import {
   QContainerValue,
   QCtxAttr,
   QError,
+  QHmrAttr,
+  QHmrEvent,
+  QHmrTargets,
   QInstanceAttr,
   QLocaleAttr,
   QManifestHashAttr,
@@ -49,8 +65,8 @@ import {
   QScopedStyle,
   QSlot,
   QSlotParent,
-  QStatePrewarmAttr,
   QStatePatchAttr,
+  QStateStreamAttr,
   QStyle,
   QPendingResolved,
   QTemplate,
@@ -68,6 +84,7 @@ import {
   encodeVNodeDataString,
   escapeHTML,
   getSegmentVNodeRefId,
+  hmrQrl,
   isHtmlAttributeAnEventName,
   isObjectEmpty,
   isPreventDefault,
@@ -94,6 +111,7 @@ import {
   type JSXOutput,
   type Props,
   type SerializationContext,
+  type SerializationScope,
   type SignalImpl,
   type SSRInternalStreamWriter,
   type SSROutOfOrderSegment,
@@ -104,6 +122,8 @@ import {
   type ValueOrPromise,
   type EffectSubscription,
   type QRLInternal,
+  type SubscriptionPatchChannel,
+  type SeenRef,
 } from './qwik-types';
 
 import {
@@ -172,6 +192,8 @@ const NO_SCRIPT_HERE_ELEMENTS = new Set([
   'template',
   'svg',
   'math',
+  // the parser moves a script out of colgroup and splits it
+  'colgroup',
 ]);
 
 export function ssrCreateContainer(opts: SSRRenderOptions): ISSRContainer {
@@ -220,6 +242,7 @@ interface ElementFrame {
 }
 
 const noopStreamHandler: IStreamHandler = {
+  isFirstFlushHeld: false,
   flush() {},
   waitForPendingFlush() {},
   streamBlockStart() {},
@@ -253,6 +276,26 @@ type VNodeDataOwner = string | undefined;
 type PendingVNodeDataPatches = Map<VNodeDataOwner, Map<number, VNodeData>>;
 type VNodeDataSerializableNode = Pick<ISsrNode, 'id' | 'vnodeData'>;
 
+/** The one-character codes of the vnode attributes the client knows. */
+const VNODE_ATTR_CODES = new Map<string, string>([
+  [QScopedStyle, VNodeDataChar.SCOPED_STYLE_CHAR],
+  [OnRenderProp, VNodeDataChar.RENDER_FN_CHAR],
+  [ELEMENT_ID, VNodeDataChar.ID_CHAR],
+  [ELEMENT_PROPS, VNodeDataChar.PROPS_CHAR],
+  [ELEMENT_KEY, VNodeDataChar.KEY_CHAR],
+  [ELEMENT_SEQ, VNodeDataChar.SEQ_CHAR],
+  [ELEMENT_SEQ_IDX, VNodeDataChar.SEQ_IDX_CHAR],
+  [QBackRefs, VNodeDataChar.BACK_REFS_CHAR],
+  [QSlotParent, VNodeDataChar.SLOT_PARENT_CHAR],
+  [QCtxAttr, VNodeDataChar.CONTEXT_CHAR],
+  [QSlot, VNodeDataChar.SLOT_CHAR],
+]);
+
+/** The index in `BINARY_VNODE_CODES` of the vnode attributes the client knows. */
+const BINARY_VNODE_CODE_INDEXES = new Map<string, number>(
+  Array.from(VNODE_ATTR_CODES, ([key, code]) => [key, BINARY_VNODE_CODES.indexOf(code)])
+);
+
 function getSegmentRefDiagonal(pair: number): number {
   let diagonal = Math.floor((Math.sqrt(8 * pair + 1) - 1) / 2);
   if ((diagonal * (diagonal + 1)) / 2 > pair) {
@@ -263,7 +306,7 @@ function getSegmentRefDiagonal(pair: number): number {
   return diagonal;
 }
 
-class SSRContainer extends _SharedContainer implements ISSRContainer {
+class SSRContainer extends _SharedContainer implements ISSRContainer, SerializationScope {
   public tag: string;
   public isHtml: boolean;
   public writer: SSRInternalStreamWriter;
@@ -294,6 +337,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
    * - From manifest injections
    */
   public additionalBodyNodes = new Array<JSXNodeInternal>();
+  declare $hmrTargets$?: Map<string, Set<number>>;
 
   private lastNode: ISsrNode | null = null;
   private currentComponentNode: ISsrNode | null = null;
@@ -334,9 +378,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
   private rootContainerReadyPromise: Promise<void> | null = null;
   private resolveRootContainerReady: (() => void) | null = null;
   private renderQueue: Promise<unknown> = Promise.resolve();
+  private scriptUnsafeEmits: (() => void)[] = [];
   private emittedQwikEventNames = new Set<string>();
   public emittedSyncFnCount = 0;
-  public rootContainerSerializedRootCount = 0;
   private emittedVNodeDataOwners: Set<VNodeDataOwner> | null = null;
   private segmentRootIdMaps: number[][] | null = null;
 
@@ -347,11 +391,13 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       const chunk = this.resolvedManifest.mapper[idx == -1 ? symbol : symbol.substring(idx + 1)];
       return chunk ? chunk[1] : '';
     };
-    this.serializationCtx = this.serializationCtxFactory(
+    this.serializationCtx = createSerializationContext(
       SsrNode,
       DomRef,
       this.symbolToChunkResolver,
-      opts.writer
+      this.setHostProp.bind(this),
+      this.$storeProxyMap$,
+      opts.writer as SSRInternalStreamWriter | undefined
     );
     this.renderTimer = createTimer();
     this.tag = opts.tagName;
@@ -402,6 +448,26 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
 
   ensureProjectionResolved(_host: HostElement): void {}
 
+  $recordEffect$(
+    _producer: unknown,
+    effect: EffectSubscription,
+    _prop: string | symbol | null = null,
+    _channel?: SubscriptionPatchChannel
+  ): void {
+    const consumer = effect.consumer;
+    let qrl: QRLInternal | null = null;
+    if (isTask(consumer)) {
+      qrl = consumer.$qrl$;
+    } else if (isSignal(consumer) && '$computeQrl$' in consumer) {
+      qrl = consumer.$computeQrl$ as QRLInternal;
+    } else if (effect.property === EffectProperty.COMPONENT) {
+      qrl = this.getHostProp<QRLInternal>(consumer as ISsrNode, OnRenderProp);
+    }
+    if (qrl) {
+      this.serializationCtx.$eventQrls$.add(qrl);
+    }
+  }
+
   handleError(err: any, host: HostElement | null, phase: CatchPhase = CatchPhase.Render): void {
     _handleSSRError(this, err, host as ISsrNode | null, phase);
   }
@@ -432,6 +498,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       await this.closeContainer();
     } finally {
       this.segmentRootIdMaps = null;
+      if (this.serializationCtx.$scope$) {
+        this.serializationCtx.$scope$ = undefined;
+      }
     }
   }
 
@@ -472,7 +541,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     if (!__EXPERIMENTAL__.pendingBoundary || !this.outOfOrderStreaming || this.$isReadyForOOOS$()) {
       return;
     }
-    this.rootContainerSerializedRootCount = this.serializationCtx.$roots$.length;
     this.$containerState$ = SSRContainerState.OOOSReady;
     this.resolveRootContainerReady?.();
     this.resolveRootContainerReady = null;
@@ -495,6 +563,14 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       return;
     }
     this.write(scripts);
+  }
+
+  $emitWhenScriptSafe$(emit: () => void): void {
+    if (this.$noScriptHere$ > 0) {
+      this.scriptUnsafeEmits.push(emit);
+      return;
+    }
+    emit();
   }
 
   async segment(
@@ -552,6 +628,10 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     return map;
   }
 
+  $includesSegment$(ownerId: number | undefined): boolean {
+    return ownerId === undefined || this.segmentRootIdMaps?.[ownerId] !== undefined;
+  }
+
   private createSegmentContainer(
     segmentId: string,
     writer: StringBufferSegmentWriter
@@ -565,9 +645,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       elementName: '#segment',
       depthFirstElementIdx: -1,
       // OOOS inserts this synthetic root under the Pending content host on the client.
-      vNodeData: [VNodeDataFlag.SERIALIZE],
+      vNodeData: [VNodeDataFlag.SERIALIZE | VNodeDataFlag.TEXT_DATA],
       currentFile: null,
-      refBase: contentHostNode.id,
+      refBase: getSegmentVNodeRefId(segmentId, 0),
     };
     const segmentContainer = new SSRSegmentContainer(
       {
@@ -596,6 +676,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     segmentContainer.vNodeDatas = [rootFrame.vNodeData];
     segmentContainer.componentStack = this.componentStack.slice();
     segmentContainer.vnodeSegment = segmentId;
+    segmentContainer.serializationCtx.$scope$ = segmentContainer;
+    rootContainer.serializationCtx.$scope$ ||= rootContainer;
     segmentContainer.styleIds = this.styleIds;
     segmentContainer.emittedQwikEventNames = this.emittedQwikEventNames;
     segmentContainer.qlInclude = QwikLoaderInclude.Done;
@@ -608,10 +690,13 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     if (!__EXPERIMENTAL__.pendingBoundary || !this.outOfOrderStreaming) {
       return;
     }
+    // Promise.all observes the rejection only after the shell flush.
+    segment.catch(() => {});
     this.outOfOrderPendingSegments.push(segment);
   }
 
   removeOutOfOrderSegment(segment: SSRSegmentContainer): void {
+    segment.releaseSubscriptionRecords();
     const segments = this.outOfOrderSegments;
     for (let i = 0; i < segments.length; i++) {
       if (segments[i] === segment) {
@@ -674,6 +759,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
    */
   openContainer() {
     if (this.tag == 'html') {
+      this.streamHandler.isFirstFlushHeld = true;
       this.write('<!DOCTYPE html>');
     }
 
@@ -687,12 +773,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     containerAttributes[QLocaleAttr] = this.$locale$;
     containerAttributes[QManifestHashAttr] = this.resolvedManifest.manifest.manifestHash;
     containerAttributes[QInstanceAttr] = this.$instanceHash$;
-    const statePrewarm = this.renderOptions.statePrewarm;
-    if (typeof statePrewarm === 'number') {
-      containerAttributes[QStatePrewarmAttr] = String(statePrewarm);
-    } else {
-      delete containerAttributes[QStatePrewarmAttr];
-    }
 
     this.$serverData$.containerAttributes = containerAttributes;
 
@@ -727,12 +807,6 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
 
     const isQwikStyle =
       isQwikStyleElement(elementName, varAttrs) || isQwikStyleElement(elementName, constAttrs);
-    // keep track of parser states/contexts where inline scripts are not safe to emit.
-    // Non-element tokenizer states are already safe because emission only happens before opening
-    // a new element, never while serializing a tag, attribute, comment, or CDATA section.
-    if (NO_SCRIPT_HERE_ELEMENTS.has(elementName)) {
-      this.$noScriptHere$++;
-    }
     if (
       // don't append scripts before qwik style elements
       // it will confuse the resuming, because styles are expected to be the first nodes in subtree
@@ -749,6 +823,13 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
         this.emitNewQwikEvents(false, true);
       }
     }
+    // keep track of parser states/contexts where inline scripts are not safe to emit.
+    // Non-element tokenizer states are already safe because emission only happens before opening
+    // a new element, never while serializing a tag, attribute, comment, or CDATA section.
+    // Counted after the flush, since this element's parent context is still script-safe.
+    if (NO_SCRIPT_HERE_ELEMENTS.has(elementName)) {
+      this.$noScriptHere$++;
+    }
 
     let innerHTML: string | undefined = undefined;
     this.lastNode = null;
@@ -760,6 +841,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     if (this.isHtml && elementName === 'body' && this.emitContainerDataFrame === null) {
       // For full document rendering emit before closing </body>.
       this.emitContainerDataFrame = this.currentElementFrame;
+      this.streamHandler.isFirstFlushHeld = false;
     }
     vNodeData_openElement(this.currentElementFrame!.vNodeData);
     this.write(LT);
@@ -823,8 +905,10 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
   }
 
   private onRenderDone() {
-    // cleanup tasks etc.
-    this.drainCleanupQueue();
+    // Pending segments still read root-owned state, so they drain the queue once settled.
+    if (!this.outOfOrderPendingSegments.length) {
+      this.drainCleanupQueue();
+    }
     // set render time
     this.timing.render = this.renderTimer();
   }
@@ -855,7 +939,17 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     // keep track of where to emit scripts
     if (NO_SCRIPT_HERE_ELEMENTS.has(elementName)) {
       this.$noScriptHere$--;
+      if (this.$noScriptHere$ === 0) {
+        this.drainScriptUnsafeEmits();
+      }
     }
+  }
+
+  private drainScriptUnsafeEmits(): void {
+    for (let i = 0; i < this.scriptUnsafeEmits.length; i++) {
+      this.scriptUnsafeEmits[i]();
+    }
+    this.scriptUnsafeEmits.length = 0;
   }
 
   /** Writes opening data to vNodeData for fragment boundaries */
@@ -1142,8 +1236,23 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     return maybeThen(this.streamHandler.flush(), async () => {
       this.$markRootContainerReady$();
       if (this.outOfOrderPendingSegments.length) {
-        await Promise.all(this.outOfOrderPendingSegments);
+        // A failed segment must not tear down state its siblings still read.
+        const settled = await Promise.allSettled(this.outOfOrderPendingSegments);
+        this.drainCleanupQueue();
+        const failed = settled.find((result) => result.status === 'rejected');
+        if (failed) {
+          throw failed.reason;
+        }
       }
+      this.writeScript(
+        {
+          type: 'text/javascript',
+          nonce: this.renderOptions.serverData?.nonce,
+          [QInstanceAttr]: this.$instanceHash$,
+          [QStateStreamAttr]: 'done',
+        },
+        'qO(0)'
+      );
     });
   }
 
@@ -1170,15 +1279,46 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     if (!segmentId && !this.serializationCtx.$roots$.length && !this.hasVNodeRefsForSerialization) {
       return;
     }
-    this.emitVNodeDataScript(segmentId, this.vNodeDatas.entries());
+    this.writeVNodeDataScript(segmentId, this.vNodeDatas.entries());
   }
 
-  protected emitVNodeDataScript(
+  protected writeVNodeDataScript(
     segmentId: string | undefined,
     entries: Iterable<[number, VNodeData]>,
     patch = false
-  ) {
+  ): void {
+    if (__EXPERIMENTAL__.binaryState) {
+      this.emitBinaryVNodeDataScript(segmentId, entries, patch);
+    } else {
+      this.emitVNodeDataScript(segmentId, entries, patch);
+    }
+    if (patch && !segmentId) {
+      this.emitInlineScript(
+        'document.qProcessVNodeDataPatch&&document.qProcessVNodeDataPatch(document.currentScript.previousElementSibling)'
+      );
+    }
+  }
+
+  private openVNodeDataScript(segmentId: string | undefined, patch: boolean): void {
     const attrs: Props = { type: 'qwik/vnode' };
+    if (isDev && this.$hmrTargets$ && !patch) {
+      attrs[QHmrAttr] = hmrQrl();
+      const targets: SSRWriteChunk[] = ['['];
+      for (const [file, rootIds] of this.$hmrTargets$) {
+        if (targets.length > 1) {
+          targets.push(',');
+        }
+        targets.push('[', JSON.stringify(file), ',[');
+        let separator = '';
+        for (const id of rootIds) {
+          targets.push(separator, id);
+          separator = ',';
+        }
+        targets.push(']]');
+      }
+      targets.push(']');
+      attrs[QHmrTargets] = targets;
+    }
     if (__EXPERIMENTAL__.pendingBoundary && this.outOfOrderStreaming && segmentId) {
       attrs[QPendingResolved] = segmentId;
     }
@@ -1186,6 +1326,135 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       attrs[QStatePatchAttr] = true;
     }
     this.openScript(attrs);
+  }
+
+  /**
+   * Writes the vnode data as a binary state stream of its own: one root, the array of tokens
+   * `BINARY_VNODE_CODES` describes. The tokens are written last first, so that the reader, which
+   * reads backwards, gets them in document order.
+   */
+  protected emitBinaryVNodeDataScript(
+    segmentId: string | undefined,
+    entries: Iterable<[number, VNodeData]>,
+    patch = false
+  ): void {
+    const tokens: (number | string)[] = [];
+    // A segment's root ids are its own; the text format maps them when the segment is written out.
+    const rootIdMap = this.vnodeSegment ? this.getSegmentRootIdMap() : null;
+    let lastElementIdx = 0;
+    let previousRootId = 0;
+    const previousRootIdByCode: number[] = [];
+    const pushAttrs = (attrs: Props) =>
+      this.forEachVNodeAttr(attrs, (key, value, isRootRef) => {
+        const codeIndex = BINARY_VNODE_CODE_INDEXES.get(key) ?? BINARY_VNODE_CODES.length;
+        tokens.push((codeIndex + BinaryVNodeOther.FirstCode) * 4 + BinaryVNodeKind.Other);
+        if (codeIndex === BINARY_VNODE_CODES.length) {
+          tokens.push(key);
+        }
+        if (typeof value === 'string') {
+          tokens.push(value);
+          return;
+        }
+        if (isRootRef && rootIdMap) {
+          value = rootIdMap[value] ?? value;
+        }
+        // Root ids come in interleaved runs; the closer base keeps the distances small.
+        const sameCodeBase = previousRootIdByCode[codeIndex] ?? 0;
+        const isSameCodeBase = Math.abs(value - sameCodeBase) < Math.abs(value - previousRootId);
+        const distance = value - (isSameCodeBase ? sameCodeBase : previousRootId);
+        const zigzag = distance >= 0 ? distance * 2 : -distance * 2 - 1;
+        tokens.push(zigzag * 2 + (isSameCodeBase ? 1 : 0));
+        previousRootId = previousRootIdByCode[codeIndex] = value;
+      });
+    // eslint-disable-next-line qwik-local/loop-style -- entries is an iterator
+    for (const [elementIdx, vNodeData] of entries) {
+      const flags = vNodeData[0];
+      const isReferenced = flags & VNodeDataFlag.REFERENCE ? 1 : 0;
+      // Paired with serialize.ts's INERT gate: drop the vnode path AND the state root together.
+      const hasRecord =
+        !(flags & VNodeDataFlag.INERT) &&
+        flags & (VNodeDataFlag.TEXT_DATA | VNodeDataFlag.VIRTUAL_NODE | VNodeDataFlag.ELEMENT_NODE);
+      if (!(flags & VNodeDataFlag.SERIALIZE) || !(hasRecord || isReferenced)) {
+        continue;
+      }
+      tokens.push(
+        ((elementIdx - lastElementIdx) * 2 + isReferenced) * 4 + BinaryVNodeKind.ElementStart
+      );
+      lastElementIdx = elementIdx;
+      if (hasRecord) {
+        this.pushBinaryVNodeTokens(vNodeData, tokens, pushAttrs);
+      }
+    }
+    this.openVNodeDataScript(segmentId, patch);
+    const writer = new BinaryStateWriter(
+      { $stringEnds$: new Map(), $length$: 0 },
+      (text) => this.write(text),
+      BINARY_VNODE_PREFIX
+    );
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const token = tokens[i];
+      if (typeof token === 'number') {
+        writer.$number$(token);
+      } else {
+        writer.$string$(token);
+      }
+    }
+    writer.$endArray$(0, tokens.length);
+    writer.$endArray$(0, 1);
+    writer.$finish$();
+    this.closeScript();
+  }
+
+  private pushBinaryVNodeTokens(
+    vNodeData: VNodeData,
+    tokens: (number | string)[],
+    pushAttrs: (attrs: Props) => void
+  ): void {
+    const attrsStack: (Props | null)[] = [];
+    let fragmentAttrs: Props | null = null;
+    let depth = 0;
+    const closeVirtual = () => {
+      if (fragmentAttrs) {
+        pushAttrs(fragmentAttrs);
+        fragmentAttrs = attrsStack.pop()!;
+      }
+      depth--;
+      tokens.push(BinaryVNodeOther.CloseVirtual * 4 + BinaryVNodeKind.Other);
+    };
+    for (let i = 1; i < vNodeData.length; i++) {
+      const value = vNodeData[i];
+      if (typeof value === 'object' && value !== null) {
+        attrsStack.push(fragmentAttrs);
+        fragmentAttrs = value;
+      } else if (value === OPEN_FRAGMENT) {
+        depth++;
+        tokens.push(BinaryVNodeOther.OpenVirtual * 4 + BinaryVNodeKind.Other);
+      } else if (value === CLOSE_FRAGMENT) {
+        closeVirtual();
+      } else if (value === WRITE_ELEMENT_ATTRS) {
+        // As in the text format, empty element attributes stay current until the next close.
+        if (fragmentAttrs && !isObjectEmpty(fragmentAttrs)) {
+          pushAttrs(fragmentAttrs);
+          fragmentAttrs = attrsStack.pop()!;
+        }
+      } else if (value < 0) {
+        tokens.push(-value * 4 + BinaryVNodeKind.ElementCount);
+      } else {
+        tokens.push(value * 4 + BinaryVNodeKind.TextLength);
+      }
+    }
+    // Fragments around `<body>` are never closed; close them here, as the text format does.
+    while (depth > 0) {
+      closeVirtual();
+    }
+  }
+
+  protected emitVNodeDataScript(
+    segmentId: string | undefined,
+    entries: Iterable<[number, VNodeData]>,
+    patch = false
+  ) {
+    this.openVNodeDataScript(segmentId, patch);
     const vNodeAttrsStack: Props[] = [];
     let lastSerializedIdx = 0;
 
@@ -1257,17 +1526,13 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       }
     }
     this.closeScript();
-    if (patch && !segmentId) {
-      this.emitInlineScript(
-        'document.qProcessVNodeDataPatch&&document.qProcessVNodeDataPatch(document.currentScript.previousElementSibling)'
-      );
-    }
   }
 
-  $retainForResume$(node: ISsrNode | null | undefined): void {
+  $retainForResume$(node: ISsrNode | null | undefined): number | undefined {
     if (node) {
-      this.addRoot(node);
+      const id = this.addRoot(node);
       this.markVNodeRefForSerialization(node);
+      return id;
     }
   }
 
@@ -1302,97 +1567,115 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     return { owner: String(segmentIndex + 1), localIndex };
   }
 
-  private writeFragmentAttrs(fragmentAttrs: Props): void {
+  protected getSubscriptionSegmentId(effect: EffectSubscription): number | undefined {
+    const consumer = effect.consumer;
+    const signal = isSignal(consumer)
+      ? (consumer as SignalImpl & { $hostElement$?: HostElement })
+      : null;
+    const host = isTask(consumer) ? consumer.$el$ : signal ? signal.$hostElement$ : consumer;
+    if (host instanceof SsrNode) {
+      const owner = this.getVNodeDataOwnerFromNodeId(host.id).owner;
+      if (owner !== undefined) {
+        return Number(owner);
+      }
+      // Deferred content can reuse a host reserved in the shell.
+      if (consumer instanceof SsrNode && this.vnodeSegment) {
+        return Number(this.vnodeSegment);
+      }
+    }
+    const owner = signal?.$container$;
+    return owner instanceof SSRContainer && owner.vnodeSegment
+      ? Number(owner.vnodeSegment)
+      : undefined;
+  }
+
+  /**
+   * Calls `emit` for every attribute the client needs, with its resolved value. An empty value is a
+   * `q:props` the client cannot diff; a render function without a root is sent as its hash.
+   */
+  private forEachVNodeAttr(
+    fragmentAttrs: Props,
+    emit: (key: string, value: string | number, isRootRef: boolean) => void
+  ): void {
     for (const key in fragmentAttrs) {
       const rawValue = fragmentAttrs[key];
-      let value = rawValue as string;
-      let rootId: number | string | undefined;
-      let encodeValue: ((value: string) => string) | null = null;
       if (key === ELEMENT_ID && typeof rawValue === 'number') {
-        let globalId = rawValue;
-        if (rawValue < 0) {
-          // we are inside a segment and need to resolve the local root id to a global id
-          const pair = -rawValue - 1;
-          const diagonal = getSegmentRefDiagonal(pair);
-          const localRootId = pair - (diagonal * (diagonal + 1)) / 2;
-          const segmentId = diagonal - localRootId + 1;
-          globalId = this.getSegmentRootIdMap(segmentId)[localRootId];
-          if (globalId === undefined) {
-            throw qError(QError.serializeErrorMissingRootId, [
-              `segment ${segmentId} root ${localRootId}`,
-            ]);
+        emit(key, this.getGlobalElementId(rawValue), false);
+      } else if (typeof rawValue === 'string') {
+        emit(key, rawValue, false);
+      } else {
+        const rootId = this.addRoot(rawValue);
+        if (rootId !== undefined) {
+          emit(key, rootId, true);
+        } else if (key === OnRenderProp) {
+          emit(
+            key,
+            VNodeDataChar.RENDER_HASH_PREFIX_CHAR + (rawValue as QRLInternal).$hash$,
+            false
+          );
+        } else if (key === ELEMENT_PROPS) {
+          const varProps = _getVarProps(rawValue as Props);
+          if (varProps && !isObjectEmpty(varProps)) {
+            emit(key, '', false);
           }
         }
-        value = String(globalId);
-      } else if (typeof rawValue !== 'string') {
-        rootId = this.addRoot(rawValue);
-        if (rootId === undefined) {
-          if (key === OnRenderProp) {
-            this.write(VNodeDataChar.RENDER_FN_CHAR);
-            this.write(VNodeDataChar.RENDER_HASH_PREFIX_CHAR);
-            this.write(encodeVNodeDataString(encodeVNodeDataKey((rawValue as QRLInternal).$hash$)));
-          }
-          continue;
-        }
-        value = String(rootId);
       }
-      switch (key) {
-        case QScopedStyle:
-          this.write(VNodeDataChar.SCOPED_STYLE_CHAR);
-          break;
-        case OnRenderProp:
-          this.write(VNodeDataChar.RENDER_FN_CHAR);
-          break;
-        case ELEMENT_ID:
-          this.write(VNodeDataChar.ID_CHAR);
-          break;
-        case ELEMENT_PROPS:
-          this.write(VNodeDataChar.PROPS_CHAR);
-          break;
-        case ELEMENT_KEY:
+    }
+  }
+
+  /** Inside a segment, element ids are local root ids that map to the container's root ids. */
+  private getGlobalElementId(elementId: number): number {
+    if (elementId >= 0) {
+      return elementId;
+    }
+    const pair = -elementId - 1;
+    const diagonal = getSegmentRefDiagonal(pair);
+    const localRootId = pair - (diagonal * (diagonal + 1)) / 2;
+    const segmentId = diagonal - localRootId + 1;
+    const globalId = this.getSegmentRootIdMap(segmentId)[localRootId];
+    if (globalId === undefined) {
+      throw qError(QError.serializeErrorMissingRootId, [
+        `segment ${segmentId} root ${localRootId}`,
+      ]);
+    }
+    return globalId;
+  }
+
+  private writeFragmentAttrs(fragmentAttrs: Props): void {
+    this.forEachVNodeAttr(fragmentAttrs, (key, value, isRootRef) => {
+      const code = VNODE_ATTR_CODES.get(key);
+      let encodeValue: ((value: string) => string) | null = null;
+      if (code === undefined) {
+        encodeValue = encodeURI;
+        this.write(VNodeDataChar.SEPARATOR_CHAR);
+        this.write(encodeVNodeDataString(encodeVNodeDataKey(key)));
+        this.write(VNodeDataChar.SEPARATOR_CHAR);
+      } else {
+        this.write(code);
+        if (code === VNodeDataChar.KEY_CHAR || code === VNodeDataChar.SLOT_CHAR) {
           encodeValue = encodeVNodeDataKey;
-          this.write(VNodeDataChar.KEY_CHAR);
-          break;
-        case ELEMENT_SEQ:
-          this.write(VNodeDataChar.SEQ_CHAR);
-          break;
-        case ELEMENT_SEQ_IDX:
-          this.write(VNodeDataChar.SEQ_IDX_CHAR);
-          break;
-        case QBackRefs:
-          this.write(VNodeDataChar.BACK_REFS_CHAR);
-          break;
-        case QSlotParent:
-          this.write(VNodeDataChar.SLOT_PARENT_CHAR);
-          break;
-        // Skipping `\` character for now because it is used for escaping.
-        case QCtxAttr:
-          this.write(VNodeDataChar.CONTEXT_CHAR);
-          break;
-        case QSlot:
-          encodeValue = encodeVNodeDataKey;
-          this.write(VNodeDataChar.SLOT_CHAR);
-          break;
-        default: {
-          encodeValue = encodeURI;
-          this.write(VNodeDataChar.SEPARATOR_CHAR);
-          this.write(encodeVNodeDataString(encodeVNodeDataKey(key)));
-          this.write(VNodeDataChar.SEPARATOR_CHAR);
         }
       }
-      const encodedValue = encodeVNodeDataString(encodeValue ? encodeValue(value) : value);
-      const isEncoded = encodeValue ? encodedValue !== value : false;
-      if (isEncoded) {
+      if (isRootRef) {
+        this.writeRootRef(value as number);
+        return;
+      }
+      const text = String(value);
+      if (code === VNodeDataChar.RENDER_FN_CHAR) {
+        // `_` followed by the encoded hash
+        this.write(text[0] + encodeVNodeDataString(encodeVNodeDataKey(text.slice(1))));
+        return;
+      }
+      const encodedValue = encodeVNodeDataString(encodeValue ? encodeValue(text) : text);
+      if (encodeValue && encodedValue !== text) {
         // add separator only before and after the encoded value
         this.write(VNodeDataChar.SEPARATOR_CHAR);
         this.write(encodedValue);
         this.write(VNodeDataChar.SEPARATOR_CHAR);
-      } else if (typeof rootId === 'number') {
-        this.writeRootRef(rootId);
       } else {
-        this.write(value);
+        this.write(text);
       }
-    }
+    });
   }
 
   private emitStateData(): ValueOrPromise<void> {
@@ -1402,9 +1685,17 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     }
 
     const attrs = this.stateScriptAttrs();
+    if (__EXPERIMENTAL__.pendingBoundary && this.outOfOrderStreaming && this.outOfOrderUsed) {
+      attrs[QStateStreamAttr] = true;
+    }
 
     this.openScript(attrs);
     this.serializationCtx.$setWriter$(this.writer);
+    if (__EXPERIMENTAL__.binaryState) {
+      return maybeThen(serializeBinaryState(this.serializationCtx), () => {
+        this.closeScript();
+      });
+    }
     return maybeThen(this.serializationCtx.$serialize$(), () => {
       this.closeScript();
     });
@@ -1415,7 +1706,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
     const attrs: Props = { type: 'qwik/state', [QInstanceAttr]: this.$instanceHash$ };
     const eagerResume = this.serializationCtx.$eagerResume$;
     if (eagerResume.size > 0) {
-      attrs['q-d:qidle'] = createQRL(null, '_res', _res, null, [...eagerResume]);
+      attrs['q-d:qidle'] = _resumeRootsQrl([...eagerResume]);
     }
     return attrs;
   }
@@ -1878,7 +2169,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
       if (serializedValue != null && serializedValue !== false) {
         this.write(SPACE);
         this.write(key);
-        if (serializedValue !== true) {
+        // write `true` (serialized to '') as a bare attribute
+        if (!(value === true && serializedValue === '')) {
           this.write(ATTR_EQUALS_QUOTE);
           if (Array.isArray(serializedValue)) {
             this.writeEscapedChunks(serializedValue as SSRWriteChunk[]);
@@ -1924,6 +2216,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer {
 interface SegmentRootCommit {
   newRootStart: number;
   newRootLocalIds: number[];
+  reusedRootIds?: Set<number>;
 }
 
 export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentContainer {
@@ -1937,6 +2230,18 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     public override $rootContainer$: SSRContainer
   ) {
     super(opts);
+  }
+
+  releaseSubscriptionRecords(): void {
+    this.subscriptionPatchRecords.length = 0;
+  }
+
+  override $includesSegment$(ownerId: number | undefined): boolean {
+    return ownerId === undefined || ownerId === Number(this.vnodeSegment);
+  }
+
+  $getSharedRef$(obj: unknown): SeenRef | undefined {
+    return this.$rootContainer$.serializationCtx.getSeenRef(obj);
   }
 
   override nextOutOfOrderId(markUsed = true): number {
@@ -1962,21 +2267,28 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     return super.addRoot(obj);
   }
 
-  $recordExternalRootEffect$(
+  override $recordEffect$(
     producer: unknown,
     effect: EffectSubscription,
-    prop: string | symbol | null,
-    sourceEffects?: Map<string | symbol, Set<EffectSubscription>>
+    prop: string | symbol | null = null,
+    channel?: SubscriptionPatchChannel
   ): void {
+    super.$recordEffect$(producer, effect, prop, channel);
+    if (!__EXPERIMENTAL__.pendingBoundary) {
+      return;
+    }
+    const ownerId = this.getSubscriptionSegmentId(effect);
+    if (ownerId !== undefined) {
+      effect.$ssrSegmentId$ = ownerId;
+    }
     recordExternalRootEffect(
-      this.$rootContainer$.serializationCtx,
       this.serializationCtx,
       this.$rootContainer$.$storeProxyMap$,
       this.subscriptionPatchRecords,
       producer,
       effect,
       prop,
-      sourceEffects
+      channel
     );
   }
 
@@ -1987,6 +2299,7 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     const rootContainer = this.$rootContainer$;
     const rootReadyAtSegment = rootContainer.$isReadyForOOOS$();
     const segmentSerializationCtx = this.serializationCtx;
+    const streamedRootCount = rootContainer.serializationCtx.$roots$.length;
 
     try {
       const commit = this.$commitRoots$(rootContainer, segmentSerializationCtx);
@@ -1994,7 +2307,9 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
       const subscriptionPatchRootId = this.$addSubscriptionsToRoots$(
         rootContainer,
         rootReadyAtSegment,
-        segmentSerializationCtx
+        segmentSerializationCtx,
+        streamedRootCount,
+        commit.reusedRootIds
       );
       if (
         rootReadyAtSegment &&
@@ -2104,7 +2419,7 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
         continue;
       }
       const sortedEntries = Array.from(entries).sort((a, b) => a[0] - b[0]);
-      this.emitVNodeDataScript(owner, sortedEntries, true);
+      this.writeVNodeDataScript(owner, sortedEntries, true);
     }
   }
 
@@ -2122,13 +2437,17 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
   private $addSubscriptionsToRoots$(
     rootContainer: SSRContainer,
     rootReadyAtSegment: boolean,
-    segmentSerializationCtx: SerializationContext
+    segmentSerializationCtx: SerializationContext,
+    streamedRootCount: number,
+    reusedRootIds?: Set<number>
   ) {
     let subscriptionPatchRootId: number | undefined = undefined;
     const subscriptionPatches = rootReadyAtSegment
-      ? this.collectSubscriptionPatches(
-          rootContainer,
-          rootContainer.rootContainerSerializedRootCount
+      ? collectSubscriptionPatches(
+          rootContainer.serializationCtx,
+          this.subscriptionPatchRecords,
+          streamedRootCount,
+          reusedRootIds
         )
       : undefined;
     if (subscriptionPatches) {
@@ -2150,7 +2469,6 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
       newRootStart,
       newRootLocalIds,
     };
-    this.promoteSharedSegmentRoots(rootContainer, segmentSerializationCtx, commit);
     const segmentRoots = segmentSerializationCtx.$roots$;
     const segmentRootObjs = segmentSerializationCtx.$rootObjs$;
     for (let i = 0; i < segmentRoots.length; i++) {
@@ -2158,39 +2476,6 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
       this.commitSegmentRoot(rootContainer, i, segmentRoots[i], rootObj, commit);
     }
     return commit;
-  }
-
-  private promoteSharedSegmentRoots(
-    rootContainer: SSRContainer,
-    segmentSerializationCtx: SerializationContext,
-    commit: SegmentRootCommit
-  ): void {
-    const segmentRoots = segmentSerializationCtx.$roots$;
-    const segmentRootObjs = segmentSerializationCtx.$rootObjs$;
-    for (let i = 0; i < segmentRootObjs.length; i++) {
-      const rootObj = segmentRootObjs[i];
-      if (this.isRootOrUsedByOtherLiveSegment(rootContainer, rootObj)) {
-        this.commitSegmentRoot(rootContainer, i, segmentRoots[i], rootObj, commit);
-      }
-    }
-  }
-
-  private isRootOrUsedByOtherLiveSegment(rootContainer: SSRContainer, obj: unknown): boolean {
-    if (rootContainer.serializationCtx.$hasRootId$(obj) !== undefined) {
-      return true;
-    }
-    const segments = rootContainer.outOfOrderSegments;
-    for (let i = 0; i < segments.length; i++) {
-      const segment = segments[i];
-      if (segment === this) {
-        continue;
-      }
-      // Preserve strict-equality behavior for NaN roots.
-      if (obj === obj && segment.serializationCtx.$hasRootId$(obj) !== undefined) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private commitSegmentRoot(
@@ -2204,47 +2489,59 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     if (rootIdMap[localId] !== undefined) {
       return;
     }
-    let rootId = rootContainer.serializationCtx.$hasRootId$(rootObj);
-    if (rootId === undefined) {
-      rootId = rootContainer.serializationCtx.$commitRoot$(root, rootObj);
-      commit.newRootLocalIds.push(localId);
-      this.seedCommittedRootForLiveSegments(rootContainer, rootObj);
-    }
     const rootCtx = rootContainer.serializationCtx;
+    let rootId = rootCtx.$hasRootId$(rootObj);
+    if (rootId === undefined) {
+      const seen = rootCtx.getSeenRef(rootObj);
+      const isReference =
+        (typeof rootObj === 'object' && rootObj !== null) || typeof rootObj === 'function';
+      if (
+        rootContainer.$isReadyForOOOS$() &&
+        seen?.$parent$ &&
+        isReference &&
+        !(rootObj instanceof SsrNode)
+      ) {
+        // Preserve objects already sent inside shell roots.
+        const path: SeenRef[] = [];
+        let parent = seen;
+        while (parent.$parent$) {
+          path.push(parent);
+          parent = parent.$parent$;
+        }
+        let localRef = this.serializationCtx.$addRoot$(rootCtx.$rootObjs$[parent.$index$], true);
+        for (let i = path.length - 1; i >= 0; i--) {
+          localRef = { $index$: path[i].$index$, $parent$: localRef };
+        }
+        // The binary state refers to the object by where the shell wrote it.
+        localRef.$end$ = seen.$end$;
+        this.serializationCtx.$promoteToRoot$(localRef, rootObj, localId);
+        rootCtx.$promoteToRoot$(seen, rootObj);
+        rootId = rootCtx.$hasRootId$(rootObj)!;
+        (commit.reusedRootIds ||= new Set()).add(rootId);
+      } else {
+        rootId = rootCtx.$commitRoot$(root, rootObj);
+      }
+      commit.newRootLocalIds.push(localId);
+    }
     rootIdMap[localId] =
       rootContainer.$isReadyForOOOS$() && rootId >= rootCtx.$rootStateRootCount$
         ? rootId + (rootCtx.$hasRootStateForwardRefs$ ? 1 : 0)
         : rootId;
   }
 
-  private seedCommittedRootForLiveSegments(rootContainer: SSRContainer, rootObj: unknown): void {
-    const segments = rootContainer.outOfOrderSegments;
-    for (let i = 0; i < segments.length; i++) {
-      const segment = segments[i];
-      if (segment !== this && segment.$outOfOrderState$ === OutOfOrderSegmentState.Rendering) {
-        segment.serializationCtx.$addRoot$(rootObj);
-      }
-    }
-  }
-
   private $mergeSegmentEventData$(
     rootContainer: SSRContainer,
     segmentSerializationCtx: SerializationContext
   ): void {
+    if (isDev && this.$hmrTargets$) {
+      rootContainer.serializationCtx.$eventNames$.add(QHmrEvent);
+    }
     for (const eventName of segmentSerializationCtx.$eventNames$) {
       rootContainer.serializationCtx.$eventNames$.add(eventName);
     }
     for (const qrl of segmentSerializationCtx.$eventQrls$) {
       rootContainer.serializationCtx.$eventQrls$.add(qrl);
     }
-  }
-
-  private collectSubscriptionPatches(rootContainer: SSRContainer, rootLimit: number) {
-    return collectSubscriptionPatches(
-      rootContainer.serializationCtx,
-      this.subscriptionPatchRecords,
-      rootLimit
-    );
   }
 
   private emitStatePatchData(
@@ -2258,6 +2555,22 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     this.serializationCtx.$setWriter$(this.writer);
     this.serializationCtx.$markSsrNodeForSerialization$ =
       this.markVNodeDataForSerialization.bind(this);
+    if (__EXPERIMENTAL__.binaryState) {
+      const rootIdMap = this.getSegmentRootIdMap();
+      return maybeThen(
+        serializeBinaryStatePatch(
+          this.serializationCtx,
+          getBinaryStream(this.$getRootContainer$().serializationCtx),
+          rootStart,
+          rootIds,
+          subscriptionPatchRootId,
+          (localId) => rootIdMap[localId] ?? localId
+        ),
+        () => {
+          this.closeScript();
+        }
+      );
+    }
     return maybeThen(
       this.serializationCtx.$serializePatch$(rootStart, rootIds, subscriptionPatchRootId, 0),
       () => {

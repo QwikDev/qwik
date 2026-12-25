@@ -20,6 +20,7 @@ import {
   Catch,
   $,
   getDomContainer,
+  getPlatform,
   type JSXOutput,
   render,
   setPlatform,
@@ -33,17 +34,30 @@ import {
   useStore,
   Fragment as Signal,
   type Signal as SignalType,
+  type AsyncSignal,
 } from '@qwik.dev/core';
 import { _DomContainer } from '@qwik.dev/core/internal';
-import { ErrorProvider, emulateExecutionOfBackpatch } from '../../testing/rendering.unit-util';
+import {
+  ErrorProvider,
+  emulateExecutionOfBackpatch,
+  getVNodeAttrValues,
+  parseStateScript,
+} from '../../testing/rendering.unit-util';
+import { VNodeDataChar } from '../shared/vnode-data-types';
 import { useCatchStore } from '../use/use-catch-store';
 import { isServerPlatform } from '../shared/platform/platform';
 import { delay } from '../shared/utils/promises';
 import { getScopedStyles } from '../shared/utils/scoped-stylesheet';
 import { TypeIds } from '../shared/serdes/constants';
-import { processOutOfOrderSegmentVNodeData } from '../client/process-vnode-data';
+import {
+  processOutOfOrderSegmentVNodeData,
+  processVNodeData,
+  whenVNodeDataReady,
+} from '../client/process-vnode-data';
+import { whenContainerDataReady } from '../client/dom-container';
 import * as logUtils from '../shared/utils/log';
 import type { StreamWriter, StreamingOptions } from '../../server/types';
+import { SSRSegmentContainer } from '../../server/ssr-container';
 import { cleanupAttrs } from '../../testing/element-fixture';
 
 const debug = false; //true;
@@ -61,6 +75,7 @@ type SsrRenderPendingStreamOptions = {
   debug?: boolean;
   raw?: boolean;
   resume?: boolean;
+  onBeforeResume?: (document: Document) => void;
 };
 
 const ssrRenderPendingStream = (
@@ -79,6 +94,7 @@ const ssrRenderPendingStream = (
     stream,
     streaming,
     resume: opts.resume,
+    onBeforeResume: opts.onBeforeResume,
   });
 };
 
@@ -107,7 +123,9 @@ describe.each([
     expect(vNode).toMatchVDOM(
       <Component ssr-required>
         <div {...fallbackAttrs}>
-          <span>Loading...</span>
+          <Projection ssr-required>
+            <span>Loading...</span>
+          </Projection>
         </div>
         <div {...contentAttrs()}>
           <Projection ssr-required>
@@ -131,7 +149,9 @@ describe.each([
     expect(vNode).toMatchVDOM(
       <Component ssr-required>
         <div {...fallbackAttrs}>
-          <span>Loading...</span>
+          <Projection ssr-required>
+            <span>Loading...</span>
+          </Projection>
         </div>
         <div {...contentAttrs()}>
           <Projection ssr-required>
@@ -162,7 +182,9 @@ describe.each([
     expect(vNode).toMatchVDOM(
       <Component ssr-required>
         <div {...fallbackAttrs}>
-          <span>Loading...</span>
+          <Projection ssr-required>
+            <span>Loading...</span>
+          </Projection>
         </div>
         <div {...contentAttrs()}>
           <Projection ssr-required>
@@ -238,7 +260,9 @@ describe.each([
       <div>
         <Component ssr-required>
           <div {...fallbackAttrs}>
-            <span>Loading 1...</span>
+            <Projection ssr-required>
+              <span>Loading 1...</span>
+            </Projection>
           </div>
           <div {...contentAttrs('1')}>
             <Projection ssr-required>
@@ -249,7 +273,9 @@ describe.each([
 
         <Component ssr-required>
           <div {...fallbackAttrs}>
-            <span>Loading 2...</span>
+            <Projection ssr-required>
+              <span>Loading 2...</span>
+            </Projection>
           </div>
           <div {...contentAttrs('2')}>
             <Projection ssr-required>
@@ -272,7 +298,9 @@ describe.each([
       <div>
         <Component ssr-required>
           <div {...fallbackAttrs}>
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div {...contentAttrs()}>
             <Projection ssr-required></Projection>
@@ -296,7 +324,9 @@ describe.each([
       <div>
         <Component ssr-required>
           <div {...fallbackAttrs}>
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div {...contentAttrs()}>
             <Projection ssr-required>
@@ -371,7 +401,9 @@ describe.each([
       <div>
         <Component ssr-required>
           <div {...fallbackAttrs}>
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div {...contentAttrs()}>
             <Projection ssr-required>
@@ -490,7 +522,9 @@ describe('domRender: Pending client-side pause delay', () => {
       <div>
         <Component>
           <div style="display:none">
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div style="display:contents">
             <Projection>
@@ -613,7 +647,9 @@ describe('domRender: Pending client-side pause delay', () => {
       <div>
         <Component ssr-required>
           <div style="display:none">
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div style="display:contents">
             <Projection ssr-required>
@@ -650,7 +686,9 @@ describe('domRender: Pending client-side pause delay', () => {
       <div>
         <Component ssr-required>
           <div style="display:none">
-            <span>Loading...</span>
+            <Projection ssr-required>
+              <span>Loading...</span>
+            </Projection>
           </div>
           <div style="display:contents">
             <Projection ssr-required>
@@ -895,6 +933,104 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     expect(contentHost.style.display).toBe('contents');
   });
 
+  it('should not write resolved content inside an svg the shell is still rendering', async () => {
+    let resolveSlow!: (value: JSXOutput) => void;
+    const slow = new Promise<JSXOutput>((resolve) => {
+      resolveSlow = resolve;
+    });
+    let resolveIcon!: (value: JSXOutput) => void;
+    const icon = new Promise<JSXOutput>((resolve) => {
+      resolveIcon = resolve;
+    });
+    const Slow = component$(() => <>{slow}</>);
+    const Icon = component$(() => <>{icon}</>);
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(
+      <main>
+        <Pending fallback$={() => <button>Waiting</button>}>
+          <Slow />
+        </Pending>
+        <svg>
+          <path d="M2 2h20" />
+          <Icon />
+        </svg>
+      </main>,
+      chunks
+    );
+
+    await delay(10);
+    resolveSlow(<p id="ooos-svg-content">Done</p>);
+    await delay(10);
+    resolveIcon(<circle r="10" />);
+    const { document } = await renderPromise;
+
+    const html = chunks.join('');
+    expect(html.lastIndexOf('<template q:r="1">')).toBeGreaterThan(html.indexOf('</svg>'));
+    const contentHost = document.querySelector('#ooos-svg-content')!.parentElement as HTMLElement;
+    expect(contentHost.style.display).toBe('contents');
+  });
+
+  it('should not write resolved content inside an svg the shell enters while it finalizes', async () => {
+    let resolveSlow!: (value: JSXOutput) => void;
+    const slow = new Promise<JSXOutput>((resolve) => {
+      resolveSlow = resolve;
+    });
+    let resolveGate!: (value: JSXOutput) => void;
+    const gate = new Promise<JSXOutput>((resolve) => {
+      resolveGate = resolve;
+    });
+    let resolveIcon!: (value: JSXOutput) => void;
+    const icon = new Promise<JSXOutput>((resolve) => {
+      resolveIcon = resolve;
+    });
+    const Slow = component$(() => <>{slow}</>);
+    const Gate = component$(() => <>{gate}</>);
+    const Icon = component$(() => <>{icon}</>);
+    const chunks: string[] = [];
+    const finalize = SSRSegmentContainer.prototype.$finalizeOutOfOrderSegment$;
+    // Let the shell enter the svg while the segment is still finalizing.
+    const finalizeSpy = vi
+      .spyOn(SSRSegmentContainer.prototype, '$finalizeOutOfOrderSegment$')
+      .mockImplementation(async function (this: SSRSegmentContainer, ...args) {
+        const result = await finalize.apply(this, args);
+        resolveGate(
+          <svg>
+            <Icon />
+          </svg>
+        );
+        await delay(10);
+        return result;
+      });
+
+    try {
+      const renderPromise = ssrRenderPendingStream(
+        <main>
+          <Pending fallback$={() => <button>Waiting</button>}>
+            <Slow />
+          </Pending>
+          <Gate />
+        </main>,
+        chunks
+      );
+
+      await delay(10);
+      resolveSlow(<p id="ooos-svg-race-content">Done</p>);
+      await delay(30);
+      resolveIcon(<circle r="10" />);
+      const { document } = await renderPromise;
+
+      expect(finalizeSpy).toHaveBeenCalled();
+      const html = chunks.join('');
+      expect(html.lastIndexOf('<template q:r="1">')).toBeGreaterThan(html.indexOf('</svg>'));
+      const contentHost = document.querySelector('#ooos-svg-race-content')!
+        .parentElement as HTMLElement;
+      expect(contentHost.style.display).toBe('contents');
+    } finally {
+      finalizeSpy.mockRestore();
+    }
+  });
+
   it('should reveal delayed fallback with a backpatch when content is still pending', async () => {
     let resolveSlow!: (value: JSXOutput) => void;
     const slow = new Promise<JSXOutput>((resolve) => {
@@ -1005,6 +1141,86 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       .parentElement as HTMLElement;
     expect(contentHost.style.display).toBe('contents');
   });
+
+  it.each([false, true])('should preserve zero content with outOfOrder=%s', async (outOfOrder) => {
+    const { document } = await ssrRenderToDom(
+      <main>
+        <Pending>{0}</Pending>
+      </main>,
+      { debug, streaming: { outOfOrder } }
+    );
+    const contentHost = document.querySelector('main > div:last-of-type')!;
+    expect(contentHost.firstChild?.nodeValue).toBe('0');
+  });
+
+  it.each([
+    { outOfOrder: false, deferred: false },
+    { outOfOrder: true, deferred: false },
+    { outOfOrder: true, deferred: true },
+  ])(
+    'keeps resolved content after its owner updates ($outOfOrder, $deferred)',
+    async ({ outOfOrder, deferred }) => {
+      let resolveContent!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        resolveContent = resolve;
+      });
+      const Child = component$<{ value: SignalType<string> }>((props) => {
+        const count = useSignal(0);
+        const content = (
+          <button id="preserved-content" onClick$={() => count.value++}>
+            {props.value.value}:{count.value}
+          </button>
+        );
+        return deferred && isServerPlatform() ? <>{ready.then(() => content)}</> : content;
+      });
+      const App = component$(() => {
+        const on = useSignal(false);
+        const value = useSignal('hello');
+        return (
+          <main>
+            <button id="toggle-owner" onClick$={() => (on.value = !on.value)}>
+              toggle
+            </button>
+            <button id="update-value" onClick$={() => (value.value = 'updated')}>
+              update
+            </button>
+            {on.value && <b id="owner-updated">on</b>}
+            <Pending fallback$={() => <span id="preserved-fallback">loading</span>}>
+              <Child value={value} />
+            </Pending>
+            <footer>owner shell</footer>
+          </main>
+        );
+      });
+      const chunks: string[] = [];
+      const rendered = ssrRenderPendingStream(<App />, chunks, { outOfOrder });
+      if (deferred) {
+        await vi.waitFor(() => expect(chunks.join('')).toContain('owner shell'));
+      }
+      resolveContent();
+      const { document } = await rendered;
+      if (deferred) {
+        expect(chunks.join('')).toContain('q:patch');
+      }
+      const content = document.querySelector('#preserved-content');
+      const fallbackHost = document.querySelector('#preserved-fallback')!.parentElement!;
+      const contentHost = content!.parentElement!;
+      expect(fallbackHost.style.display).toBe('none');
+      expect(contentHost.style.display).toBe('contents');
+
+      await trigger(document.body, '#preserved-content', 'click');
+      await trigger(document.body, '#toggle-owner', 'click');
+      expect(document.querySelector('#owner-updated')?.textContent).toBe('on');
+      expect(document.querySelectorAll('#preserved-content')).toHaveLength(1);
+      expect(document.querySelector('#preserved-content')).toBe(content);
+      expect(content?.textContent).toBe('hello:1');
+      expect(fallbackHost.style.display).toBe('none');
+      expect(contentHost.style.display).toBe('contents');
+
+      await trigger(document.body, '#update-value', 'click');
+      expect(content?.textContent).toBe('updated:1');
+    }
+  );
 
   it('should show a numeric zero fallback immediately during initial loading', async () => {
     let resolveSlow!: (value: JSXOutput) => void;
@@ -1324,7 +1540,9 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
             <button id="ooos-unit-slow-forward-ref-button">Read slow forward ref</button>
             <Component ssr-required>
               <div style="display: none;">
-                <p>Waiting forward refs</p>
+                <Projection ssr-required>
+                  <p>Waiting forward refs</p>
+                </Projection>
               </div>
               {/* @ts-ignore-next-line */}
               <div q:rp="1" style="display: contents;">
@@ -1357,8 +1575,8 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       );
       expect(rootStateScript).not.toBeNull();
       expect(segmentStateScript).not.toBeNull();
-      expect(JSON.parse(rootStateScript!.textContent!) as unknown[]).toContain(TypeIds.ForwardRefs);
-      const segmentPatch = JSON.parse(segmentStateScript!.textContent!) as unknown[];
+      expect(parseStateScript(rootStateScript!) as unknown[]).toContain(TypeIds.ForwardRefs);
+      const segmentPatch = parseStateScript(segmentStateScript!) as unknown[];
       const segmentRoots = segmentPatch[1] as unknown[];
       const segmentForwardRefs = segmentPatch[2] as unknown[];
       const hasForwardRef = (value: unknown): boolean =>
@@ -1483,6 +1701,9 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     expect(html).not.toContain('type="qwik/vnode" q:r="1" q:o=');
     expect(html).not.toContain('q:segment');
     expect(html).not.toContain('q:pending');
+    const document = createDocument({ html });
+    const segment = document.querySelector('script[type="qwik/vnode"][q\\:r="1"]')!;
+    expect(segment.textContent).not.toMatch(/\?[^{}]*~/);
   });
 
   it('should replay projected Slot children when resolved content is rendered later', async () => {
@@ -1795,7 +2016,7 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
 
       expect(chunks.join('')).toContain('type="qwik/vnode" q:patch');
       const segmentStateScript = document.querySelector('script[type="qwik/state"][q\\:patch]');
-      const [rootStart, segmentRoots] = JSON.parse(segmentStateScript!.textContent!) as [
+      const [rootStart, segmentRoots] = parseStateScript(segmentStateScript!) as [
         number,
         unknown[],
       ];
@@ -1894,7 +2115,7 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     }
   });
 
-  it('should keep shell vnode ids when a resolved segment patches shell vnode data', async () => {
+  it('should keep shell vnode ids when a resolved segment references shell state', async () => {
     let resolveSlow!: (value: JSXOutput) => void;
     const slow = new Promise<JSXOutput>((resolve) => {
       resolveSlow = resolve;
@@ -1916,12 +2137,12 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     });
     const SegmentReader = component$((props: { other: SignalType<string> }) => {
       const other = props.other.value;
-      return <span>{other}</span>;
+      return <span id="ooos-shell-other">{other}</span>;
     });
     const Slide = component$((props: { other: SignalType<string> }) => (
       <>
         {slow}
-        <b>{props.other.value}</b>
+        <b id="ooos-segment-other">{props.other.value}</b>
       </>
     ));
     const App = component$(() => {
@@ -1931,6 +2152,9 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
         <main>
           <ShellReader state={state} />
           <SegmentReader other={other} />
+          <button id="ooos-update-other" onClick$={() => (other.value = 'updated')}>
+            Update
+          </button>
           <Pending fallback$={() => <p>Waiting shell vnode ids</p>}>
             <Slide other={other} />
           </Pending>
@@ -1946,14 +2170,19 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     const { document, container } = await renderPromise;
 
     const getVNodeIds = (selector: string) =>
-      Array.from(document.querySelector(selector)!.textContent!.matchAll(/=(\d+)/g), (m) => m[1]);
+      Array.from(document.querySelectorAll(selector)).flatMap((script) =>
+        getVNodeAttrValues(script.textContent!, VNodeDataChar.ID_CHAR)
+      );
     const shellIds = getVNodeIds('script[type="qwik/vnode"]:not([q\\:patch]):not([q\\:r])');
     const patchIds = getVNodeIds('script[type="qwik/vnode"][q\\:patch]');
-    expect(patchIds.length).toBeGreaterThan(0);
     expect(shellIds).toEqual(expect.arrayContaining(patchIds));
     try {
       await trigger(container.element, '#ooos-shell-capture', 'click');
       expect((globalThis as any).__ooosShellCapture).toEqual(['/', undefined]);
+      await trigger(container.element, '#ooos-update-other', 'click');
+      await waitForDrain(container);
+      expect(document.querySelector('#ooos-shell-other')?.textContent).toBe('updated');
+      expect(document.querySelector('#ooos-segment-other')?.textContent).toBe('updated');
     } finally {
       delete (globalThis as any).__ooosShellCapture;
     }
@@ -2014,7 +2243,7 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       const segmentStateScript = document.querySelector('script[type="qwik/state"][q\\:patch]');
       expect(segmentStateScript?.getAttribute('q:r')).toBe('1');
       expect(segmentStateScript?.hasAttribute('q:fx')).toBe(false);
-      expect(JSON.parse(segmentStateScript!.textContent!)[3]).toBeDefined();
+      expect(parseStateScript(segmentStateScript!)[3]).toBeDefined();
       expect(segmentStateScript?.hasAttribute('q:s')).toBe(false);
       expect(document.querySelector('#ooos-unit-store-resolved-button')).not.toBeNull();
 
@@ -2155,7 +2384,7 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       for (let i = 0; i < segmentStateScripts.length; i++) {
         const script = segmentStateScripts[i];
         expect(script.hasAttribute('q:fx')).toBe(false);
-        expect(JSON.parse(script.textContent!)[3]).toBeDefined();
+        expect(parseStateScript(script)[3]).toBeDefined();
       }
       expect(document.querySelector('#ooos-unit-shared-store-first-button')).not.toBeNull();
       expect(document.querySelector('#ooos-unit-shared-store-second-count')).not.toBeNull();
@@ -2328,6 +2557,337 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     }
   });
 
+  it('should resume a patched segment whose vnode data is walked again before resume', async () => {
+    let resolveFirst!: (value: JSXOutput) => void;
+    let resolveSecond!: (value: JSXOutput) => void;
+    const first = new Promise<JSXOutput>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const second = new Promise<JSXOutput>((resolve) => {
+      resolveSecond = resolve;
+    });
+    const First = component$((props: { count: { value: number } }) => {
+      const clicks = useSignal(0);
+      return (
+        <>
+          {first}
+          <span id="later-container-first-count">{props.count.value}</span>
+          <button id="later-container-first-button" onClick$={() => clicks.value++}>
+            {clicks.value}
+          </button>
+        </>
+      );
+    });
+    const Second = component$((props: { count: { value: number } }) => (
+      <button id="later-container-second-button" onClick$={() => (props.count.value += 1)}>
+        {second}
+      </button>
+    ));
+    const App = component$(() => {
+      const count = useSignal(0);
+      return (
+        <main>
+          <Pending fallback$={() => <p>Waiting first</p>}>
+            <First count={count} />
+          </Pending>
+          <Pending fallback$={() => <p>Waiting second</p>}>
+            <Second count={count} />
+          </Pending>
+        </main>
+      );
+    });
+    const chunks: string[] = [];
+
+    // Before resume, so no vnode is built until the walk below is done.
+    const startLaterContainer = (document: Document) => {
+      // the second segment subscribes the first one's count, so the first segment gets a patch
+      expect(
+        document.querySelector('script[type="qwik/vnode"][q\\:patch][q\\:r="1"]')
+      ).not.toBeNull();
+      // another container makes the document walk visit the first one's segments and patches again
+      document.body.insertAdjacentHTML('beforeend', '<div q:container="paused"></div>');
+      processVNodeData(document);
+    };
+
+    const renderPromise = ssrRenderPendingStream(<App />, chunks, {
+      onBeforeResume: startLaterContainer,
+    });
+    await vi.waitFor(() => expect(chunks.join('')).toContain('Waiting second'));
+    resolveFirst(<span>First ready</span>);
+    await vi.waitFor(() => expect(chunks.join('')).toContain('First ready'));
+    resolveSecond('Second ready');
+    const { document, container } = await renderPromise;
+    await whenVNodeDataReady(document, () => undefined);
+
+    // the first segment's own elements come from its script, the count from the patch
+    await trigger(container.element, '#later-container-first-button', 'click');
+    await waitForDrain(container);
+    await vi.waitFor(() =>
+      expect(document.querySelector('#later-container-first-button')?.textContent).toBe('1')
+    );
+    await trigger(container.element, '#later-container-second-button', 'click');
+    await waitForDrain(container);
+    await vi.waitFor(() =>
+      expect(document.querySelector('#later-container-first-count')?.textContent).toBe('1')
+    );
+  });
+
+  it.each(['child', 'inline'])(
+    'should resume late %s subscriptions when segments share an async signal',
+    async (variant) => {
+      let resolveData!: (value: string) => void;
+      const dataPromise = new Promise<string>((resolve) => {
+        resolveData = resolve;
+      });
+      const Count = component$((props: { count: SignalType<number> }) => (
+        <span id="shared-async-count">{props.count.value}</span>
+      ));
+      const Reader = component$(
+        (props: { data: { value: string }; count?: SignalType<number> }) => (
+          <p>
+            {props.data.value}
+            {props.count &&
+              (variant === 'child' ? (
+                <Count count={props.count} />
+              ) : (
+                <span id="shared-async-count">{props.count.value}</span>
+              ))}
+          </p>
+        )
+      );
+      const App = component$(() => {
+        const count = useSignal(0);
+        const data = useComputed$(() => dataPromise);
+        return (
+          <main>
+            <button id="shared-async-increment" onClick$={() => count.value++}>
+              {count.value}
+            </button>
+            <Pending fallback$={() => <p>Waiting first</p>}>
+              <Reader data={data} />
+            </Pending>
+            <Pending fallback$={() => <p>Waiting second</p>}>
+              <Reader data={data} count={count} />
+            </Pending>
+          </main>
+        );
+      });
+      const chunks: string[] = [];
+      const renderPromise = ssrRenderPendingStream(<App />, chunks);
+
+      try {
+        await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
+        resolveData('data');
+        const { document, container } = await renderPromise;
+        expect(document.querySelector('#shared-async-count')?.textContent).toBe('0');
+
+        await trigger(container.element, '#shared-async-increment', 'click');
+        await trigger(container.element, '#shared-async-increment', 'click');
+        await waitForDrain(container);
+        expect(document.querySelector('#shared-async-increment')?.textContent).toBe('2');
+        expect(document.querySelector('#shared-async-count')?.textContent).toBe('2');
+      } finally {
+        resolveData('data');
+        await renderPromise;
+      }
+    }
+  );
+
+  it.each(['pending', 'error'] as const)(
+    'resumes late %s subscriptions to shell state',
+    async (channel) => {
+      let release!: (value: JSXOutput) => void;
+      const gate = new Promise<JSXOutput>((resolve) => {
+        release = resolve;
+      });
+      const Status = component$((props: { data: AsyncSignal<number> }) => (
+        <span id="late-status">
+          {channel === 'pending'
+            ? String(props.data.pending)
+            : (props.data.error?.message ?? 'none')}
+        </span>
+      ));
+      const App = component$(() => {
+        const data = useComputed$(() => 0) as AsyncSignal<number>;
+        return (
+          <main>
+            <button
+              id="capture-status"
+              onClick$={() => {
+                (globalThis as any).__pendingStatusSignal = data;
+              }}
+            >
+              Capture
+            </button>
+            <Pending fallback$={() => <p>Waiting status</p>}>
+              {gate}
+              <Status data={data} />
+            </Pending>
+          </main>
+        );
+      });
+      const chunks: string[] = [];
+      const rendering = ssrRenderPendingStream(<App />, chunks);
+      try {
+        await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
+        release(<span>Released status</span>);
+        const { document, container } = await rendering;
+        expect(document.querySelector('#late-status')?.textContent).toBe(
+          channel === 'pending' ? 'false' : 'none'
+        );
+        await trigger(container.element, '#capture-status', 'click');
+        const signal = (globalThis as any).__pendingStatusSignal;
+        if (channel === 'pending') {
+          signal.untrackedPending = true;
+        } else {
+          signal.untrackedError = new Error('late error');
+        }
+        await waitForDrain(container);
+        expect(document.querySelector('#late-status')?.textContent).toBe(
+          channel === 'pending' ? 'true' : 'late error'
+        );
+      } finally {
+        release(null);
+        await rendering;
+        delete (globalThis as any).__pendingStatusSignal;
+      }
+    }
+  );
+
+  it('renders a static column width without writing it to late segment state', async () => {
+    let release!: (value: JSXOutput) => void;
+    const gate = new Promise<JSXOutput>((resolve) => {
+      release = resolve;
+    });
+    const Table = component$(() => {
+      const columns = [{ width: '37ch', render: () => 'Name' }];
+      return (
+        <table>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th style={column.width ? { width: column.width } : undefined}>
+                  {column.render()}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        </table>
+      );
+    });
+    const chunks: string[] = [];
+    const rendering = ssrRenderPendingStream(
+      <Pending fallback$={() => <p>Loading</p>}>{gate}</Pending>,
+      chunks
+    );
+    try {
+      await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
+      release(<Table />);
+      const { document } = await rendering;
+      expect(document.querySelector('th')?.getAttribute('style')).toContain('37ch');
+      const patch = document.querySelector('script[type="qwik/state"][q\\:patch]');
+      expect(patch?.textContent ?? '').not.toContain('37ch');
+    } finally {
+      release(null);
+      await rendering;
+    }
+  });
+
+  it('tracks a root-owned computed first read by a late segment', async () => {
+    let release!: (value: JSXOutput) => void;
+    const gate = new Promise<JSXOutput>((resolve) => {
+      release = resolve;
+    });
+    const Reader = component$((props: { value: SignalType<number> }) => (
+      <span id="late-computed">{props.value.value}</span>
+    ));
+    const TaskReader = component$((props: { count: SignalType<number> }) => {
+      const observed = useSignal(0);
+      useTask$(({ track }) => {
+        observed.value = track(() => props.count.value);
+      });
+      return <span id="late-task">{observed.value}</span>;
+    });
+    const App = component$(() => {
+      const count = useSignal(0);
+      const doubled = useComputed$(() => count.value * 2);
+      return (
+        <main>
+          <button id="late-computed-increment" onClick$={() => count.value++}>
+            {count.value}
+          </button>
+          <Pending fallback$={() => <p>Waiting computed</p>}>
+            {gate}
+            <Reader value={doubled} />
+            <TaskReader count={count} />
+          </Pending>
+        </main>
+      );
+    });
+    const chunks: string[] = [];
+    const rendering = ssrRenderPendingStream(<App />, chunks);
+    try {
+      await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
+      release(<span>Released computed</span>);
+      const { document, container } = await rendering;
+      await trigger(container.element, '#late-computed-increment', 'click');
+      await waitForDrain(container);
+      expect(document.querySelector('#late-computed')?.textContent).toBe('2');
+      expect(document.querySelector('#late-task')?.textContent).toBe('1');
+    } finally {
+      release(null);
+      await rendering;
+    }
+  });
+
+  it('renders a late segment that reads a root-owned async computed still loading', async () => {
+    const Reader = component$((props: { value: SignalType<string> }) => (
+      <span id="late-async-computed">{props.value.value}</span>
+    ));
+    const App = component$(() => {
+      const loaded = useComputed$(async ({ abortSignal }) => {
+        await delay(10);
+        return abortSignal.aborted ? 'aborted' : 'loaded';
+      });
+      return (
+        <main>
+          <Pending fallback$={() => <p>Waiting async computed</p>}>
+            <Reader value={loaded} />
+          </Pending>
+        </main>
+      );
+    });
+    const { document } = await ssrRenderPendingStream(<App />, []);
+    expect(document.querySelector('#late-async-computed')?.textContent).toBe('loaded');
+  });
+
+  it('keeps a root-owned async computed running for a late segment when another segment fails', async () => {
+    const Reader = component$((props: { value: SignalType<string> }) => (
+      <span>{props.value.value}</span>
+    ));
+    const App = component$(() => {
+      const loaded = useComputed$(async ({ abortSignal }) => {
+        await delay(30);
+        (globalThis as any).__computedWasAborted = abortSignal.aborted;
+        return 'loaded';
+      });
+      return (
+        <main>
+          <Pending>{delay(5).then(() => Promise.reject(new Error('segment failed')))}</Pending>
+          <Pending>
+            <Reader value={loaded} />
+          </Pending>
+        </main>
+      );
+    });
+    try {
+      await expect(ssrRenderPendingStream(<App />, [])).rejects.toThrow('segment failed');
+      expect((globalThis as any).__computedWasAborted).toBe(false);
+    } finally {
+      delete (globalThis as any).__computedWasAborted;
+    }
+  });
+
   it('should resume a segment that receives a signal holding undefined', async () => {
     let resolveData!: (value: string) => void;
     const dataPromise = new Promise<string>((resolve) => {
@@ -2369,17 +2929,20 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     resolveData('loaded');
     const { document, container } = await renderPromise;
     // Each state patch must continue where the previous one ended, and reference only roots it sent.
-    const rootState = JSON.parse(
-      document.querySelector('script[type="qwik/state"]:not([q\\:patch])')!.textContent!
+    const rootState = parseStateScript(
+      document.querySelector('script[type="qwik/state"]:not([q\\:patch])')!
     ) as unknown[];
     let rootCount = rootState.length / 2;
     const patchScripts = document.querySelectorAll('script[type="qwik/state"][q\\:patch]');
     const segmentIds = Array.from(patchScripts, (script) => script.getAttribute('q:r'));
     expect(new Set(segmentIds).size).toBe(patchScripts.length);
     for (let i = 0; i < patchScripts.length; i++) {
-      const [rootStart, roots, , subscriptionPatchRootId] = JSON.parse(
-        patchScripts[i].textContent!
-      ) as [number, unknown[], unknown, number | undefined];
+      const [rootStart, roots, , subscriptionPatchRootId] = parseStateScript(patchScripts[i]) as [
+        number,
+        unknown[],
+        unknown,
+        number | undefined,
+      ];
       expect(rootStart).toBe(rootCount);
       rootCount += roots.length / 2;
       if (typeof subscriptionPatchRootId === 'number') {
@@ -2562,7 +3125,8 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     });
     (globalThis as any).__ooosUnitFallbackClicks = 0;
     (globalThis as any).__ooosUnitShellClicks = 0;
-    const Slow = component$(() => <>{slow}</>);
+    (globalThis as any).__ooosUnitSlowContent = slow;
+    const Slow = component$(() => <>{(globalThis as any).__ooosUnitSlowContent}</>);
     const Fallback = component$(() => {
       const count = useSignal(0);
       return (
@@ -2584,9 +3148,11 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     });
     const App = component$(() => {
       const count = useSignal(0);
+      const render = useSignal(0);
       return (
         <main>
-          <Pending fallback$={() => <Fallback />}>
+          <button onClick$={() => render.value++}>Rerender</button>
+          <Pending key={render.value} fallback$={() => <Fallback />}>
             <Slow />
           </Pending>
           <button
@@ -2607,12 +3173,14 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     const chunks: string[] = [];
 
     const renderPromise = ssrRenderPendingStream(<App />, chunks);
+    const platform = getPlatform();
 
     try {
       await vi.waitFor(() => expect(chunks.join('')).toContain('ooos-unit-fallback-button'));
       await vi.waitFor(() => expect(chunks.join('')).toContain('ooos-unit-shell-button'));
       await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
       const html = chunks.join('');
+      setPlatform(getTestPlatform());
       const document = createDocument({ html });
       emulateExecutionOfQwikFuncs(document);
       emulateExecutionOfBackpatch(document);
@@ -2622,13 +3190,17 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       await trigger(container.element, '#ooos-unit-fallback-button', 'click');
       expect((globalThis as any).__ooosUnitFallbackClicks).toBe(1);
       expect((globalThis as any).__ooosUnitFallbackValue).toBe(1);
+      expect(document.querySelector('#ooos-unit-fallback-count')!.textContent).toBe('1');
 
       await trigger(container.element, '#ooos-unit-shell-button', 'click');
       expect((globalThis as any).__ooosUnitShellClicks).toBe(1);
       expect((globalThis as any).__ooosUnitShellValue).toBe(1);
+      expect(document.querySelector('#ooos-unit-shell-count')!.textContent).toBe('1');
     } finally {
+      setPlatform(platform);
       resolveSlow(<section>Done</section>);
       await renderPromise;
+      delete (globalThis as any).__ooosUnitSlowContent;
       delete (globalThis as any).__ooosUnitFallbackClicks;
       delete (globalThis as any).__ooosUnitShellClicks;
       delete (globalThis as any).__ooosUnitFallbackValue;
@@ -2704,4 +3276,110 @@ describe('ssrRenderToDom: author re-render across a deferred Pending', () => {
   it('should re-render an author with in-order shell content above the Pending (out-of-order)', async () => {
     await expectRemount(<ShellThenDeferApp />, OOOS_OPT_IN);
   });
+});
+
+describe('Pending before its SSR segment arrives', () => {
+  it.each([true, false])(
+    'rerenders its parent before segment delivery (client pending: %s)',
+    async (clientPending) => {
+      let resolveServer!: (value: JSXOutput) => void;
+      let resolveClient!: (value: JSXOutput) => void;
+      const server = new Promise<JSXOutput>((resolve) => {
+        resolveServer = resolve;
+      });
+      const client = new Promise<JSXOutput>((resolve) => {
+        resolveClient = resolve;
+      });
+      const clientContent = <p id="before-segment-content">Client ready</p>;
+      (globalThis as any).__pendingBeforeSegment = {
+        server,
+        client: clientPending ? client : clientContent,
+        clientStarted: false,
+      };
+      const Slow = component$(() => {
+        const scenario = (globalThis as any).__pendingBeforeSegment;
+        if (isServerPlatform()) {
+          return <>{scenario.server}</>;
+        }
+        scenario.clientStarted = true;
+        return <>{scenario.client}</>;
+      });
+      const App = component$(() => {
+        const revision = useSignal(0);
+        return (
+          <main>
+            <button id="before-segment-rerender" onClick$={() => revision.value++}>
+              Update parent
+            </button>
+            {revision.value > 0 && <b id="before-segment-updated">Parent rerendered</b>}
+            <Pending
+              delay={revision.value}
+              fallback$={() => <p id="before-segment-fallback">Waiting</p>}
+            >
+              <Slow />
+            </Pending>
+            <footer>Shell ready</footer>
+          </main>
+        );
+      });
+      const chunks: string[] = [];
+      const renderPromise = ssrRenderPendingStream(<App />, chunks);
+      const platform = getPlatform();
+      try {
+        await vi.waitFor(() => expect(chunks.join('')).toContain('type="qwik/state"'));
+        expect(chunks.join('')).not.toContain('qO(1)');
+        setPlatform(getTestPlatform());
+        const document = createDocument({ html: chunks.join('') });
+        emulateExecutionOfQwikFuncs(document);
+        emulateExecutionOfBackpatch(document);
+        const container = getDomContainer(document.querySelector('[q\\:container]') as HTMLElement);
+        await whenContainerDataReady(container, () => undefined);
+        const fallback = document.querySelector('#before-segment-fallback')!;
+        const fallbackHost = fallback.parentElement as HTMLElement;
+        const contentHost = document.querySelector('[q\\:rp="1"]') as HTMLElement;
+        const pendingHost = container.getParentHost(container.vNodeLocate(contentHost))!;
+        const sequence = container.getHostProp(pendingHost, 'q:seq');
+        expect(sequence).toContainEqual(expect.objectContaining({ $untrackedValue$: 'fallback' }));
+        expect(fallbackHost.style.display).toBe('contents');
+        expect(contentHost.querySelector('template[q\\:r="1"]')).toBeTruthy();
+
+        await trigger(
+          container.element,
+          '#before-segment-rerender',
+          'click',
+          {},
+          { waitForIdle: false }
+        );
+        await vi.waitFor(() =>
+          expect((globalThis as any).__pendingBeforeSegment.clientStarted).toBe(true)
+        );
+        await getTestPlatform().raf(() => undefined);
+        expect(document.querySelector('#before-segment-fallback')).toBe(fallback);
+        expect(container.getParentHost(container.vNodeLocate(contentHost))).toBe(pendingHost);
+        expect(container.getHostProp(pendingHost, 'q:seq')).toBe(sequence);
+        expect(sequence).toContainEqual(expect.objectContaining({ $untrackedValue$: 'content' }));
+        expect(container.getHostProp<{ delay: number }>(pendingHost, 'q:props')!.delay).toBe(1);
+        expect(chunks.join('')).not.toContain('qO(1)');
+
+        if (clientPending) {
+          expect(document.querySelector('#before-segment-content')).toBeFalsy();
+          expect(fallbackHost.style.display).toBe('contents');
+          expect(contentHost.style.display).toBe('none');
+        }
+        resolveClient(clientContent);
+        await waitForDrain(container);
+        expect(document.querySelector('#before-segment-updated')).toBeTruthy();
+        expect(document.querySelector('#before-segment-content')?.textContent).toBe('Client ready');
+        expect(fallbackHost.style.display).toBe('none');
+        expect(contentHost.style.display).toBe('contents');
+        expect(chunks.join('')).not.toContain('qO(1)');
+      } finally {
+        resolveClient(clientContent);
+        setPlatform(platform);
+        resolveServer(<p>Segment ready</p>);
+        await renderPromise;
+        delete (globalThis as any).__pendingBeforeSegment;
+      }
+    }
+  );
 });

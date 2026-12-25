@@ -111,6 +111,23 @@ describe('flattenDestructureUseCalls', () => {
     expect(out).toContain('const bar = useBar(foo.url)');
   });
 
+  it('keeps a member read through a hook alias before a write', () => {
+    const source = `
+      import { component$ } from '@qwik.dev/core';
+      export default component$(() => {
+        const { data } = useStore();
+        const value = data.first;
+        data.first = 1;
+        return value;
+      });
+    `;
+
+    const { source: out } = flatten(source);
+    expect(out).toContain('const value = store.data.first;');
+    expect(out).toContain('store.data.first = 1;');
+    expect(out).toContain('return value;');
+  });
+
   it('leaves a renamed-import component module unchanged (never flattened; prefilter must not matter)', () => {
     const source = [
       `import { component$ as cmp } from '@qwik.dev/core';`,

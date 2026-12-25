@@ -35,10 +35,10 @@ async function readProjectInfo() {
     // Router is optional.
   }
   let scripts: string[] = [];
+  const directory = scriptsDirectory(directories);
+  // Without file owners to check, a parent folder's package.json cannot be trusted.
+  const fromParent = directory !== root && !!process.getuid;
   try {
-    const directory = scriptsDirectory(directories);
-    // Without file owners to check, a parent folder's package.json cannot be trusted.
-    const fromParent = directory !== root && !!process.getuid;
     const project = JSON.parse(
       await readProjectFile(join(fromParent ? directory : root, 'package.json'), fromParent, 0o022)
     );
@@ -49,8 +49,14 @@ async function readProjectInfo() {
     }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    // An untrusted parent package.json lists no scripts, like a missing one.
-    if (!(error instanceof UntrustedFile) && code !== 'ENOENT' && code !== 'ELOOP') {
+    // An untrusted or unreadable parent package.json lists no scripts, like a missing one.
+    const unreadableParent = fromParent && code === 'EACCES';
+    if (
+      !(error instanceof UntrustedFile) &&
+      code !== 'ENOENT' &&
+      code !== 'ELOOP' &&
+      !unreadableParent
+    ) {
       throw error;
     }
   }

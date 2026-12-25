@@ -382,6 +382,20 @@ test.skipIf(process.platform === 'win32')(
   }
 );
 
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'keeps project info when the app package.json cannot be read: started in src, get_project_info lists no scripts',
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/' },
+      'src'
+    );
+    await chmod(join(root, 'package.json'), 0o000);
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), scripts: [] });
+  }
+);
+
 test('keeps project info when a parent cache cannot be read: started in src with a file as the app cache, get_project_info reports no dev server', async () => {
   const { root, client } = await connectToFakeDevServer(
     { devUrl: 'http://localhost:5199/' },

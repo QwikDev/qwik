@@ -127,7 +127,7 @@ export function createHistoryIndex(
   const counts = new Map<string, number>();
   const renders = new Map<string, { entry: QwikPerfEntryRemembered; owners: Set<DevQrlSegment> }>();
   let revision = 0;
-  for (const entry of snapshot ?? []) {
+  for (const entry of (timings?.ssrSnapshotStale ? undefined : snapshot) ?? []) {
     if (
       entry.viteId &&
       entry.phase === 'ssr' &&

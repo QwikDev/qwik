@@ -47,7 +47,7 @@ describe('QRL Chunks development session', () => {
 });
 
 test('keeps one page subscription across revisions and resets on clear or a new server', async () => {
-  const row = { source: 'cart.tsx', symbol: 'add', context: 'onClick$', chunk: 'cart.js' };
+  const row = { source: 'cart.tsx', symbol: 'add', context: 'component$', chunk: 'cart.js' };
   const snapshot = { sessionId: 'a', revision: 1, rows: [row] };
   const call = {
     id: 1,
@@ -63,7 +63,7 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     availabilityRevision: 0,
     unavailableModules: new Map<string, number>(),
     executions: [call],
-    ssr: [],
+    ssr: [{ ...call, phase: 'ssr', viteId: row.source + '_' + row.symbol, duration: 7 }],
     csr: [],
     clear: vi.fn(() => {
       perf.generation++;
@@ -94,6 +94,7 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     watcher.setSnapshot(snapshot);
     const first = await frame();
     expect(first?.execution).toBe(5);
+    expect(first?.serverRender).toBe(7);
     watcher.setSnapshot({
       ...snapshot,
       revision: 2,
@@ -120,9 +121,14 @@ test('keeps one page subscription across revisions and resets on clear or a new 
     expect((await frame())?.execution).toBe(5);
     expect(perf.clear).toHaveBeenCalledOnce();
     watcher.setSnapshot({ ...snapshot, sessionId: 'b' });
-    expect((await frame())?.events).toHaveLength(0);
+    const restarted = await frame();
+    expect(restarted?.events).toHaveLength(0);
+    expect(restarted?.serverRender).toBeUndefined();
     expect(perf.clear).toHaveBeenCalledOnce();
     expect(perf.executions).toEqual([call]);
+    await clearPageHistory(source);
+    watcher.refresh();
+    expect((await frame())?.serverRender).toBeUndefined();
     watcher.refresh();
     const count = publish.mock.calls.length;
     const pending = runFrame!();

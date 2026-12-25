@@ -372,6 +372,27 @@ test('shows execution eviction after restart without adding lifetime totals', ()
   expect(view.rows.get(historyKey(row))?.execution).toBe(2);
 });
 
+test('restores post-clear totals after restart without attributing the old server snapshot', () => {
+  const component = { ...row, context: 'component$' };
+  const log = createModuleTimings('https://app.test', '/shop/', () => 10);
+  syncSession('one', log);
+  syncSession('two', log);
+  log.clear();
+  const server = { ...call(1, 0, 9), phase: 'ssr' as const, viteId: 'cart.tsx_add' };
+  const history = createHistoryIndex([component], undefined, [server], log);
+  const view = history.update(
+    [call(3, 11, 2)],
+    [],
+    [{ ...call(3, 11, 2), callCount: 3, totalDuration: 9, maximumDuration: 4 }]
+  );
+  expect(view.rows.get(historyKey(component))).toMatchObject({
+    execution: 9,
+    average: 3,
+    maximum: 4,
+  });
+  expect(view.rows.get(historyKey(component))?.serverRender).toBeUndefined();
+});
+
 test('retains all matching import timestamps after downloads leave the history', () => {
   const log = createModuleTimings('https://app.test', '/shop/', () => 0);
   for (let i = 0; i <= MAX_TIMING_ENTRIES; i++) {

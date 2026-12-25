@@ -21,6 +21,10 @@ export function createModuleTimings(
       this.generation++;
       cutoff = now();
       this.sessionStart = newSession ? cutoff : undefined;
+      // Clearing page history cannot refresh its server-render snapshot.
+      if (newSession) {
+        this.ssrSnapshotStale = true;
+      }
       entries.length = 0;
       this.offset = 0;
       this.previous.clear();

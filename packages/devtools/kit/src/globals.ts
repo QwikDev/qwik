@@ -137,6 +137,7 @@ export interface QwikModuleTimings {
   previous: Map<string, Map<number, number>>;
   sessionId?: string;
   sessionStart?: number;
+  ssrSnapshotStale?: boolean;
   add: (entry: PerformanceResourceTiming) => void;
   clear: (newSession?: boolean) => void;
 }

@@ -189,6 +189,8 @@ describe('QRLs in the Vite client environment', () => {
     await writeFile(join(root, 'core.ts'), 'export {};');
     const index = createQrlSegments();
     const observer = vi.fn();
+    const qwikPlugins = qwikVite({ tsOptimizer: true, csr: true, srcDir: root });
+    const originalTransform = qwikPlugins[0].transform;
     const server = await createServer({
       root,
       configFile: false,
@@ -196,7 +198,7 @@ describe('QRLs in the Vite client environment', () => {
       logLevel: 'silent',
       resolve: { alias: { '@qwik.dev/core': join(root, 'core.ts') } },
       plugins: [
-        qwikVite({ tsOptimizer: true, csr: true, srcDir: root }),
+        qwikPlugins,
         devtoolsPlugin({}, index),
         index.plugin,
         {
@@ -211,13 +213,18 @@ describe('QRLs in the Vite client environment', () => {
     });
     try {
       const { ssr, client } = server.environments;
+      expect(qwikPlugins[0].transform).toBe(originalTransform);
       await ssr.transformRequest('/other.tsx');
       expect(index.snapshot()?.rows).toEqual([]);
       expect(
         client.moduleGraph.getModuleById(normalizePath(join(root, 'other.tsx')))
       ).toBeUndefined();
       await client.transformRequest('/cart.tsx');
-      expect(observer).toHaveBeenCalled();
+      expect(observer).toHaveBeenCalledWith(
+        normalizePath(file),
+        expect.objectContaining({ ctxName: 'component$' }),
+        expect.objectContaining({ environment: expect.objectContaining({ name: 'client' }) })
+      );
       const rows = index.snapshot()!.rows;
       expect(rows.map((row) => row.context).sort()).toEqual(['component$', 'onClick$']);
       expect(
@@ -270,55 +277,41 @@ test('separates server restarts and only versions modules affected by HMR', () =
   index.close();
 });
 
-test.each(['function', 'object'])(
-  'only accepts the latest client transform when the optimizer uses a %s hook',
-  async (kind) => {
-    const index = createQrlSegments();
-    let collect!: (id: string, segment: Parameters<typeof index.collect>[1]) => void;
-    const handler = async (name: string, id: string) => {
-      await Promise.resolve();
-      collect(id, { name, canonicalFilename: 'cart.tsx_shared', extension: 'js', ctxName: '$' });
-    };
-    const hookOptions = { order: 'pre', filter: { id: /tsx$/ } } as const;
-    const optimizer = {
-      name: 'vite-plugin-qwik',
-      api: { onSegment: (callback: typeof collect) => (collect = callback) },
-      transform: kind === 'function' ? handler : { ...hookOptions, handler },
-    };
-    const original = optimizer.transform;
-    const config = { root: '/app', plugins: [optimizer] };
-    if (typeof index.plugin.configResolved === 'function') {
-      Reflect.apply(index.plugin.configResolved, {}, [config]);
-    }
-    if (typeof index.plugin.configureServer !== 'function') {
-      throw new Error('Missing dev server setup');
-    }
-    Reflect.apply(index.plugin.configureServer, {}, [{ config }]);
-    const old = { environment: { name: 'client' } };
-    const current = { environment: { name: 'client' } };
-    const deps = [cart + '_shared.js'];
-    index.begin(cart, old);
-    index.invalidate(cart, 12);
-    index.begin(cart, current);
-    const hook = optimizer.transform;
-    if (typeof hook !== 'function') {
-      expect(hook.order).toBe(hookOptions.order);
-      expect(hook.filter).toBe(hookOptions.filter);
-    }
-    const transform = typeof hook === 'function' ? hook : hook.handler;
-    await Promise.all([
-      transform.call(current, 'new', cart),
-      transform.call(old, 'late', cart),
-      transform.call({ environment: { name: 'ssr' } }, 'server', cart),
-    ]);
-    index.finish(cart, deps, old);
-    expect(index.snapshot()?.rows).toEqual([]);
-    index.finish(cart, deps, current);
-    expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
-    index.close();
-    expect(optimizer.transform).toBe(original);
+test('only accepts segments emitted by the current client transform', async () => {
+  const index = createQrlSegments();
+  let collect!: (id: string, segment: Parameters<typeof index.collect>[1], context: object) => void;
+  const optimizer = {
+    name: 'vite-plugin-qwik',
+    api: { onSegment: (callback: typeof collect) => (collect = callback) },
+  };
+  const config = { root: '/app', plugins: [optimizer] };
+  if (typeof index.plugin.configureServer !== 'function') {
+    throw new Error('Missing dev server setup');
   }
-);
+  Reflect.apply(index.plugin.configureServer, {}, [{ config }]);
+  const old = { environment: { name: 'client' } };
+  const current = { environment: { name: 'client' } };
+  const ssr = { environment: { name: 'ssr' } };
+  const deps = [cart + '_shared.js'];
+  const emit = (name: string, context: object) =>
+    collect(
+      cart,
+      { name, canonicalFilename: 'cart.tsx_shared', extension: 'js', ctxName: '$' },
+      context
+    );
+  index.begin(cart, old);
+  index.invalidate(cart, 12);
+  index.begin(cart, current);
+  emit('new', current);
+  await Promise.resolve();
+  emit('late', old);
+  emit('server', ssr);
+  index.finish(cart, deps, old);
+  expect(index.snapshot()?.rows).toEqual([]);
+  index.finish(cart, deps, current);
+  expect(index.snapshot()?.rows.map((row) => row.symbol)).toEqual(['new']);
+  index.close();
+});
 
 test('shows sibling components in the graph without a workspace manifest', () => {
   const index = createQrlSegments();

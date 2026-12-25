@@ -19,7 +19,8 @@ import { clearPageHistory, watchHistory, watchQrlSegments } from './qrl-session'
 import './qrl-chunks.css';
 
 const loading = 'Loading compiled QRLs…';
-const disconnected = 'Disconnected from the Vite dev server. Reconnect to see compiled QRLs.';
+const disconnected =
+  'Disconnected from the Vite dev server. Reconnect or reload to see compiled QRLs.';
 
 const DevQrlChunks = component$<{ state?: DevtoolsState }>(({ state }) => {
   const segments = useSignal<DevQrlSnapshot>();

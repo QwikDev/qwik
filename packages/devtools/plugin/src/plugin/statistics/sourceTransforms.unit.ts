@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { transformModule } from '../../../../../ts-optimizer/src';
 import { mkFilePath, mkSourceText } from '../../../../../ts-optimizer/src/optimizer/types/brands';
 import { statisticsPlugin } from '../statistics';
+import { exportsFunction } from './exportsFunction';
 import { shouldTransformStatisticsSource, wrapHoistedComponentSegments } from './sourceTransforms';
 
 function transformClient(
@@ -36,6 +37,38 @@ function transformClient(
   const context = { environment: { name: 'client' } };
   return Reflect.apply(plugin.transform, context, [code, path]) as { code: string } | null;
 }
+
+test('only treats a named exported function as callable when its binding stays stable', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'qwik-devtools-export-')));
+  const file = join(root, 'pay.js');
+  try {
+    for (const source of [
+      'export function pay() {}',
+      'export default function pay() {}',
+      'function pay() {} export {pay as default};',
+    ]) {
+      const name = source.includes('default') ? 'default' : 'pay';
+      await writeFile(file, source);
+      expect(await exportsFunction(file, name)).toBe(true);
+      for (const write of [
+        'pay = 42;',
+        'function later() { pay = 42; }',
+        '({pay} = {pay: 42});',
+        'for (pay of [42]) {}',
+        'eval("pay = 42");',
+      ]) {
+        await writeFile(file, source + '\n' + write);
+        expect(await exportsFunction(file, name), source + write).toBe(false);
+      }
+    }
+    await writeFile(file, 'export const pay = () => 42;');
+    expect(await exportsFunction(file, 'pay')).toBe(true);
+    await writeFile(file, 'export default function () {}');
+    expect(await exportsFunction(file, 'default')).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 describe('sourceTransforms', () => {
   test('preserves existing helper bindings and avoids server-only modules', () => {
@@ -81,18 +114,21 @@ describe('sourceTransforms', () => {
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture' }));
     await writeFile(join(root, 'core.ts'), 'export {};');
     await writeFile(
-      join(parentDir, 'checkout.ts'),
+      join(parentDir, 'checkout.js'),
       `export const pay = () => 7;
       export default async function refund() { return 42; }
-      export const data = { price: 10 };`
+      export const data = { price: 10 };
+      export function mutable() {}
+      mutable = 42;`
     );
     await writeFile(
       join(root, 'cart.tsx'),
       `import { $, component$, useComputed$ } from '@qwik.dev/core';
-      import refund, { pay as charge, data } from '@shared/checkout';
+      import refund, { pay as charge, data, mutable } from '@shared/checkout';
       export const click = $(charge);
       export const cancel = $(refund);
       export const value = $(data);
+      export const dynamic = $(mutable);
       export const Cart = component$(() => {
         const total=useComputed$(() => 24);
         return <button onClick$={() => total.value}>Cart</button>;
@@ -106,7 +142,7 @@ describe('sourceTransforms', () => {
       logLevel: 'silent',
       resolve: {
         alias: {
-          '@shared/checkout': join(parentDir, 'checkout.ts'),
+          '@shared/checkout': join(parentDir, 'checkout.js'),
           '@qwik.dev/core': join(root, 'core.ts'),
         },
       },
@@ -134,14 +170,16 @@ describe('sourceTransforms', () => {
         '$',
         '$',
         '$',
+        '$',
         'component$',
         'onClick$',
         'useComputed$',
       ]);
       for (const row of rows) {
         const code = (await client.transformRequest('/' + row.chunk))!.code;
-        if (row.symbol.includes('_data_')) {
-          expect(code).toContain('export { data as ');
+        if (row.symbol.includes('_data_') || row.symbol.includes('_mutable_')) {
+          const name = row.symbol.includes('_data_') ? 'data' : 'mutable';
+          expect(code).toContain('export { ' + name + ' as ');
           expect(row.timingUnavailable).toBe(true);
           continue;
         }

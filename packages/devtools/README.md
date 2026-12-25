@@ -80,15 +80,17 @@ calls contribute to execution totals. For non-component client QRLs that return
 promises, DevTools records the invocation without a duration and leaves settlement
 unobserved to preserve browser rejection reporting. The latest server render is shown separately.
 DevTools can time a direct re-export such as `$(pay)` when the imported module
-declares a local function or a `const` initialized with a function. It reads the
-binding at call time so circular imports can finish loading. For other exports,
-including values and chains of re-exports, the drawer marks execution timing as
-unavailable and still shows downloads.
+declares a local function without detected binding writes or a `const` initialized
+with a function. It reads the binding at call time so circular imports can finish
+loading. For mutable functions, values and chains of re-exports, the drawer marks
+execution timing as unavailable and still shows downloads.
 
 The page keeps up to 2,048 recent calls and 2,048 recent downloads. When a log fills,
 DevTools drops its oldest half in one batch and keeps the totals. **Clear history**
 resets both logs and their page totals. If the Vite connection or the optimizer's
-segment API is unavailable, the panel shows the page's Performance view.
+segment API is unavailable, the panel shows the page's Performance view with
+whatever timing data the page has collected. Reload the page if the initial Vite
+connection failed.
 
 ### Static build report
 

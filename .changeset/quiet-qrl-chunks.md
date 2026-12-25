@@ -1,5 +1,6 @@
 ---
 '@qwik.dev/devtools': minor
+'@qwik.dev/core': patch
 ---
 
-Trace QRLs from application and sibling package sources to development modules and static build chunks. Inspect calls and download totals across edits, with async invocations shown separately from failures.
+trace QRLs from source files to development modules and build chunks, with execution and download history that distinguishes edits, sessions, asynchronous calls and unavailable timing.

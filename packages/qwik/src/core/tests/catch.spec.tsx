@@ -1043,6 +1043,10 @@ describe('Catch + fallback$', () => {
           (candidate) => candidate.textContent?.includes("document.createElement('template')")
         );
         expect(script).toBeTruthy();
+        const catchHost = document.querySelector('[q\\:cf][q\\:rp]')!;
+        const boundaryId = catchHost.getAttribute('q:rp')!;
+        catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)?.remove();
+        expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).toBeFalsy();
 
         Object.defineProperty(document, 'currentScript', {
           configurable: true,
@@ -1052,7 +1056,7 @@ describe('Catch + fallback$', () => {
         expect(() => new Function('document', script!.textContent!)(document)).not.toThrow();
         Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
 
-        expect(document.querySelector('template[q\\:r]')).not.toBeNull();
+        expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).not.toBeNull();
       });
 
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {

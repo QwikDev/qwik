@@ -1017,6 +1017,44 @@ describe('Catch + fallback$', () => {
         expect(document.querySelectorAll('template[q\\:r]')).toHaveLength(0);
       });
 
+      it('executes the compatibility placeholder script before the late fallback swap', async () => {
+        const chunks: string[] = [];
+        await ssrRenderToDom(
+          <main>
+            <Catch fallback$={fb()}>
+              <Pending fallback$={() => <span>loading</span>}>
+                <AsyncThrower />
+              </Pending>
+            </Catch>
+          </main>,
+          {
+            stream: {
+              write: (chunk: string) => {
+                chunks.push(chunk);
+              },
+            },
+            debug,
+            ...OOOS,
+          }
+        );
+
+        const document = createDocument({ html: chunks.join('') });
+        const script = Array.from(document.querySelectorAll('script[type="text/javascript"]')).find(
+          (candidate) => candidate.textContent?.includes("document.createElement('template')")
+        );
+        expect(script).toBeTruthy();
+
+        Object.defineProperty(document, 'currentScript', {
+          configurable: true,
+          value: script,
+        });
+        // eslint-disable-next-line no-new-func
+        expect(() => new Function('document', script!.textContent!)(document)).not.toThrow();
+        Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
+
+        expect(document.querySelector('template[q\\:r]')).not.toBeNull();
+      });
+
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {
         const { document } = await streamAndResume(
           <main>

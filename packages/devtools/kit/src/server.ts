@@ -13,10 +13,7 @@ export function getServerRpcRequestContext() {
   return currentServerRpcRequestContext;
 }
 
-export function runWithServerRpcRequestContext<T>(
-  context: ServerRpcRequestContext,
-  fn: () => T
-): T {
+function runWithServerRpcRequestContext<T>(context: ServerRpcRequestContext, fn: () => T): T {
   const previous = currentServerRpcRequestContext;
   currentServerRpcRequestContext = context;
   try {

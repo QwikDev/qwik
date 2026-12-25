@@ -2,12 +2,28 @@ import type { OutOfOrderRevealBoundary } from '../control-flow/pending-utils';
 import { QPendingResolved } from '../shared/utils/markers';
 import type { SSRContainer, SSROutOfOrderSegment } from './ssr-types';
 
+const Q_CONTAINER_SELECTOR = '[q\\:container]:not([q\\:container=html]):not([q\\:container=text])';
+
+/**
+ * Older out-of-order executors require a placeholder in the result parent. A Catch fallback is the
+ * only segment that can arrive without one, so create it immediately before qO() handles the
+ * segment. This keeps the no-error path free of unused placeholders while remaining compatible with
+ * a cached executor from before the Catch fallback change.
+ */
+const emitLegacyPlaceholder = (ssr: SSRContainer, boundaryId: number): void => {
+  const id = String(boundaryId);
+  ssr.emitInlineScript(
+    `(()=>{const s=document.currentScript,c=s?.closest('${Q_CONTAINER_SELECTOR}')||document;const hosts=c.querySelectorAll('[q\\:rp]');for(let i=0;i<hosts.length;i++){const h=hosts[i];if(h.getAttribute('q:rp')==='${id}'&&h.hasAttribute('q:cf')){if(!h.querySelector('template[q\\:r="${id}"]')){const t=document.createElement('template');t.setAttribute('q:r','${id}');h.appendChild(t)}break}}})()`
+  );
+};
+
 /** Finalizes a deferred segment and emits its swap scripts; shared by Pending and Catch. */
 export async function finalizeAndSwapOutOfOrderSegment(
   ssr: SSRContainer,
   boundaryId: number,
   rendered: SSROutOfOrderSegment,
-  revealBoundary: OutOfOrderRevealBoundary | null
+  revealBoundary: OutOfOrderRevealBoundary | null,
+  ensureLegacyPlaceholder = false
 ): Promise<void> {
   const segmentId = String(boundaryId);
   const result = await rendered.container.$finalizeOutOfOrderSegment$(segmentId, rendered);
@@ -18,6 +34,9 @@ export async function finalizeAndSwapOutOfOrderSegment(
     ssr.write('</template>');
     ssr.emitOutOfOrderSegmentScripts(result.scripts);
     ssr.emitOutOfOrderExecutorIfNeeded();
+    if (ensureLegacyPlaceholder) {
+      emitLegacyPlaceholder(ssr, boundaryId);
+    }
     ssr.emitInlineScript(`qO(${boundaryId})`);
     const errorSwapIds = rendered.container.$errorSwapIds$;
     if (__EXPERIMENTAL__.catchBoundary && errorSwapIds?.length) {

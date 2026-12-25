@@ -265,7 +265,7 @@ const SSRErrorFallbackRenderer = /*#__PURE__*/ createInternalServerComponent<
       // qErr hides the errored content host and strips its broadcast handlers.
       segment.container.$registerErrorSwap$(boundaryId);
       await ssr.$runQueuedRender$(() =>
-        finalizeAndSwapOutOfOrderSegment(ssr, boundaryId, segment, null)
+        finalizeAndSwapOutOfOrderSegment(ssr, boundaryId, segment, null, true)
       );
     };
     store.$emitFallback$ = noSerialize(streamFallback);

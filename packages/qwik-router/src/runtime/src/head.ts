@@ -147,7 +147,7 @@ export const resolveHead = (
   defaults?: DocumentHeadValue,
   page?: LoaderPage,
   current?: LoaderPage
-): ResolvedDocumentHead => {
+): Required<DocumentHeadValue> => {
   const getData = ((loaderOrAction: LoaderInternal | ActionInternal) => {
     const id = loaderOrAction.__id;
     const update = page?.loaderUpdates?.get(id);
@@ -200,7 +200,7 @@ export const resolveHead = (
     return undefined;
   }) as any as ResolveSyncValue;
 
-  return resolveRouteConfig(
+  const { title, meta, links, styles, scripts, frontmatter } = resolveRouteConfig(
     getData,
     routeLocation,
     contentModules,
@@ -208,6 +208,7 @@ export const resolveHead = (
     actionData?.status ?? 200,
     defaults
   ).head;
+  return { title, meta, links, styles, scripts, frontmatter };
 };
 
 const resolveDocumentHead = (

@@ -1,5 +1,5 @@
 import { component$, isBrowser, Pending, useContext, useTask$ } from '@qwik.dev/core';
-import { useLocation, type DocumentHead } from '@qwik.dev/router';
+import { useDocumentHead, useLocation, type DocumentHead } from '@qwik.dev/router';
 import { Shared, usePage, useStreamedPage } from '../layout';
 
 const Streamed = component$(() => <p id="next-streamed">{useStreamedPage().value}</p>);
@@ -7,6 +7,7 @@ const Streamed = component$(() => <p id="next-streamed">{useStreamedPage().value
 export default component$(() => {
   const page = usePage();
   const location = useLocation();
+  const documentHead = useDocumentHead();
   const { doubled, title } = useContext(Shared);
   useTask$(() => {
     if (isBrowser) {
@@ -14,6 +15,7 @@ export default component$(() => {
         path: page.value,
         url: location.url.pathname,
         title: title.value,
+        headTitle: documentHead.title,
         doubled: doubled.value,
       });
     }

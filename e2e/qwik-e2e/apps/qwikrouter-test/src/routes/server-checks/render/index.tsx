@@ -1,10 +1,11 @@
 import { component$, useComputed$, useContext, useSignal } from '@qwik.dev/core';
-import { Link, useLocation, usePreventNavigate$ } from '@qwik.dev/router';
+import { Link, useDocumentHead, useLocation, usePreventNavigate$ } from '@qwik.dev/router';
 import { Shared, usePage, useStreamedPage } from './layout';
 
 export default component$(() => {
   const { count, doubled, title } = useContext(Shared);
   const location = useLocation();
+  const documentHead = useDocumentHead();
   const page = usePage();
   const streamed = useStreamedPage();
   const section = useComputed$(() => page.value.split('/').at(-2));
@@ -39,7 +40,12 @@ export default component$(() => {
       <button onClick$={() => count.value++}>Double {doubled.value}</button>
       <button
         onClick$={() =>
-          (window as any).__readPage?.(page, page.value, location.url.pathname, title.value)
+          (window as any).__readPage?.(page, {
+            path: page.value,
+            url: location.url.pathname,
+            title: title.value,
+            headTitle: documentHead.title,
+          })
         }
       >
         Read page

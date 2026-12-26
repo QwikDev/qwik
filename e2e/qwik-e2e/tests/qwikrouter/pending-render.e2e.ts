@@ -41,9 +41,9 @@ async function readVisiblePage(page: Page) {
   await page.evaluate(() => {
     const w = window as any;
     delete w.__read;
-    w.__readPage = (signal: unknown, path: string, url: string, title: string) => {
+    w.__readPage = (signal: unknown, read: object) => {
       w.__signal ??= signal;
-      w.__read = { sameSignal: signal === w.__signal, path, url, title };
+      w.__read = { sameSignal: signal === w.__signal, ...read };
     };
   });
   await page.getByRole('button', { name: 'Read page' }).click();
@@ -51,7 +51,13 @@ async function readVisiblePage(page: Page) {
   return page.evaluate(() => (window as any).__read);
 }
 
-const visibleRead = { sameSignal: true, path: base, url: base, title: base.toUpperCase() };
+const visibleRead = {
+  sameSignal: true,
+  path: base,
+  url: base,
+  title: base.toUpperCase(),
+  headTitle: 'Qwik Router Test',
+};
 
 test.describe('while the next page waits for a task', () => {
   test.beforeEach(async ({ page }) => {
@@ -79,6 +85,7 @@ test.describe('while the next page waits for a task', () => {
       path: next,
       url: next,
       title: next.toUpperCase(),
+      headTitle: next,
       doubled: 0,
     });
     expect(
@@ -90,8 +97,17 @@ test.describe('while the next page waits for a task', () => {
     await expect(page.locator('#active-path')).toHaveText(base);
     await release();
     await expect(page.locator('#next-page')).toHaveText(next + ' double 0');
-    await expect(page).toHaveTitle(next + ' - Qwik');
     await expect(page.locator('#active-path')).toHaveText(next);
+  });
+
+  test('keeps the document title until the next page is shown', async ({ page }) => {
+    const title = await page.title();
+    const release = await holdRender(page);
+    await twoFrames(page);
+    expect(await page.title()).toBe(title);
+    await release();
+    await expect(page.locator('#next-page')).toBeVisible();
+    await expect(page).toHaveTitle(next + ' - Qwik');
   });
 
   test('shows the next page a shared computed updated on the visible page', async ({ page }) => {

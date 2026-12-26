@@ -22,6 +22,28 @@ const mergeHeads = (...modules: any[]) =>
   );
 
 describe('resolveHead', () => {
+  it('keeps the build manifest hash when updating the page title', () => {
+    const head = { manifestHash: 'build-123', title: 'Current' };
+    Object.assign(head, mergeHeads({ title: 'Next' }));
+    expect(head.manifestHash).toBe('build-123');
+    expect(head.title).toBe('Next');
+  });
+
+  it('returns only page fields even if a head function adds extra properties', () => {
+    const page: ContentModuleHead = ({ head }) => {
+      Object.assign(head, { extra: 'ignored' });
+      return { title: 'Next' };
+    };
+    expect(mergeHeads(page)).toStrictEqual({
+      title: 'Next',
+      meta: defaults.meta,
+      links: [],
+      styles: [],
+      scripts: [],
+      frontmatter: {},
+    });
+  });
+
   it('should merge contentModule properties correctly', () => {
     const baseModule: ContentModuleHead = {
       title: 'Base Title',

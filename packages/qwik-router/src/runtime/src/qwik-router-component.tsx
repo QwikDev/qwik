@@ -279,18 +279,6 @@ const whenReady = async <T,>(read: () => T): Promise<T> => {
   }
 };
 
-const assignDocumentHead = (
-  documentHead: Editable<ResolvedDocumentHead>,
-  head: ResolvedDocumentHead
-) => {
-  documentHead.links = head.links;
-  documentHead.meta = head.meta;
-  documentHead.styles = head.styles;
-  documentHead.scripts = head.scripts;
-  documentHead.title = head.title;
-  documentHead.frontmatter = head.frontmatter;
-};
-
 const getScroller = () => {
   let scroller = document.getElementById(QWIK_ROUTER_SCROLLER);
   if (!scroller) {
@@ -434,7 +422,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           )
         )
       )
-      .then((head) => assignDocumentHead(documentHead, head))
+      .then((head) => Object.assign(documentHead, head))
   );
 
   /**
@@ -1057,7 +1045,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     const readHead = (
       page: Page,
       navCount: number
-    ): ValueOrPromise<ResolvedDocumentHead | undefined> => {
+    ): ValueOrPromise<Required<DocumentHeadValue> | undefined> => {
       if (!page.route) {
         return;
       }
@@ -1102,7 +1090,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const { navCount } = internalState;
       const head = await readHead(page, navCount);
       if (head && page === latestPage() && navCount === internalState.navCount) {
-        assignDocumentHead(documentHead, head);
+        Object.assign(documentHead, head);
       }
     };
 
@@ -1112,7 +1100,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       loaders: LoaderInternal[],
       container: ClientContainer,
       prevUrl: URL,
-      head?: ResolvedDocumentHead
+      head?: Required<DocumentHeadValue>
     ) => {
       const { route: navigation } = nav.target;
       const { type: navType, replaceState } = navigation;
@@ -1187,7 +1175,6 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             nav.target.controller.abort();
             // The outlet still shows these modules.
             contentInternal.untrackedValue = previousModules;
-            assignDocumentHead(documentHead, previousHead);
             if (router.pending === nav) {
               internalState.currentTransition?.skipTransition();
               noAnswer(nav);
@@ -1197,7 +1184,6 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           close();
         });
         const previousModules = contentInternal.untrackedValue;
-        const previousHead = { ...unwrapStore(documentHead) };
         router.next = { page, nav, view, closed };
         const updates = commitPageLoaders(router, routeLoaderCtx, page, view);
         // A redirecting loader can itself be waiting for preparation.
@@ -1208,7 +1194,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           return;
         }
         if (head) {
-          assignDocumentHead(documentHead, head);
+          view.split(documentHead, head);
         }
         view.split(routeLocation, {
           prevUrl: page.prevUrl,

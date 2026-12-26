@@ -355,6 +355,32 @@ test('loadRoute — group loaders keep a shared endpoint that serves the layout'
   }
 });
 
+test('loadRoute — sibling-owned group loader endpoints fall back to canonical casing', async () => {
+  const groupLayout = makeLoader();
+  const routes: RouteData = {
+    k: {
+      _M: [
+        {
+          _L: groupLayout,
+          _R: ['group'],
+          area: {
+            _C: 'Area',
+            page: { _C: 'Page', _I: makeLoader() },
+          },
+        },
+      ],
+      _W: { _P: 'x', _I: makeLoader() },
+    },
+  };
+
+  const result = await loadRoute(routes, false, '/k/area/page/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { group: '/k/Area/Page/' });
+  const endpoint = await loadRoute(routes, false, result.$loaderPaths$!.group);
+  assert.include(endpoint.$loaders$!, 'group');
+  assert.include(endpoint.$mods$, groupLayout());
+});
+
 for (const id of ['100%', '%20', 'a/b', 'hello world', 'żółć']) {
   test(`loadRoute — loader paths preserve encoded segments for ${id}`, async () => {
     const routes: RouteData = {
@@ -1140,6 +1166,85 @@ test('loadRoute — rewrite targets through escaped keys resolve the unescaped p
   const result = await loadRoute(routes, false, '/entwuerfe');
   assert.isFalse(result.$notFound$);
   assert.deepEqual(result.$loaderPaths$, { draftsLoader: '/_drafts/' });
+});
+
+test('loadRoute — rewrite targets keep the original static segment casing for loader paths', async () => {
+  const routes: RouteData = {
+    api: {
+      anyschema: { _C: 'AnySchema', _I: makeLoader(), _R: ['layoutLoader'] },
+    },
+    source: { _G: '/api/anyschema/' },
+  };
+
+  const result = await loadRoute(routes, false, '/source/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { layoutLoader: '/api/AnySchema/' });
+});
+
+test('loadRoute — rewrite targets keep the original casing of underscore-prefixed static segments', async () => {
+  const routes: RouteData = {
+    __drafts: { _C: '_Drafts', _I: makeLoader(), _R: ['draftsLoader'] },
+    entwuerfe: { _G: '/__drafts' },
+  };
+
+  const result = await loadRoute(routes, false, '/entwuerfe');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { draftsLoader: '/_Drafts/' });
+});
+
+test('loadRoute — rewrite targets preserve multiple leading underscores on static segments', async () => {
+  const routes: RouteData = {
+    ___drafts: { _C: '__Drafts', _I: makeLoader(), _R: ['doubleDraftsLoader'] },
+    entwuerfe: { _G: '/___drafts' },
+  };
+
+  const result = await loadRoute(routes, false, '/entwuerfe');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { doubleDraftsLoader: '/__Drafts/' });
+});
+
+test('loadRoute — direct navigation uses canonical static casing for loader paths', async () => {
+  const routes: RouteData = {
+    api: {
+      anyschema: {
+        _C: 'AnySchema',
+        _L: makeLoader(),
+        _R: ['layoutLoader'],
+        _W: {
+          _P: 'id',
+          _I: makeLoader(),
+          _D: ['pageLoader'],
+        },
+      },
+    },
+    __drafts: {
+      _C: '_Drafts',
+      _I: makeLoader(),
+      _R: ['draftsLayout'],
+      _D: ['draftsPage'],
+    },
+  };
+
+  for (const pathname of ['/api/anyschema/AbC%20D', '/API/ANYSCHEMA/AbC%20D/']) {
+    const dynamicResult = await loadRoute(routes, false, pathname);
+    assert.isFalse(dynamicResult.$notFound$, pathname);
+    assert.deepEqual(dynamicResult.$params$, { id: 'AbC D' }, pathname);
+    assert.deepEqual(
+      dynamicResult.$loaderPaths$,
+      {
+        layoutLoader: '/api/AnySchema/',
+        pageLoader: '/api/AnySchema/AbC%20D/',
+      },
+      pathname
+    );
+  }
+
+  const draftsResult = await loadRoute(routes, false, '/_drafts');
+  assert.isFalse(draftsResult.$notFound$);
+  assert.deepEqual(draftsResult.$loaderPaths$, {
+    draftsLayout: '/_Drafts/',
+    draftsPage: '/_Drafts/',
+  });
 });
 
 // ─── Menu (_N) trie tests ───────────────────────────────────────────────────────

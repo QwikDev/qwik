@@ -37,7 +37,7 @@ function toRuntimeTriePath(path: string) {
  * - Layout imports and lazy loaders
  * - Route/page imports and lazy loaders
  * - Menu imports and lazy loaders
- * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _P, _0, _9, _M
+ * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _C, _P, _0, _9, _M
  */
 export function createRoutes(
   ctx: RoutingContext,
@@ -390,6 +390,11 @@ function serializeBuildTrie(
 
   if (lines.length === 0) {
     return '{}';
+  }
+  // Only emit _C for nodes that survived pruning, so metadata alone never keeps an empty or
+  // fully excluded node in the trie.
+  if (node._C) {
+    lines.unshift(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
   }
   return `{\n${lines.join('\n')}\n${indent}}`;
 }

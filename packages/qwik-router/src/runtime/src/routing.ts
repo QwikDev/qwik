@@ -38,6 +38,7 @@ export const loadRoute = async (
     loaderParamsByHash,
     menuLoader,
     errorLoader,
+    canonicalPathname,
   } = result;
 
   const loaderEndpoints = new Map<string, ReturnType<typeof matchRouteTree>>();
@@ -54,7 +55,7 @@ export const loadRoute = async (
     }
     // A shorter endpoint can belong to a sibling without this loader.
     if (!endpoint.notFound && !endpoint.loaderPathsByHash?.[hash]) {
-      loaderPathsByHash[hash] = pagePath;
+      loaderPathsByHash[hash] = canonicalPathname;
     }
   }
 
@@ -142,7 +143,7 @@ function walkTrieKeys(
     node = match.value;
     const segment = node._P
       ? `${node._0 ?? ''}${params[node._P] ?? ''}${node._9 ?? ''}`
-      : unescapeStaticTrieKey(key);
+      : unescapeStaticTrieKey(key, node);
     const segments = key === '_A' ? segment.split('/') : [segment];
     pathname = ensureSlash(pathname + segments.map(encodeURIComponent).join('/'));
     if (node._P) {
@@ -670,6 +671,8 @@ export function matchRouteTree(
   menuLoader: MenuModuleLoader | undefined;
   /** The nearest _E (error.tsx) boundary's chain to render on a thrown error (in its layouts). */
   errorLoader: ModuleLoader[] | undefined;
+  /** The matched page pathname using canonical static segment casing. */
+  canonicalPathname: string;
 } {
   let node: RouteData = root;
   const params: PathParams = {};
@@ -718,6 +721,7 @@ export function matchRouteTree(
         layouts: ModuleLoader[];
         loaderPathsByHash: Record<string, string>;
         loaderParamsByHash: Record<string, PathParams>;
+        canonicalPathname: string;
         errorLoader: ContentModuleLoader | ModuleLoader[] | undefined;
         errorLayouts: ModuleLoader[];
         notFoundLoader: ContentModuleLoader | ModuleLoader[] | undefined;
@@ -725,6 +729,10 @@ export function matchRouteTree(
         menuLoader: MenuModuleLoader | undefined;
       }
     | undefined;
+
+  const joinPathname = (segments: string[]) => (segments.length ? `/${segments.join('/')}/` : '/');
+  const canonicalParts: string[] = [];
+  let canonicalPathname = '/';
 
   let i = 0;
   const len = parts.length;
@@ -759,6 +767,7 @@ export function matchRouteTree(
         layouts: [...layouts],
         loaderPathsByHash: { ...loaderPathsByHash },
         loaderParamsByHash: { ...loaderParamsByHash },
+        canonicalPathname: joinPathname([...canonicalParts, ...encodedParts.slice(i)]),
         errorLoader: errorLoaderRef.v,
         errorLayouts: errorLoaderRef.layouts,
         notFoundLoader: notFoundLoaderRef.v,
@@ -776,8 +785,14 @@ export function matchRouteTree(
     routeParts.push(found.routePart);
     done = found.done;
     node = found.next;
-    const matchedParts = encodedParts.slice(0, found.done ? len : i + span);
-    const matchedPathname = matchedParts.length ? `/${matchedParts.join('/')}/` : '/';
+    if (found.kind === ChildMatchKind.Exact) {
+      canonicalParts.push(encodeURIComponent(found.next._C ?? partLower));
+    } else {
+      canonicalParts.push(
+        ...(found.done ? encodedParts.slice(i) : encodedParts.slice(i, i + span))
+      );
+    }
+    canonicalPathname = joinPathname(canonicalParts);
     collectNodeMeta(
       node,
       found.groups,
@@ -786,7 +801,7 @@ export function matchRouteTree(
       notFoundLoaderRef,
       menuLoaderRef,
       loaderPathsByHash,
-      matchedPathname,
+      canonicalPathname,
       loaderParamsByHash,
       { ...params }
     );
@@ -813,7 +828,7 @@ export function matchRouteTree(
           notFoundLoaderRef,
           menuLoaderRef,
           loaderPathsByHash,
-          pathname,
+          canonicalPathname,
           loaderParamsByHash,
           { ...params }
         );
@@ -838,7 +853,7 @@ export function matchRouteTree(
           notFoundLoaderRef,
           menuLoaderRef,
           loaderPathsByHash,
-          pathname,
+          canonicalPathname,
           loaderParamsByHash,
           { ...params }
         );
@@ -874,14 +889,20 @@ export function matchRouteTree(
       fbNotFoundRef,
       fbMenuRef,
       fbLoaderPathsByHash,
-      pathname,
+      fb.canonicalPathname,
       fbLoaderParamsByHash,
       fbParams
     );
 
     const fallback = resolveLoaders(root, fb.aNode, fbLayouts, fbParams);
     if (fallback) {
-      collectPageLoaders(fallback, fbLoaderPathsByHash, fbLoaderParamsByHash, pathname, fbParams);
+      collectPageLoaders(
+        fallback,
+        fbLoaderPathsByHash,
+        fbLoaderParamsByHash,
+        fb.canonicalPathname,
+        fbParams
+      );
       return {
         loaders: fallback.loaders,
         params: fbParams,
@@ -894,6 +915,7 @@ export function matchRouteTree(
           Object.keys(fbLoaderParamsByHash).length > 0 ? fbLoaderParamsByHash : undefined,
         menuLoader: fbMenuRef.v,
         errorLoader: boundaryChain(fbErrorRef),
+        canonicalPathname: fb.canonicalPathname,
       };
     }
     // Update error/menu loaders (and their layout snapshots) from fallback for the not-found response
@@ -949,10 +971,11 @@ export function matchRouteTree(
       loaderParamsByHash: undefined,
       menuLoader: menuLoaderRef.v,
       errorLoader: boundaryChain(errorLoaderRef),
+      canonicalPathname,
     };
   }
 
-  collectPageLoaders(resolved!, loaderPathsByHash, loaderParamsByHash, pathname, params);
+  collectPageLoaders(resolved!, loaderPathsByHash, loaderParamsByHash, canonicalPathname, params);
 
   return {
     loaders,
@@ -964,6 +987,7 @@ export function matchRouteTree(
     loaderParamsByHash: Object.keys(loaderParamsByHash).length > 0 ? loaderParamsByHash : undefined,
     menuLoader: menuLoaderRef.v,
     errorLoader: boundaryChain(errorLoaderRef),
+    canonicalPathname,
   };
 }
 

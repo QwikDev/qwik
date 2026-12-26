@@ -291,6 +291,7 @@ export type MenuModuleLoader = () => Promise<MenuModule>;
  * Keys starting with a single `_` are metadata; all other keys are child route segments. A static
  * segment that starts with `_` is stored with an extra `_` (`_drafts` → `__drafts`).
  *
+ * - Use `_C` on a static node whose directory name differs in case from its lowercase key.
  * - Use `_W` as the key for a single dynamic segment (param); `_P` on that node names the param.
  * - Use `_A` as the key for a rest/catch-all segment; `_P` on that node names the param.
  * - For infix params like `pre[slug]post`, use `_W` with `_0` (prefix) and `_9` (suffix).
@@ -311,6 +312,8 @@ export interface RouteData {
    * (layout stop / named layout — IS the complete chain).
    */
   _I?: ContentModuleLoader | ModuleLoader[];
+  /** Original spelling of a static segment whose trie key is lowercased (e.g. "AnySchema") */
+  _C?: string;
   /** Rewrite/goto target path. Matcher re-walks trie from root using this path's keys. */
   _G?: string;
   /** The JS bundle names for this route (SSR only) */

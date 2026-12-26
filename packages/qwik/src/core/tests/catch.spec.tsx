@@ -1059,6 +1059,60 @@ describe('Catch + fallback$', () => {
         expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).not.toBeNull();
       });
 
+      it('scopes a compatibility placeholder to an outer container with a nested same-id host', async () => {
+        const chunks: string[] = [];
+        await ssrRenderToDom(
+          <Catch fallback$={fb()}>
+            <Pending fallback$={() => <span>loading</span>}>
+              <AsyncThrower />
+            </Pending>
+          </Catch>,
+          {
+            stream: {
+              write: (chunk: string) => {
+                chunks.push(chunk);
+              },
+            },
+            debug,
+            ...OOOS,
+          }
+        );
+
+        const sourceDocument = createDocument({ html: chunks.join('') });
+        const script = Array.from(
+          sourceDocument.querySelectorAll('script[type="text/javascript"]')
+        ).find((candidate) =>
+          candidate.textContent?.includes("document.createElement('template')")
+        );
+        expect(script).toBeTruthy();
+
+        const document = createDocument();
+        const outer = document.createElement('div');
+        outer.setAttribute('q:container', 'paused');
+        outer.setAttribute('q:rp', '1');
+        outer.setAttribute('q:cf', '1');
+        const inner = document.createElement('div');
+        inner.setAttribute('q:container', 'paused');
+        inner.setAttribute('q:rp', '1');
+        inner.setAttribute('q:cf', '1');
+        outer.appendChild(inner);
+        const compatibilityScript = document.createElement('script');
+        compatibilityScript.textContent = script!.textContent;
+        outer.appendChild(compatibilityScript);
+        document.body.appendChild(outer);
+
+        Object.defineProperty(document, 'currentScript', {
+          configurable: true,
+          value: compatibilityScript,
+        });
+        // eslint-disable-next-line no-new-func
+        new Function('document', compatibilityScript.textContent!)(document);
+        Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
+
+        expect(outer.querySelector('template[q\\:r="1"]')).not.toBeNull();
+        expect(inner.querySelector('template[q\\:r="1"]')).toBeFalsy();
+      });
+
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {
         const { document } = await streamAndResume(
           <main>

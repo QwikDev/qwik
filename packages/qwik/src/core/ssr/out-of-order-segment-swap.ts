@@ -16,7 +16,7 @@ const emitLegacyPlaceholder = (ssr: SSRContainer, boundaryId: number): void => {
   const resultParentSelector = JSON.stringify('[q\\:rp]');
   const placeholderSelector = JSON.stringify(`template[q\\:r="${id}"]`);
   ssr.emitInlineScript(
-    `(()=>{const s=document.currentScript,c=s?.closest(${containerSelector})||document;const hosts=c.querySelectorAll(${resultParentSelector});for(let i=0;i<hosts.length;i++){const h=hosts[i];if(h.getAttribute('q:rp')==='${id}'&&h.hasAttribute('q:cf')){if(!h.querySelector(${placeholderSelector})){const t=document.createElement('template');t.setAttribute('q:r','${id}');h.appendChild(t)}break}}})()`
+    `(()=>{const s=document.currentScript,c=s?.closest(${containerSelector})||document,own=c.nodeType===1&&c.matches(${resultParentSelector})?c:null,hosts=c.querySelectorAll(${resultParentSelector});for(let i=-1;i<hosts.length;i++){const h=i<0?own:hosts[i];if(h&&h.getAttribute('q:rp')==='${id}'&&h.hasAttribute('q:cf')){if(!h.querySelector(${placeholderSelector})){const t=document.createElement('template');t.setAttribute('q:r','${id}');h.appendChild(t)}break}}})()`
   );
 };
 

@@ -191,11 +191,11 @@ import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { addVNodeOperation } from '../shared/vnode/vnode-dirty';
 import {
   DomOp,
-  createDeleteOperation,
-  createInsertOrMoveOperation,
-  createRemoveAllChildrenOperation,
-  createSetAttributeOperation,
-  createSetTextOperation,
+  DeleteOperation,
+  InsertOrMoveOperation,
+  RemoveAllChildrenOperation,
+  SetAttributeOperation,
+  SetTextOperation,
 } from '../shared/vnode/types/dom-vnode-operation';
 import { isCursor } from '../shared/cursor/cursor';
 import type { EventHandler } from '../shared/jsx/types/jsx-qwik-attributes';
@@ -452,7 +452,7 @@ export const vnode_setAttr = (
     vnode_setProp(vNode, key, value);
     addVNodeOperation(
       journal,
-      createSetAttributeOperation(
+      new SetAttributeOperation(
         vNode.node,
         key,
         value,
@@ -760,7 +760,7 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
         const textNode = doc.createTextNode(vCursor.text!);
         addVNodeOperation(
           journal,
-          createInsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode)
+          new InsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode)
         );
         lastPreviousTextNode = textNode;
         vCursor.node = textNode;
@@ -775,12 +775,12 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
       const isLastNode = !next || !vnode_isTextVNode(next) || next.node !== sharedTextNode;
       if ((vCursor.flags & VNodeFlags.Inflated) === 0) {
         if (isLastNode && sharedTextNode) {
-          addVNodeOperation(journal, createSetTextOperation(sharedTextNode, vCursor.text!));
+          addVNodeOperation(journal, new SetTextOperation(sharedTextNode, vCursor.text!));
         } else {
           const textNode = doc.createTextNode(vCursor.text!);
           addVNodeOperation(
             journal,
-            createInsertOrMoveOperation(textNode, parentNode!, insertBeforeNode)
+            new InsertOrMoveOperation(textNode, parentNode!, insertBeforeNode)
           );
           vCursor.node = textNode;
         }
@@ -1054,7 +1054,7 @@ export const vnode_insertElementBefore = (
   if (parentNode && !parentIsDeleted) {
     addVNodeOperation(
       journal,
-      createInsertOrMoveOperation(
+      new InsertOrMoveOperation(
         childNode as Element | Text,
         parentNode,
         vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null
@@ -1140,7 +1140,7 @@ export const vnode_insertVirtualBefore = (
       }
       addVNodeOperation(
         journal,
-        createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+        new InsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
       );
     });
   }
@@ -1354,10 +1354,10 @@ export const vnode_remove = (
       return;
     }
     if (vnode_isElementOrTextVNode(vToRemove)) {
-      addVNodeOperation(journal, createDeleteOperation(vToRemove.node!));
+      addVNodeOperation(journal, new DeleteOperation(vToRemove.node!));
     } else {
       vnode_walkDirectChildren(journal, vToRemove, (vNode) => {
-        addVNodeOperation(journal, createDeleteOperation(vNode.node!));
+        addVNodeOperation(journal, new DeleteOperation(vNode.node!));
       });
     }
   }
@@ -1414,7 +1414,7 @@ export const vnode_truncate = (
   const parent = vnode_getDomParent(vParent, true);
   if (parent && removeDOM) {
     if (vnode_isElementOrTextVNode(vParent)) {
-      addVNodeOperation(journal, createRemoveAllChildrenOperation(vParent.node!));
+      addVNodeOperation(journal, new RemoveAllChildrenOperation(vParent.node!));
     } else {
       const domParentVNode = vnode_getDomParentVNode(vParent, false);
       if (
@@ -1422,10 +1422,10 @@ export const vnode_truncate = (
         domParentVNode.firstChild === vParent &&
         domParentVNode.lastChild === vParent
       ) {
-        addVNodeOperation(journal, createRemoveAllChildrenOperation(parent));
+        addVNodeOperation(journal, new RemoveAllChildrenOperation(parent));
       } else {
         vnode_walkDirectChildren(journal, vParent, (vNode) => {
-          addVNodeOperation(journal, createDeleteOperation(vNode.node!));
+          addVNodeOperation(journal, new DeleteOperation(vNode.node!));
         });
       }
     }
@@ -1465,7 +1465,7 @@ export const vnode_getText = (textVNode: TextVNode): string => {
 export const vnode_setText = (journal: VNodeJournal, textVNode: TextVNode, text: string) => {
   vnode_ensureTextInflated(journal, textVNode);
   textVNode.text = text;
-  addVNodeOperation(journal, createSetTextOperation(textVNode.node!, text));
+  addVNodeOperation(journal, new SetTextOperation(textVNode.node!, text));
 };
 
 /** @internal */

@@ -10,13 +10,18 @@ export const enum SubscriptionPatchChannel {
 export class SubscriptionPatch {
   declare channel?: SubscriptionPatchChannel;
 
+  declare rootId: number;
+  declare subscriptions: Set<EffectSubscription> | Map<string | symbol, Set<EffectSubscription>>;
+
   constructor(
-    public rootId: number = 0,
-    public subscriptions:
+    rootId: number = 0,
+    subscriptions:
       | Set<EffectSubscription>
       | Map<string | symbol, Set<EffectSubscription>> = new Set(),
     channel?: SubscriptionPatchChannel
   ) {
+    this.rootId = rootId;
+    this.subscriptions = subscriptions;
     if (__EXPERIMENTAL__.pendingBoundary && channel !== undefined) {
       this.channel = channel;
     }

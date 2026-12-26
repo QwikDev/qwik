@@ -12,7 +12,7 @@ export interface NodePropPayload extends NodePropData {
 
 /** @internal */
 export class SubscriptionData {
-  data: NodePropData;
+  declare data: NodePropData;
 
   constructor(data: NodePropData) {
     this.data = data;

@@ -61,7 +61,9 @@ describe('compiled client segments', () => {
     index.begin(cart, {});
     emit(cart, 'render');
     const transform = statisticsPlugin(index).transform;
-    if (typeof transform !== 'function') throw new Error('missing transform');
+    if (typeof transform !== 'function') {
+      throw new Error('missing transform');
+    }
     const run = (ctxName: string) =>
       Reflect.apply(
         transform,
@@ -240,13 +242,19 @@ describe('QRLs in the Vite client environment', () => {
           name: 'observe-segments',
           enforce: 'post',
           configureServer() {
-            if (failRestart === 'configure') throw new Error('test configure failure');
+            if (failRestart === 'configure') {
+              throw new Error('test configure failure');
+            }
             return () => {
-              if (failRestart === 'post') throw new Error('test post hook failure');
+              if (failRestart === 'post') {
+                throw new Error('test post hook failure');
+              }
             };
           },
           buildStart() {
-            if (failRestart === 'build') throw new Error('test build failure');
+            if (failRestart === 'build') {
+              throw new Error('test build failure');
+            }
           },
           configResolved(config) {
             config.plugins.find((p) => p.name === 'vite-plugin-qwik')?.api.onSegment(observer);

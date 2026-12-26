@@ -244,7 +244,9 @@ describe('client execution history', () => {
     const value: object = new Proxy([], {
       has,
       getPrototypeOf() {
-        if (++visits > 100) throw new Error('prototype loop');
+        if (++visits > 100) {
+          throw new Error('prototype loop');
+        }
         return value;
       },
     });

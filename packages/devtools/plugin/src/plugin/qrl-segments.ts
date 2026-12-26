@@ -217,7 +217,9 @@ export function createQrlSegments() {
     closeServer({ reason }) {
       const activate = restart;
       close();
-      if (reason === 'restart') activate?.();
+      if (reason === 'restart') {
+        activate?.();
+      }
     },
   };
 

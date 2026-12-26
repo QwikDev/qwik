@@ -54,7 +54,7 @@ jobs:
           client-id: ${{ vars.QWIK_TRIAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.QWIK_TRIAGE_APP_PRIVATE_KEY }}
           permission-issues: write
-          permission-pull-requests: read
+          permission-pull-requests: write
       - name: Triage
         env:
           GH_TOKEN: ${{ steps.triage-token.outputs.token }}

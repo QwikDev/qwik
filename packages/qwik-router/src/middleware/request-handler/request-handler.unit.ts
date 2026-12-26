@@ -111,6 +111,21 @@ describe('getRequestHandlerPathname', () => {
     expect(getRequestHandlerPathname(ev)).toBe('/products/123/');
   });
 
+  it('ignores X-Qwik-fullpath with strict loaders: a root loader stays on /', () => {
+    const previousStrictLoaders = globalThis.__STRICT_LOADERS__;
+    globalThis.__STRICT_LOADERS__ = true;
+    try {
+      const ev = createMockServerRequestEvent(
+        `http://localhost/${getLoaderName('loader-id', 'manifest')}`,
+        { headers: { [FULLPATH_HEADER]: '/admin/purge/42/' } }
+      );
+
+      expect(getRequestHandlerPathname(ev, false)).toBe('/');
+    } finally {
+      globalThis.__STRICT_LOADERS__ = previousStrictLoaders;
+    }
+  });
+
   it('ignores the strict dev route pathname outside dev mode', () => {
     const ev = createMockServerRequestEvent(
       `http://localhost/products/${getLoaderName('loader-id', 'manifest')}`,
@@ -174,6 +189,16 @@ describe('getRequestHandlerPathname', () => {
   });
 });
 
+async function handle(ev: ServerRequestEvent) {
+  const result = await requestHandler(ev, { render: (async () => ({ html: '' })) as any });
+  await result?.completion;
+}
+
+function readLoaderResponse(ev: ServerRequestEvent) {
+  const writer = (ev.getWritableStream as any).mock.results[0].value.getWriter();
+  return _deserialize(new TextDecoder().decode(writer.write.mock.calls[0][0]));
+}
+
 describe('onRequest url for q-loader requests', () => {
   const loaderPath = `/${getLoaderName('layout-loader', 'manifest')}`;
   let seenUrls: string[];
@@ -199,16 +224,6 @@ describe('onRequest url for q-loader requests', () => {
   afterEach(() => {
     _setRouterConfig({ routes: {}, basePathname: '/', cacheModules: false });
   });
-
-  async function handle(ev: ServerRequestEvent) {
-    const result = await requestHandler(ev, { render: (async () => ({ html: '' })) as any });
-    await result?.completion;
-  }
-
-  function readLoaderResponse(ev: ServerRequestEvent) {
-    const writer = (ev.getWritableStream as any).mock.results[0].value.getWriter();
-    return _deserialize(new TextDecoder().decode(writer.write.mock.calls[0][0]));
-  }
 
   it.each([
     ['X-Qwik-route-path', ROUTE_PATH_HEADER],
@@ -248,5 +263,64 @@ describe('onRequest url for q-loader requests', () => {
 
     expect(seenUrls).toEqual(['/redirect/']);
     expect((ev.getWritableStream as any).mock.calls[0][1].get('Location')).toBe('/redirect/step/');
+  });
+});
+
+describe('loader requests on an endpoint route', () => {
+  const loaderPath = `/${getLoaderName('layout-loader', 'manifest')}`;
+  let layoutRequests: string[];
+  let endpointRuns: number;
+
+  beforeEach(() => {
+    layoutRequests = [];
+    endpointRuns = 0;
+    const rootLayout = {
+      useLayoutData: Object.assign(() => {}, {
+        __brand: 'server_loader',
+        __id: 'layout-loader',
+        __qrl: { call: async () => 'layout data' },
+      }),
+      onRequest: ({ url }: any) => {
+        layoutRequests.push(url.pathname);
+      },
+    };
+    const endpoint = {
+      onRequest: () => {
+        endpointRuns++;
+      },
+      onGet: () => {
+        endpointRuns++;
+      },
+    };
+    _setRouterConfig({
+      routes: { _L: () => rootLayout, _I: () => endpoint, purge: { _I: () => endpoint } } as any,
+      basePathname: '/',
+      cacheModules: false,
+    });
+  });
+
+  afterEach(() => {
+    _setRouterConfig({ routes: {}, basePathname: '/', cacheModules: false });
+  });
+
+  it('serves a layout loader whose path is an endpoint: a root loader when / redirects', async () => {
+    const ev = createMockServerRequestEvent(`http://localhost${loaderPath}`);
+
+    await handle(ev);
+
+    expect(layoutRequests).toEqual(['/']);
+    expect(await readLoaderResponse(ev)).toEqual({ d: 'layout data' });
+  });
+
+  it('runs no handler when the page path header names an endpoint: /purge/ answers 404', async () => {
+    const ev = createMockServerRequestEvent(`http://localhost${loaderPath}`, {
+      headers: { [FULLPATH_HEADER]: '/purge/' },
+    });
+
+    await handle(ev);
+
+    expect(layoutRequests).toEqual([]);
+    expect(endpointRuns).toBe(0);
+    expect((ev.getWritableStream as any).mock.calls[0][0]).toBe(404);
   });
 });

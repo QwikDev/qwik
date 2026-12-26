@@ -226,8 +226,10 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
   const zoom = useSignal(ZOOM.initial);
   const sort = useSignal<Sort>('project');
   const drawer = useSignal<Selection>();
+  const selectionId = useSignal(0);
   const select = $((selection: Selection) => {
     selected.value = historyKey(selection.row);
+    selectionId.value++;
     drawer.value = selection;
   });
   const viewport = useSignal<HTMLDivElement>();
@@ -466,7 +468,7 @@ export const QrlGraph = component$<QrlGraphProps>(({ rows, development, history,
       )}
       {development && drawer.value && (
         <HistoryDrawer
-          key={historyKey(drawer.value.row) + (drawer.value.event ?? '')}
+          key={history ? selectionId.value : 'empty'}
           history={history}
           selection={drawer.value}
           onClose$={() => {

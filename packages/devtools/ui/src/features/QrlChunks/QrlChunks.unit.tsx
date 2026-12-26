@@ -1,4 +1,4 @@
-import { noSerialize } from '@qwik.dev/core';
+import { component$, noSerialize, useSignal } from '@qwik.dev/core';
 import { createHistoryIndex } from './qrl-history';
 import { createDOM } from '@qwik.dev/core/testing';
 import { describe, expect, test } from 'vitest';
@@ -173,7 +173,30 @@ test('moves through QRL history in both directions without losing records', asyn
   for (let i = 1; i <= 52; i++) {
     summary.events.push({ id: String(i), kind: 'Render', start: i, end: i + 1, execution: 1 });
   }
-  await render(<QrlGraph development rows={[row]} history={noSerialize(history)} />);
+  const App = component$(() => {
+    const cleared = useSignal(false);
+    return (
+      <>
+        <button
+          id="refill"
+          onClick$={() => {
+            cleared.value = false;
+          }}
+        >
+          Refill
+        </button>
+        <QrlGraph
+          development
+          rows={[row]}
+          history={cleared.value ? undefined : noSerialize(history)}
+          clear$={() => {
+            cleared.value = true;
+          }}
+        />
+      </>
+    );
+  });
+  await render(<App />);
   await userEvent('button[title="component$ render"]', 'click');
   const check = (page: number, newest: number) => {
     expect(screen.querySelector('.qrl-pagination span')?.textContent).toBe(page + ' / 3');
@@ -190,6 +213,19 @@ test('moves through QRL history in both directions without losing records', asyn
   await userEvent(newer, 'click');
   check(2, 32);
   await userEvent(newer, 'click');
+  check(1, 52);
+  const mark = 'button[aria-label="Inspect Render 52 for render"]';
+  await userEvent(mark, 'click');
+  expect(screen.querySelector('.qrl-metrics')).toBeTruthy();
+  await userEvent(older, 'click');
+  check(2, 32);
+  await userEvent(mark, 'click');
+  check(1, 52);
+  expect(screen.querySelector('.qrl-metrics')).toBeTruthy();
+  await userEvent(older, 'click');
+  await userEvent('button[aria-label="Clear history"]', 'click');
+  expect(screen.querySelector('aside')?.textContent).toContain('No page timings yet.');
+  await userEvent('#refill', 'click');
   check(1, 52);
 });
 

@@ -94,6 +94,7 @@ export type ParsedQwikCodeResult = Omit<ParsedStructure, '__start__'>[];
 
 export interface ServerFunctions {
   healthCheck(): boolean;
+  getInspectPath?(): string | null;
   getAssetsFromPublicDir: () => Promise<AssetInfo[]>;
   getComponents: () => Promise<Component[]>;
   getRoutes: () => any;

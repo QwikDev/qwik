@@ -4,55 +4,105 @@ import { setupIframeThemeSync } from './iframe-theme';
 afterEach(() => vi.unstubAllGlobals());
 
 function createIframeThemeFixture() {
-  const observers: { observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] =
-    [];
+  let theme = 'dark';
+  const observe = vi.fn();
+  const disconnect = vi.fn();
   vi.stubGlobal(
     'MutationObserver',
     class {
-      observe = vi.fn();
-      disconnect = vi.fn();
-      constructor() {
-        observers.push(this);
-      }
+      observe = observe;
+      disconnect = disconnect;
     }
   );
-  vi.stubGlobal('document', {
-    documentElement: {
-      classList: { contains: () => false },
-      getAttribute: () => null,
-    },
-  });
-  const win = Object.assign(new EventTarget(), { localStorage: { setItem: vi.fn() } });
-  const doc = {
-    defaultView: win,
-    documentElement: { classList: { remove: vi.fn() } },
-    getElementById: () => ({}),
-    body: {},
+  const style = { textContent: '', remove: vi.fn() };
+  const element = {
+    classList: { toggle: vi.fn() },
+    style: { colorScheme: '', setProperty: vi.fn() },
   };
-  setupIframeThemeSync({
-    contentDocument: doc,
-    contentWindow: win,
-  } as unknown as HTMLIFrameElement);
-  return { observers, win };
+  const parentRoot = {};
+  const system = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  const head = { appendChild: vi.fn() };
+  const win = new EventTarget();
+  const iframe = {
+    contentDocument: {
+      URL: 'http://localhost/example/.vite-inspect/',
+      defaultView: win,
+      head,
+      documentElement: element,
+      createElement: () => style,
+    },
+    ownerDocument: {
+      documentElement: parentRoot,
+      defaultView: {
+        matchMedia: () => system,
+        getComputedStyle: () => ({
+          getPropertyValue: (name: string) => (name === '--theme-name' ? theme : 'purple'),
+        }),
+      },
+    },
+  } as unknown as HTMLIFrameElement;
+
+  const stop = setupIframeThemeSync(iframe);
+  return {
+    stop,
+    win,
+    disconnect,
+    observe,
+    style,
+    element,
+    parentRoot,
+    system,
+    head,
+    setTheme: (value: string) => (theme = value),
+  };
 }
 
-test('disconnects theme observers when the inspected page is hidden', () => {
-  const { observers, win } = createIframeThemeFixture();
-  win.dispatchEvent(new Event('pagehide'));
-  expect(observers).toHaveLength(2);
-  for (const observer of observers) {
-    expect(observer.disconnect).toHaveBeenCalledOnce();
-  }
+test('copies the current palette, reacts to theme changes, and removes its subscriptions', () => {
+  const { stop, disconnect, observe, style, element, parentRoot, system, head, setTheme } =
+    createIframeThemeFixture();
+  expect(element.classList.toggle).toHaveBeenCalledWith('dark', true);
+  expect(element.style.setProperty).toHaveBeenCalledWith('--color-primary', 'purple');
+  expect(head.appendChild).toHaveBeenCalledWith(style);
+  expect(observe).toHaveBeenCalledWith(parentRoot, expect.objectContaining({ attributes: true }));
+  const callback = system.addEventListener.mock.calls[0][1];
+  setTheme('light');
+  callback();
+  expect(element.classList.toggle).toHaveBeenLastCalledWith('dark', false);
+  expect(element.style.colorScheme).toBe('light');
+  stop?.();
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(system.removeEventListener).toHaveBeenCalledWith('change', callback);
+  expect(style.remove).toHaveBeenCalledOnce();
 });
 
-test('keeps theme observers connected when the page enters the back-forward cache', () => {
-  const { observers, win } = createIframeThemeFixture();
+test('disconnects theme subscriptions on pagehide and does so only once', () => {
+  const { win, stop, disconnect, system, style } = createIframeThemeFixture();
+  win.dispatchEvent(new Event('pagehide'));
+  stop?.();
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(system.removeEventListener).toHaveBeenCalledOnce();
+  expect(style.remove).toHaveBeenCalledOnce();
+});
+
+test('keeps theme subscriptions while the page is in the back-forward cache', () => {
+  const { win, stop, disconnect, system, style } = createIframeThemeFixture();
   const pagehide = new Event('pagehide');
   Object.defineProperty(pagehide, 'persisted', { value: true });
-
   win.dispatchEvent(pagehide);
+  expect(disconnect).not.toHaveBeenCalled();
+  expect(system.removeEventListener).not.toHaveBeenCalled();
+  expect(style.remove).not.toHaveBeenCalled();
+  stop?.();
+});
 
-  for (const observer of observers) {
-    expect(observer.disconnect).not.toHaveBeenCalled();
-  }
+test('does not modify an inaccessible or blank iframe', () => {
+  expect(
+    setupIframeThemeSync({ contentDocument: null, ownerDocument: {} } as HTMLIFrameElement)
+  ).toBeUndefined();
+  expect(
+    setupIframeThemeSync({
+      contentDocument: { URL: 'about:blank', head: {} },
+      ownerDocument: {},
+    } as HTMLIFrameElement)
+  ).toBeUndefined();
 });

@@ -371,8 +371,10 @@ export interface PerfRuntimeOptions {
 
 export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
   const isServer = () => typeof window === 'undefined';
-  const getSsrStore = (): RuntimeRecord =>
-    typeof process !== 'undefined' && process ? (process as any) : (globalThis as RuntimeRecord);
+  const getSsrStore = (): RuntimeRecord => {
+    const host = typeof process !== 'undefined' && process ? (process as any) : globalThis;
+    return host[Symbol.for(options.ssrPerfStoreKey)]?.getStore() ?? host;
+  };
   const getOrCreateRoot = (): RuntimeRecord | undefined => {
     if (typeof window === 'undefined') {
       return undefined;

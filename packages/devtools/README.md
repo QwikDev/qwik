@@ -35,8 +35,8 @@ export default defineConfig({
     qwikDevtools(), // 👈 Add the plugin here
   ],
   ssr: {
-    noExternal: ['@qwik.dev/devtools']; // 👈 Add the plugin here
-  }
+    noExternal: ['@qwik.dev/devtools'], // 👈 Add the plugin here
+  },
 });
 ```
 

@@ -2,4 +2,4 @@
 '@qwik.dev/router': patch
 ---
 
-fix: say that an action still refetches loaders when strictLoaders is on, and that invalidate skips a hover prefetch
+fix: say that an action still refetches loaders when strictLoaders is on, that an omitted invalidate forces every loader when strictLoaders is off, and that a forced immutable loader refetches

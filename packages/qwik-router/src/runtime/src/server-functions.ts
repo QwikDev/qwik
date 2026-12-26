@@ -200,13 +200,18 @@ export function globalActionQrl(
  * `ActionStore` with `.value` for success data and `.error` for errors (including validation errors
  * from `zod$`/`valibot$` where `.fieldErrors` etc. are accessible directly on `.error`).
  *
- * After an action completes, the client re-fetches the current route's loaders, except
- * `cacheControl: 'immutable'` loaders whose inputs did not change. `strictLoaders` does not turn
- * that refetch off. A Link hover can prefetch a loader, and the refetch can reuse that prefetch.
- * `invalidate` forces the listed loaders to skip the browser cache and that prefetch:
+ * After an action completes, the client re-fetches the current route's loaders. `strictLoaders`
+ * does not turn that refetch off. A Link hover can prefetch a loader, and the refetch can reuse
+ * that prefetch. `invalidate` forces the listed loaders to skip the browser cache and that
+ * prefetch:
  *
  * - `invalidate: [loader1, loader2]`: Force those loaders to refetch and skip the cache.
  * - `invalidate: []`: Do not force a cache-skipping refetch. Current loaders still refetch.
+ * - Omitted, with `strictLoaders` on: same as `invalidate: []`.
+ * - Omitted, with `strictLoaders` off: force every current loader.
+ *
+ * A loader with `cacheControl: 'immutable'` keeps its value when the action does not force it and
+ * its inputs did not change. A forced immutable loader refetches.
  *
  * @public
  */

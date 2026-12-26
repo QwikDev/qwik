@@ -568,8 +568,10 @@ export type ActionOptions = {
   readonly validation?: DataValidator[];
   /**
    * Route loaders to force-refetch after this action, skipping the browser cache and a hover
-   * prefetch. If omitted, the current route's loaders still refetch. `strictLoaders` does not turn
-   * that refetch off.
+   * prefetch. If omitted, the current route's loaders still refetch. With `strictLoaders` off, an
+   * omitted `invalidate` forces every current loader. With `strictLoaders` on, it behaves like
+   * `invalidate: []`. A `cacheControl: 'immutable'` loader keeps its value unless this action
+   * forces it or its inputs changed.
    */
   readonly invalidate?: Loader<any>[];
 };

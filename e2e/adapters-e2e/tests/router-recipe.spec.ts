@@ -78,7 +78,14 @@ test.describe('router recipe', () => {
     await expect(page.locator('#cart-count')).toHaveText('Cart: 1');
     await button.click();
     await expect(page.locator('#cart-count')).toHaveText('Cart: 2');
+    const cartPrefetch = page.waitForResponse(
+      (response) =>
+        response.url().includes('/router-recipe/q-loader-') &&
+        !response.url().includes('/products/') &&
+        response.ok()
+    );
     await page.getByRole('link', { name: 'Mug' }).hover();
+    await cartPrefetch;
     await button.click();
     await expect(page.locator('#cart-count')).toHaveText('Cart: 3');
     await expectSameDocument(page);

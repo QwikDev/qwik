@@ -571,7 +571,7 @@ export type ActionOptions = {
    * prefetch. If omitted, the current route's loaders still refetch. With `strictLoaders` off, an
    * omitted `invalidate` forces every current loader. With `strictLoaders` on, it behaves like
    * `invalidate: []`. A `cacheControl: 'immutable'` loader keeps its value unless this action
-   * forces it or its inputs changed.
+   * forces it or its inputs changed. A redirecting action does not apply this list.
    */
   readonly invalidate?: Loader<any>[];
 };

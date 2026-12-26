@@ -213,6 +213,10 @@ export function globalActionQrl(
  * A loader with `cacheControl: 'immutable'` keeps its value when the action does not force it and
  * its inputs did not change. A forced immutable loader refetches.
  *
+ * These rules apply when the action returns a result. An action that redirects starts a navigation
+ * and does not send the invalidate list. A redirect to the current URL leaves the current loaders
+ * unchanged.
+ *
  * @public
  */
 export const routeAction$: ActionConstructor = /*#__PURE__*/ implicit$FirstArg(

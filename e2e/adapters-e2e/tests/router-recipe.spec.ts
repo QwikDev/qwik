@@ -85,7 +85,13 @@ test.describe('router recipe', () => {
         response.ok()
     );
     await page.getByRole('link', { name: 'Mug' }).hover();
-    await cartPrefetch;
+    const prefetch = await cartPrefetch;
+    const body = await prefetch.text();
+    (globalThis as { __EXPERIMENTAL__?: { binaryState: boolean } }).__EXPERIMENTAL__ = {
+      binaryState: body.startsWith('~'),
+    };
+    const { _deserialize } = await import('@qwik.dev/core/internal');
+    expect((await _deserialize<{ d: number }>(body)).d).toBe(2);
     await button.click();
     await expect(page.locator('#cart-count')).toHaveText('Cart: 3');
     await expectSameDocument(page);

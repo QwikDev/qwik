@@ -180,6 +180,18 @@ enum QwikLoaderInclude {
 
 const VALID_ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9._:-]*$/;
 
+/** Elements whose children are parsed as HTML again, inside SVG or MathML. */
+const HTML_INTEGRATION_POINTS = new Set([
+  'foreignObject',
+  'desc',
+  'title',
+  'mi',
+  'mo',
+  'mn',
+  'ms',
+  'mtext',
+]);
+
 const NO_SCRIPT_HERE_ELEMENTS = new Set([
   'script',
   'style',
@@ -881,7 +893,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         ) || innerHTML;
     }
     this.write(GT);
-    this.isLeadingNewlineDropped = elementName === 'pre' || elementName === 'textarea';
+    // `pre` breaks out of SVG and MathML, so the parser always reads it as HTML.
+    this.isLeadingNewlineDropped =
+      elementName === 'pre' || (elementName === 'textarea' && !this.isInForeignContent());
 
     if (lastNode) {
       lastNode.setTreeNonUpdatable();
@@ -1089,6 +1103,21 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   commentNode(text: string) {
     this.isLeadingNewlineDropped = false;
     this.write('<!--' + escapeHTML(text) + '-->');
+  }
+
+  /** Whether the parser reads the current element as SVG or MathML. */
+  private isInForeignContent(): boolean {
+    let frame = this.currentElementFrame;
+    while (frame) {
+      if (frame.elementName === 'svg' || frame.elementName === 'math') {
+        return true;
+      }
+      if (HTML_INTEGRATION_POINTS.has(frame.elementName)) {
+        return false;
+      }
+      frame = frame.parent;
+    }
+    return false;
   }
 
   private writeDroppedNewline(text: string): void {
@@ -2178,7 +2207,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         }
         const text = (value as string) || '';
         // The textarea's open tag is not written yet, so prefix its content.
-        innerHTML = (startsWithNewline(text) ? '\n' : '') + escapeHTML(text);
+        const isNewlineDropped = startsWithNewline(text) && !this.isInForeignContent();
+        innerHTML = (isNewlineDropped ? '\n' : '') + escapeHTML(text);
         key = QContainerAttr;
         value = QContainerValue.TEXT;
       }

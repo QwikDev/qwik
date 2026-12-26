@@ -49,6 +49,36 @@ describe('v2 ssr render', () => {
     expect(textareas.map((textarea) => textarea.textContent)).toEqual([value, value]);
   });
 
+  it.each(['svg', 'math'])('should not add a newline to textarea in %s', async (Tag) => {
+    const value = '\nfoo';
+    const { document } = await ssrRenderToDom(
+      <div>
+        <Tag>
+          <textarea value={value} />
+          <textarea>{value}</textarea>
+        </Tag>
+      </div>,
+      { debug }
+    );
+    const textareas = Array.from(document.querySelectorAll('textarea'));
+    expect(textareas.map((textarea) => textarea.textContent)).toEqual([value, value]);
+  });
+
+  it('should keep a leading newline in textarea inside foreignObject', async () => {
+    const value = '\nfoo';
+    const { document } = await ssrRenderToDom(
+      <svg>
+        <foreignObject>
+          <textarea value={value} />
+          <textarea>{value}</textarea>
+        </foreignObject>
+      </svg>,
+      { debug }
+    );
+    const textareas = Array.from(document.querySelectorAll('textarea'));
+    expect(textareas.map((textarea) => textarea.textContent)).toEqual([value, value]);
+  });
+
   it('should not add a newline to text after an empty pre', async () => {
     const { document } = await ssrRenderToDom(
       <div>

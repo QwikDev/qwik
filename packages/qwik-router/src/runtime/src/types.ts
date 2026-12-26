@@ -567,9 +567,14 @@ export type ActionOptions = {
   readonly id?: string;
   readonly validation?: DataValidator[];
   /**
-   * Route loaders to invalidate after this action completes. The loader hooks' hashes are sent to
-   * the client so it knows which loaders to re-fetch. If omitted, ALL route loaders are invalidated
-   * (unless `strictLoaders` is enabled globally in the Vite plugin).
+   * Route loaders to force-refetch after this action, skipping the browser cache and a hover
+   * prefetch. If omitted, the current route's loaders still refetch when the action returns a
+   * result. With `strictLoaders` off, an omitted `invalidate` forces every current loader. With
+   * `strictLoaders` on, it behaves like `invalidate: []`. A `cacheControl: 'immutable'` loader
+   * keeps its value unless this action forces it or its inputs changed. A redirecting action does
+   * not apply this list. On a client submission, a redirect to the current URL leaves the current
+   * loaders unchanged. With `reloadDocument`, or with JavaScript disabled, that redirect is a full
+   * page request and the route loaders run.
    */
   readonly invalidate?: Loader<any>[];
 };

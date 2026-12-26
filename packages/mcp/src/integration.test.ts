@@ -44,15 +44,24 @@ const readHookDataTypes = (page: Page, file: string) =>
     }
   );
 
-test('bundled documentation works over stdio without Vite or a project directory', async () => {
+const connectOfflineClient = async () => {
   const client = new Client({ name: 'offline-docs', version: '1' });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), '/no-qwik-project-required'],
-    stderr: 'pipe',
-  });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [
+        fileURLToPath(new URL('../dist/cli.js', import.meta.url)),
+        '/no-qwik-project-required',
+      ],
+      stderr: 'pipe',
+    })
+  );
+  return client;
+};
+
+test('bundled documentation works over stdio without Vite or a project directory', async () => {
+  const client = await connectOfflineClient();
   try {
-    await client.connect(transport);
     const practices = await client.callTool({ name: 'get_best_practices', arguments: {} });
     expect(practices.isError).not.toBe(true);
     expect(practices.structuredContent).toMatchObject({
@@ -134,6 +143,34 @@ test('bundled documentation works over stdio without Vite or a project directory
     expect(await client.callTool({ name: 'get_project_info', arguments: {} })).toMatchObject({
       isError: true,
     });
+  } finally {
+    await client.close();
+  }
+});
+
+test('each search_docs query in the best practices finds the page it points to in its first results', async () => {
+  const pages: Record<string, RegExp> = {
+    routeLoader$: /^\/docs\/route-loader\/(?:#.*)?$/,
+    'Form action': /^\/docs\/action\/#using-actions-with-form$/,
+    'When does the loader re-run': /^\/docs\/route-loader\/#when-does-the-loader-re-run$/,
+    Redirects: /^\/docs\/guides\/redirects\//,
+    'Signaling failure from a loader': /^\/docs\/route-loader\/#signaling-failure-from-a-loader$/,
+    trailingSlash: /^\/docs\/advanced\/vite\/#trailingslash$/,
+  };
+  const client = await connectOfflineClient();
+  try {
+    const practices = await client.callTool({ name: 'get_best_practices', arguments: {} });
+    const { content } = practices.structuredContent as { content: string };
+    const queries = [...content.matchAll(/search_docs "([^"]+)"/g)].map(([, query]) => query);
+    expect(queries).toEqual(Object.keys(pages));
+    for (const query of queries) {
+      const search = await client.callTool({ name: 'search_docs', arguments: { query } });
+      expect(search.structuredContent, query).toMatchObject({
+        results: expect.arrayContaining([
+          expect.objectContaining({ id: expect.stringMatching(pages[query]) }),
+        ]),
+      });
+    }
   } finally {
     await client.close();
   }

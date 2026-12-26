@@ -221,7 +221,8 @@ export default event$((_: Event, el: Element) => {
       window._qRouterInitPopstate();
     }
     window.addEventListener('scroll', window._qRouterInitScroll!, { passive: true });
-    document.addEventListener('click', window._qRouterInitAnchors!);
+    // On window, so document:onClick$ handlers can prevent it first.
+    window.addEventListener('click', window._qRouterInitAnchors!);
 
     if (!(window as any).navigation) {
       document.addEventListener('visibilitychange', window._qRouterInitVisibility!, {

@@ -261,6 +261,10 @@ Passive listeners (`{ passive: true }`) are new in v2 and get their own prefix, 
 
 The event name itself is still lowercased unless you opt into case sensitivity with a leading `-`, but v2 adds two rules: `--` is a literal `-` (`dbl--click` → `dbl-click`), and `DOMContentLoaded` is stored as `-d-o-m-content-loaded`.
 
+### Document and window handlers run after element handlers
+
+In v1, `document:on*` and `window:on*` handlers ran before element handlers. In v2, for events that bubble, they run after element handlers, as native listeners do, and an element that stops propagation skips them. An outside-click check on a panel that stays on the page now sees the click on the button that opened it, so leave that button out of the check. To keep a handler first, add `capture:{eventName}` to its element, or pass `{ capture: true }` to `useOnDocument()` and `useOnWindow()`; this also moves that element's own `on{EventName}$` handler to the capture phase. See [Events](/docs/core/events/).
+
 ### Signal is a wider type
 
 In v1 `Signal<T>` was `{ value: T }`. In v2 it also has `untrackedValue` and `trigger()`:

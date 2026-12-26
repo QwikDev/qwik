@@ -607,6 +607,16 @@ describe('render api', () => {
         expect(pushed).toBeLessThan(result.html.indexOf('hello world'));
         expect(result.html.split('"e:click"')).toHaveLength(2);
       });
+      it('registers the event of a stoppropagation attribute: <input stoppropagation:keydown> pushes e:keydown', async () => {
+        const result = await renderToStringAndSetPlatform(
+          <>
+            <input stoppropagation:keydown />
+            <button onClick$={() => {}} />
+          </>,
+          { containerTagName: 'div' }
+        );
+        expect(result.html).toContain('"e:keydown"');
+      });
       it('should not push event names inside a colgroup', async () => {
         const result = await renderToStringAndSetPlatform(
           <table>

@@ -99,8 +99,9 @@ export const getEventNameScopeFromJsxEvent = (name: string): string => {
   return index !== -1 ? name.substring(0, index) : '';
 };
 
-export function isPreventDefault(key: string): boolean {
-  return key.startsWith('preventdefault:');
+/** `preventdefault:` and `stoppropagation:` need the element listener for their event. */
+export function isEventModifier(key: string): boolean {
+  return key.startsWith('preventdefault:') || key.startsWith('stoppropagation:');
 }
 
 /** Converts a camelCase string to kebab-case. This is used for event names. */

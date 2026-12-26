@@ -15,9 +15,10 @@ import { requestPreload } from '../../preloader/bridge';
 import type { QRLDev } from './qrl';
 import { initLazyRefDev, initQrlClassDev, setupHmr } from './qrl-class-dev';
 import { getSymbolHash, SYNC_QRL } from './qrl-utils';
+import { parseRootDeltas, qrlCaptureRootIds } from './capture-deltas';
 import type { QRL, QrlArgs, QrlReturn } from './qrl.public';
 import { DomContainer } from '../../client/dom-container';
-import { loadingHolder } from '../serdes/inflate';
+import { collectComputedLoads } from '../serdes/inflate';
 import type { Container } from '../types';
 import { ElementVNode } from '../vnode/element-vnode';
 
@@ -38,6 +39,10 @@ const tagImportError = (err: unknown, symbol: string): never => {
     failedImportSymbols.set(err, symbol);
   }
   throw err;
+};
+
+export const markQrlImportError = (err: object, symbol: string): void => {
+  failedImportSymbols.set(err, symbol);
 };
 
 /** @internal Whether `err` came from a failed QRL import rather than from running user code. */
@@ -512,38 +517,15 @@ export const setCaptures = (captures: Readonly<unknown[]> | null) => {
   _captures = _capturesObj._ = captures;
 };
 
-export const deserializeCaptureDeltas = (
-  container: Container,
-  deltaString: string,
-  startIndex = 0,
-  previousRootId?: number
-) => {
-  const refs = [];
-  let previous = previousRootId;
-  let start = startIndex;
-  for (let i = startIndex; i <= deltaString.length; i++) {
-    if (i === deltaString.length || deltaString.charCodeAt(i) === 32) {
-      if (i > start) {
-        const delta = Number(deltaString.slice(start, i));
-        previous = previous === undefined ? delta : previous + delta;
-        refs.push(container.$getObjectById$(previous));
-      }
-      start = i + 1;
-    }
+export const deserializeCaptureDeltas = (container: Container, deltaString: string) =>
+  restoreRoots(container, parseRootDeltas(deltaString));
+
+const restoreRoots = (container: Container, ids: number[]): unknown[] => {
+  const refs: unknown[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    refs.push(container.$getObjectById$(ids[i]));
   }
   return refs;
-};
-
-const deserializeQrlCaptureDeltas = (container: Container, qrlString: string) => {
-  const firstHash = qrlString.indexOf('#');
-  if (firstHash === -1) {
-    return deserializeCaptureDeltas(container, qrlString);
-  }
-
-  const secondHash = qrlString.indexOf('#', firstHash + 1);
-  const previousRootId =
-    Number(qrlString.slice(0, firstHash)) + Number(qrlString.slice(firstHash + 1, secondHash));
-  return deserializeCaptureDeltas(container, qrlString, secondHash + 1, previousRootId);
 };
 
 /**
@@ -558,12 +540,13 @@ const ensureQrlCaptures = (qrl: QRLClass<unknown>) => {
     if (!container) {
       throw qError(QError.qrlMissingContainer);
     }
-    const prevLoading = loadingHolder.p;
-    const captures = (qrl.$captures$ = deserializeQrlCaptureDeltas(container, serializedCaptures));
-    setCaptures(captures);
-    if (loadingHolder.p !== prevLoading) {
-      // return the loading promise so callers can await it
-      return loadingHolder.p;
+    let captures: unknown[] = [];
+    const loads = collectComputedLoads(
+      () => (captures = restoreRoots(container, qrlCaptureRootIds(serializedCaptures)))
+    );
+    setCaptures((qrl.$captures$ = captures));
+    if (loads.length) {
+      return Promise.all(loads);
     }
   } else {
     setCaptures(serializedCaptures || null);

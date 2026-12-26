@@ -40,7 +40,6 @@ import type { DeserializeContainer, HostElement } from '../types';
 import { _OWNER, _PROPS_HANDLER, _UNINITIALIZED } from '../utils/constants';
 import { isObject, isString } from '../utils/types';
 import type { VirtualVNode } from '../vnode/virtual-vnode';
-import { registerSingleton } from '../singletons';
 import {
   allocate,
   beginDeserialization,
@@ -48,19 +47,13 @@ import {
   resolvers,
   toRootId,
 } from './allocate';
-import { EMPTY_OBJECT_PAYLOAD, TypeIds } from './constants';
+import { EMPTY_OBJECT_PAYLOAD, isPlainDataType, ownerItemIndex, TypeIds } from './constants';
 import { needsInflation } from './deser-proxy';
 import type { SubscriptionPatch } from './subscription-patch';
+import { collectComputedLoads, loadingHolder } from './loading-holder';
+import { leadsToCodeSoFar, noteInlineValue, noteLeadToCode } from './page-state';
 
-interface LoadingHolder {
-  p: Promise<void>;
-}
-export const loadingHolder = /*#__PURE__*/ registerSingleton<LoadingHolder>(
-  'loadingHolder',
-  () => ({
-    p: Promise.resolve(),
-  })
-);
+export { collectComputedLoads };
 
 const dangerousObjectKeys = new Set([
   'constructor',
@@ -170,10 +163,15 @@ function* deserializeDataIterator(
   if (typeId === TypeIds.Plain) {
     return value;
   }
+  const leads = leadsToCodeSoFar();
   const propValue = allocate(container, typeId, value);
   if (needsInflation(typeId)) {
     yield* inflateIterator(container, propValue, typeId, value);
   }
+  if (!isPlainDataType(typeId)) {
+    noteLeadToCode();
+  }
+  noteInlineValue(propValue, leads);
   return propValue;
 }
 
@@ -189,12 +187,9 @@ function* inflateIterator(
   }
   const serializedPayload =
     __EXPERIMENTAL__.pendingBoundary && container.$streamingObjectRefs$ ? data : undefined;
-  if (
-    typeId === TypeIds.ComputedSignal ||
-    typeId === TypeIds.AsyncSignal ||
-    typeId === TypeIds.SerializerSignal
-  ) {
-    keepOwnerSeqAsRootId(container, typeId, data as unknown[]);
+  const ownerItem = ownerItemIndex(typeId);
+  if (ownerItem >= 0) {
+    keepOwnerSeqAsRootId(container, ownerItem, data as unknown[]);
   }
   // Restore the complex data, special case for Array
   if (typeId !== TypeIds.Array && Array.isArray(data)) {
@@ -440,7 +435,7 @@ function* inflateRestoredIterator(
       const p = computed.$computeQrl$.resolve(container as any).catch(() => {
         // ignore preload errors
       });
-      loadingHolder.p = loadingHolder.p.finally(() => p);
+      loadingHolder.c?.push(p);
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }
@@ -634,10 +629,10 @@ export function inflateWrappedSignalValue(signal: WrappedSignalImpl<unknown>) {
  */
 function keepOwnerSeqAsRootId(
   container: DeserializeContainer,
-  typeId: TypeIds,
+  ownerItem: number,
   data: unknown[]
 ): void {
-  const ownerAt = (typeId === TypeIds.AsyncSignal ? 9 : 3) * 2;
+  const ownerAt = ownerItem * 2;
   if (data.length <= ownerAt) {
     return;
   }

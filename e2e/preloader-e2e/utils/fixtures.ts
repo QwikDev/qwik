@@ -69,6 +69,20 @@ export const CONDITIONAL_MODAL = handWritten('conditional-modal', 'ready');
 export const EMPTY_LIST = handWritten('empty-list', '1');
 export const TASKS_IN_PARENT_AND_CHILD = handWritten('tasks/parent-child', '2');
 export const TASKS_IN_SIBLINGS = handWritten('tasks/siblings', '2');
+export const TASK_READING_A_COMPUTED_FROM_CONTEXT = handWritten(
+  'tasks/computed-from-context',
+  '1 of 3'
+);
+export const TASK_READING_A_COMPUTED_FROM_A_RERENDERING_PARENT = handWritten(
+  'tasks/computed-from-rerendering-parent',
+  '1 of 3'
+);
+export const TASK_READING_A_COMPUTED_INSIDE_A_STORE = handWritten(
+  'tasks/computed-inside-store',
+  '1 of 3'
+);
+export const codeBeforeRun = (name: string, expected?: string) =>
+  handWritten(`code-before-run/${name}`, expected ?? '');
 export const SCOPED_STYLES = handWritten('scoped-styles', 'styled');
 export const QRL_PROP = handWritten('qrl-prop', '42');
 export const SYNC = handWritten('sync', 'done');
@@ -159,45 +173,13 @@ export const CLICKABLE_ON_ALL_AT_ONCE: Fixture[] = [...MATRIX, USER_IMPORT, MODA
   (fixture) => ({ ...fixture, path: '/all-at-once/' })
 );
 
-const JSX_ONLY =
-  'one round trip on main: the signal is only read in JSX, so the click only needs its handler';
-const COMPUTEDS_WITH_HANDLER =
-  'one round trip on main: the computed chunks go out with the click handler';
-const NO_HANDLER_TO_FETCH =
-  'one round trip: a scroll has no handler to fetch first, and every visible task chunk goes out at once';
-const TASKS_WITH_HANDLER =
-  "one round trip on main: the click handler's chunk also holds the component's tasks";
-const TASKS_FOUND_LEVEL_BY_LEVEL =
-  "over the 2-round-trip cap on main: each component's tasks are only found once the level above has run";
-const RENDER_FOUND_AFTER_TASK =
-  "over the 2-round-trip cap on main: the modal's task loads first, and its render chunk is only found once the task has run";
+export type RoundTripPin = { roundTrips: number; reason: string };
 
-export type RoundTripsOnMain = { roundTrips: number; reason: string };
-
-export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {
-  'single/jsx-binding': { roundTrips: 1, reason: JSX_ONLY },
-  'tree/jsx-binding': { roundTrips: 1, reason: JSX_ONLY },
-  'tree-context/jsx-binding': { roundTrips: 1, reason: JSX_ONLY },
-  'single/computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'tree/computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'tree-context/computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'single/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
-  'tree/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
-  'tree-context/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
-  'single/async-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'single/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'tree/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'tree-context/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
-  'single/store-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
-  'single/task-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
-  'single/all': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
-  'tree/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  'tree/task-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  'tree-context/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  'tree-context/task-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  'tree/all': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  'tree-context/all': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
-  modal: { roundTrips: 3, reason: RENDER_FOUND_AFTER_TASK },
+export const ROUND_TRIP_PINS: Record<string, RoundTripPin> = {
+  'user-import': {
+    roundTrips: 2,
+    reason: "the handler's own import() of a library is found only once the handler runs",
+  },
 };
 
 export const NAVIGATION_SOURCES = ['src/components/fixtures/navigation/', 'src/routes/navigation/'];

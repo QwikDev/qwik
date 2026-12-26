@@ -3,8 +3,8 @@ import { parseExtensionMessage, parsePageWindowMessage } from './page-messages';
 
 const node = (id: string, children?: unknown[]) => ({ id, name: id, children });
 
-function nest(depth: number) {
-  let tree: Record<string, unknown> = { id: 'leaf' };
+function nest(depth: number, children?: unknown[]) {
+  let tree: Record<string, unknown> = { id: 'leaf', children };
   for (let i = 0; i < depth; i++) {
     tree = { id: `n${i}`, children: [tree] };
   }
@@ -12,6 +12,79 @@ function nest(depth: number) {
 }
 
 describe('page message schemas', () => {
+  test('both channels bound VNode metadata and keep only the fields used for inspection', () => {
+    const type = 'COMPONENT_TREE_UPDATE';
+    const metadata = { 'q:id': '5', __colonId: '2', __qrlPath: 'src/App.tsx', __qrlChunk: 'app' };
+    const parse = (props: unknown) => {
+      const tree = [{ id: 'a', props }];
+      return [
+        parsePageWindowMessage({ type, source: 'qwik-devtools', tree }),
+        parseExtensionMessage({ type, payload: tree }),
+      ];
+    };
+    for (const props of [{ __qrlPath: 5 }, { __qrlChunk: {} }, { __colonId: 'x'.repeat(10001) }]) {
+      expect(parse(props)).toEqual([null, null]);
+    }
+    const tree = [{ id: 'a', props: metadata }];
+    expect(parse({ ...metadata, extra: { unused: true } })).toEqual([
+      { type, source: 'qwik-devtools', tree },
+      { type, payload: tree },
+    ]);
+  });
+
+  test('empty metadata and picks must be objects', () => {
+    const pick = (payload: unknown) => parseExtensionMessage({ type: 'ELEMENT_PICKED', payload });
+    const tree = (props: unknown) =>
+      parsePageWindowMessage({
+        type: 'COMPONENT_TREE_UPDATE',
+        source: 'qwik-devtools',
+        tree: [{ id: 'a', props }],
+      });
+    expect(pick([])).toBeNull();
+    expect(tree(['x'])).toBeNull();
+    expect(pick({})).not.toBeNull();
+    expect(tree({})).not.toBeNull();
+  });
+
+  test('limits error type length and accepts only valid container counts', () => {
+    expect(
+      parseExtensionMessage({ type: 'a'.repeat(10001) + '_ERROR', payload: { error: 'failed' } })
+    ).toBeNull();
+    const detect = (containerCount: number) =>
+      parseExtensionMessage({
+        type: 'QWIK_DETECTION_RESULT',
+        payload: {
+          detected: true,
+          version: null,
+          renderMode: null,
+          containerState: null,
+          base: null,
+          manifestHash: null,
+          containerCount,
+          runtime: null,
+        },
+      });
+    expect(detect(1)).not.toBeNull();
+    for (const count of [Infinity, -1, 1.5]) expect(detect(count)).toBeNull();
+  });
+
+  test('a leaf with no children still fits at the depth limit', () => {
+    const tree = nest(499, []);
+    const parse = (node: unknown) =>
+      parseExtensionMessage({ type: 'COMPONENT_TREE_UPDATE', payload: [node] });
+    expect(parse(tree)).not.toBeNull();
+    expect(parse({ id: 'root', children: [tree] })).toBeNull();
+  });
+
+  test('render durations and timestamps must survive JSON serialization', () => {
+    const type = 'RENDER_EVENT';
+    for (const invalid of [{ duration: Infinity }, { timestamp: -Infinity }]) {
+      const event = { component: 'Counter', phase: 'csr', duration: 3, timestamp: 1, ...invalid };
+      expect(parsePageWindowMessage({ type, source: 'qwik-devtools', event })).toBeNull();
+      expect(parseExtensionMessage({ type, payload: event })).toBeNull();
+    }
+  });
+
   describe('parsePageWindowMessage', () => {
     test('accepts each known page message: a render event parses', () => {
       const event = { component: 'Counter', phase: 'csr', duration: 3, timestamp: 1 };

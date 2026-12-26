@@ -9,20 +9,35 @@ const MAX_STRING_LENGTH = 10_000;
 
 const boundedString = v.pipe(v.string(), v.maxLength(MAX_STRING_LENGTH));
 
+// All-optional object schemas otherwise accept arrays as empty objects.
+const plainObject = v.custom<Record<string, unknown>>(
+  (value) => Object.prototype.toString.call(value) === '[object Object]'
+);
+
 const TreeNodeSchema: v.GenericSchema<DevtoolsVNodeTreeNode> = v.object({
   name: v.optional(boundedString),
   id: boundedString,
   source: v.optional(v.object({ file: boundedString })),
   label: v.optional(boundedString),
-  props: v.optional(v.record(v.string(), v.unknown())),
+  props: v.optional(
+    v.pipe(
+      plainObject,
+      v.object({
+        'q:id': v.optional(boundedString),
+        __colonId: v.optional(boundedString),
+        __qrlPath: v.optional(boundedString),
+        __qrlChunk: v.optional(boundedString),
+      })
+    )
+  ),
   children: v.optional(v.array(v.lazy(() => TreeNodeSchema))),
 });
 
 const RenderEventSchema: v.GenericSchema<DevtoolsRenderEvent> = v.object({
   component: boundedString,
   phase: boundedString,
-  duration: v.number(),
-  timestamp: v.number(),
+  duration: v.pipe(v.number(), v.finite()),
+  timestamp: v.pipe(v.number(), v.finite()),
 });
 
 const ContainerInfoSchema = v.object({
@@ -32,7 +47,7 @@ const ContainerInfoSchema = v.object({
   containerState: v.nullable(boundedString),
   base: v.nullable(boundedString),
   manifestHash: v.nullable(boundedString),
-  containerCount: v.number(),
+  containerCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
   runtime: v.nullable(boundedString),
 });
 
@@ -57,7 +72,8 @@ const PageWindowMessageSchema = v.variant('type', [
 ]);
 
 const ErrorTypeSchema = v.custom<`${string}_ERROR`>(
-  (input) => typeof input === 'string' && input.endsWith('_ERROR')
+  (input) =>
+    typeof input === 'string' && input.length <= MAX_STRING_LENGTH && input.endsWith('_ERROR')
 );
 
 /** What the content script, background and panel exchange over the extension channel. */
@@ -68,11 +84,14 @@ const ExtensionMessageSchema = v.union([
   v.object({ type: v.literal('QWIK_DETECTION_RESULT'), payload: ContainerInfoSchema }),
   v.object({
     type: v.literal('ELEMENT_PICKED'),
-    payload: v.object({
-      qId: v.optional(boundedString),
-      colonId: v.optional(boundedString),
-      treeNodeId: v.optional(boundedString),
-    }),
+    payload: v.pipe(
+      plainObject,
+      v.object({
+        qId: v.optional(boundedString),
+        colonId: v.optional(boundedString),
+        treeNodeId: v.optional(boundedString),
+      })
+    ),
   }),
   v.object({
     type: v.literal(DEVTOOLS_MESSAGES.types.componentTreeUpdate),
@@ -105,7 +124,7 @@ function exceedsTreeLimits(value: unknown, field: 'tree' | 'payload'): boolean {
         return true;
       }
       const children = (node as { children?: unknown } | null)?.children;
-      if (Array.isArray(children)) {
+      if (Array.isArray(children) && children.length) {
         stack.push([children, depth + 1]);
       }
     }

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const pretty = '/qwikrouter-test/rewrite-spa/pretty/';
 const target = '/qwikrouter-test/rewrite-spa/target/';
@@ -160,6 +161,24 @@ test.describe('endpoint routes', () => {
 
     await page.goBack();
     await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+  });
+
+  test('clears the pending destination when an endpoint leaves the page open', async ({ page }) => {
+    const source = '/qwikrouter-test/rewrite-spa/';
+    await page.goto(source);
+    await waitForQwikloader(page);
+    await page.route(`**${endpoint}`, (route) =>
+      route.request().isNavigationRequest() ? route.fulfill({ status: 204 }) : route.continue()
+    );
+
+    const response = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === endpoint && response.request().isNavigationRequest()
+    );
+    await page.locator('[data-test-link="rewrite-spa-endpoint"]').click();
+    expect((await response).status()).toBe(204);
+    await expect(page).toHaveURL(new RegExp(`${source}$`));
+    await expect(page.locator('#rewrite-spa-source')).toHaveAttribute('data-pending-path', '');
   });
 
   test("an endpoint's own middleware still rewrites client navigation to a page", async ({

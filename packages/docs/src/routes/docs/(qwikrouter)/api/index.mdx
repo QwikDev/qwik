@@ -162,6 +162,8 @@ Use the [`useLocation()`](/docs/(qwikrouter)/api/index.mdx#uselocation) function
 
 The `useLocation()` function provides the current URL and params. It also determines if the app is currently navigating, which is useful for showing a loading indicator.
 
+Use `loc.nextUrl` to show where a pending client-side navigation is heading. It follows redirects that the router handles on the client and is `undefined` when there is no pending destination.
+
 ```tsx
 export interface RouteLocation {
   /**
@@ -176,6 +178,10 @@ export interface RouteLocation {
    * True if the app is currently navigating.
    */
   readonly isNavigating: boolean;
+  /**
+   * The destination of the pending client-side navigation.
+   */
+  readonly nextUrl?: URL;
 }
 ```
 

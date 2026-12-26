@@ -110,7 +110,10 @@ export const resolveRouteConfig = (
         status,
         withLocale: (fn) => fn(),
         resolveValue,
-        ...routeLocation,
+        params: routeLocation.params,
+        url: routeLocation.url,
+        isNavigating: routeLocation.isNavigating,
+        prevUrl: routeLocation.prevUrl,
       };
 
       for (const { fn } of fns) {

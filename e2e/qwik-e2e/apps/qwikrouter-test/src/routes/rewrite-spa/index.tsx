@@ -1,10 +1,13 @@
 import { component$ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+import { Link, useLocation } from '@qwik.dev/router';
 
 export default component$(() => {
+  const location = useLocation();
   return (
     <>
-      <h1 id="rewrite-spa-source">rewrite spa: source</h1>
+      <h1 id="rewrite-spa-source" data-pending-path={location.nextUrl?.pathname ?? ''}>
+        rewrite spa: source
+      </h1>
       <Link href="/qwikrouter-test/rewrite-spa/pretty/" data-test-link="rewrite-spa-pretty">
         pretty URL, no route of its own, rewritten to a different route
       </Link>

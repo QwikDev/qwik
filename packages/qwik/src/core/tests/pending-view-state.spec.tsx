@@ -152,7 +152,7 @@ const PageB = component$(() => {
     reads.bAfterAwait = track(() => `${state.location.url} ${state.loader.value}`);
   });
   return (
-    <p id="b">
+    <p id="b" data-url={state.location.url} data-done={state.count.value ? '' : undefined}>
       {state.location.url} {state.loader.value} {state.title.value.text} double {state.double.value}
     </p>
   );
@@ -366,6 +366,16 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('page B', () => {
+    it('shows attributes from the new page on first render', async () => {
+      const app = await startB(({ count }) => {
+        count.value = 1;
+      });
+      await finishB(app);
+      const page = app.document.getElementById('b')!;
+      expect(page.getAttribute('data-url')).toBe('/b');
+      expect(page.getAttribute('data-done')).toBe('');
+    });
+
     it('reads its own data, with track after an await', async () => {
       const app = await startB();
       expect(reads.bTracked).toBe('/b');

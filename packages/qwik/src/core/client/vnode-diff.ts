@@ -1098,6 +1098,14 @@ function createNewElement(
   }
   const vHost = diffContext.$vNewNode$ as ElementVNode;
   const isSvg = (vHost.flags & VNodeFlags.NS_svg) !== 0;
+  // Attribute bindings need the new element's view.
+  vnode_insertElementBefore(
+    diffContext.$journal$,
+    diffContext.$vParent$,
+    vHost,
+    getCurrentInsertBefore(diffContext)
+  );
+
   const { constProps } = jsx;
   if (constProps) {
     // Const props are, well, constant, they will never change!
@@ -1165,13 +1173,6 @@ function createNewElement(
       element.setAttribute('class', diffContext.$scopedStyleIdPrefix$);
     }
   }
-
-  vnode_insertElementBefore(
-    diffContext.$journal$,
-    diffContext.$vParent$ as ElementVNode,
-    diffContext.$vNewNode$ as ElementVNode,
-    getCurrentInsertBefore(diffContext)
-  );
 }
 
 function registerEventHandlers(

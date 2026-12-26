@@ -718,12 +718,12 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         // we leave error as-is until result
 
         // Note that these assignments run setters
-        this.untrackedError = undefined;
         /**
          * Use SignalImpl.value instead of this.value to persist invalid state, so that invalidation
          * during computation recomputes
          */
         super.value = value;
+        this.untrackedError = undefined;
       }
     } catch (err) {
       running.$computationSettled$ = true;

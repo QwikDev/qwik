@@ -146,6 +146,9 @@ Traps:
 
 ## Stop Conditions
 
+- Judge a run by its summary and exit code, not by `✘` marks: the list reporter marks an expected
+  `test.fail` failure with `✘` too, and a run with no retries never shows it again.
+
 - Stop and inspect the suite config when `--browser` versus `--project` is unclear.
 - Stop and report if browser binaries, build artifacts, or dependencies are missing.
 - Do not broaden to all e2e suites unless the user asks or the changed surface requires it.

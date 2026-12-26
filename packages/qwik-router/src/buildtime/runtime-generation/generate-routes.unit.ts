@@ -76,6 +76,7 @@ function getGeneratedLines(
       rewriteRoutes: null!,
       defaultLoadersSerializationStrategy: 'never',
       strictLoaders: true,
+      serverRewrites: false,
     },
     routeTrie: trie,
     routes,

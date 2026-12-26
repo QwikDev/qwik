@@ -747,6 +747,29 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('cancelling B', () => {
+    it('does not resubscribe a cancelled task when it resumes after await', async () => {
+      const app = await open();
+      const subscriberCounts = () => [
+        getStoreHandler(held.location)!.$effects$!.get('url')!.size,
+        (held.loader as _ComputedSignalImpl<string>).$effects$!.size,
+      ];
+      let before: number[] | undefined;
+      for (let i = 0; i < 5; i++) {
+        request = createGate();
+        release = createGate();
+        entered = createGate();
+        reads.bAfterAwait = undefined;
+        await app.click('go');
+        request.open('data2');
+        await entered.promise;
+        view.cancel();
+        before ??= subscriberCounts();
+        await finishB(app);
+        expect(reads.bAfterAwait).toBeDefined();
+      }
+      expect(subscriberCounts()).toEqual(before);
+    });
+
     it('leaves A as it was', async () => {
       const app = await startB();
       view.cancel();

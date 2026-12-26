@@ -3,11 +3,13 @@ import { qwikVite } from '@qwik.dev/core/optimizer';
 import { ssgAdapter } from '@qwik.dev/router/adapters/ssg/vite';
 import { qwikRouter } from '@qwik.dev/router/vite';
 import compress from 'brotli/compress.js';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, createBuilder, type InlineConfig, type PluginOption } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { waitForQwikloader } from '../e2e-helpers';
 
 // Brotli size budgets for production bundles. These are ceilings, not exact matches: any size
 // at or below the budget is fine. Bump the budget intentionally when a real feature justifies
@@ -16,7 +18,7 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 const PRELOADER_BROTLI_BUDGET = 2200; // We currently group the vite preload helper with the preloader, adding ~500bytes brotli.
 const CORE_BROTLI_BUDGET = 35000;
 // Core without the `binaryState` flag, which is what apps ship by default.
-const CORE_JSON_BROTLI_BUDGET = 32700;
+const CORE_JSON_BROTLI_BUDGET = 33300;
 const QWIKLOADER_BROTLI_BUDGET = 2200;
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -31,6 +33,8 @@ const expectedConfigPath = resolve(appDir, 'expected.config.txt');
 
 // Generated route trie, captured pre-bundle so the snapshot shows structure, not hashed chunks.
 let capturedRouterConfig: string | null = null;
+let staticServer: Server | undefined;
+let staticOrigin = '';
 
 test.describe('router ssg snapshot', () => {
   // One shared production build via `beforeAll`. `serial` keeps Playwright's `fullyParallel` config
@@ -42,6 +46,19 @@ test.describe('router ssg snapshot', () => {
 
   test.beforeAll(async () => {
     await buildFixtureApp();
+    staticServer = createStaticFileServer();
+    await new Promise<void>((resolveListen) => staticServer!.listen(0, resolveListen));
+    const address = staticServer.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Static test server did not listen on a TCP port');
+    }
+    staticOrigin = `http://localhost:${address.port}`;
+  });
+
+  test.afterAll(async () => {
+    if (staticServer) {
+      await new Promise<void>((resolveClose) => staticServer!.close(() => resolveClose()));
+    }
   });
 
   test('build output matches the checked-in normalized html and state dump', async () => {
@@ -113,6 +130,65 @@ test.describe('router ssg snapshot', () => {
     }
 
     expect(normalizedConfig).toEqual(expectedConfig);
+  });
+
+  for (const route of ['small', 'large']) {
+    test(`a client re-render keeps the ${route} loader value without a q-loader fetch`, async ({
+      page,
+    }) => {
+      const loaderRequests: string[] = [];
+      const pageErrors: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/q-loader-')) {
+          loaderRequests.push(request.url());
+        }
+      });
+      page.on('pageerror', (error) => pageErrors.push(error.message));
+
+      await page.goto(`${staticOrigin}/${route}/`);
+      await waitForQwikloader(page);
+      await expect(page.locator('#items-button')).toHaveText('2 items, 0 clicks');
+
+      await page.locator('#items-button').click();
+
+      await expect(page.locator('#items-button')).toHaveText('2 items, 1 clicks');
+      expect(loaderRequests).toEqual([]);
+      expect(pageErrors).toEqual([]);
+    });
+  }
+
+  test('an immutable loader file uses the page manifest hash and serves client re-renders', async ({
+    page,
+  }) => {
+    const html = await readFile(resolve(distDir, 'immutable', 'index.html'), 'utf-8');
+    const manifestHash = extractManifestHash(html);
+    expect(manifestHash).toBeTruthy();
+    const loaderFiles = (await readdir(resolve(distDir, 'immutable'))).filter((file) =>
+      file.startsWith('q-loader-')
+    );
+    expect(loaderFiles).toHaveLength(1);
+    const loaderFile = loaderFiles[0];
+    expect(loaderFile.endsWith(`.${manifestHash}.json`)).toBe(true);
+
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await page.goto(`${staticOrigin}/immutable/`);
+    await waitForQwikloader(page);
+    await expect(page.locator('#items-button')).toHaveText('2 items, 0 clicks');
+
+    const loaderRequest = page.waitForRequest((request) =>
+      request.url().endsWith(`/immutable/${loaderFile}`)
+    );
+    const loaderResponse = page.waitForResponse((response) =>
+      response.url().endsWith(`/immutable/${loaderFile}`)
+    );
+    await page.locator('#items-button').click();
+
+    const response = await loaderResponse;
+    await loaderRequest;
+    expect(response.status()).toBe(200);
+    await expect(page.locator('#items-button')).toHaveText('2 items, 1 clicks');
+    expect(pageErrors).toEqual([]);
   });
 
   test('a 404.tsx boundary prerenders <dir>/404.html inside its layout', async () => {
@@ -264,6 +340,41 @@ async function buildFixtureApp() {
       ],
     })
   );
+}
+
+function createStaticFileServer() {
+  const contentTypes: Record<string, string> = {
+    '.css': 'text/css; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.xml': 'application/xml; charset=utf-8',
+  };
+  return createServer((request, response) => {
+    try {
+      const url = new URL(request.url ?? '/', 'http://static.test');
+      let pathname = decodeURIComponent(url.pathname);
+      if (pathname.endsWith('/')) {
+        pathname += 'index.html';
+      }
+      const filePath = resolve(distDir, `.${pathname}`);
+      if (filePath !== distDir && !filePath.startsWith(distDir + sep)) {
+        response.writeHead(403).end();
+        return;
+      }
+      readFile(filePath)
+        .then((content) => {
+          response.writeHead(200, {
+            'Content-Type': contentTypes[extname(filePath)] ?? 'application/octet-stream',
+          });
+          response.end(content);
+        })
+        .catch(() => response.writeHead(404).end());
+    } catch {
+      response.writeHead(400).end();
+    }
+  });
 }
 
 function extractManifestHash(html: string): string | null {

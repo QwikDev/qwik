@@ -176,6 +176,8 @@ export interface ComputedSignal<T> extends Signal<T> {
 //
 // @internal
 export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> extends _SignalImpl<T> implements BackRef {
+    // (undocumented)
+    $accepts$(view: _PendingView, effect: _EffectSubscription, pending: boolean | undefined, effects: Set<_EffectSubscription>): boolean;
     // Warning: (ae-forgotten-export) The symbol "PendingComputation" needs to be exported by the entry point index.d.ts
     $adopt$(record: PendingComputation<T>, inPlace?: boolean): void;
     // (undocumented)
@@ -221,6 +223,8 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     // (undocumented)
     $readValue$(): T;
     // (undocumented)
+    $record$(view: _PendingView, shared?: boolean): PendingComputation<any>;
+    // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
     $runCleanupCallbacks$(job: Job<T>): Promise<void> | undefined;
     $runCleanups$(job: Job<T>): ValueOrPromise<void>;
@@ -230,6 +234,8 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $setInvalid$(allowRecalc: boolean): void;
     // (undocumented)
     $settleComputation$(running: Job<T>, first?: Promise<T>): Promise<void>;
+    // (undocumented)
+    $shouldAdopt$(record: PendingComputation<T>, shown: boolean): boolean;
     // (undocumented)
     $timeoutMs$: number | undefined;
     // (undocumented)
@@ -979,10 +985,6 @@ export class _PendingView {
     // (undocumented)
     $overrides$: Map<object, object>;
     $owner$: _VNode | null;
-    // (undocumented)
-    $readComputation$(signal: _ComputedSignalImpl<any, any>, status: boolean): PendingComputation<any> | undefined;
-    // (undocumented)
-    $record$(signal: _ComputedSignalImpl<any, any>, shared?: boolean): PendingComputation<any>;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
     $render$(vNode: _VNode, chore: ChoreBits): void;
     $root$: _VNode | null;

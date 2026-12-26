@@ -91,6 +91,60 @@ it('starts a lazy computation in the pending view once its QRL resolves', async 
   view.cancel();
 });
 
+describe.each(['value', 'invalidate', 'clear'])(
+  'when B calls %s during a shared computation',
+  (op) => {
+    it.each(['cancel', 'settle', 'show', 'show without reading again'])(
+      'keeps A isolated until B is shown (%s)',
+      async (outcome) => {
+        const owner = {} as Container;
+        let resolve!: () => void;
+        const response = new Promise<void>((done) => (resolve = done));
+        const calls: unknown[] = [];
+        const signal = createComputed$(
+          async ({ info }) => {
+            calls.push(info);
+            await response;
+            return info ?? 'A';
+          },
+          { container: owner }
+        );
+        const view = _openView(owner, () => {});
+        const pending = view.run(() => signal.promise());
+        const visible = signal.promise();
+        view.run(() => {
+          if (op === 'value') {
+            signal.value = 'B';
+          } else if (op === 'invalidate') {
+            signal.invalidate('B');
+          } else {
+            signal.clear();
+          }
+        });
+        const updated =
+          outcome === 'show without reading again' ? undefined : view.run(() => signal.promise());
+        const shown = outcome.startsWith('show');
+        if (shown) {
+          view.show();
+        } else if (outcome === 'cancel') {
+          view.cancel();
+        }
+        resolve();
+        await Promise.all([visible, pending, updated]);
+        await signal.promise();
+        expect(signal.value).toBe(shown && op !== 'clear' ? 'B' : 'A');
+        if (outcome === 'settle') {
+          expect(view.run(() => signal.value)).toBe(op === 'clear' ? 'A' : 'B');
+          view.cancel();
+        }
+        if (op === 'value') {
+          expect(calls).toHaveLength(1);
+        }
+      }
+    );
+  }
+);
+
 it('keeps a computed shared until B changes the field it reads', () => {
   const owner = { $storeProxyMap$: new WeakMap() } as Container;
   const store = getOrCreateStore({ url: '/a', count: 1 }, StoreFlags.NONE, owner);

@@ -9,17 +9,11 @@ import {
 import { scheduleEffects } from '../reactive-primitives/utils';
 import {
   ComputedSignalImpl,
-  PendingComputation,
+  type PendingComputation,
 } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getStoreHandler } from '../reactive-primitives/impl/store';
-import {
-  AsyncSignalFlags,
-  ComputedSignalFlags,
-  type StoreTarget,
-  NEEDS_COMPUTATION,
-  type EffectSubscription,
-} from '../reactive-primitives/types';
+import type { StoreTarget, EffectSubscription } from '../reactive-primitives/types';
 import { addCursor, type Cursor } from '../shared/cursor/cursor';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import { blockEarlyCommit, getCursorData } from '../shared/cursor/cursor-props';
@@ -31,7 +25,7 @@ import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
 import type { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
-import { activeView, runInView, tryGetInvokeContext, type InvokeContext } from '../use/use-core';
+import { runInView, tryGetInvokeContext, type InvokeContext } from '../use/use-core';
 import { isTask } from '../use/use-task';
 import { VNodeFlags, type ClientContainer } from './types';
 import { cleanup } from './vnode-cleanup';
@@ -108,48 +102,11 @@ export class PendingView {
     }
   }
 
-  $record$(signal: ComputedSignalImpl<any, any>, shared = false) {
-    let record = this.$computations$.get(signal);
-    if (!record) {
-      record = new PendingComputation(signal, this);
-      record.$shared$ = shared;
-      this.$computations$.set(signal, record);
-      signal.$pendingView$ = this;
-      if (!shared) {
-        const value = this.$splitReaders$(signal.$effects$);
-        const pending = this.$splitReaders$(signal.$loadingEffects$);
-        const error = this.$splitReaders$(signal.$errorEffects$);
-        if (value || pending || error) {
-          this.$schedule$(record);
-        }
-      }
-    }
-    return record;
-  }
-
   $share$(record: PendingComputation<any>) {
     const signal = record.$signal$;
     this.$computations$.delete(signal);
     signal.$adopt$(record);
     signal.$pendingView$ = undefined;
-  }
-
-  $readComputation$(signal: ComputedSignalImpl<any, any>, status: boolean) {
-    const record = this.$computations$.get(signal);
-    if (activeView() !== this) {
-      if (record?.$shared$ && record.$current$?.$promise$) {
-        if (status) {
-          return record;
-        }
-        // A can continue once a late dependency makes this run private.
-        throw (record.$wait$ ||= new Promise<void>((resolve) => (record.$release$ = resolve)));
-      }
-      return;
-    }
-    if (!record && signal.$flags$ & ComputedSignalFlags.INVALID && !signal.$current$?.$promise$) {
-      return this.$record$(signal, true);
-    }
-    return record;
   }
 
   /** Keep existing subscriptions on the producer, including readers of the old branch. */
@@ -158,25 +115,13 @@ export class PendingView {
     if (effects) {
       for (const { consumer } of effects) {
         if (consumer instanceof ComputedSignalImpl) {
-          const record = this.$computations$.get(consumer);
-          if (record?.$shared$ && record.$current$?.$promise$) {
-            this.$share$(record);
-          }
-          this.$record$(consumer);
+          consumer.$record$(this);
         } else if (consumer.$hostElement$ && this.$contains$(consumer.$hostElement$ as VNode)) {
           observed = true;
         }
       }
     }
     return observed;
-  }
-
-  private $schedule$(record: PendingComputation<any>) {
-    queueMicrotask(() => {
-      if (this.$computations$.get(record.$signal$) === record) {
-        record.$signal$.$pullPending$(record);
-      }
-    });
   }
 
   $scopeFor$(ctx: InvokeContext, inherited: boolean) {
@@ -196,26 +141,7 @@ export class PendingView {
   ) {
     const reader = effect.consumer;
     if (reader instanceof ComputedSignalImpl) {
-      const record = this.$computations$.get(reader);
-      if (this.$committing$ && record) {
-        return false;
-      }
-      if (record?.$subscriber$ === effect) {
-        if (
-          pending !== false &&
-          (!record.$deps$.has(effects) ||
-            record.$deps$.get(effects) !== this.$versions$.get(effects))
-        ) {
-          record.$flags$ |= ComputedSignalFlags.INVALID;
-          if (record.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
-            this.$schedule$(record);
-          } else {
-            reader.$pullPending$(record);
-          }
-        }
-        return false;
-      }
-      return !pending;
+      return reader.$accepts$(this, effect, pending, effects);
     }
     if (pending === undefined) {
       return true;
@@ -301,12 +227,7 @@ export class PendingView {
     this.$committing$ = shown;
     this.$onClose$(shown);
     for (const [signal, record] of this.$computations$) {
-      if (
-        (!shown && !(record.$shared$ && record.$wait$)) ||
-        (record.$untrackedValue$ === NEEDS_COMPUTATION &&
-          !record.$current$ &&
-          !record.$untrackedError$)
-      ) {
+      if (!signal.$shouldAdopt$(record, shown)) {
         signal.$discard$(record);
         this.$computations$.delete(signal);
         signal.$pendingView$ = undefined;

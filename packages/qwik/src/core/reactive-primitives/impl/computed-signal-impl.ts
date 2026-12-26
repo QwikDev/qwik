@@ -280,6 +280,74 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     this.$stopJobs$(record);
   }
 
+  $record$(view: PendingView, shared = false) {
+    let record = view.$computations$.get(this);
+    if (!shared && record?.$shared$ && record.$current$?.$promise$) {
+      view.$share$(record);
+      record = undefined;
+    }
+    if (!record) {
+      record = new PendingComputation(this, view);
+      record.$shared$ = shared;
+      view.$computations$.set(this, record);
+      this.$pendingView$ = view;
+      if (!shared) {
+        const value = view.$splitReaders$(this.$effects$);
+        const pending = view.$splitReaders$(this.$loadingEffects$);
+        const error = view.$splitReaders$(this.$errorEffects$);
+        if (value || pending || error) {
+          this.$schedule$(record);
+        }
+      }
+    }
+    return record;
+  }
+
+  private $schedule$(record: PendingComputation<T>) {
+    queueMicrotask(() => {
+      if (record.$view$.$computations$.get(this) === record) {
+        this.$pullPending$(record);
+      }
+    });
+  }
+
+  $accepts$(
+    view: PendingView,
+    effect: EffectSubscription,
+    pending: boolean | undefined,
+    effects: Set<EffectSubscription>
+  ) {
+    const record = view.$computations$.get(this);
+    if (view.$committing$ && record) {
+      return false;
+    }
+    if (record?.$subscriber$ === effect) {
+      if (
+        pending !== false &&
+        (!record.$deps$.has(effects) || record.$deps$.get(effects) !== view.$versions$.get(effects))
+      ) {
+        record.$flags$ |= ComputedSignalFlags.INVALID;
+        if (record.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+          this.$schedule$(record);
+        } else {
+          this.$pullPending$(record);
+        }
+      }
+      return false;
+    }
+    return !pending;
+  }
+
+  $shouldAdopt$(record: PendingComputation<T>, shown: boolean) {
+    return (
+      (shown || !!(record.$shared$ && record.$wait$)) &&
+      (record.$untrackedValue$ !== NEEDS_COMPUTATION ||
+        !!record.$current$ ||
+        !!record.$untrackedError$ ||
+        !!record.$infoVersion$)
+    );
+  }
+
   $observe$(
     view: PendingView,
     effect: EffectSubscription,
@@ -294,12 +362,13 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         record.$release$?.();
       }
     } else if (different) {
-      view.$record$(this);
+      this.$record$(view);
     }
   }
 
   private $writeState$(): Computation<T> {
-    return activeView()?.$record$(this) ?? this;
+    const view = activeView();
+    return view ? this.$record$(view) : this;
   }
 
   clear(): void {
@@ -349,7 +418,25 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   private $state$(status = false): Computation<T> {
-    return (this.$pendingView$ ?? activeView())?.$readComputation$(this, status) ?? this;
+    const view = this.$pendingView$ ?? activeView();
+    if (!view) {
+      return this;
+    }
+    const record = view.$computations$.get(this);
+    if (activeView() !== view) {
+      if (record?.$shared$ && record.$current$?.$promise$) {
+        if (status) {
+          return record;
+        }
+        // A can continue once a late dependency makes this run private.
+        throw (record.$wait$ ||= new Promise<void>((resolve) => (record.$release$ = resolve)));
+      }
+      return this;
+    }
+    if (!record && this.$flags$ & ComputedSignalFlags.INVALID && !this.$current$?.$promise$) {
+      return this.$record$(view, true);
+    }
+    return record ?? this;
   }
 
   /**

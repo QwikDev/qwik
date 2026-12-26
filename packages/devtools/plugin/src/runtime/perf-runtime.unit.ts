@@ -237,6 +237,22 @@ describe('client execution history', () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
+  test('checking a return value does not subscribe to store membership or loop over a proxy', () => {
+    const { wrap } = client();
+    const has = vi.fn(() => true);
+    let visits = 0;
+    const value: object = new Proxy([], {
+      has,
+      getPrototypeOf() {
+        if (++visits > 100) throw new Error('prototype loop');
+        return value;
+      },
+    });
+    expect(wrap(() => value, symbol, path, 'useComputed$')()).toBe(value);
+    expect(has).not.toHaveBeenCalled();
+    expect(visits).toBeLessThan(100);
+  });
+
   test('records ordinary then fields without reading getters or observing handler promises', () => {
     const { wrap, perf } = client();
     const value = { then: false };

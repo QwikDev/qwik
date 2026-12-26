@@ -527,14 +527,17 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
   };
 
   const thenable = (value: unknown) => {
-    if (!value || typeof value !== 'object' || !('then' in value)) {
+    if (!value || typeof value !== 'object') {
       return false;
     }
-    for (let current: object | null = value; current; current = Object.getPrototypeOf(current)) {
+    // Store membership checks subscribe, and proxy prototypes can cycle.
+    let current: object | null = value;
+    for (let depth = 0; current && depth < 64; depth++) {
       const descriptor = Object.getOwnPropertyDescriptor(current, 'then');
       if (descriptor) {
         return !('value' in descriptor) || typeof descriptor.value === 'function';
       }
+      current = Object.getPrototypeOf(current);
     }
     return false;
   };

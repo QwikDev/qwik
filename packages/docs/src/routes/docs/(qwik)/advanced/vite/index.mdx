@@ -33,11 +33,11 @@ Qwik comes with two plugins that make it easy to use Vite with Qwik and Qwik Rou
 import { defineConfig } from 'vite';
 import { qwikRouter } from '@qwik.dev/router/vite';
 import { qwikVite } from '@qwik.dev/core/optimizer';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig(() => {
   return {
-    plugins: [qwikRouter(), qwikVite(), tsconfigPaths({ root: '.' })],
+    plugins: [qwikRouter(), qwikVite()],
+    resolve: { tsconfigPaths: true },
   };
 });
 ```

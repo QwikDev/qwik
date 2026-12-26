@@ -11,6 +11,8 @@ import { invalidateDerived, isSignal, pullSourcesIfCheck, scheduleEffects } from
 import { SignalImpl } from './signal-impl';
 import { markVNodeDirty } from '../../shared/vnode/vnode-dirty';
 import { _EFFECT_BACK_REF } from '../backref';
+import { clearEffectSubscription } from '../cleanup';
+import { getSubscriber } from '../subscriber';
 import { HOST_SIGNAL } from '../../shared/cursor/cursor-props';
 import { isDev } from '@qwik.dev/core/build';
 import { Brand, brandClass } from '../../shared/utils/brand';
@@ -93,6 +95,9 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
     }
     if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
       return;
+    }
+    if (this.$container$) {
+      clearEffectSubscription(this.$container$, getSubscriber(this, EffectProperty.VNODE));
     }
     const untrackedValue = trackSignal(
       () => this.$func$(...this.$args$),

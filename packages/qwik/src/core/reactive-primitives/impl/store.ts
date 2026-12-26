@@ -113,6 +113,7 @@ export const getOrCreateStore = <T extends object>(
 
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
+  $inLengthSettingCall$ = 0;
 
   constructor(
     public $flags$: StoreFlags,
@@ -170,6 +171,10 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     if (prop === 'toString' && value === Object.prototype.toString) {
       return this.toString;
     }
+    const lengthSettingMethod = Array.isArray(target) && lengthSettingArrayMethods.get(value);
+    if (lengthSettingMethod) {
+      return lengthSettingMethod;
+    }
 
     const flags = this.$flags$;
     let shouldWrapRecursively = false;
@@ -211,9 +216,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     if (typeof prop != 'string' || !delete target[prop]) {
       return false;
     }
-    if (!Array.isArray(target)) {
-      // If the target is an array, we don't need to trigger effects.
-      // Changing the length property will trigger effects.
+    if (!this.$inLengthSettingCall$) {
       scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
     }
     return true;
@@ -251,6 +254,25 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
   }
 }
 brandClass(StoreHandler, Brand.StoreHandler);
+
+// Their deletes are followed by a `length` change, which notifies once.
+const lengthSettingArrayMethods = new Map<unknown, Function>(
+  [Array.prototype.pop, Array.prototype.shift, Array.prototype.splice].map((method: Function) => [
+    method,
+    function (this: StoreTarget, ...args: unknown[]) {
+      const handler = getStoreHandler(this);
+      if (!handler || !Array.isArray(this)) {
+        return method.apply(this, args);
+      }
+      handler.$inLengthSettingCall$++;
+      try {
+        return method.apply(this, args);
+      } finally {
+        handler.$inLengthSettingCall$--;
+      }
+    },
+  ])
+);
 
 export function addStoreEffect(
   target: StoreTarget | PropsProxy,

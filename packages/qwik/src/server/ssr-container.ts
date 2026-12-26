@@ -93,10 +93,12 @@ import {
   mapArray_has,
   mapArray_set,
   maybeThen,
+  qDev,
   qError,
   qTest,
   retryOnPromise,
   serializeAttribute,
+  verifySerializable,
 } from './qwik-copy';
 import {
   type ContextId,
@@ -323,6 +325,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   // For example, an OOOS segment can point outside the segment to a root vnode through
   // q:sparent, so root vnode data must still be emitted for the client ref table.
   private hasVNodeRefsForSerialization = false;
+  /** Context hosts are retained only when the container needs resumability. */
+  private contextNodes: ISsrNode[] | null = null;
   /**
    * We use this to append additional nodes in the head node
    *
@@ -708,13 +712,46 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
   setContext<T>(host: HostElement, context: ContextId<T>, value: T): void {
     const ssrNode: ISsrNode = host as any;
-    let ctx: Array<string | unknown> = ssrNode.getProp(QCtxAttr);
-    if (ctx == null) {
-      ssrNode.setProp(QCtxAttr, (ctx = []));
+    // Preserve render-time validation when serialization is already unavoidable.
+    if (qDev && this.contextSerializationRequired()) {
+      verifySerializable(value);
     }
-    mapArray_set(ctx, context.id, value, 0, true);
-    // Store the node which will store the context
-    this.addRoot(ssrNode);
+    const ctx = ssrNode.getProp(QCtxAttr);
+    if (ctx) {
+      mapArray_set(ctx, context.id, value, 0, true);
+    } else {
+      ssrNode.setProp(QCtxAttr, [context.id, value]);
+      (this.contextNodes ||= []).push(ssrNode);
+    }
+  }
+
+  private needsContext(): boolean {
+    const { $roots$, $eagerResume$ } = this.serializationCtx;
+    return !this.isStatic() || $roots$.length > 0 || $eagerResume$.size > 0;
+  }
+
+  private contextSerializationRequired(): boolean {
+    const root = this.$getRootContainer$();
+    return this.needsContext() || (root !== this && root.needsContext());
+  }
+
+  protected retainContextRoots(): void {
+    if (!this.contextNodes || !this.contextSerializationRequired()) {
+      return;
+    }
+    for (let index = 0; index < this.contextNodes.length; index++) {
+      const node = this.contextNodes[index];
+      if (qDev && !(node.vnodeData[0] & VNodeDataFlag.INERT)) {
+        const ctx = node.getProp(QCtxAttr);
+        if (ctx) {
+          for (let i = 1; i < ctx.length; i += 2) {
+            verifySerializable(ctx[i]);
+          }
+        }
+      }
+      this.addRoot(node);
+    }
+    this.contextNodes = null;
   }
 
   resolveContext<T>(host: HostElement, contextId: ContextId<T>): T | undefined {
@@ -1194,6 +1231,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
       ),
       () => {
         this.$containerState$ = SSRContainerState.DataStreamStarted;
+        this.retainContextRoots();
         return maybeThen(this.emitStateData(), () => {
           this.$noMoreRoots$ = true;
           return maybeThen(this.emitRestStateData(), () => this.emitOutOfOrderSegmentsAndData());
@@ -2302,6 +2340,7 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
     const streamedRootCount = rootContainer.serializationCtx.$roots$.length;
 
     try {
+      this.retainContextRoots();
       const commit = this.$commitRoots$(rootContainer, segmentSerializationCtx);
       this.$mergeSegmentEventData$(rootContainer, segmentSerializationCtx);
       const subscriptionPatchRootId = this.$addSubscriptionsToRoots$(

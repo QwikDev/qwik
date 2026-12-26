@@ -59,7 +59,7 @@ describe.each([
     const contextId = createContextId<{ value: string }>('myTest');
     const Consumer = component$(() => {
       const ctxValue = useContext(contextId);
-      return <span>{ctxValue.value}</span>;
+      return <span onClick$={() => undefined}>{ctxValue.value}</span>;
     });
     const Provider = component$(() => {
       useContextProvider(contextId, { value: 'CONTEXT_VALUE' });
@@ -220,7 +220,7 @@ describe.each([
       useContextProvider(ctxIf2, false);
       useContextProvider(ctxIf3, null);
       return (
-        <div>
+        <div onClick$={() => undefined}>
           <Child />
         </div>
       );

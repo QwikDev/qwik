@@ -493,8 +493,15 @@ function getSignalValueProperty(type: ts.Type): ts.Symbol | undefined {
   return undefined;
 }
 
-function getElementTypeOfArrayType(type: ts.Type, checker: ts.TypeChecker): ts.Type | undefined {
-  return checker.getElementTypeOfArrayType(type);
+// Only public checker APIs: the experimental native typescript-eslint backends (tsgo) don't
+// implement internal ones such as `getElementTypeOfArrayType`.
+export function getElementTypeOfArrayType(
+  type: ts.Type,
+  checker: ts.TypeChecker
+): ts.Type | undefined {
+  return checker.isArrayType(type)
+    ? checker.getTypeArguments(type as ts.TypeReference)[0]
+    : undefined;
 }
 
 function getTypesOfTupleType(

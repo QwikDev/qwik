@@ -979,11 +979,12 @@ export class _PendingView {
     $keep$(vNode: _VNode): boolean;
     // (undocumented)
     readonly $onClose$: (shown: boolean) => void;
+    $overrides$: Map<object, object>;
     $owner$: _VNode | null;
     // (undocumented)
     $ownSignals$: Set<unknown>;
     // (undocumented)
-    $readCopy$<T extends object>(target: T, key?: string, state?: boolean): T | undefined;
+    $readCopy$<T extends object>(target: T, state?: boolean): T | undefined;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
     $render$(vNode: _VNode, chore: ChoreBits): void;
     $root$: _VNode | null;
@@ -993,15 +994,13 @@ export class _PendingView {
     $splitReaders$(effects: Effects): void;
     $toRemove$: Set<_VNode>;
     // (undocumented)
-    $write$(source: object, key: string, value: any): boolean;
-    // (undocumented)
-    $writes$: Set<object>;
+    $write$(source: object, key: string, value: any, remove?: boolean): boolean;
     constructor($container$: ClientContainer, $onClose$: (shown: boolean) => void);
     cancel(): void;
     show(): void;
     split<T>(target: Signal<T>): _ComputedSignalInternal<T>;
     // (undocumented)
-    split<T extends object>(target: T, values: Partial<T>): void;
+    split<T extends object>(target: T, values: Partial<T>): T;
 }
 
 // @alpha @deprecated (undocumented)

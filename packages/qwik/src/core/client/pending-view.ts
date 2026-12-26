@@ -8,7 +8,7 @@ import {
 } from './vnode-utils';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
-import { getStoreHandler, getStoreTarget } from '../reactive-primitives/impl/store';
+import { getStoreHandler } from '../reactive-primitives/impl/store';
 import type { ComputedSignalInternal, Signal } from '../reactive-primitives/signal.public';
 import {
   ComputedSignalFlags,
@@ -67,7 +67,8 @@ export class PendingView {
   $toRemove$ = new Set<VNode>();
   /** The signals and stores that the view reads from a copy. */
   $copies$: Map<object, any> = new Map();
-  $writes$ = new Set<object>();
+  /** Explicit overrides stay private even if the visible page writes. */
+  $overrides$ = new Map<object, object>();
   $ownSignals$: Set<unknown> = new Set();
 
   constructor(
@@ -80,14 +81,17 @@ export class PendingView {
    * else keeps reading the original until the view is shown.
    */
   split<T>(target: Signal<T>): ComputedSignalInternal<T>;
-  split<T extends object>(target: T, values: Partial<T>): void;
+  split<T extends object>(target: T, values: Partial<T>): T;
   split(target: object, values?: Record<string, unknown>): unknown {
     let copy = this.$copies$.get(target);
     if (copy) {
       return copy;
     }
     const source = getSource(target);
-    copy = source.$copy$(this.$container$, values!);
+    copy = source.$copy$(this.$container$, values!, target);
+    if (values) {
+      this.$overrides$.set(target, values);
+    }
     this.$copies$.set(target, copy);
     this.$ownSignals$.add(copy);
     source.$pendingView$ = this;
@@ -116,25 +120,25 @@ export class PendingView {
     return host ? this.$contains$(host as VNode) : inherited;
   }
 
-  $write$(source: object, key: string, value: any) {
+  $write$(source: object, key: string, value: any, remove = false) {
     if (this.$ownSignals$.has(source) || this.$container$.$pendingView$ !== this) {
       return false;
     }
     const own = activeView() === this;
-    if (!own && !this.$writes$.has(source)) {
+    const overrides = this.$overrides$.get(source);
+    if (!own && (!overrides || Object.hasOwn(overrides, key))) {
       return false;
     }
-    const copy = this.$copies$.get(source);
-    if (!copy) {
-      this.$writes$.add(source);
-      this.split(source, { [key]: value });
+    const copy = this.$copies$.get(source) ?? this.split(source, {});
+    if (remove) {
+      delete copy[key];
     } else {
       copy[key] = value;
     }
     return own;
   }
 
-  $readCopy$<T extends object>(target: T, key?: string, state = false): T | undefined {
+  $readCopy$<T extends object>(target: T, state = false): T | undefined {
     const own = activeView() === this;
     let copy = this.$copies$.get(target);
     if (
@@ -149,7 +153,7 @@ export class PendingView {
       copy = this.split(target);
       copy.$origin$ = target;
     }
-    if (!copy || (key !== undefined && !(key in getStoreTarget(copy)!))) {
+    if (!copy) {
       return;
     }
     const reader = tryGetInvokeContext()?.$effectSubscriber$?.consumer;

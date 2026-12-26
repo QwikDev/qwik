@@ -26,7 +26,7 @@ import { getStoreHandler } from '../reactive-primitives/impl/store';
 
 type State = {
   page: Signal<string>;
-  location: { url: string };
+  location: { url: string; hash?: string };
   loader: ComputedSignal<string>;
   status: Signal<string>;
   profile: ComputedSignal<string>;
@@ -470,6 +470,50 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
       expect([held.count.value, held.cart.quantity]).toEqual([2, 2]);
       expect(app.text('b')).toContain('double 4');
     });
+
+    it('keeps edits on A to fields outside the navigation', async () => {
+      const app = await startB(({ cart }) => {
+        cart.coupon = 'sale';
+      });
+      held.location.hash = '#top';
+      delete held.cart.quantity;
+      await finishB(app);
+      expect(held.location).toEqual({ url: '/b', hash: '#top' });
+      expect(held.cart).toEqual({ coupon: 'sale', items: [1] });
+    });
+
+    it('publishes deletions and a shorter array when B is shown', async () => {
+      const app = await startB(({ cart }) => {
+        delete cart.quantity;
+        cart.items.pop();
+        reads.cart = [cart.quantity, Object.keys(cart), cart.items.length];
+      });
+      expect(reads.cart).toEqual([undefined, ['items'], 0]);
+      expect(held.cart).toEqual({ quantity: 0, items: [1] });
+      await finishB(app);
+      expect(held.cart).toEqual({ items: [] });
+    });
+
+    it.each(['show', 'cancel'])(
+      'keeps both pages’ pushes separate until we %s B',
+      async (outcome) => {
+        const app = await startB(({ cart }) => {
+          cart.items.push(2);
+          reads.items = [...cart.items];
+        });
+        const items = held.cart.items;
+        expect(reads.items).toEqual([1, 2]);
+        expect(items).toEqual([1]);
+        expect(items.push(3)).toBe(2);
+        expect(items).toEqual([1, 3]);
+        if (outcome === 'cancel') {
+          view.cancel();
+        }
+        await finishB(app);
+        expect(held.cart.items).toBe(items);
+        expect(items).toEqual(outcome === 'show' ? [1, 2, 3] : [1, 3]);
+      }
+    );
 
     it('keeps a deletion private and discards it when B is cancelled', async () => {
       const app = await startB(({ cart }) => {

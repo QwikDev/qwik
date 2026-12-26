@@ -343,7 +343,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   protected override $readTarget$(state = false): this {
-    return (this.$pendingView$ ?? activeView())?.$readCopy$(this, undefined, state) ?? this;
+    return (this.$pendingView$ ?? activeView())?.$readCopy$(this, state) ?? this;
   }
 
   /**

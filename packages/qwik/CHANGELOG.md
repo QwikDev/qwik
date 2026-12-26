@@ -1,5 +1,52 @@
 # @qwik.dev/core
 
+## 2.0.0-rc.7
+
+### Minor Changes
+
+- ✨ `getRequestEvent()` and `getLocale()` now keep the current request on Deno runtimes without Node compatibility (by [@NaitLee](https://github.com/NaitLee) in [#9735](https://github.com/QwikDev/qwik/pull/9735))
+
+### Patch Changes
+
+- 🐞🩹 the dev-mode Click-to-Source notice is hidden from screen readers again (by [@rapporian](https://github.com/rapporian) in [#9773](https://github.com/QwikDev/qwik/pull/9773))
+
+- 🐞🩹 a component prop named `value` updates without rerendering the component, like any other prop (by [@sagarrsharmaa](https://github.com/sagarrsharmaa) in [#9711](https://github.com/QwikDev/qwik/pull/9711))
+
+- 🐞🩹 prevent pending async handlers from delaying clicks and link navigation on other elements (by [@Varixo](https://github.com/Varixo) in [#9754](https://github.com/QwikDev/qwik/pull/9754))
+
+- 🐞🩹 migrate-v2 no longer makes an app with CommonJS `.js` files an ES module, which broke scripts such as a `postinstall` (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 migrate-v2 lists the changes that need attention even when installing the dependencies fails (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 migrate-v2 keeps `@builder.io/qwik` in the overrides and other package manager settings, instead of turning them into overrides of `@qwik.dev/core` (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 migrate-v2 keeps Qwik dependencies installed from a URL, `workspace:` or `file:` (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 migrate-v2 writes the pnpm overrides to `pnpm-workspace.yaml` from pnpm 10.6, as pnpm 11 and later no longer read them from `package.json` (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 migrate-v2 uses the project's package manager, even when run with `npx` (by [@maiieul](https://github.com/maiieul) in [#9703](https://github.com/QwikDev/qwik/pull/9703))
+
+- 🐞🩹 Name Qwik's dynamic code-splitting groups in Rolldown timing reports. (by [@aslanmuradov](https://github.com/aslanmuradov) in [#9700](https://github.com/QwikDev/qwik/pull/9700))
+
+- 🐞🩹 Preserve Vite's default module resolution conditions in production client builds so dependencies with a `browser` export resolve to the browser entry. (by [@aslanmuradov](https://github.com/aslanmuradov) in [#9692](https://github.com/QwikDev/qwik/pull/9692))
+
+- 🐞🩹 an element rendering again no longer rewrites its document and window event attributes or fires qinit and qidle again (by [@JuicyBenjamin](https://github.com/JuicyBenjamin) in [#9737](https://github.com/QwikDev/qwik/pull/9737))
+
+- 🐞🩹 with the TypeScript optimizer, a page using code from a minified library, such as `<Pending>` in a production build, could throw `ReferenceError: returntrue is not defined` (by [@Varixo](https://github.com/Varixo) in [#9725](https://github.com/QwikDev/qwik/pull/9725))
+
+- 🐞🩹 signal text and attributes no longer show the value of a signal they stopped reading, and text no longer adds a subscription on every rerender (by [@Varixo](https://github.com/Varixo) in [#9803](https://github.com/QwikDev/qwik/pull/9803))
+
+- 🐞🩹 testing `userEvent` gives events their `target`, and accepts one in the payload (by [@maiieul](https://github.com/maiieul) in [#9717](https://github.com/QwikDev/qwik/pull/9717))
+
+- 🐞🩹 testing `trigger` no longer waits for other events' pending handlers (by [@maiieul](https://github.com/maiieul) in [#9316](https://github.com/QwikDev/qwik/pull/9316))
+
+- 🐞🩹 skip client manifests and their warnings in library builds (by [@azizu06](https://github.com/azizu06) in [#9729](https://github.com/QwikDev/qwik/pull/9729))
+
+- 🐞🩹 keep `ssrRenderToDom` and hmr working in dev tests (by [@sanketpatel32](https://github.com/sanketpatel32) in [#9659](https://github.com/QwikDev/qwik/pull/9659))
+
+- Updated dependencies [[`68127b8`](https://github.com/QwikDev/qwik/commit/68127b8a22c5f54d4a4c5c11412aae0964b1ba5f)]:
+  - @qwik.dev/optimizer@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Major Changes

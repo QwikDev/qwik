@@ -1,5 +1,36 @@
 # @qwik.dev/mcp
 
+## 2.0.0-rc.7
+
+### Minor Changes
+
+- ✨ new mcp tools search_api and get_api look up exact qwik api signatures and import paths offline, and mark deprecated names unsupported (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- ✨ search_docs ranks pages by how often they use the query and links to the best-matching section, and get_doc reads a single section by its ID (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- ✨ qwikMcp now works with a vite dev server that serves https, and finds a vite server that listens on one network address. mcp tools also no longer report two dev servers after vite restarts, and stopping vite with ctrl+c or closing its terminal no longer leaves its mcp discovery file behind. (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- ✨ mcp tools work with several vite dev servers in one project. page tools reach the server holding their page, and list_routes takes devUrl to choose a server. (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+### Patch Changes
+
+- 🐞🩹 a vite server closed right after it starts no longer leaves its mcp discovery file behind (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- 🐞🩹 one failed documentation read no longer breaks the docs tools for the session (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- 🐞🩹 mcp page tools now see local pages served over plain http on a host name other than localhost, and name the addresses of pages they ignore (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- 🐞🩹 mcp tools no longer send the session token to a process that took over the port of an exited vite server (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- 🐞🩹 the mcp server finds the app when the client starts it in a subdirectory (by [@wmertens](https://github.com/wmertens) in [#9789](https://github.com/QwikDev/qwik/pull/9789))
+
+- 🐞🩹 the mcp server did not point agents to the upgrade guide before porting qwik v1 code (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- 🐞🩹 vitest no longer fails to start when the vite config includes qwikMcp() (by [@rapporian](https://github.com/rapporian) in [#9669](https://github.com/QwikDev/qwik/pull/9669))
+
+- Updated dependencies [[`1f9aba9`](https://github.com/QwikDev/qwik/commit/1f9aba900bc1b996ccef50694a5317c2482eaa96), [`a96aae3`](https://github.com/QwikDev/qwik/commit/a96aae3df0de7f55cee8d2367beb874b364397a0), [`050f12e`](https://github.com/QwikDev/qwik/commit/050f12e6419ae9ceab851beef40e57048a7281ef), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`27ed1e3`](https://github.com/QwikDev/qwik/commit/27ed1e3af25500ec5dccedef5eee3bf563133b6e), [`2e71350`](https://github.com/QwikDev/qwik/commit/2e71350be93833471e7326f9e4c3af99c3bdcc70), [`55741ce`](https://github.com/QwikDev/qwik/commit/55741ce020958ba619edcb84ea84b35e0c0a7e60), [`e71d0b9`](https://github.com/QwikDev/qwik/commit/e71d0b9b4928720fc7cdbb096424693f0656aec8), [`cf106f7`](https://github.com/QwikDev/qwik/commit/cf106f77a988bb4c8a841c486aced17e308a7031), [`a0d1ac3`](https://github.com/QwikDev/qwik/commit/a0d1ac31bb23aad686eeda3a0c0a2d71cbd16ce3), [`024933c`](https://github.com/QwikDev/qwik/commit/024933c3d3eddde7cd73cbe168c4dd1d984f64d3), [`e6aaf0d`](https://github.com/QwikDev/qwik/commit/e6aaf0ddb364023e72fbfa7d34034d39d47469a9), [`9643552`](https://github.com/QwikDev/qwik/commit/964355233b931d884dee07f421d3a3410c550f73), [`96eaf51`](https://github.com/QwikDev/qwik/commit/96eaf51811ec74f796ed7d9e2bf3b50ba4c0a82a)]:
+  - @qwik.dev/core@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Patch Changes

@@ -225,6 +225,7 @@ describe('QRLs in the Vite client environment', () => {
     const observer = vi.fn();
     const qwikPlugins = qwikVite({ tsOptimizer: true, csr: true, srcDir: root });
     const originalTransform = qwikPlugins[0].transform;
+    let failRestart = '';
     const server = await createServer({
       root,
       configFile: false,
@@ -237,6 +238,16 @@ describe('QRLs in the Vite client environment', () => {
         index.plugin,
         {
           name: 'observe-segments',
+          enforce: 'post',
+          configureServer() {
+            if (failRestart === 'configure') throw new Error('test configure failure');
+            return () => {
+              if (failRestart === 'post') throw new Error('test post hook failure');
+            };
+          },
+          buildStart() {
+            if (failRestart === 'build') throw new Error('test build failure');
+          },
           configResolved(config) {
             config.plugins.find((p) => p.name === 'vite-plugin-qwik')?.api.onSegment(observer);
           },
@@ -270,6 +281,21 @@ describe('QRLs in the Vite client environment', () => {
       client.moduleGraph.onFileChange(normalizePath(file));
       await client.transformRequest('/cart.tsx');
       expect(index.snapshot()?.rows).toEqual([]);
+      const session = index.snapshot()!.sessionId;
+      await server.restart();
+      expect(index.snapshot()?.rows).toEqual([]);
+      expect(index.snapshot()!.sessionId).not.toBe(session);
+      await server.environments.client.transformRequest('/other.tsx');
+      expect(index.snapshot()?.rows).toHaveLength(2);
+      const beforeFailure = index.snapshot();
+      for (failRestart of ['configure', 'post', 'build']) {
+        await server.restart();
+        expect(index.snapshot(), failRestart).toBe(beforeFailure);
+      }
+      failRestart = '';
+      await server.restart();
+      expect(index.snapshot()?.rows).toEqual([]);
+      expect(index.snapshot()!.sessionId).not.toBe(beforeFailure!.sessionId);
     } finally {
       await server.close();
       await rm(root, { recursive: true, force: true });

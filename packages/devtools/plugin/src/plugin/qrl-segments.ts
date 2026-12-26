@@ -25,15 +25,16 @@ export function createQrlSegments() {
   let srcDir = '';
   let revision = 0;
   let missingContext = false;
+  let restart: (() => void) | undefined;
   let cached: DevQrlSnapshot | undefined;
   let notify: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function connect(projectRoot: string, onChange?: () => void, sourceDir?: string | null) {
+    close();
     root = projectRoot.replaceAll('\\', '/');
     srcDir = sourceDir?.replaceAll('\\', '/') ?? posix.join(root, 'src');
     sessionId = randomUUID();
-    cached = undefined;
     notify = onChange;
     missingContext = false;
   }
@@ -172,6 +173,8 @@ export function createQrlSegments() {
     clearTimeout(timer);
     timer = undefined;
     notify = undefined;
+    sessionId = '';
+    restart = undefined;
     revision = 0;
     cached = undefined;
     pending.clear();
@@ -190,8 +193,16 @@ export function createQrlSegments() {
         (p) => p.name === 'vite-plugin-qwik'
       )?.api;
       const onChange = () => server.ws.send(DEVTOOLS_MESSAGES.events.qrlSegments, revision);
-      connect(root, api?.onSegment ? onChange : undefined, api?.getOptions?.()?.srcDir);
-      api?.onSegment?.(collect);
+      const activate = () => {
+        connect(root, api?.onSegment ? onChange : undefined, api?.getOptions?.()?.srcDir);
+        api?.onSegment?.(collect);
+      };
+      // Vite keeps the old server running if replacement setup fails.
+      if (sessionId) {
+        restart = activate;
+      } else {
+        activate();
+      }
     },
     transform(_code, id) {
       if (this.environment.name === 'client' && pending.has(id)) {
@@ -203,7 +214,11 @@ export function createQrlSegments() {
         invalidate(ctx.file, ctx.timestamp);
       }
     },
-    closeBundle: close,
+    closeServer({ reason }) {
+      const activate = restart;
+      close();
+      if (reason === 'restart') activate?.();
+    },
   };
 
   function snapshot(): DevQrlSnapshot | null {

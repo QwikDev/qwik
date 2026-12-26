@@ -24,6 +24,7 @@ export function createQrlSegments() {
   let root = '';
   let srcDir = '';
   let revision = 0;
+  let missingContext = false;
   let cached: DevQrlSnapshot | undefined;
   let notify: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,6 +35,7 @@ export function createQrlSegments() {
     sessionId = randomUUID();
     cached = undefined;
     notify = onChange;
+    missingContext = false;
   }
 
   function changed() {
@@ -111,6 +113,11 @@ export function createQrlSegments() {
 
   function collect(id: string, segment: Segment, context?: object) {
     const batch = pending.get(id);
+    if (batch?.token && !context && !missingContext) {
+      // Older optimizers cannot distinguish client and SSR callbacks.
+      missingContext = true;
+      changed();
+    }
     if (!batch || context !== batch.token) {
       return;
     }
@@ -200,7 +207,7 @@ export function createQrlSegments() {
   };
 
   function snapshot(): DevQrlSnapshot | null {
-    if (!notify) {
+    if (!notify || missingContext) {
       return null;
     }
     if (cached) {

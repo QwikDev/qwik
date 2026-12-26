@@ -42,6 +42,40 @@ function fixture() {
 }
 
 describe('compiled client segments', () => {
+  test('falls back when an older optimizer omits the transform context', () => {
+    const { index, emit, notify, compile } = fixture();
+    const token = {};
+    index.begin(cart, token);
+    emit(cart, 'add');
+    index.finish(cart, [cart + '_add.js'], token);
+    expect(index.snapshot()).toBeNull();
+    index.close();
+    index.connect('/app', notify);
+    compile(cart, 'add');
+    expect(index.snapshot()?.rows).toHaveLength(1);
+    index.close();
+  });
+
+  test('the fallback panel still times components identified by optimizer metadata', () => {
+    const { index, emit } = fixture();
+    index.begin(cart, {});
+    emit(cart, 'render');
+    const transform = statisticsPlugin(index).transform;
+    if (typeof transform !== 'function') throw new Error('missing transform');
+    const run = (ctxName: string) =>
+      Reflect.apply(
+        transform,
+        {
+          environment: { name: 'client' },
+          getModuleInfo: () => ({ meta: { segment: { name: 'render', ctxName } } }),
+        },
+        ['export const render = () => null;', cart + '_render.js']
+      );
+    expect(run('onClick$')).toBeNull();
+    expect(run('component$')?.code).toContain('__qwik_wrap__(');
+    index.close();
+  });
+
   test('retains the cart, adds checkout once and only sends relative module names', () => {
     const { index, compile } = fixture();
     compile(cart, 'add', 'remove');

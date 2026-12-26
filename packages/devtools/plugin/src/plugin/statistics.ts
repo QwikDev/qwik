@@ -1,4 +1,6 @@
 import { isFileLoadingAllowed, type Plugin } from 'vite';
+import { QRL_COMPONENT_CONTEXT, type DevQrlSegment } from '@qwik.dev/devtools/kit';
+import type { SegmentAnalysis } from '@qwik.dev/core/optimizer';
 import type { createQrlSegments } from './qrl-segments';
 import { normalizeVirtualModuleId } from '../virtualmodules/ids';
 import { exportsFunction } from './statistics/exportsFunction';
@@ -25,9 +27,15 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
       }
 
       if (this?.environment?.name === 'client') {
-        const segment = segments.lookup(path);
+        let segment: Pick<DevQrlSegment, 'symbol' | 'context' | 'version'> | undefined =
+          segments.lookup(path);
         if (!segment) {
-          return null;
+          const meta = this.getModuleInfo?.(id)?.meta.segment as SegmentAnalysis | undefined;
+          if (meta?.ctxName !== QRL_COMPONENT_CONTEXT || segments.snapshot() !== null) {
+            return null;
+          }
+          // Older optimizers still expose component metadata for the Performance panel.
+          segment = { symbol: meta.name, context: meta.ctxName };
         }
         const result = wrapQrlSegment(
           code,

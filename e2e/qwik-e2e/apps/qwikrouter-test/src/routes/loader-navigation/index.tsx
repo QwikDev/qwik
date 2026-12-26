@@ -1,5 +1,5 @@
 import { component$, type ComputedSignal } from '@qwik.dev/core';
-import { Link, routeLoader$, type DocumentHead } from '@qwik.dev/router';
+import { Link, routeLoader$, usePreventNavigate$, type DocumentHead } from '@qwik.dev/router';
 
 export const useParentData = routeLoader$(() => ({ hello: 'parent', token: crypto.randomUUID() }), {
   id: 'navigation-parent',
@@ -7,6 +7,7 @@ export const useParentData = routeLoader$(() => ({ hello: 'parent', token: crypt
 
 export default component$(() => {
   const parentData = useParentData();
+  usePreventNavigate$((url) => (window as any).__loaderProbe?.guard?.('parent', url) ?? false);
   return (
     <>
       <p>{parentData.value.hello}</p>

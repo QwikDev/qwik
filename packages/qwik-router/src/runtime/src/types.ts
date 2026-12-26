@@ -87,6 +87,8 @@ export interface RouteLocation {
   readonly url: URL;
   readonly isNavigating: boolean;
   readonly prevUrl: URL | undefined;
+  /** Why the last navigation failed before its page showed; unset once one succeeds. */
+  readonly error?: Error;
 }
 
 /** @public */
@@ -96,10 +98,11 @@ export type NavigationType = 'initial' | 'form' | 'link' | 'popstate';
 export type RouteStateInternal = {
   type: NavigationType;
   dest: URL;
+  historyIndex?: number;
   forceReload?: boolean;
   replaceState?: boolean;
   scroll?: boolean;
-  historyUpdated?: boolean;
+  historyEntry?: 'pushed' | 'replaced';
 };
 
 export type RebuildRouteInfoInternal = (

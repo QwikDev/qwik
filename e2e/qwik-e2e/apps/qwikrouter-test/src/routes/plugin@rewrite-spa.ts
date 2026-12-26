@@ -1,6 +1,6 @@
 import type { RequestHandler } from '@qwik.dev/router';
 
-// Only `/rewrite-spa/target/` is a route. `/rewrite-spa/pretty/` exists only through this rewrite.
+// Only pretty-cached has a route of its own.
 export const onRequest: RequestHandler = ({ url, rewrite, cacheControl, headers }) => {
   if (url.pathname === '/qwikrouter-test/rewrite-spa/pretty/') {
     throw rewrite('/qwikrouter-test/rewrite-spa/target/');

@@ -51,6 +51,26 @@ describe('loaderHandler', () => {
 
     expect(requestEv.headers.get('Cache-Control')).toBe('no-cache, private');
     expect(requestEv.headers.get('Vary')).toBe(`${FULLPATH_HEADER}, ${ROUTE_PATH_HEADER}`);
+    expect(requestEv.headers.has('X-Qwik-Redirect')).toBe(false);
+    expect(requestEv.send).toHaveBeenCalledWith(200, expect.any(String));
+  });
+
+  it('marks a serialized redirect without sending an HTTP redirect', async () => {
+    const requestEv = createRequestEv();
+    const loader = {
+      __id: 'loader-id',
+      __qrl: {
+        call: async () => {
+          throw requestEv.redirect(302, '/login/');
+        },
+      },
+      __blockSSR: true,
+    };
+
+    await loaderHandler([loader as any])(requestEv as any);
+
+    expect(requestEv.headers.get('X-Qwik-Redirect')).toBe('1');
+    expect(requestEv.headers.has('Location')).toBe(false);
     expect(requestEv.send).toHaveBeenCalledWith(200, expect.any(String));
   });
 

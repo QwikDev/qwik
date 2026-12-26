@@ -1,15 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { isRouteCheck, waitForQwikloader } from '../e2e-helpers';
 
 const pretty = '/qwikrouter-test/rewrite-spa/pretty/';
+const prettyCached = '/qwikrouter-test/rewrite-spa/pretty-cached/';
 const target = '/qwikrouter-test/rewrite-spa/target/';
 
-/** Holds the `pretty` q-route.json response until `release()` is called. */
-async function holdPrettyRoute(page: Page) {
+async function holdResponse(page: Page, pattern: string) {
   let release!: () => void;
   let started!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const requested = new Promise<void>((resolve) => (started = resolve));
-  await page.route(`**${pretty}q-route.json`, async (route) => {
+  await page.route(pattern, async (route) => {
     const response = await route.fetch();
     started();
     await gate;
@@ -60,7 +61,6 @@ test.describe('rewrite to a different route', () => {
   test('the target route loader sees the visible URL of every rewritten navigation', async ({
     page,
   }) => {
-    const prettyCached = '/qwikrouter-test/rewrite-spa/pretty-cached/';
     await page.goto('/qwikrouter-test/rewrite-spa/');
 
     await page.locator('[data-test-link="rewrite-spa-pretty"]').click();
@@ -92,13 +92,40 @@ test.describe('rewrite to a different route', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  for (const entry of ['SSR', 'SPA']) {
+    test(`keeps the rewritten page after submitting on an existing route reached via ${entry}`, async ({
+      page,
+    }) => {
+      await page.goto(entry === 'SSR' ? prettyCached : '/qwikrouter-test/rewrite-spa/');
+      await waitForQwikloader(page);
+      if (entry === 'SPA') {
+        await page.locator('[data-test-link="rewrite-spa-pretty-cached"]').click();
+      }
+      await expect(page.locator('#rewrite-spa-original')).toHaveText(prettyCached);
+      const checks: string[] = [];
+      page.on('request', (request) => {
+        if (isRouteCheck(request.url())) {
+          checks.push(request.url());
+        }
+      });
+      const posted = page.waitForRequest('**/*qaction=*');
+      await page.locator('#rewrite-spa-submit').click();
+      expect(new URL((await posted).url()).pathname).toBe(prettyCached);
+
+      await expect(page.locator('#rewrite-spa-action-done')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('#rewrite-spa-original')).toHaveText(prettyCached);
+      await expect(page.locator('#rewrite-spa-served')).toHaveText(target);
+      await expect(page).toHaveURL(prettyCached);
+      expect(checks).toEqual([]);
+    });
+  }
+
   test('a navigation started while q-route.json is pending wins', async ({ page }) => {
-    const prettyCached = '/qwikrouter-test/rewrite-spa/pretty-cached/';
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
     await page.goto('/qwikrouter-test/rewrite-spa/');
     await page.evaluate(() => ((window as any).__noReload = true));
-    const held = await holdPrettyRoute(page);
+    const held = await holdResponse(page, `**${pretty}q-route.json`);
 
     await page.locator('[data-test-link="rewrite-spa-pretty"]').click();
     await held.requested;
@@ -115,19 +142,21 @@ test.describe('rewrite to a different route', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('an action superseded while q-route.json is pending settles its submit promise', async ({
+  test('an action on a rewritten page resolves after leaving the page during the POST', async ({
     page,
   }) => {
     await page.goto(pretty);
+    await waitForQwikloader(page);
     await expect(page.locator('#rewrite-spa-target')).toBeVisible();
-    const held = await holdPrettyRoute(page);
+    const held = await holdResponse(page, '**/*qaction=*');
 
     await page.locator('#rewrite-spa-submit-js').click();
     await held.requested;
     await page.locator('#rewrite-spa-back').click();
 
     await expect(page.locator('#rewrite-spa-source')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window as any).__submitOutcome)).toBe('rejected');
     held.release();
+    await expect.poll(() => page.evaluate(() => (window as any).__submitOutcome)).toBe('resolved');
+    await expect(page.locator('#rewrite-spa-source')).toBeVisible();
   });
 });

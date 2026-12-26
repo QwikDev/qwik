@@ -1,6 +1,10 @@
-import { $, component$ } from '@qwik.dev/core';
+import { $, component$, isBrowser } from '@qwik.dev/core';
 import { routeLoaderQrl } from '@qwik.dev/router';
 import { useDynamicSession } from '../../plugin@dynamic-session';
+
+if (isBrowser) {
+  document.documentElement.dataset.childModuleExecuted = 'true';
+}
 
 export const useQrlLoader = routeLoaderQrl($(() => 'qrl loader'));
 

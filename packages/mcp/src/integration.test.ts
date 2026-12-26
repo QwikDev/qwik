@@ -6,7 +6,17 @@ import { qwikVite } from '@qwik.dev/core/optimizer';
 import { qwikRouter } from '@qwik.dev/router/vite';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, unlink } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+  unlink,
+} from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createServer as createHttpServer } from 'node:http';
@@ -350,8 +360,10 @@ test('skips a discovery file left by an exited process: get_project_info ignores
 });
 
 /** Runs the packaged CLI on a project whose one dev server answers every call with `result`. */
-const connectToFakeDevServer = async (result: Record<string, unknown>) => {
+const connectToFakeDevServer = async (result: Record<string, unknown>, start = '.') => {
   const root = await mkdtemp(join(tmpdir(), 'qwik-mcp-project-'));
+  await writeFile(join(root, 'package.json'), '{}');
+  await mkdir(join(root, start), { recursive: true });
   await mkdir(join(root, 'node_modules/@qwik.dev/core'), { recursive: true });
   await writeFile(join(root, 'node_modules/@qwik.dev/core/package.json'), '{"version":"0.0.0"}');
   const endpoint = createHttpServer((_req, res) => {
@@ -367,21 +379,167 @@ const connectToFakeDevServer = async (result: Record<string, unknown>) => {
   });
   const address = endpoint.address();
   const port = typeof address === 'object' && address ? address.port : 0;
+  const discovery = JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' });
   const directory = join(root, 'node_modules/.cache/qwik-mcp');
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    join(directory, `${process.pid}-endpoint.json`),
-    JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'test' })
-  );
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await writeFile(join(directory, `${process.pid}-endpoint.json`), discovery, { mode: 0o600 });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), root],
+      args: [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), join(root, start)],
       stderr: 'pipe',
     })
   );
-  return { root, client };
+  return { root, client, discovery };
 };
+
+test.skipIf(process.platform === 'win32')(
+  'finds the dev server when the client starts in a subdirectory: started in src, get_project_info lists the app server',
+  async () => {
+    const devUrl = 'http://localhost:5199/';
+    const { root, client } = await connectToFakeDevServer({ devUrl }, 'src');
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), devServerRunning: true, devUrl });
+  }
+);
+
+test.skipIf(process.platform === 'win32')(
+  'ignores a parent discovery file that another user could have written: a shared file in the app cache makes inspect_page fail naming it',
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/' },
+      'src'
+    );
+    await chmod(join(root, `node_modules/.cache/qwik-mcp/${process.pid}-endpoint.json`), 0o644);
+    expect(await client.callTool({ name: 'inspect_page', arguments: {} })).toMatchObject({
+      isError: true,
+      content: [{ type: 'text', text: expect.stringContaining('Ignored 1 discovery file') }],
+    });
+  }
+);
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'keeps project info when the app package.json cannot be read: started in src, get_project_info lists no scripts',
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/' },
+      'src'
+    );
+    await chmod(join(root, 'package.json'), 0o000);
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), scripts: [] });
+  }
+);
+
+test('keeps project info when a parent cache cannot be read: started in src with a file as the app cache, get_project_info reports no dev server', async () => {
+  const { root, client } = await connectToFakeDevServer(
+    { devUrl: 'http://localhost:5199/' },
+    'src'
+  );
+  const cache = join(root, 'node_modules/.cache/qwik-mcp');
+  await rm(cache, { recursive: true });
+  await writeFile(cache, 'not a folder');
+  expect(
+    (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+  ).toMatchObject({ root: join(root, 'src'), qwikVersion: '0.0.0', devServerRunning: false });
+});
+
+test.skipIf(process.platform === 'win32')(
+  "reports paths from the reported root: started in src, list_routes files and get_project_info scripts point at the app's files",
+  async () => {
+    const { root, client } = await connectToFakeDevServer(
+      {
+        devUrl: 'http://localhost:5199/',
+        pages: ['http://localhost:5199/'],
+        ignoredAddresses: [],
+        url: 'http://localhost:5199/',
+        selector: 'main',
+        matches: 1,
+        source: { file: '/src/routes/index.tsx', line: 3, column: 5, tag: 'main', exact: true },
+        routerInstalled: true,
+        routes: [
+          {
+            pathname: '/',
+            file: 'src/routes/index.tsx',
+            params: [],
+            layouts: ['src/routes/layout.tsx'],
+          },
+        ],
+      },
+      'src'
+    );
+    await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+    expect(
+      (await client.callTool({ name: 'list_routes', arguments: {} })).structuredContent
+    ).toMatchObject({ routes: [{ file: 'routes/index.tsx', layouts: ['routes/layout.tsx'] }] });
+    expect(
+      (await client.callTool({ name: 'locate_element', arguments: { selector: 'main' } }))
+        .structuredContent
+    ).toMatchObject({ source: { file: '/routes/index.tsx', line: 3 } });
+    expect(
+      (await client.callTool({ name: 'get_project_info', arguments: {} })).structuredContent
+    ).toMatchObject({ root: join(root, 'src'), scripts: ['dev'] });
+  }
+);
+
+test.skipIf(process.platform === 'win32')(
+  'rebases route files per selected server: list_routes with devUrl picks the src server or the app server',
+  async () => {
+    const appRoute = { pathname: '/', file: 'src/routes/index.tsx', params: [], layouts: [] };
+    const { root, client } = await connectToFakeDevServer(
+      { devUrl: 'http://localhost:5199/', routerInstalled: true, routes: [appRoute] },
+      'src'
+    );
+    const srcRoute = { pathname: '/', file: 'routes/index.tsx', params: [], layouts: [] };
+    const nested = createHttpServer((_req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          result: { devUrl: 'http://localhost:5200/', routerInstalled: true, routes: [srcRoute] },
+        })
+      );
+    });
+    await new Promise<void>((resolve) => nested.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => void nested.close());
+    const address = nested.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const cache = join(root, 'src/node_modules/.cache/qwik-mcp');
+    await mkdir(cache, { recursive: true, mode: 0o700 });
+    await writeFile(
+      join(cache, `${process.pid}-nested.json`),
+      JSON.stringify({ url: `http://127.0.0.1:${port}/__qwik_mcp`, token: 'nested' })
+    );
+    const routes = async (devUrl: string) =>
+      (await client.callTool({ name: 'list_routes', arguments: { devUrl } })).structuredContent;
+    expect(await routes('http://localhost:5199/')).toMatchObject({
+      routes: [{ file: 'routes/index.tsx' }],
+    });
+    expect(await routes('http://localhost:5200/')).toMatchObject({
+      routes: [{ file: 'routes/index.tsx' }],
+    });
+  }
+);
+
+test.skipIf(process.platform === 'win32')(
+  'lists the dev servers of every folder up to the app: a server in src and one at the app root are both listed',
+  async () => {
+    const devUrl = 'http://localhost:5199/';
+    const { root, client, discovery } = await connectToFakeDevServer({ devUrl }, 'src');
+    const nested = join(root, 'src/node_modules/.cache/qwik-mcp');
+    await mkdir(nested, { recursive: true, mode: 0o700 });
+    // Another server: each Vite process writes its own token.
+    await writeFile(
+      join(nested, `${process.pid}-nested.json`),
+      discovery.replace('"test"', '"nested"')
+    );
+    const info = (await client.callTool({ name: 'get_project_info', arguments: {} }))
+      .structuredContent as { devServers: string[] };
+    expect(info.devServers).toEqual([devUrl, devUrl]);
+    expect(info).not.toHaveProperty('devUrl');
+  }
+);
 
 test('keeps installed facts over a dev server reply: a server claiming another root and Qwik version leaves both as installed', async () => {
   const devUrl = 'http://localhost:5199/';

@@ -82,6 +82,38 @@ test('the timed import reads the current binding lazily and preserves the receiv
   ]);
 });
 
+test('timed imports forward property changes and preserve the constructor target', () => {
+  const source = qwikComponentProxy.split('export {')[0];
+  const wrapImport = runInThisContext(`(() => {\n${source}\nreturn __qwik_wrap_import__;\n})()`);
+  class Account {
+    static rate = 1;
+    target: typeof Account;
+    constructor() {
+      this.target = new.target;
+    }
+  }
+  const Timed = wrapImport(() => Account, 'Account', 'account.js');
+  Timed.rate = 7;
+  expect(Account.rate).toBe(7);
+  expect('rate' in Timed).toBe(true);
+  expect(Object.keys(Timed)).toEqual(['rate']);
+  class Child extends Timed {}
+  Child.rate = 8;
+  expect(Account.rate).toBe(7);
+  expect(Child.rate).toBe(8);
+  delete Timed.rate;
+  expect('rate' in Account).toBe(false);
+  Object.defineProperty(Timed, 'extra', { value: 9 });
+  expect(Timed.extra).toBe(9);
+  expect(Reflect.get(Account, 'extra')).toBe(9);
+  expect(Object.getOwnPropertyDescriptor(Timed, 'extra')?.configurable).toBe(false);
+  expect(new Timed().target).toBe(Account);
+  expect(new Child().target).toBe(Child);
+  Object.freeze(Timed);
+  expect(Object.isFrozen(Account)).toBe(true);
+  expect(Object.isFrozen(Timed)).toBe(true);
+});
+
 test('async renders are timed until their promise settles', async () => {
   const render = wrapRender(async () => {
     await Promise.resolve();

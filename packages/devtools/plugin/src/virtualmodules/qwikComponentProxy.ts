@@ -9,14 +9,46 @@ const __qwik_wrap_render__ = (fn, name, qrl, source, version) =>
     : fn;
 
 // Resolve the live binding at call time, including for cyclic module graphs.
-const __qwik_wrap_import__ = (read, ...metadata) => __qwik_wrap__(
-  new Proxy(function () {}, {
+const __qwik_wrap_import__ = (read, ...metadata) => {
+  const binding = new Proxy((function () {}).bind(null), {
     apply: (_, receiver, args) => Reflect.apply(read(), receiver, args),
-    get: (_, key) => Reflect.get(read(), key),
-    construct: (_, args, newTarget) => Reflect.construct(read(), args, newTarget),
-  }),
-  ...metadata
-);
+    get(_, key, receiver) {
+      const fn = read();
+      return Reflect.get(fn, key, receiver === timed ? fn : receiver);
+    },
+    set(_, key, value, receiver) {
+      const fn = read();
+      return Reflect.set(fn, key, value, receiver === timed ? fn : receiver);
+    },
+    defineProperty(target, key, descriptor) {
+      const fn = read();
+      if (!Reflect.defineProperty(fn, key, descriptor)) return false;
+      const actual = Reflect.getOwnPropertyDescriptor(fn, key);
+      return actual.configurable || Reflect.defineProperty(target, key, actual);
+    },
+    has: (_, key) => Reflect.has(read(), key),
+    deleteProperty: (_, key) => Reflect.deleteProperty(read(), key),
+    ownKeys: () => Reflect.ownKeys(read()),
+    preventExtensions(target) {
+      const fn = read();
+      if (!Reflect.preventExtensions(fn)) return false;
+      // Proxy invariants require matching keys after Object.freeze or Object.seal.
+      Object.defineProperties(target, Object.getOwnPropertyDescriptors(fn));
+      return Reflect.preventExtensions(target);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(read(), key);
+      if (descriptor && !descriptor.configurable) Reflect.defineProperty(target, key, descriptor);
+      return descriptor;
+    },
+    construct(_, args, newTarget) {
+      const fn = read();
+      return Reflect.construct(fn, args, newTarget === binding ? fn : newTarget);
+    },
+  });
+  const timed = __qwik_wrap__(binding, ...metadata);
+  return timed;
+};
 
 export { __qwik_wrap__, __qwik_wrap_render__, __qwik_wrap_import__ };
 `;

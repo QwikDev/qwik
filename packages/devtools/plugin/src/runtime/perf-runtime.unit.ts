@@ -323,6 +323,17 @@ test('identifies a freshly imported module after HMR without logging its URL or 
   expect(JSON.stringify(perf())).not.toMatch(/private|input|bareModules/);
 });
 
+test('a timed constructor preserves direct and subclass targets', () => {
+  const { wrap } = client();
+  function Account(this: { target?: unknown }) {
+    this.target = new.target;
+  }
+  const Timed = wrap(Account, symbol, path, '$') as unknown as new () => { target: unknown };
+  class Child extends Timed {}
+  expect(new Timed().target).toBe(Account);
+  expect(new Child().target).toBe(Child);
+});
+
 test('tracks non-callable factory results until a callable version loads', () => {
   const { wrap, perf } = client();
   const data = { value: 1 };

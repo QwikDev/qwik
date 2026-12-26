@@ -585,7 +585,10 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
       return fn;
     }
     // Forward metadata and receiver without copying function properties.
-    return new Proxy(fn, {
+    const timed: T = new Proxy(fn, {
+      construct(target, args, newTarget) {
+        return Reflect.construct(target, args, newTarget === timed ? target : newTarget);
+      },
       apply(target, receiver, args) {
         let finish;
         try {
@@ -629,6 +632,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
         return result;
       },
     });
+    return timed;
   };
 }
 

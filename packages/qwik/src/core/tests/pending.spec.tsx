@@ -30,6 +30,7 @@ import {
   Slot,
   useTask$,
   useSignal,
+  useStyles$,
   useStylesScoped$,
   useStore,
   Fragment as Signal,
@@ -100,6 +101,8 @@ const ssrRenderPendingStream = (
 
 const loading = '<div style="display:contents"><span>Loading...</span></div>';
 const OOOS_SCOPED_STYLE = `.ooos-scoped { color: red; }`;
+const OOOS_RED_STYLE = '.x{color:red}';
+const OOOS_BLUE_STYLE = '.x{color:blue}';
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -852,6 +855,123 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     expect(html).toContain('q:rp="1"');
     expect(html).toContain('<template q:r="1"></template>');
     expect(html).toContain('qO(1)');
+  });
+
+  const renderShellWhileSegmentIsBuffered = async (renderShared: () => JSXOutput) => {
+    let resolveSegment!: (value: JSXOutput) => void;
+    const segmentContent = new Promise<JSXOutput>((resolve) => {
+      resolveSegment = resolve;
+    });
+    let resolveSegmentTail!: (value: JSXOutput) => void;
+    const segmentTail = new Promise<JSXOutput>((resolve) => {
+      resolveSegmentTail = resolve;
+    });
+    let resolveShellTail!: (value: JSXOutput) => void;
+    const shellTail = new Promise<JSXOutput>((resolve) => {
+      resolveShellTail = resolve;
+    });
+    const Segment = component$(() => <>{segmentContent}</>);
+    const SegmentTail = component$(() => <>{segmentTail}</>);
+    const ShellTail = component$(() => <>{shellTail}</>);
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(
+      <main>
+        <Pending fallback$={() => <p>Waiting buffered segment</p>}>
+          <Segment />
+        </Pending>
+        <ShellTail />
+      </main>,
+      chunks
+    );
+
+    await vi.waitFor(() => expect(chunks.join('')).toContain('Waiting buffered segment'));
+    resolveSegment(
+      <>
+        {renderShared()}
+        <p>Segment after shared</p>
+        <SegmentTail />
+      </>
+    );
+    await delay(10);
+    resolveShellTail(renderShared());
+    await delay(10);
+    resolveSegmentTail(<span>Segment done</span>);
+    await renderPromise;
+
+    const segmentChunk = chunks.findIndex((chunk) => chunk.includes('qO(1)'));
+    return chunks.slice(0, segmentChunk).join('');
+  };
+
+  it('should register click for shell content while a segment with a click handler is buffered', async () => {
+    const Shared = component$(() => <button onClick$={() => {}}>Shared click</button>);
+
+    const shellHtml = await renderShellWhileSegmentIsBuffered(() => <Shared />);
+
+    expect(shellHtml).toContain('Shared click');
+    expect(shellHtml).toContain('"e:click"');
+  });
+
+  it('should write the scoped style for shell content while a segment with that style is buffered', async () => {
+    const Shared = component$(() => {
+      useStylesScoped$(OOOS_SCOPED_STYLE);
+      return <strong class="ooos-scoped">Shared style</strong>;
+    });
+
+    const shellHtml = await renderShellWhileSegmentIsBuffered(() => <Shared />);
+
+    expect(shellHtml).toContain('Shared style');
+    expect(shellHtml).toMatch(/<style q:style="[^"]+"/);
+  });
+
+  it('should apply a global style once when sibling segments share it', async () => {
+    const Red = component$(() => {
+      useStyles$(OOOS_RED_STYLE);
+      return <p class="x">Red</p>;
+    });
+    const Blue = component$(() => {
+      useStyles$(OOOS_BLUE_STYLE);
+      return <p class="x">Blue</p>;
+    });
+    const resolvers: (() => void)[] = [];
+    const deferred = (content: JSXOutput) =>
+      new Promise<JSXOutput>((resolve) => resolvers.push(() => resolve(content)));
+    const first = deferred(<Red />);
+    const second = deferred(<Blue />);
+    const third = deferred(<Red />);
+    const First = component$(() => <>{first}</>);
+    const Second = component$(() => <>{second}</>);
+    const Third = component$(() => <>{third}</>);
+    const chunks: string[] = [];
+
+    const renderPromise = ssrRenderPendingStream(
+      <main>
+        <Pending>
+          <First />
+        </Pending>
+        <Pending>
+          <Second />
+        </Pending>
+        <Pending>
+          <Third />
+        </Pending>
+      </main>,
+      chunks
+    );
+    await delay(10);
+    for (let i = 0; i < resolvers.length; i++) {
+      resolvers[i]();
+      await delay(10);
+    }
+    const { document } = await renderPromise;
+
+    const styles = Array.from(document.querySelectorAll('style')).map((style) => style.textContent);
+    expect(styles.filter(Boolean)).toEqual([OOOS_RED_STYLE, OOOS_BLUE_STYLE]);
+    expect(Array.from(document.querySelectorAll('p.x')).map((p) => p.textContent)).toEqual([
+      'Red',
+      'Blue',
+      'Red',
+    ]);
   });
 
   it('should emit the out-of-order executor only once for multiple segments', async () => {

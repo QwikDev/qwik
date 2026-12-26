@@ -1,12 +1,12 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { isExtensionMessage } from '../shared/types.js';
+import { parseExtensionMessage } from '@qwik.dev/devtools/kit';
 
 export default defineBackground(() => {
   const devtoolsPorts = new Map<number, chrome.runtime.Port>();
 
   browser.runtime.onConnect.addListener((port) => {
-    if (!port.name.startsWith('devtools-')) {
+    if (port.sender?.id !== browser.runtime.id || !port.name.startsWith('devtools-')) {
       return;
     }
 
@@ -25,14 +25,19 @@ export default defineBackground(() => {
       devtoolsPorts.delete(tabId);
     });
 
-    port.onMessage.addListener((msg: unknown) => {
-      if (!isExtensionMessage(msg)) {
+    port.onMessage.addListener((raw: unknown) => {
+      const msg = parseExtensionMessage(raw);
+      if (!msg) {
         return;
       }
 
       browser.tabs
         .sendMessage(tabId, msg)
-        .then((response: unknown) => {
+        .then((raw: unknown) => {
+          const response = parseExtensionMessage(raw);
+          if (!response) {
+            return;
+          }
           try {
             port.postMessage(response);
           } catch (err) {
@@ -53,8 +58,9 @@ export default defineBackground(() => {
   });
 
   // Forward content-script-initiated messages to the corresponding panel
-  browser.runtime.onMessage.addListener((msg: unknown, sender) => {
-    if (!isExtensionMessage(msg)) {
+  browser.runtime.onMessage.addListener((raw: unknown, sender) => {
+    const msg = sender.id === browser.runtime.id ? parseExtensionMessage(raw) : null;
+    if (!msg) {
       return;
     }
     const tabId = sender.tab?.id;

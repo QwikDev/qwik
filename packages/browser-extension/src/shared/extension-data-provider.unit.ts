@@ -32,6 +32,22 @@ describe('createRemotePageDataSource', () => {
     vi.unstubAllGlobals();
   });
 
+  test('a render subscriber skips unrelated trees and validates render payloads', () => {
+    const addListener = vi.fn();
+    vi.stubGlobal('window', { __devtools_port: { onMessage: { addListener } } });
+    const render = vi.fn();
+    createRemotePageDataSource().subscribeRenderEvents(render);
+    const receive = addListener.mock.calls[0][0];
+    const read = vi.fn(() => []);
+    receive(Object.defineProperty({ type: 'COMPONENT_TREE_UPDATE' }, 'payload', { get: read }));
+    expect(read).not.toHaveBeenCalled();
+    receive({ type: 'RENDER_EVENT', payload: {} });
+    expect(render).not.toHaveBeenCalled();
+    const event = { component: 'App', phase: 'csr', duration: 2, timestamp: 1 };
+    receive({ type: 'RENDER_EVENT', payload: event });
+    expect(render).toHaveBeenCalledWith(event);
+  });
+
   test('evaluates inspected page data through the single devtools global', async () => {
     const expressions: string[] = [];
     vi.stubGlobal('chrome', {

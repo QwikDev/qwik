@@ -168,17 +168,22 @@ async function checkBrotliBudget(label: string, path: string, budget: number, ou
   const fullPath = resolve(outDir, 'build', path);
   const content = await readFile(fullPath, 'utf-8');
   expect(content.length).toBeGreaterThan(0);
-  const brotli = compress(Buffer.from(content), { mode: 1, quality: 11 }).length;
+  // Different dev commit hashes change Brotli output for identical code.
+  const measured = label.startsWith('core')
+    ? content.replace(/-dev\+[a-f0-9]{7}(?=["'])/g, '-dev+xxxxxxx')
+    : content;
+  const brotli = compress(Buffer.from(measured), { mode: 1, quality: 11 }).length;
+  const note = measured === content ? '' : ' (dev commit hash normalized)';
   // Logged on every run so size trends are visible in test output without having to fail first.
   // `console.warn` (not `console.log`) because the repo's `no-console` rule allows warn/error only.
   console.warn(
-    `[ssg-snapshot] ${label.padEnd(10)} brotli=${brotli} raw=${content.length} file=${fullPath}`
+    `[ssg-snapshot] ${label.padEnd(10)} brotli=${brotli}${note} raw=${content.length} file=${fullPath}`
   );
   const constantName = `${label.toUpperCase()}_BROTLI_BUDGET`;
   const overage = brotli - budget;
   expect(
     brotli,
-    `${label} bundle is ${brotli} bytes brotli — ${overage} bytes over the ${budget}-byte budget. Make sure you are using the production build. If this growth is intentional, bump \`${constantName}\` to a higher value. File: ${fullPath}`
+    `${label} bundle is ${brotli} bytes brotli${note} — ${overage} bytes over the ${budget}-byte budget. Make sure you are using the production build. If this growth is intentional, bump \`${constantName}\` to a higher value. File: ${fullPath}`
   ).toBeLessThanOrEqual(budget);
 }
 

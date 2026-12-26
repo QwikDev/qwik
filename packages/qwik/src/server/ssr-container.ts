@@ -340,6 +340,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   declare $hmrTargets$?: Map<string, Set<number>>;
 
   private lastNode: ISsrNode | null = null;
+  /** Set right after an open tag whose first newline the HTML parser drops. */
+  private isLeadingNewlineDropped = false;
   private currentComponentNode: ISsrNode | null = null;
   private styleIds = new Set<string>();
   private isBackpatchExecutorEmitted = false;
@@ -879,6 +881,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         ) || innerHTML;
     }
     this.write(GT);
+    this.isLeadingNewlineDropped = elementName === 'pre' || elementName === 'textarea';
 
     if (lastNode) {
       lastNode.setTreeNonUpdatable();
@@ -930,6 +933,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   private _closeElement() {
     const currentFrame = this.popFrame();
     const elementName = currentFrame.elementName!;
+    this.isLeadingNewlineDropped = false;
     if (!isSelfClosingTag(elementName)) {
       this.write(CLOSE_TAG);
       this.write(elementName);
@@ -1069,17 +1073,29 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
   /** Write a text node with correct escaping. Save the length of the text node in the vNodeData. */
   textNode(text: string) {
+    if (text) {
+      this.writeDroppedNewline(text);
+    }
     this.write(escapeHTML(text));
     vNodeData_addTextSize(this.currentElementFrame!.vNodeData, text.length);
     this.lastNode = null;
   }
 
   htmlNode(rawHtml: string) {
+    this.isLeadingNewlineDropped = false;
     this.write(rawHtml);
   }
 
   commentNode(text: string) {
+    this.isLeadingNewlineDropped = false;
     this.write('<!--' + escapeHTML(text) + '-->');
+  }
+
+  private writeDroppedNewline(text: string): void {
+    if (this.isLeadingNewlineDropped && startsWithNewline(text)) {
+      this.write('\n');
+    }
+    this.isLeadingNewlineDropped = false;
   }
 
   addRoot(obj: unknown) {
@@ -2160,7 +2176,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
           }
           continue;
         }
-        innerHTML = escapeHTML((value as string) || '');
+        const text = (value as string) || '';
+        // The textarea's open tag is not written yet, so prefix its content.
+        innerHTML = (startsWithNewline(text) ? '\n' : '') + escapeHTML(text);
         key = QContainerAttr;
         value = QContainerValue.TEXT;
       }
@@ -2627,6 +2645,10 @@ function isSSRUnsafeAttr(name: string): boolean {
     }
   }
   return false;
+}
+
+function startsWithNewline(text: string): boolean {
+  return text.startsWith('\n') || text.startsWith('\r');
 }
 
 function randomStr() {

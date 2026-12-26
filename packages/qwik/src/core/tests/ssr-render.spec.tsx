@@ -15,6 +15,51 @@ const debug = false; //true;
 Error.stackTraceLimit = 100;
 
 describe('v2 ssr render', () => {
+  it('should keep a leading newline in pre text', async () => {
+    const Cmp = component$(() => {
+      const count = useSignal(1);
+      return (
+        <div>
+          <button onClick$={() => count.value++}></button>
+          <pre>
+            {false}
+            {'\nfoo'}
+            {count.value}
+            {'bar'}
+          </pre>
+        </div>
+      );
+    });
+    const { document } = await ssrRenderToDom(<Cmp />, { debug });
+    const pre = document.querySelector('pre')!;
+    expect(pre.textContent).toBe('\nfoo1bar');
+    await trigger(document.body, 'button', 'click');
+    expect(pre.textContent).toBe('\nfoo2bar');
+  });
+
+  it.each(['\nfoo', '\n\nfoo'])('should keep leading newlines in textarea %j', async (value) => {
+    const { document } = await ssrRenderToDom(
+      <div>
+        <textarea value={value} />
+        <textarea>{value}</textarea>
+      </div>,
+      { debug }
+    );
+    const textareas = Array.from(document.querySelectorAll('textarea'));
+    expect(textareas.map((textarea) => textarea.textContent)).toEqual([value, value]);
+  });
+
+  it('should not add a newline to text after an empty pre', async () => {
+    const { document } = await ssrRenderToDom(
+      <div>
+        <pre></pre>
+        {'\nfoo'}
+      </div>,
+      { debug }
+    );
+    expect(document.querySelector('div')!.textContent).toBe('\nfoo');
+  });
+
   it('should render jsx', async () => {
     const { vNode } = await ssrRenderToDom(
       <span>

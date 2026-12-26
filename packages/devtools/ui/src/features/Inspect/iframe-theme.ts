@@ -1,3 +1,5 @@
+import { themeStorageKey } from '../../components/router-head/theme-script';
+
 const PALETTE_TOKENS = [
   '--color-foreground',
   '--color-primary',
@@ -7,6 +9,7 @@ const PALETTE_TOKENS = [
 ] as const;
 
 const INSPECT_THEME_CSS = String.raw`
+  nav button[title="Toggle Dark Mode"] { display: none !important; }
   html, body, #app, main, header, nav, footer { background-color: transparent !important; }
   html, .text-main { color: var(--color-foreground) !important; }
   .border-main, [border~="main"], .children\:border-main > * {
@@ -36,6 +39,21 @@ export function setupIframeThemeSync(iframe: HTMLIFrameElement): (() => void) | 
     const palette = parentWindow.getComputedStyle(iframe);
     const theme = palette.getPropertyValue('--theme-name').trim().replace(/['"]/g, '');
     const isDark = theme === 'dark';
+    const win = doc.defaultView;
+    if (win && root.classList.contains('dark') !== isDark) {
+      // Update Inspect's charts without writing the shared theme preference.
+      try {
+        win.dispatchEvent(
+          new win.StorageEvent('storage', {
+            key: themeStorageKey,
+            newValue: isDark ? 'dark' : 'light',
+            storageArea: win.localStorage,
+          })
+        );
+      } catch {
+        // Storage can be unavailable in an embedded document.
+      }
+    }
     root.classList.toggle('dark', isDark);
     root.style.colorScheme = isDark ? 'dark' : 'light';
     for (const token of PALETTE_TOKENS) {
@@ -48,14 +66,23 @@ export function setupIframeThemeSync(iframe: HTMLIFrameElement): (() => void) | 
   syncTheme();
   doc.head.appendChild(style);
 
-  const themeObserver = new MutationObserver(syncTheme);
+  let stopped = false;
+  const themeObserver = new MutationObserver(() => {
+    // Let Inspect finish processing storage before synchronizing its palette.
+    queueMicrotask(() => {
+      if (!stopped) {
+        syncTheme();
+      }
+    });
+  });
   themeObserver.observe(iframe.ownerDocument.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-theme'],
   });
+  // Standalone Inspect tabs can change the iframe's theme through storage.
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
   systemTheme.addEventListener('change', syncTheme);
 
-  let stopped = false;
   const stop = () => {
     if (stopped) {
       return;

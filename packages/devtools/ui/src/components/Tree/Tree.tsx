@@ -94,7 +94,7 @@ const TreeNodeComponent = component$<TreeNodeComponentProps>((props) => {
 
   const handleNodeClick = $(() => {
     props.onNodeClick(props.node);
-    if (hasChildren) {
+    if (props.node.children?.length) {
       props.onToggle(props.node.id, childrenVisible);
     }
   });

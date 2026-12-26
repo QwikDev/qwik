@@ -11,3 +11,10 @@ export const DEVTOOLS_MESSAGES = {
     ssrPreloads: 'qwik:ssr-preloads',
   },
 } as const;
+
+export interface QwikDevtoolsPageMessage<TType extends string = string, TPayload = unknown> {
+  source: typeof DEVTOOLS_MESSAGES.pageSource;
+  type: TType;
+  event?: TPayload;
+  tree?: TPayload;
+}

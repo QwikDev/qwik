@@ -106,6 +106,8 @@ export enum ExperimentalFeatures {
   blockSSR = 'blockSSR',
   /** Serialize container state as a byte stream instead of JSON */
   binaryState = 'binaryState',
+  /** Keep text updates working on pages translated by Google Translate */
+  pageTranslation = 'pageTranslation',
 }
 
 export interface QwikPackages {

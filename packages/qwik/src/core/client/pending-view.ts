@@ -8,14 +8,13 @@ import {
 } from './vnode-utils';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
-import {
-  getOrCreateStore,
-  getStoreHandler,
-  getStoreTarget,
-  mergeStore,
-} from '../reactive-primitives/impl/store';
+import { getStoreHandler, getStoreTarget } from '../reactive-primitives/impl/store';
 import type { ComputedSignalInternal, Signal } from '../reactive-primitives/signal.public';
-import type { EffectSubscription, StoreTarget } from '../reactive-primitives/types';
+import {
+  ComputedSignalFlags,
+  NEEDS_COMPUTATION,
+  type EffectSubscription,
+} from '../reactive-primitives/types';
 import { addCursor, type Cursor } from '../shared/cursor/cursor';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import { blockEarlyCommit, getCursorData } from '../shared/cursor/cursor-props';
@@ -27,7 +26,7 @@ import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
 import type { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
-import { tryGetInvokeContext } from '../use/use-core';
+import { activeView, tryGetInvokeContext, type InvokeContext } from '../use/use-core';
 import { isTask } from '../use/use-task';
 import { VNodeFlags, type ClientContainer } from './types';
 import { cleanup } from './vnode-cleanup';
@@ -36,21 +35,23 @@ import { cleanup } from './vnode-cleanup';
 const discard = (container: ClientContainer, vNode: VNode) => {
   const cursor = addCursor(container, vNode, 0);
   const cursorData = getCursorData(cursor)!;
-  const journal = (cursorData.journal ||= []);
+  const journal = (cursorData.$journal$ ||= []);
   cleanup(container, journal, vNode, vNode);
   vnode_remove(journal, vNode.parent as VirtualVNode, vNode, true);
   _flushJournal(journal);
   journal.length = 0;
-  cursorData.afterFlushTasks = null;
+  cursorData.$afterFlushTasks$ = null;
   // Its own cursor still runs the cleanup of its visible tasks.
-  cursorData.position = vNode;
-  if (cursorData.promise) {
-    cursorData.promise = null;
+  cursorData.$position$ = vNode;
+  if (cursorData.$promise$) {
+    cursorData.$promise$ = null;
     resumeCursor(cursor, container);
   }
 };
 
 type Effects = Set<EffectSubscription> | undefined;
+
+const getSource = (target: object) => getStoreHandler(target) ?? (target as SignalImpl<unknown>);
 
 /**
  * The next view, rendered outside the document while the previous one stays interactive.
@@ -66,7 +67,7 @@ export class PendingView {
   $toRemove$ = new Set<VNode>();
   /** The signals and stores that the view reads from a copy. */
   $copies$: Map<object, any> = new Map();
-  /** The copies, and the computeds that the view was the first to read. */
+  $writes$ = new Set<object>();
   $ownSignals$: Set<unknown> = new Set();
 
   constructor(
@@ -85,27 +86,12 @@ export class PendingView {
     if (copy) {
       return copy;
     }
-    const container = this.$container$;
-    if (target instanceof SignalImpl) {
-      const computed = target instanceof ComputedSignalImpl;
-      copy = computed ? target.$copy$() : new SignalImpl(container, values!.value);
-      this.$copies$.set(target, copy);
-      target.$pendingView$ = this;
-      this.$ownSignals$.add(copy);
-      if (computed) {
-        this.$splitReaders$(target.$loadingEffects$);
-        this.$splitReaders$(target.$errorEffects$);
-      }
-      this.$splitReaders$(target.$effects$);
-    } else {
-      const handler = getStoreHandler(target as StoreTarget)!;
-      copy = getOrCreateStore(values!, handler.$flags$, container);
-      this.$copies$.set(target, copy);
-      handler.$pendingView$ = this;
-      for (const key in values) {
-        this.$splitReaders$(handler.$effects$?.get(key));
-      }
-    }
+    const source = getSource(target);
+    copy = source.$copy$(this.$container$, values!);
+    this.$copies$.set(target, copy);
+    this.$ownSignals$.add(copy);
+    source.$pendingView$ = this;
+    source.$splitEffects$(this, values!);
     return copy;
   }
 
@@ -121,33 +107,72 @@ export class PendingView {
     }
   }
 
-  /** The component or element that the running code reads for. */
-  $getReader$(ctx = tryGetInvokeContext()) {
-    const host = ctx?.$hostElement$ ?? ctx?.$effectSubscriber$?.consumer.$hostElement$;
-    return host as VNode | undefined;
+  $scopeFor$(ctx: InvokeContext, inherited: boolean) {
+    const reader = ctx.$effectSubscriber$?.consumer;
+    if (reader instanceof ComputedSignalImpl) {
+      return this.$ownSignals$.has(reader);
+    }
+    const host = ctx.$hostElement$ ?? reader?.$hostElement$;
+    return host ? this.$contains$(host as VNode) : inherited;
   }
 
-  $readCopy$<T extends object>(target: T, key?: string): T | undefined {
-    const copy = this.$copies$.get(target);
-    if (copy && (key === undefined || key in getStoreTarget(copy)!) && this.$isReader$()) {
-      return copy;
+  $write$(source: object, key: string, value: any) {
+    if (this.$ownSignals$.has(source) || this.$container$.$pendingView$ !== this) {
+      return false;
     }
+    const own = activeView() === this;
+    if (!own && !this.$writes$.has(source)) {
+      return false;
+    }
+    const copy = this.$copies$.get(source);
+    if (!copy) {
+      this.$writes$.add(source);
+      this.split(source, { [key]: value });
+    } else {
+      copy[key] = value;
+    }
+    return own;
   }
 
-  /** Whether the running code belongs to the view. */
-  $isReader$(): boolean {
-    const ctx = tryGetInvokeContext();
-    const consumer = ctx?.$effectSubscriber$?.consumer;
-    if (this.$ownSignals$.has(consumer)) {
-      return true;
+  $readCopy$<T extends object>(target: T, key?: string, state = false): T | undefined {
+    const own = activeView() === this;
+    let copy = this.$copies$.get(target);
+    if (
+      !copy &&
+      own &&
+      target instanceof ComputedSignalImpl &&
+      target.$flags$ & ComputedSignalFlags.INVALID &&
+      target.$untrackedValue$ === NEEDS_COMPUTATION &&
+      !target.$current$?.$promise$ &&
+      !this.$ownSignals$.has(target)
+    ) {
+      copy = this.split(target);
+      copy.$origin$ = target;
     }
-    const reader = this.$getReader$(ctx);
-    // Without a context the code runs after an `await`, which only the view is likely to do now.
-    const isOwn = reader ? this.$contains$(reader) : !consumer;
-    if (consumer instanceof ComputedSignalImpl) {
-      isOwn ? this.$ownSignals$.add(consumer) : this.split(consumer);
+    if (!copy || (key !== undefined && !(key in getStoreTarget(copy)!))) {
+      return;
     }
-    return isOwn;
+    const reader = tryGetInvokeContext()?.$effectSubscriber$?.consumer;
+    if (copy instanceof ComputedSignalImpl && copy.$origin$) {
+      if (!own) {
+        const wait = (copy.$wait$ ||= new Promise<void>((resolve) => (copy.$release$ = resolve)));
+        if (!state) {
+          throw wait;
+        }
+        copy.$origin$.$untrackedPending$ = copy.$untrackedPending$;
+        return;
+      }
+      if (reader instanceof ComputedSignalImpl) {
+        (copy.$parents$ ||= new Set()).add(reader);
+      }
+    } else if (reader instanceof ComputedSignalImpl) {
+      if (own) {
+        reader.$separate$();
+      } else {
+        this.split(reader);
+      }
+    }
+    return own ? copy : undefined;
   }
 
   $contains$(vNode: VNode): boolean {
@@ -224,31 +249,18 @@ export class PendingView {
         discard(container, root);
       }
     }
-    for (const [target, copy] of this.$copies$.entries()) {
-      const source =
-        target instanceof SignalImpl ? target : getStoreHandler(target as StoreTarget)!;
-      source.$pendingView$ = undefined;
-      if (shown && target instanceof ComputedSignalImpl) {
+    for (const [target, copy] of this.$copies$) {
+      getSource(target).$pendingView$ = undefined;
+      if (!shown && !(copy instanceof ComputedSignalImpl && copy.$wait$)) {
+        copy.$dispose?.();
+        this.$copies$.delete(target);
+      } else if (target instanceof ComputedSignalImpl) {
         target.$prepareMerge$(copy);
       }
     }
     this.$onClose$(shown);
-    for (const [target, copy] of this.$copies$.entries()) {
-      if (!shown) {
-        copy.$dispose?.();
-      } else if (target instanceof SignalImpl) {
-        target.$merge$(copy, !root);
-      } else {
-        mergeStore(target as StoreTarget, copy);
-      }
-    }
-    if (!shown) {
-      // The visible page can read what the view was the first to compute.
-      for (const signal of this.$ownSignals$.values()) {
-        if (signal instanceof ComputedSignalImpl) {
-          signal.invalidate();
-        }
-      }
+    for (const [target, copy] of this.$copies$) {
+      getSource(target).$merge$(copy, !root, target);
     }
   }
 }
@@ -285,7 +297,7 @@ export const _preloadReaders = (source: object) => {
   if (source instanceof SignalImpl) {
     return preloadCode(source.$container$!, source.$effects$);
   }
-  const store = getStoreHandler(source as StoreTarget);
+  const store = getStoreHandler(source);
   if (store?.$effects$) {
     for (const effects of store.$effects$.values()) {
       preloadCode(store.$container$!, effects);

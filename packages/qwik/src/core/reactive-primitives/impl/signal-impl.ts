@@ -1,4 +1,6 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
+import { SubscriptionPatchChannel } from '../../shared/serdes/subscription-patch';
+import type { ComputedSignalImpl } from './computed-signal-impl';
 import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { assertTrue } from '../../shared/error/assert';
@@ -6,7 +8,7 @@ import { qError, QError } from '../../shared/error/error';
 import type { Container, HostElement } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
-import { tryGetInvokeContext } from '../../use/use-core';
+import { activeView, tryGetInvokeContext } from '../../use/use-core';
 import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
 import type { Signal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
@@ -47,6 +49,14 @@ export class SignalImpl<T = any> implements Signal<T> {
     scheduleEffects(this.$container$, this, this.$effects$);
   }
 
+  $copy$(container: Container, values: Record<string, unknown>) {
+    return new SignalImpl(container, values.value as T);
+  }
+
+  $splitEffects$(view: PendingView) {
+    view.$splitReaders$(this.$effects$);
+  }
+
   /** Publish to existing readers before attaching the new ones. */
   $merge$(copy: SignalImpl<T>, _inPlace?: boolean) {
     this.value = copy.$untrackedValue$;
@@ -77,7 +87,7 @@ export class SignalImpl<T = any> implements Signal<T> {
   }
 
   /** Subscribes the current reader to this signal. */
-  $subscribe$(): void {
+  $subscribe$(channel?: SubscriptionPatchChannel): void {
     const ctx = tryGetInvokeContext();
     if (!ctx) {
       DEBUG && log('read->no-ctx', pad('\n' + this.toString(), '  '));
@@ -95,11 +105,20 @@ export class SignalImpl<T = any> implements Signal<T> {
     }
     const effectSubscriber = ctx.$effectSubscriber$;
     if (effectSubscriber) {
-      addEffect(this, effectSubscriber, (this.$effects$ ||= new Set()));
+      const computed = this as unknown as ComputedSignalImpl<T>;
+      const effects =
+        channel === SubscriptionPatchChannel.Pending
+          ? (computed.$loadingEffects$ ||= new Set())
+          : channel === SubscriptionPatchChannel.Error
+            ? (computed.$errorEffects$ ||= new Set())
+            : (this.$effects$ ||= new Set());
+      addEffect(this, effectSubscriber, effects);
       if (qTest ? isServerPlatform() : isServer) {
         getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
           this,
-          effectSubscriber
+          effectSubscriber,
+          null,
+          channel
         );
       }
       DEBUG && log('read->sub', pad('\n' + this.toString(), '  '));
@@ -109,6 +128,10 @@ export class SignalImpl<T = any> implements Signal<T> {
   }
 
   set value(value) {
+    const view = this.$pendingView$ ?? activeView();
+    if (view && this.constructor === SignalImpl && view.$write$(this, 'value', value)) {
+      return;
+    }
     if (value !== this.$untrackedValue$) {
       DEBUG &&
         log(

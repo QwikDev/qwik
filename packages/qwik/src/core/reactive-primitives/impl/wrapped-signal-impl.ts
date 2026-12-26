@@ -2,12 +2,18 @@ import { assertFalse } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import type { Container, HostElement } from '../../shared/types';
 import { ChoreBits } from '../../shared/vnode/enums/chore-bits.enum';
-import { isPromise, retryOnPromise } from '../../shared/utils/promises';
-import { invokeApply, newInvokeContext, trackSignal } from '../../use/use-core';
+import { isPromise } from '../../shared/utils/promises';
+import { trackSignal } from '../../use/use-core';
 import { getValueProp } from '../internal-api';
 import type { AllSignalFlags, EffectSubscription } from '../types';
 import { EffectProperty, NEEDS_COMPUTATION, ComputedSignalFlags } from '../types';
-import { invalidateDerived, isSignal, pullSourcesIfCheck, scheduleEffects } from '../utils';
+import {
+  retryCompute,
+  invalidateDerived,
+  isSignal,
+  pullSourcesIfCheck,
+  scheduleEffects,
+} from '../utils';
 import { SignalImpl } from './signal-impl';
 import { markVNodeDirty } from '../../shared/vnode/vnode-dirty';
 import { _EFFECT_BACK_REF } from '../backref';
@@ -60,23 +66,11 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
         this.$container$.setHostProp(this.$hostElement$ as HostElement, HOST_SIGNAL, this);
         markVNodeDirty(this.$container$, this.$hostElement$, ChoreBits.COMPUTE);
       } else if (isPromise(err)) {
-        const ctx = newInvokeContext();
-        ctx.$container$ = this.$container$ || undefined;
-        const running = retryOnPromise(() => {
-          // A consumer cleaned up while the QRL loaded must not be resubscribed
+        retryCompute(this, () => {
           if (this.$effects$?.size) {
-            invokeApply.call(this, ctx, this.$computeIfNeeded$);
+            this.$computeIfNeeded$();
           }
         });
-        if (isPromise(running)) {
-          running.catch((error: unknown) => {
-            if (this.$container$) {
-              this.$container$.handleError(error, null);
-            } else {
-              console.error('Error during computation', error);
-            }
-          });
-        }
       }
     }
   }
@@ -92,9 +86,7 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
   }
 
   $computeIfNeeded$() {
-    if (this.$flags$ & ComputedSignalFlags.CHECK) {
-      pullSourcesIfCheck(this);
-    }
+    pullSourcesIfCheck(this);
     if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
       return;
     }

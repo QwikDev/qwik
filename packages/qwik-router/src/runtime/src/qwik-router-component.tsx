@@ -478,6 +478,10 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
 
     const startNavigation: Navigate = async (path, opt) => {
       if ((path as unknown) === REFRESH_HEAD) {
+        // Shared loader signals still belong to the visible page.
+        if (router.next) {
+          await router.next.closed;
+        }
         return updateHead();
       }
       if ((path as unknown) === RUN_PENDING_ACTION) {
@@ -803,14 +807,16 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       pending.resolveFinished();
     };
 
-    const startLoaders = async (loaders: LoaderInternal[]) => {
+    const startLoaders = async (
+      loaders: LoaderInternal[],
+      updates?: LoaderPage['loaderUpdates']
+    ) => {
       const blocking: Promise<void>[] = [];
       await whenReady(() => {
         for (const loader of loaders) {
           if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
-            const signal = router.loaderSignals.get(
-              loader.__id
-            ) as _ComputedSignalInternal<unknown>;
+            const signal = (updates?.get(loader.__id)?.signal ??
+              router.loaderSignals.get(loader.__id)) as _ComputedSignalInternal<unknown>;
             if (signal.untrackedPending && loader.__blockSSR) {
               blocking.push(signal.promise());
             }
@@ -1185,11 +1191,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         const previousModules = contentInternal.untrackedValue;
         const previousHead = { ...unwrapStore(documentHead) };
         router.next = { page, nav, view, closed };
-        commitPageLoaders(router, routeLoaderCtx, page, view);
+        const updates = commitPageLoaders(router, routeLoaderCtx, page, view);
         // A redirecting loader can itself be waiting for preparation.
         nav.resolvePrepared();
         // A cached child can read its loaders immediately.
-        await startLoaders(loaders).catch(() => {});
+        await startLoaders(loaders, updates).catch(() => {});
         if (router.next?.view !== view) {
           return;
         }

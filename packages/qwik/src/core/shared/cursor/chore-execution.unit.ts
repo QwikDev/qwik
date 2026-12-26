@@ -28,7 +28,7 @@ import { executeComponent } from '../component-execution';
 import { isSignal } from '../../reactive-primitives/utils';
 import { invoke, newInvokeContext } from '../../use/use-core';
 import { cleanupDestroyable } from '../../use/utils/destroyable';
-import { createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
+import { DomOp, createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import type { QRLInternal } from '../qrl/qrl-class';
 import type { JSXOutput } from '../jsx/types/jsx-node';
@@ -135,15 +135,15 @@ function createMockContainer(): Container {
 
 function createMockCursorData(container: Container): CursorData {
   return {
-    afterFlushTasks: null,
-    extraPromises: null,
-    journal: null,
+    $afterFlushTasks$: null,
+    $extraPromises$: null,
+    $journal$: null,
     $commitBlockers$: null,
-    container,
-    position: null,
-    priority: 0,
-    promise: null,
-    boundaries: null,
+    $container$: container,
+    $position$: null,
+    $priority$: 0,
+    $promise$: null,
+    $boundaries$: null,
   };
 }
 
@@ -214,7 +214,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.afterFlushTasks).toEqual([task]);
+    expect(cursorData.$afterFlushTasks$).toEqual([task]);
     expect(runTask).not.toHaveBeenCalled();
   });
 
@@ -258,7 +258,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.extraPromises).toEqual([promise]);
+    expect(cursorData.$extraPromises$).toEqual([promise]);
   });
 
   it('should handle multiple tasks of different types', () => {
@@ -270,7 +270,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.afterFlushTasks).toEqual([visibleTask]);
+    expect(cursorData.$afterFlushTasks$).toEqual([visibleTask]);
     expect(runTask).toHaveBeenCalledWith(regularTask, container, vNode);
   });
 });
@@ -656,12 +656,13 @@ describe('executeNodeProps', () => {
     executeNodeProps(vNode, journal);
 
     expect(journal.length).toBe(1);
+    expect(journal[0].$op$).toBe(DomOp.SetAttribute);
     expect(journal[0]).toEqual({
       target: vNode.node,
-      attrName: 'id',
-      attrValue: 'test-id',
-      scopedStyleIdPrefix: null,
-      isSvg: false,
+      $attrName$: 'id',
+      $attrValue$: 'test-id',
+      $scopedStyleIdPrefix$: null,
+      $isSvg$: false,
     });
     expect(vNode.props!['id']).toBe('test-id');
   });
@@ -717,12 +718,13 @@ describe('executeNodeProps', () => {
 
     executeNodeProps(vNode, journal);
 
+    expect(journal[0].$op$).toBe(DomOp.SetAttribute);
     expect(journal[0]).toEqual({
       target: vNode.node,
-      attrName: 'id',
-      attrValue: null,
-      scopedStyleIdPrefix: null,
-      isSvg: false,
+      $attrName$: 'id',
+      $attrValue$: null,
+      $scopedStyleIdPrefix$: null,
+      $isSvg$: false,
     });
     expect(vNode.props!['id']).toBeUndefined();
   });

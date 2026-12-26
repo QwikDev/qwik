@@ -33,6 +33,24 @@ import { NODE_PROPS_DATA_KEY } from '../shared/cursor/cursor-props';
 import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { Brand, hasBrand } from '../shared/utils/brand';
 
+import { invokeApply, newInvokeContext } from '../use/use-core';
+import { isPromise, retryOnPromise } from '../shared/utils/promises';
+
+export function retryCompute(signal: DerivedSignal, compute: () => void) {
+  const ctx = newInvokeContext();
+  ctx.$container$ = signal.$container$ || undefined;
+  const running = retryOnPromise(() => invokeApply.call(signal, ctx, compute));
+  if (isPromise(running)) {
+    running.catch((error) => {
+      if (signal.$container$) {
+        signal.$container$.handleError(error, null);
+      } else {
+        console.error('Error during computation', error);
+      }
+    });
+  }
+}
+
 export const throwIfQRLNotResolved = (qrl: QRL) => {
   const resolved = qrl.resolved;
   if (!resolved) {
@@ -74,6 +92,7 @@ export function moveEffects(
       effect.backRef!.delete(copy);
       to = addEffect(target, effect, to);
     }
+    from.clear();
   }
   return to;
 }

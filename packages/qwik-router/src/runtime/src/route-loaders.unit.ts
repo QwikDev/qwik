@@ -158,8 +158,9 @@ describe('route loader execution', () => {
       const readVisible = () => _invoke(_newInvokeContext(undefined, layout), () => signal.value);
       const view = _openView({} as any, () => (router.next = undefined));
       router.next = { page: plan.page, closed: new Promise(() => {}) };
-      commitPageLoaders(router, ctx, plan.page, view);
+      const updates = commitPageLoaders(router, ctx, plan.page, view);
       const next = view.split(signal);
+      expect(updates?.get('shared')?.signal).toBe(next);
       // Loaders cannot fetch here, so the answer comes without a request.
       setLoaderSignalValue(next, { id: 8 });
       await next.promise();

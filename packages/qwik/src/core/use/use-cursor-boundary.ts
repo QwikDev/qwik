@@ -22,19 +22,16 @@ export function addCursorBoundary(cursorData: CursorData, vNode: VNode): void {
   if (!__EXPERIMENTAL__.pendingBoundary) {
     return;
   }
-  let boundary: CursorBoundary | null = null;
-  // The cursor itself can start below the boundary.
-  for (let current: VNode | null = vNode; current && !boundary; ) {
-    boundary = getOwnCursorBoundary(current);
-    current = current.slotParent || current.parent;
-  }
-  if (!boundary) {
-    return;
-  }
-  const boundaries = (cursorData.boundaries ||= []);
-  if (!boundaries.includes(boundary)) {
-    boundaries.push(boundary);
-    boundary.value++;
+  for (let current: VNode | null = vNode; current; current = current.slotParent || current.parent) {
+    const boundary = getOwnCursorBoundary(current);
+    if (boundary) {
+      const boundaries = (cursorData.$boundaries$ ||= []);
+      if (!boundaries.includes(boundary)) {
+        boundaries.push(boundary);
+        boundary.value++;
+      }
+      break;
+    }
   }
 }
 
@@ -42,11 +39,11 @@ export function resolveCursorBoundaries(cursorData: CursorData): void {
   if (!__EXPERIMENTAL__.pendingBoundary) {
     return;
   }
-  const boundaries = cursorData.boundaries;
+  const boundaries = cursorData.$boundaries$;
   if (!boundaries) {
     return;
   }
-  cursorData.boundaries = null;
+  cursorData.$boundaries$ = null;
   for (let i = 0; i < boundaries.length; i++) {
     const boundary = boundaries[i];
     boundary.value = Math.max(0, boundary.value - 1);

@@ -9,15 +9,9 @@ import { QContainerValue, type Container } from '../types';
 import { directSetAttribute } from '../utils/attribute';
 import { dangerouslySetInnerHTML, QContainerAttr } from '../utils/markers';
 import { serializeAttribute } from '../utils/styles';
-import {
-  DeleteOperation,
-  InsertOrMoveOperation,
-  RemoveAllChildrenOperation,
-  SetAttributeOperation,
-  SetTextOperation,
-} from '../vnode/types/dom-vnode-operation';
+import { DomOp } from '../vnode/types/dom-vnode-operation';
 import type { Cursor } from './cursor';
-import { getCursorData, getPendingQwikLoaderEvents, type CursorData } from './cursor-props';
+import { getCursorData, type CursorData } from './cursor-props';
 
 const DEBUG = false;
 
@@ -29,17 +23,18 @@ const DEBUG = false;
  */
 export function executeFlushPhase(cursor: Cursor, container: Container): void {
   const cursorData = getCursorData(cursor)!;
-  const journal = cursorData.journal;
+  const journal = cursorData.$journal$;
   if (journal && journal.length > 0) {
     _flushJournal(journal);
     // Keep the array: a chore waiting on a promise still writes to it.
     journal.length = 0;
   }
   (container as ClientContainer).$pendingView$?.$flushed$(cursor);
-  const loaderEvents = getPendingQwikLoaderEvents(cursorData);
-  if (loaderEvents) {
-    for (let i = 0; i < loaderEvents.length; i++) {
-      registerQwikLoaderEvent(container as ClientContainer, loaderEvents[i]);
+  const events = cursorData.$events$;
+  cursorData.$events$ = undefined;
+  if (events) {
+    for (const event of events) {
+      registerQwikLoaderEvent(container as ClientContainer, event);
     }
   }
   executeAfterFlush(container, cursorData);
@@ -52,125 +47,81 @@ const fastInsertBefore = (
   target: Node,
   insertBefore: Node | null
 ): void => {
-  if (!_insertBefore) {
-    _insertBefore = insertBeforeParent.insertBefore;
-  }
-  _insertBefore.call(insertBeforeParent, target, insertBefore);
+  (_insertBefore ||= insertBeforeParent.insertBefore).call(
+    insertBeforeParent,
+    target,
+    insertBefore
+  );
 };
 
 export function _flushJournal(journal: VNodeJournal): void {
   DEBUG && console.warn('walkCursor: flushing journal', vnode_journalToString(journal));
   let batchParent: Node | null = null;
   let batchBefore: Node | null = null;
-  let batchNodes: Node[] | null = null;
   const batchSet = new Set<Node>();
 
   const flush = () => {
-    if (batchNodes) {
-      if (batchNodes.length === 1) {
-        fastInsertBefore(batchParent!, batchNodes[0], batchBefore);
-      } else {
-        const doc = batchParent!.ownerDocument || (batchParent as Document);
-        const fragment = doc.createDocumentFragment();
-        for (let i = 0; i < batchNodes.length; i++) {
-          fragment.appendChild(batchNodes[i]);
-        }
-        fastInsertBefore(batchParent!, fragment, batchBefore);
-      }
-      batchNodes = null;
-      batchParent = null;
-      batchBefore = null;
-      batchSet.clear();
+    if (!batchParent) {
+      return;
     }
+    let node: Node;
+    if (batchSet.size === 1) {
+      node = batchSet.values().next().value!;
+    } else {
+      const doc = batchParent.ownerDocument || (batchParent as Document);
+      node = doc.createDocumentFragment();
+      for (const child of batchSet) {
+        node.appendChild(child);
+      }
+    }
+    fastInsertBefore(batchParent, node, batchBefore);
+    batchParent = batchBefore = null;
+    batchSet.clear();
   };
 
+  const conflicts = (node: Node) =>
+    batchSet.has(node) || node === batchBefore || node === batchParent;
   for (let i = 0; i < journal.length; i++) {
     const operation = journal[i];
-    if (operation instanceof InsertOrMoveOperation) {
-      if (batchParent === operation.parent && batchBefore === operation.beforeTarget) {
-        if (!batchNodes) {
-          batchNodes = [];
+    const target = operation.target;
+    if (operation.$op$ === DomOp.InsertOrMove) {
+      const { parent, $beforeTarget$: beforeTarget } = operation;
+      if (batchParent && (parent !== batchParent || beforeTarget !== batchBefore)) {
+        // Independent inserts can proceed while the batch is detached.
+        if (parent !== batchParent && !conflicts(target)) {
+          fastInsertBefore(parent, target, beforeTarget);
+          continue;
         }
-        batchNodes.push(operation.target);
-        batchSet.add(operation.target);
-        continue;
+        flush();
       }
-
-      if (batchNodes) {
-        // If we have an existing batch, we need to check if the new operation conflicts with it.
-        // 1. If we are inserting into the same parent but with a different "before" reference, we must flush.
-        if (batchParent === operation.parent) {
-          flush();
-          batchParent = operation.parent;
-          batchBefore = operation.beforeTarget;
-          batchNodes = [operation.target];
-          batchSet.add(operation.target);
-          continue;
-        }
-        // 2. If we are moving a node that is currently in the batch, or moving the node that is the reference for the batch.
-        if (
-          batchSet.has(operation.target) ||
-          (batchBefore && operation.target === batchBefore) ||
-          (batchParent && operation.target === batchParent)
-        ) {
-          flush();
-          batchParent = operation.parent;
-          batchBefore = operation.beforeTarget;
-          batchNodes = [operation.target];
-          batchSet.add(operation.target);
-          continue;
-        }
-        // 3. Otherwise, we can execute this operation immediately without flushing the current batch.
-        // This is important for "interleaved" inserts, e.g. inserting <tr> into <tbody> (batched)
-        // and then inserting <td> into that <tr> (immediate).
-        // The <tr> is in memory, so inserting <td> into it is fine and doesn't require the <tr> to be in the DOM.
+      batchParent = parent;
+      batchBefore = beforeTarget;
+      // A repeated move takes its last position.
+      batchSet.delete(target);
+      batchSet.add(target);
+      continue;
+    }
+    if (operation.$op$ === DomOp.Delete || operation.$op$ === DomOp.RemoveAllChildren) {
+      if (conflicts(target)) {
+        flush();
+      }
+      if (operation.$op$ === DomOp.Delete) {
+        target.remove();
       } else {
-        batchParent = operation.parent;
-        batchBefore = operation.beforeTarget;
-        batchNodes = [operation.target];
-        batchSet.add(operation.target);
-        continue;
+        target.textContent = '';
       }
-
-      fastInsertBefore(operation.parent, operation.target, operation.beforeTarget);
       continue;
     }
 
-    if (operation instanceof DeleteOperation) {
-      if (
-        batchSet.has(operation.target) ||
-        (batchBefore && operation.target === batchBefore) ||
-        (batchParent && operation.target === batchParent)
-      ) {
-        flush();
-      }
-      operation.target.remove();
-      continue;
-    }
-
-    if (operation instanceof RemoveAllChildrenOperation) {
-      if (
-        batchSet.has(operation.target) ||
-        (batchBefore && operation.target === batchBefore) ||
-        (batchParent && operation.target === batchParent)
-      ) {
-        flush();
-      }
-      // Removing children of a node in the batch is safe (clears detached node)
-      const removeParent = operation.target;
-      removeParent.textContent = '';
-      continue;
-    }
-
-    if (operation instanceof SetTextOperation) {
+    if (operation.$op$ === DomOp.SetText) {
       operation.target.nodeValue = operation.text;
-    } else if (operation instanceof SetAttributeOperation) {
+    } else if (operation.$op$ === DomOp.SetAttribute) {
       const element = operation.target;
-      const attrName = operation.attrName;
-      const rawValue = operation.attrValue;
+      const attrName = operation.$attrName$;
+      const rawValue = operation.$attrValue$;
       const attrValue =
         rawValue != null
-          ? serializeAttribute(attrName, rawValue, operation.scopedStyleIdPrefix)
+          ? serializeAttribute(attrName, rawValue, operation.$scopedStyleIdPrefix$)
           : null;
       const shouldRemove = attrValue == null || attrValue === false;
       if (isBooleanAttr(element, attrName)) {
@@ -187,7 +138,7 @@ export function _flushJournal(journal: VNodeJournal): void {
       } else if (attrName === 'value' && attrName in element) {
         (element as any).value = attrValue;
       } else {
-        directSetAttribute(element, attrName, attrValue, operation.isSvg);
+        directSetAttribute(element, attrName, attrValue, operation.$isSvg$);
       }
     }
   }
@@ -195,16 +146,10 @@ export function _flushJournal(journal: VNodeJournal): void {
 }
 
 function executeAfterFlush(container: Container, cursorData: CursorData): void {
-  const visibleTasks = cursorData.afterFlushTasks;
-  if (!visibleTasks || visibleTasks.length === 0) {
-    cursorData.afterFlushTasks = null;
+  const visibleTasks = cursorData.$afterFlushTasks$;
+  if (!visibleTasks) {
     return;
   }
-  DEBUG &&
-    console.warn(
-      'walkCursor: executeAfterFlush',
-      visibleTasks.map((t) => t.$qrl$.$symbol$)
-    );
   for (let i = 0; i < visibleTasks.length; i++) {
     const task = visibleTasks[i];
     // A task invalidated twice in one pass is queued twice; run it only while dirty.
@@ -213,37 +158,15 @@ function executeAfterFlush(container: Container, cursorData: CursorData): void {
     }
     runTask(task, container, task.$hostElement$);
   }
-  cursorData.afterFlushTasks = null;
+  cursorData.$afterFlushTasks$ = null;
 }
 
-const isBooleanAttr = (element: Element, key: string): boolean => {
-  const isBoolean =
-    key == 'allowfullscreen' ||
-    key == 'async' ||
-    key == 'autofocus' ||
-    key == 'autoplay' ||
-    key == 'checked' ||
-    key == 'controls' ||
-    key == 'default' ||
-    key == 'defer' ||
-    key == 'disabled' ||
-    key == 'formnovalidate' ||
-    key == 'inert' ||
-    key == 'ismap' ||
-    key == 'itemscope' ||
-    key == 'loop' ||
-    key == 'multiple' ||
-    key == 'muted' ||
-    key == 'nomodule' ||
-    key == 'novalidate' ||
-    key == 'open' ||
-    key == 'playsinline' ||
-    key == 'readonly' ||
-    key == 'required' ||
-    key == 'reversed' ||
-    key == 'selected';
-  return isBoolean && key in element;
-};
+const booleanAttrs = new Set(
+  'allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected'.split(
+    ' '
+  )
+);
+const isBooleanAttr = (element: Element, key: string) => booleanAttrs.has(key) && key in element;
 
 const parseBoolean = (value: string | boolean | null): boolean => {
   if (value === 'false') {

@@ -4,10 +4,7 @@ import { runQrl } from '../shared/qrl/handler-qrls';
 import { vnode_fromJSX } from '@qwik.dev/core/testing';
 import { describe, it, expect, vi } from 'vitest';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
-import {
-  DeleteOperation,
-  RemoveAllChildrenOperation,
-} from '../shared/vnode/types/dom-vnode-operation';
+import { DomOp } from '../shared/vnode/types/dom-vnode-operation';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNodeJournal } from './vnode-utils';
@@ -75,8 +72,8 @@ describe('vnode_truncate', () => {
     vnode_truncate(journal, parent, firstChild, true);
 
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toBeInstanceOf(RemoveAllChildrenOperation);
-    expect((journal[0] as RemoveAllChildrenOperation).target).toBe(parent.node);
+    expect(journal[0].$op$).toBe(DomOp.RemoveAllChildren);
+    expect(journal[0].target).toBe(parent.node);
     expect(parent.firstChild).toBeNull();
     expect(parent.lastChild).toBeNull();
 
@@ -104,8 +101,8 @@ describe('vnode_truncate', () => {
     vnode_truncate(journal, virtualParent, firstChild, true);
 
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toBeInstanceOf(RemoveAllChildrenOperation);
-    expect((journal[0] as RemoveAllChildrenOperation).target).toBe(domParent.node);
+    expect(journal[0].$op$).toBe(DomOp.RemoveAllChildren);
+    expect(journal[0].target).toBe(domParent.node);
     expect(virtualParent.firstChild).toBeNull();
     expect(virtualParent.lastChild).toBeNull();
 
@@ -144,8 +141,8 @@ describe('vnode_truncate', () => {
     vnode_truncate(journal, virtualParent, firstChild, true);
 
     expect(journal).toHaveLength(2);
-    expect(journal[0]).toBeInstanceOf(DeleteOperation);
-    expect(journal[1]).toBeInstanceOf(DeleteOperation);
+    expect(journal[0].$op$).toBe(DomOp.Delete);
+    expect(journal[1].$op$).toBe(DomOp.Delete);
     expect(virtualParent.firstChild).toBeNull();
     expect(virtualParent.lastChild).toBeNull();
 

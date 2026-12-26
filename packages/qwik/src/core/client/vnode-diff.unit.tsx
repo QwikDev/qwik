@@ -24,7 +24,7 @@ import { createSignal } from '../reactive-primitives/signal-api';
 import { StoreFlags } from '../reactive-primitives/types';
 import { QError, qError } from '../shared/error/error';
 import type { QElement } from '../shared/types';
-import { DeleteOperation, InsertOrMoveOperation } from '../shared/vnode/types/dom-vnode-operation';
+import { DomOp } from '../shared/vnode/types/dom-vnode-operation';
 import { VNodeFlags } from './types';
 import {
   vnode_getFirstChild,
@@ -261,7 +261,7 @@ describe('vNode-diff', () => {
     describe('keeping siblings in place', () => {
       const touchedNodes = (journal: VNodeJournal) =>
         journal.flatMap((op) =>
-          op instanceof InsertOrMoveOperation || op instanceof DeleteOperation ? [op.target] : []
+          op.$op$ === DomOp.InsertOrMove || op.$op$ === DomOp.Delete ? [op.target] : []
         );
 
       it('should not move later siblings when an earlier element becomes an empty text', async () => {

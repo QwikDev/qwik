@@ -2,7 +2,7 @@ import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { qTest } from '../../shared/utils/qdev';
 import { assertTrue } from '../../shared/error/assert';
-import { tryGetInvokeContext } from '../../use/use-core';
+import { activeView, tryGetInvokeContext } from '../../use/use-core';
 import { isObject, isSerializableObject } from '../../shared/utils/types';
 import type { Container } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
@@ -107,19 +107,6 @@ export const getOrCreateStore = <T extends object>(
   return obj;
 };
 
-export function mergeStore(store: StoreTarget, copy: StoreTarget) {
-  const values = getStoreTarget(copy)!;
-  Object.assign(store, values);
-  const copied = getStoreHandler(copy)!.$effects$;
-  if (copied) {
-    const target = getStoreTarget(store)!;
-    const effects = (getStoreHandler(store)!.$effects$ ||= new Map());
-    for (const [key, from] of copied) {
-      effects.set(key, moveEffects(values, target, from, effects.get(key))!);
-    }
-  }
-}
-
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   declare $pendingView$?: PendingView;
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
@@ -131,6 +118,29 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
 
   toString(): string {
     return '[Store]';
+  }
+
+  $copy$(container: Container, values: StoreTarget) {
+    return getOrCreateStore(values, this.$flags$, container);
+  }
+
+  $splitEffects$(view: PendingView, values: StoreTarget) {
+    for (const key in values) {
+      view.$splitReaders$(this.$effects$?.get(key));
+    }
+  }
+
+  $merge$(copy: StoreTarget, _inPlace: boolean, store: StoreTarget) {
+    const values = getStoreTarget(copy)!;
+    Object.assign(store, values);
+    const copied = getStoreHandler(copy)!.$effects$;
+    if (copied) {
+      const target = getStoreTarget(store)!;
+      const effects = (this.$effects$ ||= new Map());
+      for (const [key, from] of copied) {
+        effects.set(key, moveEffects(values, target, from, effects.get(key))!);
+      }
+    }
   }
 
   force(prop: keyof StoreTarget): void {
@@ -169,16 +179,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
             'Do not use signals across containers'
           );
       }
-      const effectSubscriber = ctx.$effectSubscriber$;
-      if (effectSubscriber) {
-        addStoreEffect(
-          target,
-          Array.isArray(target) ? STORE_ALL_PROPS : prop,
-          this,
-          effectSubscriber,
-          ctx.$container$
-        );
-      }
+      this.$subscribe$(target, prop, ctx);
     }
 
     if (prop === 'toString' && value === Object.prototype.toString) {
@@ -201,22 +202,19 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
   }
 
   /** In the case of oldValue and value are the same, the effects are not triggered. */
-  set(target: StoreTarget, prop: string | symbol, value: any): boolean {
+  set(target: StoreTarget, prop: string | symbol, value: any, receiver: StoreTarget): boolean {
     if (typeof prop === 'symbol') {
       target[prop] = value;
       return true;
     }
+    const view = this.$pendingView$ ?? activeView();
+    if (view && !Array.isArray(target) && view.$write$(receiver, prop, value)) {
+      return true;
+    }
     const newValue = this.$flags$ & StoreFlags.RECURSIVE ? unwrapStore(value) : value;
-    if (prop in target) {
-      const oldValue = target[prop];
-
-      if (newValue !== oldValue) {
-        DEBUG && log('Store.set', oldValue, '->', newValue, pad('\n' + this.toString(), '  '));
-        setNewValueAndTriggerEffects(prop, newValue, target, this);
-      }
-    } else {
-      DEBUG && log('Store.set', 'create property', newValue, pad('\n' + this.toString(), '  '));
-      setNewValueAndTriggerEffects(prop, newValue, target, this);
+    if (!(prop in target) || newValue !== target[prop]) {
+      target[prop] = newValue;
+      scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
     }
     return true;
   }
@@ -238,29 +236,25 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
       return true;
     }
     if (typeof prop === 'string') {
-      const ctx = tryGetInvokeContext();
-      if (ctx) {
-        const effectSubscriber = ctx.$effectSubscriber$;
-        if (effectSubscriber) {
-          addStoreEffect(
-            target,
-            Array.isArray(target) ? STORE_ALL_PROPS : prop,
-            this,
-            effectSubscriber,
-            ctx.$container$
-          );
-        }
-      }
+      this.$subscribe$(target, prop);
     }
     return Object.prototype.hasOwnProperty.call(target, prop);
   }
 
-  ownKeys(target: StoreTarget): ArrayLike<string | symbol> {
-    const ctx = tryGetInvokeContext();
-    const effectSubscriber = ctx?.$effectSubscriber$;
-    if (effectSubscriber) {
-      addStoreEffect(target, STORE_ALL_PROPS, this, effectSubscriber, ctx.$container$);
+  private $subscribe$(target: StoreTarget, prop: string | symbol, ctx = tryGetInvokeContext()) {
+    if (ctx?.$effectSubscriber$) {
+      addStoreEffect(
+        target,
+        Array.isArray(target) ? STORE_ALL_PROPS : prop,
+        this,
+        ctx.$effectSubscriber$,
+        ctx.$container$
+      );
     }
+  }
+
+  ownKeys(target: StoreTarget): ArrayLike<string | symbol> {
+    this.$subscribe$(target, STORE_ALL_PROPS);
     return Reflect.ownKeys(target);
   }
 }
@@ -301,44 +295,23 @@ export function addStoreEffect(
     );
 }
 
-function setNewValueAndTriggerEffects<T extends Record<string | symbol, any>>(
-  prop: keyof T,
-  value: any,
-  target: T,
-  currentStore: StoreHandler
-): void {
-  target[prop] = value;
-  const effects = getEffects(target, prop as string | symbol, currentStore.$effects$);
-  if (effects) {
-    scheduleEffects(currentStore.$container$, currentStore, effects);
-  }
-}
-
 function getEffects<T extends Record<string | symbol, any>>(
   target: T,
   prop: string | symbol,
   storeEffects: Map<string | symbol, Set<EffectSubscription>> | undefined
 ) {
-  let effectsToTrigger: Set<EffectSubscription> | undefined;
-
-  if (storeEffects) {
-    if (Array.isArray(target)) {
-      for (const effects of storeEffects.values()) {
-        effectsToTrigger ||= new Set();
-        for (const effect of effects) {
-          effectsToTrigger.add(effect);
-        }
-      }
-    } else {
-      effectsToTrigger = storeEffects.get(prop);
-    }
+  if (!storeEffects) {
+    return;
   }
-
-  const storeArrayValue = storeEffects?.get(STORE_ALL_PROPS);
-  if (storeArrayValue) {
-    effectsToTrigger ||= new Set();
-    for (const effect of storeArrayValue) {
-      effectsToTrigger!.add(effect);
+  if (!Array.isArray(target)) {
+    const direct = storeEffects.get(prop);
+    const all = storeEffects.get(STORE_ALL_PROPS);
+    return all ? new Set([...(direct || []), ...all]) : direct;
+  }
+  const effectsToTrigger = new Set<EffectSubscription>();
+  for (const effects of storeEffects.values()) {
+    for (const effect of effects) {
+      effectsToTrigger.add(effect);
     }
   }
   return effectsToTrigger;

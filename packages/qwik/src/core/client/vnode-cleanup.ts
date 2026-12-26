@@ -80,7 +80,7 @@ export function cleanup(
       }
     }
     // Read before a kept projection leaves the tree below.
-    const vCursorParent = vCursor.parent;
+    const vCursorParent: VNode | null = vCursor.parent;
     const type = vCursor.flags;
     if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK && isProjectionKeptByHost(container, vCursor)) {
       // Only the Slot goes away; the author still owns the content.
@@ -103,7 +103,7 @@ export function cleanup(
         const seq = container.getHostProp<Array<any>>(vCursor as VirtualVNode, ELEMENT_SEQ);
         if (seq) {
           for (let i = 0; i < seq.length; i++) {
-            const obj: unknown = seq[i];
+            const obj = seq[i];
             if (isObject(obj)) {
               const objIsTask = isTask(obj);
               if (objIsTask) {
@@ -177,36 +177,21 @@ export function cleanup(
     } else if (type & VNodeFlags.Text) {
       markVNodeAsDeleted(vCursor);
     }
-    // Out of children
     if (vCursor === vNode) {
-      // we are where we started, this means that vNode has no children, so we are done.
       return;
     }
-    // Out of children, go to next sibling
-    const vNextSibling = vCursor.nextSibling as VNode | null;
-    if (vNextSibling) {
-      vCursor = vNextSibling;
+    if (vCursor.nextSibling) {
+      vCursor = vCursor.nextSibling;
       continue;
     }
-
-    // Out of siblings, go to parent
     vParent = vCursorParent;
-    while (vParent) {
-      if (vParent === vNode) {
-        // We are back where we started, we are done.
-        return;
-      }
-      const vNextParentSibling = vParent.nextSibling as VNode | null;
-      if (vNextParentSibling) {
-        vCursor = vNextParentSibling;
-        break;
-      }
+    while (vParent && vParent !== vNode && !vParent.nextSibling) {
       vParent = vParent.parent;
     }
-    if (vParent == null) {
-      // We are done.
+    if (!vParent || vParent === vNode) {
       return;
     }
+    vCursor = vParent.nextSibling!;
   } while (true as boolean);
 }
 

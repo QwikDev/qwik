@@ -15,8 +15,10 @@ import {
   _getContextContainer,
   _openView,
   _usePendingOutlet,
+  type _ComputedSignalImpl,
   type _ComputedSignalInternal,
   type _PendingView,
+  type _SignalImpl,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -26,6 +28,9 @@ type State = {
   page: Signal<string>;
   location: { url: string };
   loader: ComputedSignal<string>;
+  status: Signal<string>;
+  profile: ComputedSignal<string>;
+  cart: { quantity?: number; coupon?: string; items: number[] };
   title: ComputedSignal<{ text: string }>;
   heading: ComputedSignal<string>;
   /** Nobody reads these two before the click. */
@@ -53,6 +58,8 @@ let request: Gate<string>;
 let refresh: Gate<string>;
 let release: Gate<void>;
 let entered: Gate<void>;
+let onEnterB: ((state: State) => void) | undefined;
+let loadProfile: () => Promise<string>;
 let menu: Gate<void> | undefined;
 let view: _PendingView;
 /** The state of the running app. */
@@ -61,6 +68,7 @@ let reads: Record<string, unknown>;
 let runs: string[];
 let requests: number;
 let bRenders: number;
+let bDone: Promise<void>;
 
 const load = (info: unknown) => {
   requests++;
@@ -139,9 +147,10 @@ const PageB = component$(() => {
     reads.bHeading = state.heading.value;
     reads.bLate = state.late.value;
     reads.bLabel = state.label.value.url;
+    onEnterB?.(state);
     entered.open();
     await release.promise;
-    reads.bAfterAwait = `${state.location.url} ${state.loader.value}`;
+    reads.bAfterAwait = track(() => `${state.location.url} ${state.loader.value}`);
   });
   return (
     <p id="b">
@@ -165,6 +174,11 @@ const Streamed = component$(() => {
   const state = useContext(App);
   useTask$(async () => {
     reads.streamedPending = state.loader.pending;
+    reads.streamedStatus = state.status.value;
+    reads.bSettled = false;
+    bDone = state.loader.promise().then(() => {
+      reads.bSettled = true;
+    });
     entered.open();
     await release.promise;
   });
@@ -210,6 +224,7 @@ const Menu = component$(() => {
       <i id="active">{state.location.url}</i>
       <i id="slow-active">{active.value}</i>
       <i id="layout-data">{state.loader.value}</i>
+      <i id="layout-status">{state.status.value}</i>
     </nav>
   );
 });
@@ -219,6 +234,9 @@ const Layout = component$<{ start?: string }>(({ start = 'a' }) => {
   const location = useStore({ url: '/' + start });
   const count = useSignal(0);
   const loader = useComputed$<string>(async ({ info }) => load(info));
+  const status = useComputed$(() => (loader.pending ? 'loading' : 'ready'));
+  const profile = useComputed$(() => loadProfile());
+  const cart = useStore<State['cart']>({ quantity: 0, items: [1] });
   const title = useComputed$(() => ({ text: loader.value + count.value }));
   const heading = useComputed$(() => title.value.text.toUpperCase());
   const late = useComputed$(() => 'late ' + loader.value);
@@ -234,6 +252,9 @@ const Layout = component$<{ start?: string }>(({ start = 'a' }) => {
     page,
     location,
     loader: loader as ComputedSignal<string>,
+    status,
+    profile,
+    cart,
     title,
     heading,
     late,
@@ -265,6 +286,7 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
     refresh = createGate();
     release = createGate();
     entered = createGate();
+    onEnterB = undefined;
     menu = undefined;
     reads = {};
     runs = [];
@@ -283,8 +305,9 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   }
 
   /** Page A is visible and page B waits for its task, with its data loaded. */
-  async function startB() {
+  async function startB(onEnter?: (state: State) => void) {
     const app = await open();
+    onEnterB = onEnter;
     await app.click('go');
     request.open('data2');
     await entered.promise;
@@ -311,10 +334,10 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
       expect(app.text('layout-data')).toBe('data1');
     });
 
-    it('reads the data of B after an await in a click handler', async () => {
+    it('reads the visible page after an await in a click handler', async () => {
       const app = await startB();
       await app.click('read');
-      await vi.waitFor(() => expect(reads.afterAwait).toBe('/b'));
+      await vi.waitFor(() => expect(reads.afterAwait).toBe('/a'));
     });
 
     it('keeps the loader while the request of B is running', async () => {
@@ -344,7 +367,7 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('page B', () => {
-    it('reads its own data, also after an await', async () => {
+    it('reads its own data, with track after an await', async () => {
       const app = await startB();
       expect(reads.bTracked).toBe('/b');
       expect(reads.bValue).toBe('data2');
@@ -367,23 +390,121 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
     });
 
     it('waits for its own request with promise()', async () => {
-      const { click } = await open();
-      await click('go');
-      let settled = false;
-      const done = held.loader.promise().then(() => (settled = true));
+      const app = await open();
+      await app.click('go-streamed');
+      await entered.promise;
       await new Promise((resolve) => setTimeout(resolve));
-      expect(settled).toBe(false);
+      expect(reads.bSettled).toBe(false);
+      expect(held.loader.value).toBe('data1');
       request.open('data2');
-      await done;
+      await bDone;
+      expect(reads.bSettled).toBe(true);
+      expect(held.loader.value).toBe('data1');
+      await finishB(app);
       expect(held.loader.value).toBe('data2');
     });
 
-    it('reads pending until its request is done', async () => {
-      const { click, text } = await open();
-      await click('go-streamed');
+    it('isolates a computed that only reads the pending state of the loader', async () => {
+      const app = await open();
+      expect(app.text('layout-status')).toBe('ready');
+      await app.click('go-streamed');
       await entered.promise;
       expect(reads.streamedPending).toBe(true);
-      expect(text('layout-data')).toBe('data1');
+      expect(reads.streamedStatus).toBe('loading');
+      expect(app.text('layout-status')).toBe('ready');
+      expect(app.text('layout-data')).toBe('data1');
+      release.open();
+      await app.shows('layout-status', 'loading');
+      request.open('data2');
+      await app.shows('layout-status', 'ready');
+      await app.drain();
+    });
+
+    it('shares one request when B reads an unrelated async computed before A', async () => {
+      const response = createGate<string>();
+      loadProfile = vi.fn(() => response.promise);
+      const app = await startB(({ profile }) => {
+        reads.profilePending = profile.pending;
+      });
+      expect(reads.profilePending).toBe(true);
+      expect(loadProfile).toHaveBeenCalledTimes(1);
+      const pending = held.profile.promise();
+      response.open('profile');
+      await pending;
+      expect(held.profile.value).toBe('profile');
+      await finishB(app);
+      expect(held.profile.value).toBe('profile');
+      expect(loadProfile).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('writes from B', () => {
+    const edit = ({ count, cart }: State) => {
+      count.value = 1;
+      cart.quantity = 1;
+      reads.edits = [count.value, cart.quantity];
+    };
+
+    it.each(['show', 'cancel'])('keeps edits private until we %s B', async (outcome) => {
+      const app = await startB(edit);
+      expect(reads.edits).toEqual([1, 1]);
+      expect([held.count.value, held.cart.quantity]).toEqual([0, 0]);
+      if (outcome === 'cancel') {
+        view.cancel();
+      }
+      await finishB(app);
+      const expected = outcome === 'show' ? 1 : 0;
+      expect([held.count.value, held.cart.quantity]).toEqual([expected, expected]);
+      expect((held.count as _SignalImpl).$pendingView$).toBeUndefined();
+      expect((held.loader as _ComputedSignalImpl<string>).$pendingView$).toBeUndefined();
+      expect(getStoreHandler(held.cart)!.$pendingView$).toBeUndefined();
+      expect(getStoreHandler(held.location)!.$pendingView$).toBeUndefined();
+    });
+
+    it('keeps newer edits from A when B already has a copy', async () => {
+      const app = await startB(edit);
+      expect(reads.edits).toEqual([1, 1]);
+      held.count.value = 2;
+      held.cart.quantity = 2;
+      await finishB(app);
+      expect([held.count.value, held.cart.quantity]).toEqual([2, 2]);
+      expect(app.text('b')).toContain('double 4');
+    });
+
+    it('keeps a deletion private and discards it when B is cancelled', async () => {
+      const app = await startB(({ cart }) => {
+        delete cart.quantity;
+        reads.hasQuantity = 'quantity' in cart;
+      });
+      expect(reads.hasQuantity).toBe(false);
+      expect.soft(held.cart.quantity).toBe(0);
+      view.cancel();
+      await finishB(app);
+      expect(held.cart.quantity).toBe(0);
+    });
+
+    it('discards an array push when B is cancelled', async () => {
+      const app = await startB(({ cart }) => {
+        cart.items.push(2);
+        reads.items = [...cart.items];
+      });
+      expect(reads.items).toEqual([1, 2]);
+      expect.soft(held.cart.items).toEqual([1]);
+      view.cancel();
+      await finishB(app);
+      expect(held.cart.items).toEqual([1]);
+    });
+
+    it('includes a new store key in membership checks and enumeration only on B', async () => {
+      const app = await startB(({ cart }) => {
+        cart.coupon = 'sale';
+        reads.coupon = [cart.coupon, 'coupon' in cart, Object.keys(cart).includes('coupon')];
+      });
+      expect.soft(reads.coupon).toEqual(['sale', true, true]);
+      expect('coupon' in held.cart).toBe(false);
+      expect(Object.keys(held.cart)).not.toContain('coupon');
+      await finishB(app);
+      expect(held.cart.coupon).toBe('sale');
     });
   });
 
@@ -436,10 +557,10 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
       expect(reads.bLabel).toBe('/b');
     });
 
-    it('gives A the result of B when B is the first to read it', async () => {
+    it('keeps A separate when B reads first', async () => {
       const app = await startB();
       await app.click('late');
-      expect(reads).toMatchObject({ late: 'late data2', bLate: 'late data2' });
+      expect(reads).toMatchObject({ late: 'late data1', bLate: 'late data2' });
       view.cancel();
       await app.click('late');
       expect(reads.late).toBe('late data1');
@@ -475,14 +596,20 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
 
     it('renders B once', async () => {
       const app = await startB();
-      const { bRenders: before } = { bRenders };
+      expect(bRenders).toBe(1);
       await finishB(app);
-      expect(before).toBeLessThanOrEqual(bRenders);
-      const shown = bRenders;
-      await app.drain();
-      expect(bRenders).toBe(shown);
+      expect(bRenders).toBe(1);
       expect(requests).toBe(1);
       expect(app.text('b')).toBe('/b data2 data20 double 0');
+    });
+
+    it('keeps B and the layout subscribed to the original store', async () => {
+      const app = await startB();
+      await finishB(app);
+      held.location.url = '/changed';
+      await app.drain();
+      expect(app.text('active')).toBe('/changed');
+      expect(app.text('b')).toContain('/changed ');
     });
 
     it('updates B and the layout after that', async () => {

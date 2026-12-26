@@ -17,16 +17,10 @@ import type { VNode } from './vnode';
 /** Reusable path array to avoid allocations */
 const reusablePath: VNode[] = [];
 
-/** Propagates CHILDREN dirty bits through the collected path up to the target ancestor */
-function propagatePath(target: VNode): void {
-  for (let i = 0; i < reusablePath.length; i++) {
-    const child = reusablePath[i];
-    const parent = reusablePath[i + 1] || target;
-    parent.dirty |= ChoreBits.CHILDREN;
-    parent.dirtyChildren ||= [];
-    if (!parent.dirtyChildren.includes(child)) {
-      parent.dirtyChildren.push(child);
-    }
+function addDirtyChild(parent: VNode, child: VNode) {
+  const children = (parent.dirtyChildren ||= []);
+  if (!children.includes(child)) {
+    children.push(child);
   }
 }
 
@@ -38,16 +32,20 @@ export function propagateToCursorRoot(vNode: VNode, cursorRoot?: VNode): boolean
     const currentIsCursor = isCursor(current);
     if (cursorRoot && currentIsCursor) {
       const cursorData = getCursorData(current)!;
-      if (cursorData.position !== current) {
-        cursorData.position = vNode;
+      if (cursorData.$position$ !== current) {
+        cursorData.$position$ = vNode;
       }
     }
     const reached = cursorRoot
       ? current === cursorRoot || current.dirty & ChoreBits.DIRTY_MASK
       : currentIsCursor;
     if (reached) {
-      propagatePath(current);
-      reusablePath.length = 0;
+      do {
+        const child = reusablePath.pop()!;
+        current.dirty |= ChoreBits.CHILDREN;
+        addDirtyChild(current, child);
+        current = child;
+      } while (reusablePath.length);
       return true;
     }
     reusablePath.push(current);
@@ -107,10 +105,7 @@ export function markVNodeDirty(
     if (isRealDirty) {
       parent.dirty |= ChoreBits.CHILDREN;
     }
-    parent.dirtyChildren ||= [];
-    if (!parent.dirtyChildren.includes(vNode)) {
-      parent.dirtyChildren.push(vNode);
-    }
+    addDirtyChild(parent, vNode);
 
     if (isRealDirty && vNode.dirtyChildren) {
       // this node is maybe an ancestor of the current cursor position
@@ -118,14 +113,14 @@ export function markVNodeDirty(
       const cursor = findCursor(vNode);
       if (cursor) {
         const cursorData = getCursorData(cursor)!;
-        let cursorPosition = cursorData.position;
+        let cursorPosition = cursorData.$position$;
         if (cursorPosition) {
           // find the ancestor of the cursor position that is current vNode
           while (cursorPosition !== cursor) {
             cursorPosition = cursorPosition.slotParent || cursorPosition.parent!;
             if (cursorPosition === vNode) {
               // set cursor position to this node
-              cursorData.position = vNode;
+              cursorData.$position$ = vNode;
               break;
             }
           }

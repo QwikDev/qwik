@@ -1,3 +1,4 @@
+import { createComputed$ } from '@qwik.dev/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { _openView, _preloadReaders } from '../internal';
 import { setPreloader } from '../preloader/bridge';
@@ -34,20 +35,24 @@ it('reads each page’s computed error with and without tracking', () => {
   const visibleError = new Error('visible');
   const pendingError = new Error('pending');
   signal.untrackedError = visibleError;
+  const message = createComputed$(() => signal.error?.message, { container: owner });
+  expect(message.value).toBe('visible');
   const view = _openView(owner, () => {});
   const copy = view.split(signal);
   copy.value = 'ready';
   copy.untrackedError = pendingError;
   view.$root$ = vnode_newVirtual();
 
-  const read = () => [signal.error, signal.untrackedError];
+  const read = () => [signal.error, signal.untrackedError, message.value];
   expect(trackSignal(read, view.$root$, EffectProperty.COMPONENT, owner)).toEqual([
     pendingError,
     pendingError,
+    'pending',
   ]);
   expect(trackSignal(read, vnode_newVirtual(), EffectProperty.COMPONENT, owner)).toEqual([
     visibleError,
     visibleError,
+    'visible',
   ]);
 });
 

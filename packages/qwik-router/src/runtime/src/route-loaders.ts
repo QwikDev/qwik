@@ -157,6 +157,7 @@ export type LoaderPage = {
     string,
     {
       loader: LoaderInternal;
+      signal?: ComputedSignal<unknown>;
       response?: LoaderResponse;
       load?: () => Promise<LoaderResponse>;
     }
@@ -888,14 +889,17 @@ export function commitPageLoaders(
   view: { split(signal: ComputedSignal<unknown>): ComputedSignal<unknown> }
 ) {
   const { loaderSignals } = router;
-  for (const [id, { loader }] of page.loaderUpdates ?? []) {
+  const updates = page.loaderUpdates;
+  for (const [id, update] of updates ?? []) {
     const current = loaderSignals.get(id);
     const signal = current
       ? view.split(current)
-      : ensureRouteLoaderSignal(loader, loaderSignals, ctx);
+      : ensureRouteLoaderSignal(update.loader, loaderSignals, ctx);
+    update.signal = signal;
     signal.invalidate({ request: page.loaders.get(id), page });
   }
   page.loaderUpdates = undefined;
+  return updates;
 }
 
 /** Drops the loaders of the page that was replaced or cancelled. */

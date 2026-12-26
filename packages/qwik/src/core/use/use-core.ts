@@ -38,10 +38,13 @@ export interface InvokeContext {
   $container$: Container | undefined;
 }
 
-const invokeContext = /*#__PURE__*/ registerSingleton<{ current: InvokeContext | undefined }>(
-  'invokeContext',
-  () => ({ current: undefined })
-);
+type ActiveView = ClientContainer['$pendingView$'];
+export const activeView = (): ActiveView => invokeContext.view ?? null;
+
+const invokeContext = /*#__PURE__*/ registerSingleton<{
+  current: InvokeContext | undefined;
+  view?: ActiveView;
+}>('invokeContext', () => ({ current: undefined }));
 
 export const tryGetInvokeContext = (): InvokeContext | undefined => {
   return invokeContext.current;
@@ -102,11 +105,15 @@ export function invokeApply<FN extends (this: THIS, ...args: any[]) => any, THIS
   args?: Parameters<FN>
 ): ReturnType<FN> {
   const previousContext = invokeContext.current;
+  const previousView = invokeContext.view;
+  const view = (context?.$container$ as ClientContainer | undefined)?.$pendingView$;
+  invokeContext.view = view?.$scopeFor$(context!, previousView === view) ? view : null;
   try {
     invokeContext.current = context;
     return fn.apply(this, args!);
   } finally {
     invokeContext.current = previousContext;
+    invokeContext.view = previousView;
   }
 }
 

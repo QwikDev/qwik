@@ -272,10 +272,11 @@ function getPreparedDiffContext(
   cursor: Cursor,
   scopedStyleIdPrefix: string | null
 ) {
-  const reusableDiffContext =
-    diffContext ?? createDiffContext(container, journal, cursor, scopedStyleIdPrefix);
-  prepareDiffContext(reusableDiffContext, container, journal, cursor, scopedStyleIdPrefix);
-  return reusableDiffContext;
+  if (!diffContext) {
+    return createDiffContext(container, journal, cursor, scopedStyleIdPrefix);
+  }
+  prepareDiffContext(diffContext, container, journal, cursor, scopedStyleIdPrefix);
+  return diffContext;
 }
 
 export const vnode_diff = (
@@ -658,22 +659,15 @@ function stackPush(diffContext: DiffContext, children: JSXChildren, descendVNode
     );
   }
   diffContext.$stack$.push(descendVNode);
+  diffContext.$jsxIdx$ = 0;
   if (Array.isArray(children)) {
-    diffContext.$jsxIdx$ = 0;
     diffContext.$jsxCount$ = children.length;
     diffContext.$jsxChildren$ = children;
-    diffContext.$jsxValue$ = diffContext.$jsxCount$ > 0 ? children[0] : null;
-  } else if (children === undefined) {
-    // no children
-    diffContext.$jsxIdx$ = 0;
-    diffContext.$jsxValue$ = null;
-    diffContext.$jsxChildren$ = null!;
-    diffContext.$jsxCount$ = 0;
+    diffContext.$jsxValue$ = children.length ? children[0] : null;
   } else {
-    diffContext.$jsxIdx$ = 0;
-    diffContext.$jsxValue$ = children;
-    diffContext.$jsxChildren$ = null!;
-    diffContext.$jsxCount$ = 1;
+    diffContext.$jsxValue$ = children === undefined ? null : children;
+    diffContext.$jsxChildren$ = null;
+    diffContext.$jsxCount$ = children === undefined ? 0 : 1;
   }
 }
 
@@ -1303,11 +1297,7 @@ function diffProps(
         vnode_setProp(vnode, oldKey, null);
         vnode_setProp(vnode, key, oldValue);
       }
-      if (
-        !areDiffValuesEqual(newValue, oldValue) &&
-        !(key === 'style' && areStyleValuesEqual(newValue, oldValue)) &&
-        !(key === 'class' && areClassValuesEqual(newValue, oldValue))
-      ) {
+      if (!areDiffValuesEqual(newValue, oldValue) && !sameStyleOrClass(key, newValue, oldValue)) {
         patchProperty(diffContext, vnode, key, newValue, currentFile);
       }
     } else if (newValue != null || (key === ITERATION_ITEM_SINGLE && newValue === null)) {
@@ -1526,28 +1516,21 @@ function expectVirtual(diffContext: DiffContext, type: VirtualType, jsxKey: stri
     return;
   }
 
-  // For fragments without a key, always create a new virtual node (ensures rerender semantics)
-  if (jsxKey === null || diffContext.$isCreationMode$) {
-    vnode_insertVirtualBefore(
-      diffContext.$journal$,
-      diffContext.$vParent$ as VirtualVNode,
-      (diffContext.$vNewNode$ = vnode_newVirtual()),
-      getInsertBefore(diffContext)
-    );
-    (diffContext.$vNewNode$ as VirtualVNode).key = jsxKey;
-    isDev && vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, DEBUG_TYPE, type);
-    return;
+  if (
+    jsxKey === null ||
+    diffContext.$isCreationMode$ ||
+    moveOrCreateKeyedNode(diffContext, null, jsxKey)
+  ) {
+    insertVirtual(diffContext, type, jsxKey);
   }
-  if (moveOrCreateKeyedNode(diffContext, null, jsxKey)) {
-    vnode_insertVirtualBefore(
-      diffContext.$journal$,
-      diffContext.$vParent$ as VirtualVNode,
-      (diffContext.$vNewNode$ = vnode_newVirtual()),
-      getInsertBefore(diffContext)
-    );
-    (diffContext.$vNewNode$ as VirtualVNode).key = jsxKey;
-    isDev && vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, DEBUG_TYPE, type);
-  }
+}
+
+function insertVirtual(diff: DiffContext, type: VirtualType, key: string | null) {
+  const node = (diff.$vNewNode$ = vnode_newVirtual());
+  vnode_insertVirtualBefore(diff.$journal$, diff.$vParent$, node, getInsertBefore(diff));
+  node.key = key;
+  isDev && vnode_setProp(node, DEBUG_TYPE, type);
+  return node;
 }
 
 function expectComponent(diffContext: DiffContext, component: Function) {
@@ -1566,53 +1549,32 @@ function expectComponent(diffContext: DiffContext, component: Function) {
     const lookupKey = jsxNode.key || componentHash;
     const vNodeLookupKey = getKey(host) || vNodeComponentHash;
 
-    const lookupKeysAreEqual = lookupKey === vNodeLookupKey;
-    const hashesAreEqual = componentHash === vNodeComponentHash;
-
-    if (lookupKeysAreEqual) {
-      if (!hashesAreEqual) {
-        insertNewComponent(diffContext, host, componentQRL, jsxProps);
-        host = diffContext.$vNewNode$ as VirtualVNode;
-        shouldRender = true;
-      }
-    } else {
-      if (moveOrCreateKeyedNode(diffContext, null, lookupKey)) {
-        // `host` is an unrelated sibling here, so its effects must stay.
-        insertNewComponent(diffContext, null, componentQRL, jsxProps);
-        shouldRender = true;
-      }
-      host = (diffContext.$vNewNode$ || diffContext.$vCurrent$) as VirtualVNode;
+    const sameKey = lookupKey === vNodeLookupKey;
+    if (
+      sameKey
+        ? componentHash !== vNodeComponentHash
+        : moveOrCreateKeyedNode(diffContext, null, lookupKey)
+    ) {
+      insertNewComponent(diffContext, sameKey ? host : null, jsxProps);
+      shouldRender = true;
     }
-
-    if (host) {
-      const vNodeProps = vnode_getProp<PropsProxy | false | null>(
-        host as VirtualVNode,
+    host = (diffContext.$vNewNode$ || diffContext.$vCurrent$) as VirtualVNode;
+    if (host && !shouldRender) {
+      const props = vnode_getProp<PropsProxy | false | null>(
+        host,
         ELEMENT_PROPS,
         diffContext.$container$.$getObjectById$
       );
-      if (!shouldRender) {
-        const propsChanged = handleProps(host, jsxProps, vNodeProps, diffContext.$container$);
-        // if props changed but key is null we need to insert a new component, because we need to execute hooks etc
-        if (propsChanged && jsxNode.key == null) {
-          insertNewComponent(diffContext, host, componentQRL, jsxProps);
-          host = diffContext.$vNewNode$ as VirtualVNode;
-          shouldRender = true;
-        }
-        shouldRender ||= propsChanged;
+      shouldRender = handleProps(host, jsxProps, props, diffContext.$container$);
+      if (shouldRender && jsxNode.key == null) {
+        insertNewComponent(diffContext, host, jsxProps);
+        host = diffContext.$vNewNode$ as VirtualVNode;
       }
-
-      if (shouldRender) {
-        // Assign the new QRL instance to the host.
-        // Unfortunately it is created every time, something to fix in the optimizer.
-        vnode_setProp(host as VirtualVNode, OnRenderProp, componentQRL);
-
-        /**
-         * Mark host as not deleted. The host could have been marked as deleted if it there was a
-         * cleanup run. Now we found it and want to reuse it, so we need to mark it as not deleted.
-         */
-        (host as VirtualVNode).flags &= ~VNodeFlags.Deleted;
-        renderComponent(diffContext, host, ChoreBits.COMPONENT);
-      }
+    }
+    if (host && shouldRender) {
+      vnode_setProp(host, OnRenderProp, componentQRL);
+      host.flags &= ~VNodeFlags.Deleted;
+      renderComponent(diffContext, host, ChoreBits.COMPONENT);
     }
     descendContentToProject(diffContext, jsxNode.children, host);
   } else {
@@ -1669,42 +1631,22 @@ function renderComponent(diffContext: DiffContext, host: VNode, chore: ChoreBits
   markVNodeDirty(container, host, chore, diffContext.$cursor$);
 }
 
-function insertNewComponent(
-  diffContext: DiffContext,
-  host: VNode | null,
-  componentQRL: QRLInternal<OnRenderFn<any>>,
-  jsxProps: Props
-) {
+function insertNewComponent(diffContext: DiffContext, host: VNode | null, jsxProps: Props) {
   if (host) {
     clearAllEffects(diffContext.$container$, host);
   }
-  vnode_insertVirtualBefore(
-    diffContext.$journal$,
-    diffContext.$vParent$ as VirtualVNode,
-    (diffContext.$vNewNode$ = vnode_newVirtual()),
-    getInsertBefore(diffContext)
+  const node = insertVirtual(
+    diffContext,
+    VirtualType.Component,
+    (diffContext.$jsxValue$ as JSXNodeInternal).key
   );
-  const jsxNode = diffContext.$jsxValue$ as JSXNodeInternal;
-  isDev && vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, DEBUG_TYPE, VirtualType.Component);
-  vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, OnRenderProp, componentQRL);
-  vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, ELEMENT_PROPS, jsxProps);
-  (diffContext.$vNewNode$ as VirtualVNode).key = jsxNode.key;
+  vnode_setProp(node, ELEMENT_PROPS, jsxProps);
 }
 
 function insertNewInlineComponent(diffContext: DiffContext) {
-  vnode_insertVirtualBefore(
-    diffContext.$journal$,
-    diffContext.$vParent$ as VirtualVNode,
-    (diffContext.$vNewNode$ = vnode_newVirtual()),
-    getInsertBefore(diffContext)
-  );
-  const jsxNode = diffContext.$jsxValue$ as JSXNodeInternal;
-  isDev &&
-    vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, DEBUG_TYPE, VirtualType.InlineComponent);
-  vnode_setProp(diffContext.$vNewNode$ as VirtualVNode, ELEMENT_PROPS, jsxNode.props);
-  if (jsxNode.key) {
-    (diffContext.$vNewNode$ as VirtualVNode).key = jsxNode.key;
-  }
+  const jsx = diffContext.$jsxValue$ as JSXNodeInternal;
+  const node = insertVirtual(diffContext, VirtualType.InlineComponent, jsx.key || null);
+  vnode_setProp(node, ELEMENT_PROPS, jsx.props);
 }
 
 function expectText(diffContext: DiffContext, text: string) {
@@ -1848,62 +1790,39 @@ function handleChangedProps(
       const oldValue = dst?.[key];
       // Every parent render creates an equivalent wrapper, but only the old one has subscribers.
       // handleProps() swaps the props owner, so keep the subscribed instance or they are orphaned.
-      if (dst && newValue !== oldValue && areDiffValuesEqual(newValue, oldValue)) {
-        src[key] = oldValue;
+      if (dst && areDiffValuesEqual(newValue, oldValue)) {
+        if (newValue !== oldValue) {
+          src[key] = oldValue;
+        }
         continue;
       }
       if (
-        !dst ||
-        !(areDiffValuesEqual(newValue, oldValue) || areSignalValuesEqual(newValue, oldValue))
+        (dst && areSignalValuesEqual(newValue, oldValue)) ||
+        sameStyleOrClass(key, newValue, oldValue)
       ) {
-        if (key === 'class') {
-          if (areClassValuesEqual(newValue, oldValue)) {
-            continue;
-          }
-        } else if (key === 'style') {
-          if (areStyleValuesEqual(newValue, oldValue)) {
-            continue;
-          }
-        }
-        if (triggerEffects) {
-          if (dst) {
-            // Update the value in dst BEFORE triggering effects
-            // so effects see the new value
-            // Note: Value is not triggering effects, because we are modyfing direct VAR_PROPS object
-            dst[key] = newValue;
-          }
-          const didTigger = triggerPropsProxyEffect(propsHandler, key);
-          if (!didTigger) {
-            // If the effect was not triggered, then the prop has changed and we should rerender
-            changed = true;
-          }
-        } else {
-          // Early return for const props (no effects)
-          return true;
-        }
-      }
-    }
-  }
-
-  // Remove props that are in dst but not in src
-  if (dst) {
-    for (const key in dst) {
-      if (key === 'children' || key === QBackRefs) {
         continue;
       }
-      if (!src || !_hasOwnProperty.call(src, key)) {
-        if (triggerEffects) {
-          delete dst[key];
-          const didTigger = triggerPropsProxyEffect(propsHandler, key);
-          if (!didTigger) {
-            // If the effect was not triggered, then the prop has changed and we should rerender
-            changed = true;
-          }
+      if (!triggerEffects) {
+        return true;
+      }
+      if (dst) {
+        dst[key] = newValue;
+      }
+      if (!triggerPropsProxyEffect(propsHandler, key)) {
+        changed = true;
+      }
+    }
+  }
+  if (triggerEffects && dst) {
+    for (const key in dst) {
+      if (key !== 'children' && key !== QBackRefs && (!src || !_hasOwnProperty.call(src, key))) {
+        delete dst[key];
+        if (!triggerPropsProxyEffect(propsHandler, key)) {
+          changed = true;
         }
       }
     }
   }
-
   return changed;
 }
 
@@ -1939,24 +1858,18 @@ function areSignalValuesEqual(newValue: any, oldValue: any): boolean {
   return false;
 }
 
-function areStyleValuesEqual(newValue: any, oldValue: any): boolean {
-  if (newValue === oldValue) {
-    return true;
-  }
-  if (isSignal(newValue) || isSignal(oldValue)) {
+function sameStyleOrClass(key: string, a: any, b: any) {
+  if (key !== 'style' && key !== 'class') {
     return false;
   }
-  return stringifyStyle(newValue) === stringifyStyle(oldValue);
-}
-
-function areClassValuesEqual(newValue: any, oldValue: any): boolean {
-  if (newValue === oldValue) {
+  if (a === b) {
     return true;
   }
-  if (isSignal(newValue) || isSignal(oldValue)) {
+  if (isSignal(a) || isSignal(b)) {
     return false;
   }
-  return serializeClass(newValue) === serializeClass(oldValue);
+  const stringify = key === 'style' ? stringifyStyle : serializeClass;
+  return stringify(a) === stringify(b);
 }
 
 function areWrappedSignalsEqual(

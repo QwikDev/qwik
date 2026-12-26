@@ -33,7 +33,9 @@ export default defineBackground(() => {
 
       browser.tabs
         .sendMessage(tabId, msg)
-        .then((response: unknown) => {
+        .then((raw: unknown) => {
+          const response = parseExtensionMessage(raw);
+          if (!response) return;
           try {
             port.postMessage(response);
           } catch (err) {

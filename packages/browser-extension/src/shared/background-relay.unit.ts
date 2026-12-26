@@ -54,6 +54,17 @@ describe('background relay', () => {
     expect(fake.browser.tabs.sendMessage).toHaveBeenCalledWith(7, { type: 'START_INSPECT' });
   });
 
+  test('checks tab replies before forwarding them to the panel', async () => {
+    const { port, send } = connectPanel();
+    fake.browser.tabs.sendMessage.mockResolvedValueOnce({ type: 'QWIK_DETECTION_RESULT' });
+    send({ type: 'DETECT_QWIK' });
+    await Promise.resolve();
+    expect(port.postMessage).not.toHaveBeenCalled();
+    send({ type: 'START_INSPECT' });
+    await Promise.resolve();
+    expect(port.postMessage).toHaveBeenCalledWith({ type: 'OK' });
+  });
+
   test('drops malformed panel requests: { type: "RENDER_EVENT" } without payload is not sent', () => {
     const { send } = connectPanel(7);
 

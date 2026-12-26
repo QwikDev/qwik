@@ -6,6 +6,7 @@ import {
   Fragment as Awaited,
   Slot,
   component$,
+  createSignal,
   isServer,
   useSignal,
   useStore,
@@ -25,6 +26,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { whenContainerDataReady } from '../client/dom-container';
 
@@ -1391,4 +1393,51 @@ describe.each([
       vi.useRealTimers();
     }
   });
+});
+
+it('leaves no subscriber behind when a component goes away while its task waits before tracking', async () => {
+  const step = createSignal(1);
+  const id = createSignal(1);
+  const wait = ((globalThis as any).taskWait = { release: () => {}, tracked: 0 });
+  const Child = component$(() => {
+    useTask$(
+      async ({ track }) => {
+        if (track(step) === 1) {
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          (globalThis as any).taskWait.release = resolve;
+        });
+        track(id);
+        (globalThis as any).taskWait.tracked++;
+      },
+      { deferUpdates: false }
+    );
+    return <p id="result">Child</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  expect(document.getElementById('result')).not.toBeNull();
+  step.value = 2;
+  await delay(10);
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await delay(10);
+  expect(document.getElementById('result')).toBeNull();
+
+  wait.release();
+  await delay(10);
+  await waitForDrain(container);
+  expect(wait.tracked).toBe(1);
+  expect((id as SignalImpl<number>).$effects$?.size ?? 0).toBe(0);
+  delete (globalThis as any).taskWait;
 });

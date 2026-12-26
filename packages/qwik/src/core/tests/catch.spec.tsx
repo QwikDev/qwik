@@ -1059,7 +1059,12 @@ describe('Catch + fallback$', () => {
         expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).not.toBeNull();
       });
 
-      it('scopes a compatibility placeholder to an outer container with a nested same-id host', async () => {
+      it.each([
+        'container root',
+        'after a nested container',
+        'around a nested placeholder',
+        'outside a container',
+      ])('scopes a compatibility placeholder when the Catch host is %s', async (location) => {
         const chunks: string[] = [];
         await ssrRenderToDom(
           <Catch fallback$={fb()}>
@@ -1087,15 +1092,31 @@ describe('Catch + fallback$', () => {
         expect(script).toBeTruthy();
 
         const document = createDocument();
+        const boundaryId = sourceDocument.querySelector('[q\\:cf][q\\:rp]')!.getAttribute('q:rp')!;
+        const placeholderSelector = `template[q\\:r="${boundaryId}"]`;
         const outer = document.createElement('div');
-        outer.setAttribute('q:container', 'paused');
-        outer.setAttribute('q:rp', '1');
-        outer.setAttribute('q:cf', '1');
+        if (location !== 'outside a container') {
+          outer.setAttribute('q:container', 'paused');
+        }
+        const host = location === 'container root' ? outer : document.createElement('section');
+        host.setAttribute('q:rp', boundaryId);
+        host.setAttribute('q:cf', '');
         const inner = document.createElement('div');
         inner.setAttribute('q:container', 'paused');
-        inner.setAttribute('q:rp', '1');
-        inner.setAttribute('q:cf', '1');
-        outer.appendChild(inner);
+        inner.setAttribute('q:rp', boundaryId);
+        inner.setAttribute('q:cf', '');
+        let nestedPlaceholder: Element | undefined;
+        if (location === 'around a nested placeholder') {
+          nestedPlaceholder = document.createElement('template');
+          nestedPlaceholder.setAttribute('q:r', boundaryId);
+          inner.appendChild(nestedPlaceholder);
+          host.appendChild(inner);
+        } else {
+          outer.appendChild(inner);
+        }
+        if (host !== outer) {
+          outer.appendChild(host);
+        }
         const compatibilityScript = document.createElement('script');
         compatibilityScript.textContent = script!.textContent;
         outer.appendChild(compatibilityScript);
@@ -1109,8 +1130,9 @@ describe('Catch + fallback$', () => {
         new Function('document', compatibilityScript.textContent!)(document);
         Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
 
-        expect(outer.querySelector('template[q\\:r="1"]')).not.toBeNull();
-        expect(inner.querySelector('template[q\\:r="1"]')).toBeFalsy();
+        expect(host.querySelectorAll(placeholderSelector)).toHaveLength(nestedPlaceholder ? 2 : 1);
+        expect(host.lastElementChild?.matches(placeholderSelector)).toBe(true);
+        expect(inner.querySelector(placeholderSelector) ?? undefined).toBe(nestedPlaceholder);
       });
 
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {

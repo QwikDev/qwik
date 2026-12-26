@@ -13,10 +13,14 @@ const Q_CONTAINER_SELECTOR = '[q\\:container]:not([q\\:container=html]):not([q\\
 const emitLegacyPlaceholder = (ssr: SSRContainer, boundaryId: number): void => {
   const id = String(boundaryId);
   const containerSelector = JSON.stringify(Q_CONTAINER_SELECTOR);
-  const resultParentSelector = JSON.stringify('[q\\:rp]');
+  const hostSelector = JSON.stringify(`[q\\:rp="${id}"][q\\:cf]`);
   const placeholderSelector = JSON.stringify(`template[q\\:r="${id}"]`);
   ssr.emitInlineScript(
-    `(()=>{const s=document.currentScript,c=s?.closest(${containerSelector})||document,own=c.nodeType===1&&c.matches(${resultParentSelector})?c:null,hosts=c.querySelectorAll(${resultParentSelector});for(let i=-1;i<hosts.length;i++){const h=i<0?own:hosts[i];if(h&&h.getAttribute('q:rp')==='${id}'&&h.hasAttribute('q:cf')){if(!h.querySelector(${placeholderSelector})){const t=document.createElement('template');t.setAttribute('q:r','${id}');h.appendChild(t)}break}}})()`
+    `(()=>{const q=${containerSelector},c=document.currentScript?.closest(q)||null,` +
+      `h=${hostSelector},p=${placeholderSelector},owns=e=>e.closest(q)===c;` +
+      `const host=c?.matches(h)?c:Array.from((c||document).querySelectorAll(h)).find(owns);` +
+      `if(host&&!Array.from(host.querySelectorAll(p)).some(owns)){` +
+      `const t=document.createElement('template');t.setAttribute('q:r','${id}');host.appendChild(t)}})()`
   );
 };
 

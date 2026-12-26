@@ -1,11 +1,11 @@
 import { addError, addWarning } from '../utils/format';
-import { createFileId, getPathnameFromDirPath, isErrorName } from '../utils/fs';
+import { createFileId, getPathnameFromDirPath, isErrorName, isPageExt } from '../utils/fs';
 import { ensureSlash } from '../utils/pathname';
 import { createRouteTester } from '../ssg/routes';
 import { resolveMenu } from './markdown/menu';
 import { resolveLayout, resolveRoute } from './routing/resolve-source-file';
 import { routeSortCompare } from './routing/sort-routes';
-import { walkRoutes } from './routing/walk-routes-dir';
+import { getGroups, parseDirName, walkRoutes } from './routing/walk-routes-dir';
 import { walkServerPlugins } from './routing/walk-server-plugins';
 import { parseRoutePathname } from './routing/parse-pathname';
 import type {
@@ -16,6 +16,7 @@ import type {
   BuiltRoute,
   NormalizedPluginOptions,
   RewriteRouteOption,
+  RewriteRule,
   RouteSourceFile,
   RoutingContext,
 } from './types';
@@ -50,14 +51,17 @@ async function _updateRoutingContext(ctx: RoutingContext) {
 
   // Populate _G nodes in the trie for rewrite routes
   if (ctx.opts.rewriteRoutes) {
-    applyRewriteRoutes(routeTrie, ctx.opts.rewriteRoutes);
+    applyRewriteRoutes(routeTrie, ctx.opts.rewriteRoutes.filter(isRenameEntry));
   }
-
-  ctx.routeTrie = routeTrie;
-  ctx.serverPlugins = serverPlugins;
 
   // Derive flat arrays from the trie for backward compat
   const derived = deriveFromTrie(ctx.opts, routeTrie);
+  const rules = ctx.opts.rewriteRoutes?.filter(isRewriteRule);
+  if (rules?.length) {
+    applyDeclaredRewrites(routeTrie, rules, derived.routes);
+  }
+  ctx.routeTrie = routeTrie;
+  ctx.serverPlugins = serverPlugins;
   ctx.layouts = derived.layouts;
   ctx.routes = rewriteRoutes(ctx, derived.routes);
   ctx.entries = derived.entries;
@@ -178,7 +182,7 @@ function rewriteRoutes(ctx: RoutingContext, routes: BuiltRoute[]) {
   const translatedRoutes: BuiltRoute[] = [];
 
   let segmentsToTranslate = ctx.opts.rewriteRoutes.flatMap((rewriteConfig) => {
-    return Object.keys(rewriteConfig.paths || {});
+    return isRewriteRule(rewriteConfig) ? [] : Object.keys(rewriteConfig.paths || {});
   });
 
   segmentsToTranslate = Array.from(new Set(segmentsToTranslate));
@@ -193,7 +197,7 @@ function rewriteRoutes(ctx: RoutingContext, routes: BuiltRoute[]) {
 
     if (foundSegmentToTranslate || route.pathname === '/') {
       ctx.opts.rewriteRoutes.forEach((config, configIndex) => {
-        if (route.pathname === '/' && !config.prefix) {
+        if (isRewriteRule(config) || (route.pathname === '/' && !config.prefix)) {
           return;
         }
         const routeToPush = translateRoute(route, config, configIndex);
@@ -390,6 +394,196 @@ function applyRewriteRoutes(root: BuildTrieNode, rewriteConfigs: RewriteRouteOpt
       current._G = originalKeyPath;
     }
   }
+}
+
+/** `{ source, destination }` entries of `rewriteRoutes`; the others rename path segments. */
+const isRewriteRule = (entry: RewriteRouteOption | RewriteRule): entry is RewriteRule =>
+  'source' in entry;
+const isRenameEntry = (entry: RewriteRouteOption | RewriteRule): entry is RewriteRouteOption =>
+  !isRewriteRule(entry);
+
+const splitPath = (path: string) => path.split('/').filter((s) => s.length > 0);
+
+/** Every child at a trie key, looking inside pathless groups as the runtime matcher does. */
+function findTrieChildren(node: BuildTrieNode, key: string): BuildTrieNode[] {
+  const child = node.children.get(key);
+  const found = child ? [child] : [];
+  for (const group of getGroups(node)) {
+    found.push(...findTrieChildren(group, key));
+  }
+  return found;
+}
+
+/** The page file of a trie node, also when it sits in a pathless group (`(common)/index.tsx`). */
+function findPageFile(node: BuildTrieNode): RouteSourceFile | undefined {
+  const file = node._files.find((f) => f.type === 'route' && !isErrorName(f.extlessName));
+  if (file) {
+    return file;
+  }
+  for (const group of getGroups(node)) {
+    const found = findPageFile(group);
+    if (found) {
+      return found;
+    }
+  }
+}
+
+/** The nodes at a path that have a page or a rewrite, in the order the runtime matcher finds them. */
+function findPageNodes(
+  node: BuildTrieNode,
+  steps: Partial<ReturnType<typeof parseDirName>>[]
+): BuildTrieNode[] {
+  if (!steps.length) {
+    return findPageFile(node) || node._G != null ? [node] : [];
+  }
+  const [step, ...rest] = steps;
+  return findTrieChildren(node, step.key!)
+    .filter((c) => !step.paramName || (c._0 === step.prefix && c._9 === step.suffix))
+    .flatMap((c) => findPageNodes(c, rest));
+}
+
+/** One way to walk a destination; `rank` has a 0 per static segment and a 1 per param. */
+type DestinationBranch = {
+  node: BuildTrieNode;
+  keys: string[];
+  literals: Record<string, string>;
+  rank: string;
+};
+
+/**
+ * Add each declared rewrite's `source` to the trie, with `_G` pointing at its `destination` page
+ * (the same re-walk `rewriteRoutes` uses) and `_X` marking it as declared.
+ */
+function applyDeclaredRewrites(root: BuildTrieNode, rules: RewriteRule[], routes: BuiltRoute[]) {
+  const checks: (() => void)[] = [];
+  for (const { source, destination } of rules) {
+    const fail = (why: string): never => {
+      throw new Error(`rewriteRoutes: "${source}" -> "${destination}": ${why}`);
+    };
+    const sourceSteps = splitPath(source).map(parseDirName);
+    const sourceNames = sourceSteps.flatMap((step) => step.paramName ?? []);
+    const sourceParams = new Set(sourceNames);
+    if (sourceParams.size < sourceNames.length) {
+      fail('a param name repeats in the source');
+    }
+
+    // A static segment follows the route's own folder; elsewhere it is the value of the param there.
+    // (group) folders can share a path, so follow every branch and keep the one the matcher prefers.
+    let branches: DestinationBranch[] = [{ node: root, keys: [], literals: {}, rank: '' }];
+    for (const segment of splitPath(destination)) {
+      const step = parseDirName(segment);
+      const { key, paramName } = step;
+      if (paramName && !sourceParams.has(paramName)) {
+        fail(`"${segment}" is not in the source`);
+      }
+      const next: DestinationBranch[] = [];
+      let mismatch: string | undefined;
+      for (const { node, keys, literals, rank } of branches) {
+        for (const child of findTrieChildren(node, key!)) {
+          if (
+            paramName &&
+            (child._P !== paramName || child._0 !== step.prefix || child._9 !== step.suffix)
+          ) {
+            mismatch = `the route has a different param where it says "${segment}"`;
+            continue;
+          }
+          next.push({
+            node: child,
+            keys: [...keys, key!],
+            literals,
+            rank: rank + (paramName ? 1 : 0),
+          });
+        }
+        if (paramName) {
+          continue;
+        }
+        // A literal for a `[...rest]` param (`_A`) is not supported for now: it fails the build.
+        for (const child of findTrieChildren(node, '_W')) {
+          // The param's own prefix and suffix (`[id].html`) are not part of its value.
+          const prefix = child._0 ?? '';
+          const suffix = child._9 ?? '';
+          if (
+            segment.length <= prefix.length + suffix.length ||
+            !segment.toLowerCase().startsWith(prefix.toLowerCase()) ||
+            !segment.toLowerCase().endsWith(suffix.toLowerCase())
+          ) {
+            mismatch = `"${segment}" does not fit the route's "${prefix}[${child._P}]${suffix}"`;
+            continue;
+          }
+          const value = segment.slice(prefix.length, segment.length - suffix.length);
+          next.push({
+            node: child,
+            keys: [...keys, '_W'],
+            literals: { ...literals, [child._P!]: value },
+            rank: rank + 1,
+          });
+        }
+      }
+      if (!next.length) {
+        fail(mismatch ?? `no route has "${segment}" there`);
+      }
+      branches = next;
+    }
+    const [target] = branches
+      .filter((branch) => findPageFile(branch.node))
+      .sort((a, b) => (a.rank === b.rank ? 0 : a.rank < b.rank ? -1 : 1));
+    const page = target && findPageFile(target.node);
+    const route = page && routes.find((r) => r.filePath === page.filePath);
+    if (!route || !isPageExt(route.ext)) {
+      fail('the destination is not a page route');
+    }
+    const { keys, literals } = target;
+    // `_G` holds only keys, so at runtime the first page on them renders. Checked once all the
+    // sources are in, since a later one can come first.
+    checks.push(() => {
+      const steps = keys.map((key) => ({ key }));
+      if (findPageNodes(root, steps)[0] !== target.node) {
+        fail('another route comes first on that path; rename a route folder');
+      }
+    });
+    if (findPageNodes(root, sourceSteps).length) {
+      fail('the source already has a page');
+    }
+
+    // The source joins the routes that share its path, pathless groups included, so the matcher
+    // finds one node per segment. A param keeps the name that route gives it, mapped to the rule's.
+    const aliases: Record<string, string> = {};
+    const walked = new Set<string>();
+    let current = root;
+    for (const step of sourceSteps) {
+      const key = step.key ?? fail('a source cannot have a (group)');
+      let child: BuildTrieNode | undefined = findTrieChildren(current, key)[0];
+      if (!child) {
+        child = {
+          _files: [],
+          children: new Map(),
+          _P: step.paramName,
+          _0: step.prefix,
+          _9: step.suffix,
+        };
+        current.children.set(key, child);
+      } else if (child._0 !== step.prefix || child._9 !== step.suffix) {
+        fail(`a route has a different param at "${step.paramName}"`);
+      } else if (step.paramName && child._P !== step.paramName) {
+        aliases[child._P!] = step.paramName;
+      }
+      // Params are keyed by trie names, so a repeat overwrites one.
+      if (child._P) {
+        if (walked.has(child._P)) {
+          fail(`the routes name two params "[${child._P}]" on this path; rename a route folder`);
+        }
+        walked.add(child._P);
+      }
+      current = child;
+    }
+    current._G = keys.join('/');
+    current._X = {
+      n: route!.routeName,
+      ...(Object.keys(literals).length ? { p: literals } : {}),
+      ...(Object.keys(aliases).length ? { a: aliases } : {}),
+    };
+  }
+  checks.forEach((check) => check());
 }
 
 function validateBuild(ctx: RoutingContext) {

@@ -103,8 +103,27 @@ describe('server-exclude: getServerExcludedRoutes', () => {
     return {
       opts: { basePathname: '/' },
       routes: routes.map((r) => ({ paramNames: [], layouts: [], ...r })),
+      routeTrie: { _files: [], children: new Map() },
     } as unknown as RoutingContext;
   }
+
+  test('keeps a declared rewrite destination: its sources are not prerendered', async () => {
+    const ctx = ctxWith([
+      {
+        filePath: join(dir, routeNames.content),
+        ext: '.mdx',
+        pathname: '/content/',
+        routeName: 'content/',
+      },
+    ]);
+    ctx.routeTrie.children.set('old-content', {
+      _files: [],
+      children: new Map(),
+      _X: { n: 'content/' },
+    });
+    const excluded = await getServerExcludedRoutes(ctx, { include: ['/content/*'] });
+    assert.isFalse(excluded.has(join(dir, routeNames.content)));
+  });
 
   test('excludes only the prerendered, static, server-free routes', async () => {
     const ctx = ctxWith([

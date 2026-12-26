@@ -33,6 +33,7 @@ export const loadRoute = async (
     params,
     routeParts,
     notFound,
+    rewritten,
     routeBundleNames,
     loaderPathsByHash,
     loaderParamsByHash,
@@ -90,6 +91,7 @@ export const loadRoute = async (
     $params$: params,
     $mods$: modules,
     $menu$: deepFreeze(menu),
+    $rewritten$: rewritten,
     $routeBundleNames$: routeBundleNames,
     $notFound$: notFound,
     $errorLoader$: errorLoader,
@@ -102,44 +104,74 @@ export const loadRoute = async (
 /** Built-in fallback error component loader */
 const httpErrorLoader = (() => import('./http-error')) as ContentModuleLoader;
 
-/** Collect the rewrite target's layouts, loader endpoint paths, and params at those paths. */
+type RewriteTarget = {
+  node: RouteData;
+  layouts: ModuleLoader[];
+  loaderPaths: Record<string, string>;
+  loaderParams: Record<string, PathParams>;
+  pathname: string;
+  menuLoader: MenuModuleLoader | undefined;
+  errorLoader: ModuleLoader[] | undefined;
+};
+
+/** The node for each key, on the first branch through the pathless groups that ends at a page. */
+function findKeyChain(
+  node: RouteData,
+  keys: string[],
+  i = 0
+): { value: RouteData; groups: RouteData[] }[] | undefined {
+  if (i === keys.length) {
+    return findIndexNode(node) && [];
+  }
+  let tail: ReturnType<typeof findKeyChain>;
+  const match = descendGroups(node, (candidate) => {
+    const child = candidate[keys[i]] as RouteData | undefined;
+    tail = child && findKeyChain(child, keys, i + 1);
+    return tail && child;
+  });
+  return match && [match, ...tail!];
+}
+
+/**
+ * Collect the rewrite target's layouts, boundaries, loader endpoint paths, and params at those
+ * paths.
+ */
 function walkTrieKeys(
   root: RouteData,
   keys: string[],
   params: PathParams
-):
-  | {
-      node: RouteData;
-      layouts: ModuleLoader[];
-      loaderPaths: Record<string, string>;
-      loaderParams: Record<string, PathParams>;
-    }
-  | undefined {
+): RewriteTarget | undefined {
+  const chain = findKeyChain(root, keys);
+  if (!chain) {
+    return undefined;
+  }
   let node = root;
   let pathname = '/';
   let pathParams: PathParams = {};
   const layouts: ModuleLoader[] = [];
   const loaderPaths: Record<string, string> = {};
   const loaderParams: Record<string, PathParams> = {};
-  const collect = (node: RouteData) => {
-    if (node._L) {
-      layouts.push(node._L);
-    }
-    for (const hash of node._R ?? []) {
-      loaderPaths[hash] = pathname;
-      loaderParams[hash] = pathParams;
-    }
-  };
+  const errorLoaderRef: BoundaryRef = { v: undefined, layouts: [] };
+  const notFoundLoaderRef: BoundaryRef = { v: undefined, layouts: [] };
+  const menuLoaderRef: { v: MenuModuleLoader | undefined } = { v: undefined };
+  const collect = (node: RouteData) =>
+    collectNodeMeta(
+      node,
+      [],
+      layouts,
+      errorLoaderRef,
+      notFoundLoaderRef,
+      menuLoaderRef,
+      loaderPaths,
+      pathname,
+      loaderParams,
+      pathParams
+    );
   collect(root);
-  for (const key of keys) {
-    const match = descendGroups(node, (candidate) => candidate[key] as RouteData | undefined);
-    if (!match) {
-      return undefined;
-    }
-    for (const group of match.groups) {
-      collect(group);
-    }
-    node = match.value;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    chain[i].groups.forEach(collect);
+    node = chain[i].value;
     const segment = node._P
       ? `${node._0 ?? ''}${params[node._P] ?? ''}${node._9 ?? ''}`
       : unescapeStaticTrieKey(key);
@@ -153,14 +185,20 @@ function walkTrieKeys(
   if (!node._I && node._G == null) {
     const index = findIndexNode(node);
     if (index) {
-      for (const group of index.groups) {
-        collect(group);
-      }
+      index.groups.forEach(collect);
       node = index.target;
       collect(node);
     }
   }
-  return { node, layouts, loaderPaths, loaderParams };
+  return {
+    node,
+    layouts,
+    loaderPaths,
+    loaderParams,
+    pathname,
+    menuLoader: menuLoaderRef.v,
+    errorLoader: boundaryChain(errorLoaderRef),
+  };
 }
 
 type ResolvedIndex = {
@@ -168,6 +206,8 @@ type ResolvedIndex = {
   node: RouteData;
   loaderPaths?: Record<string, string>;
   loaderParams?: Record<string, PathParams>;
+  /** The final `_G` target; its `pathname` is concrete, e.g. `/artist-page/chords/queen/`. */
+  target?: RewriteTarget;
 };
 
 /** Resolve the page and its modules, following rewrite targets. */
@@ -188,6 +228,9 @@ function resolveLoaders(
     if (resolved && !resolved.loaderPaths) {
       resolved.loaderPaths = target.loaderPaths;
       resolved.loaderParams = target.loaderParams;
+    }
+    if (resolved) {
+      resolved.target ??= target;
     }
     return resolved;
   }
@@ -664,6 +707,11 @@ export function matchRouteTree(
   params: PathParams;
   routeParts: string[];
   notFound: boolean;
+  /**
+   * Matched through a declared rewrite (a `{ source, destination }` entry of `rewriteRoutes`): the
+   * destination's pathname, e.g. `/artist-page/chords/queen/`. The server routes it the same.
+   */
+  rewritten?: string;
   routeBundleNames: string[] | undefined;
   loaderPathsByHash: Record<string, string> | undefined;
   loaderParamsByHash: Record<string, PathParams> | undefined;
@@ -847,6 +895,20 @@ export function matchRouteTree(
     }
   }
 
+  // A declared rewrite renames the params it shares with other routes to its own names, and sets
+  // the params its destination gives as literal segments.
+  const declared = matched && (done || i >= len) ? node._X : undefined;
+  if (declared) {
+    const walkedParams = { ...params };
+    for (const walked in declared.a) {
+      delete params[walked];
+    }
+    for (const walked in declared.a) {
+      params[declared.a[walked]] = walkedParams[walked];
+    }
+    Object.assign(params, declared.p);
+  }
+
   // Resolve loaders from _I or _G
   const resolved =
     matched && (done || i >= len) ? resolveLoaders(root, node, layouts, params) : undefined;
@@ -953,17 +1015,20 @@ export function matchRouteTree(
   }
 
   collectPageLoaders(resolved!, loaderPathsByHash, loaderParamsByHash, pathname, params);
+  const target = declared && resolved!.target!;
 
   return {
     loaders,
     params,
-    routeParts,
+    // The destination's name: the bundle graph and `q:route` know routes by their own name.
+    routeParts: declared ? declared.n.split('/').filter((p) => p.length > 0) : routeParts,
     notFound: false,
-    routeBundleNames: node._B as string[] | undefined,
+    rewritten: target?.pathname,
+    routeBundleNames: (declared ? resolved!.node._B : node._B) as string[] | undefined,
     loaderPathsByHash: Object.keys(loaderPathsByHash).length > 0 ? loaderPathsByHash : undefined,
     loaderParamsByHash: Object.keys(loaderParamsByHash).length > 0 ? loaderParamsByHash : undefined,
-    menuLoader: menuLoaderRef.v,
-    errorLoader: boundaryChain(errorLoaderRef),
+    menuLoader: target ? target.menuLoader : menuLoaderRef.v,
+    errorLoader: target ? target.errorLoader : boundaryChain(errorLoaderRef),
   };
 }
 

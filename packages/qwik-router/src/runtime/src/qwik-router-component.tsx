@@ -232,6 +232,21 @@ const resolveServerRewrite = async (url: URL): Promise<string | undefined> => {
   }
 };
 
+/**
+ * Load a URL from the server. The navigation may have committed it already, and assigning the same
+ * URL with a `#` only scrolls.
+ */
+const loadPage = (url: URL) => {
+  const onlyScrolls =
+    url.href.includes('#') && url.href.split('#')[0] === location.href.split('#')[0];
+  if (!onlyScrolls || url.hash !== location.hash) {
+    location.href = url.href;
+  }
+  if (onlyScrolls) {
+    location.reload();
+  }
+};
+
 const getRouterContainer = () => _getDomContainer(document.documentElement);
 
 const getServerHttpStatus = (
@@ -760,7 +775,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           restoreRouteLoaders(loaderState, routeLoaderCtx, preparedNavCount);
         }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
-        window.location.href = trackUrl.href;
+        loadPage(trackUrl);
         return;
       }
       // Bail if a second nav() was fired while we were loading route modules.
@@ -776,9 +791,21 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         | PageModule
         | undefined;
       if (
-        loadedRoute.$notFound$ ||
-        typeof lastModule?.default !== 'function' ||
-        loadedRoute.$routeName$.includes('[')
+        (!globalThis.__SERVER_REWRITES__ || loadedRoute.$rewritten$) &&
+        !action &&
+        !loadedRoute.$notFound$ &&
+        typeof lastModule?.default !== 'function'
+      ) {
+        // A route without a component (an `onGet` that redirects) only answers a page load.
+        loadPage(trackUrl);
+        return;
+      }
+      if (
+        globalThis.__SERVER_REWRITES__ &&
+        !loadedRoute.$rewritten$ &&
+        (loadedRoute.$notFound$ ||
+          typeof lastModule?.default !== 'function' ||
+          loadedRoute.$routeName$.includes('['))
       ) {
         // An action on a rewritten page also needs the real route, or the page renders as not found after submit.
         const resolved = await Promise.race([resolveServerRewrite(trackUrl), canceled]);
@@ -789,7 +816,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (resolved === 'reload') {
           // With an action, skip the reload so the submission is not dropped; the action still runs.
           if (!action) {
-            window.location.href = trackUrl.href;
+            loadPage(trackUrl);
             return;
           }
         } else if (resolved && resolved !== trackUrl.pathname) {
@@ -803,7 +830,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
               return;
             }
             console.error(`Could not load rewritten route ${resolved}, reloading:`, e);
-            window.location.href = trackUrl.href;
+            loadPage(trackUrl);
             return;
           }
           if (internalState.navCount !== navCountBefore) {

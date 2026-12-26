@@ -18,6 +18,12 @@ export default component$(() => {
       <Link href="/qwikrouter-test.prod/redirect-only/target/" data-test-link="redirect-only">
         link to an onGet-only route
       </Link>
+      <Link
+        href="/qwikrouter-test.prod/redirect-only/target/#part"
+        data-test-link="redirect-only-hash"
+      >
+        link to an onGet-only route, with a hash
+      </Link>
     </>
   );
 });

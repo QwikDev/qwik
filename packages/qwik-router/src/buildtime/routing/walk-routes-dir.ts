@@ -45,6 +45,16 @@ export function parseDirName(name: string): {
   return { key: name.toLowerCase() };
 }
 
+/** Whether a trie key is a group directory name like `(common)`. */
+export const isGroupKey = (key: string) => key.startsWith('(');
+
+/** The pathless group children, in the order the generated routes list them. */
+export const getGroups = (node: BuildTrieNode) =>
+  [...node.children]
+    .filter(([key]) => isGroupKey(key))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, group]) => group);
+
 /** Walk the routes directory and return a BuildTrieNode with trie keys. */
 export async function walkRoutes(routesDir: string): Promise<BuildTrieNode> {
   const dirPath = normalizePath(routesDir);

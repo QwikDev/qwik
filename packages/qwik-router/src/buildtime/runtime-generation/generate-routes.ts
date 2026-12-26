@@ -10,14 +10,10 @@ import {
 } from '../../utils/fs';
 import { escapeStaticTrieKey } from '../../utils/route-trie-key';
 import type { BuildTrieNode, BuiltRoute, RoutingContext, RouteSourceFile } from '../types';
+import { getGroups, isGroupKey } from '../routing/walk-routes-dir';
 import { getImportPath } from './utils';
 
 export type RouteLoaderSourceFiles = ReadonlyMap<string, readonly string[]>;
-
-/** Check if a build trie key is a group directory name like `(common)` */
-function isGroupKey(key: string) {
-  return key.charCodeAt(0) === 40 /* '(' */;
-}
 
 /** The runtime trie key for a build trie key; `_W`/`_A` are the only non-static ones. */
 function toRuntimeTrieKey(key: string) {
@@ -211,6 +207,9 @@ function serializeBuildTrie(
     const target = toRuntimeTriePath(ctx.opts.basePathname + node._G);
     lines.push(`${nextIndent}_G: ${JSON.stringify(target)},`);
   }
+  if (node._X) {
+    lines.push(`${nextIndent}_X: ${JSON.stringify(node._X)},`);
+  }
 
   // Process _files at this node
   let layoutExpr: string | undefined;
@@ -330,23 +329,13 @@ function serializeBuildTrie(
     lines.push(`${nextIndent}_N: ${menuExpr},`);
   }
 
-  // Separate children into groups and regular children
-  const groupChildren: [string, BuildTrieNode][] = [];
-  const regularChildren: [string, BuildTrieNode][] = [];
-
-  for (const [key, child] of node.children) {
-    if (isGroupKey(key)) {
-      groupChildren.push([key, child]);
-    } else {
-      regularChildren.push([key, child]);
-    }
-  }
+  const groupChildren = getGroups(node);
+  const regularChildren = [...node.children].filter(([key]) => !isGroupKey(key));
 
   // Serialize group children as _M array (sorted by group name), skipping empty nodes
   if (groupChildren.length > 0) {
-    groupChildren.sort((a, b) => a[0].localeCompare(b[0]));
     const groupStrs: string[] = [];
-    for (const [_key, child] of groupChildren) {
+    for (const child of groupChildren) {
       const childStr = serializeBuildTrie(
         ctx,
         qwikPlugin,

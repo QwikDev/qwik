@@ -760,6 +760,88 @@ test('loadRoute — _G empty string rewrite resolves prefix root to index', asyn
   assert.equal(resultDe.$mods$.length, 2);
 });
 
+test('matchRouteTree — a declared rewrite renders its destination under the visible URL', () => {
+  const routes: RouteData = {
+    _R: ['root-loader'],
+    home: { _I: makeLoader(), _D: ['home-loader'] },
+    'artist-page': {
+      _W: {
+        _P: 'view',
+        _W: { _P: 'name', _I: makeLoader(), _D: ['artist-loader'], _B: ['artist-bundle'] },
+      },
+    },
+    _G: '/home/',
+    _X: { n: 'home/' },
+    אומנים: {
+      _W: {
+        _P: 'name',
+        אקורדים: {
+          _G: '/artist-page/_W/_W/',
+          _X: { n: 'artist-page/[view]/[name]/', p: { view: 'chords' } },
+        },
+      },
+    },
+  };
+  const visible = '/' + ['אומנים', 'עידן_עמדי', 'אקורדים'].map(encodeURIComponent).join('/');
+  const artist = matchRouteTree(routes, visible);
+  assert.equal(
+    artist.rewritten,
+    '/artist-page/chords/%D7%A2%D7%99%D7%93%D7%9F_%D7%A2%D7%9E%D7%93%D7%99/'
+  );
+  assert.deepEqual(artist.params, { name: 'עידן_עמדי', view: 'chords' });
+  assert.equal('/' + artist.routeParts.join('/'), '/artist-page/[view]/[name]');
+  assert.deepEqual(artist.routeBundleNames, ['artist-bundle']);
+  // The root layout's loader keeps its own path, the page's goes under the visible URL.
+  assert.deepEqual(artist.loaderPathsByHash, {
+    'root-loader': '/',
+    'artist-loader': visible + '/',
+  });
+
+  const home = matchRouteTree(routes, '/');
+  assert.equal(home.rewritten, '/home/');
+  assert.isFalse(home.notFound);
+  assert.equal('/' + home.routeParts.join('/'), '/home');
+});
+
+test('matchRouteTree — a declared rewrite can swap the names of params it shares', () => {
+  const routes: RouteData = {
+    pair: { _W: { _P: 'a', _W: { _P: 'b', _I: makeLoader() } } },
+    swap: {
+      _W: {
+        _P: 'a',
+        _W: { _P: 'b', _G: '/pair/_W/_W/', _X: { n: 'pair/[a]/[b]/', a: { a: 'b', b: 'a' } } },
+      },
+    },
+  };
+  const match = matchRouteTree(routes, '/swap/1/2/');
+  assert.deepEqual(match.params, { a: '2', b: '1' });
+  assert.equal(match.rewritten, '/pair/2/1/');
+});
+
+test("matchRouteTree — a declared rewrite takes its destination's menu, error page and layout loaders", () => {
+  const menu = makeLoader() as any;
+  const layout = makeLoader();
+  const error = makeLoader();
+  const routes: RouteData = {
+    _N: makeLoader() as any,
+    _E: makeLoader(),
+    docs: {
+      _L: layout,
+      _N: menu,
+      _E: error,
+      _W: { _P: 'id', _R: ['layout-loader'], _I: makeLoader(), _D: ['page-loader'] },
+    },
+    alias: { _W: { _P: 'id', _G: '/docs/_W/', _X: { n: 'docs/[id]/' } } },
+  };
+  const match = matchRouteTree(routes, '/alias/7/');
+  assert.equal(match.menuLoader, menu);
+  assert.deepEqual(match.errorLoader, [layout, error]);
+  assert.deepEqual(match.loaderPathsByHash, {
+    'layout-loader': '/docs/7/',
+    'page-loader': '/alias/7/',
+  });
+});
+
 test('loadRoute — _G target not found returns 404', async () => {
   const routes: RouteData = {
     es: {

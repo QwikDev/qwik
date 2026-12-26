@@ -283,7 +283,9 @@ export function createRemotePageDataSource(): PageDataSource {
       }
 
       const handler = (raw: unknown) => {
-        if ((raw as { type?: unknown } | null)?.type !== DEVTOOLS_MESSAGES.types.render) return;
+        if ((raw as { type?: unknown } | null)?.type !== DEVTOOLS_MESSAGES.types.render) {
+          return;
+        }
         const message = parseExtensionMessage(raw);
         if (message?.type === DEVTOOLS_MESSAGES.types.render) {
           cb(message.payload);

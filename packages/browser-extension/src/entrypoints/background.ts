@@ -35,7 +35,9 @@ export default defineBackground(() => {
         .sendMessage(tabId, msg)
         .then((raw: unknown) => {
           const response = parseExtensionMessage(raw);
-          if (!response) return;
+          if (!response) {
+            return;
+          }
           try {
             port.postMessage(response);
           } catch (err) {

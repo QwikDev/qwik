@@ -65,7 +65,9 @@ describe('page message schemas', () => {
         },
       });
     expect(detect(1)).not.toBeNull();
-    for (const count of [Infinity, -1, 1.5]) expect(detect(count)).toBeNull();
+    for (const count of [Infinity, -1, 1.5]) {
+      expect(detect(count)).toBeNull();
+    }
   });
 
   test('a leaf with no children still fits at the depth limit', () => {

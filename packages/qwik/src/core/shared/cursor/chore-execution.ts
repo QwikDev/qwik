@@ -7,8 +7,10 @@ import type { Props } from '../jsx/jsx-runtime';
 import type { QRLInternal } from '../qrl/qrl-class';
 import { isQrl } from '../qrl/qrl-utils';
 import { renderStartOf, whenCodeReady } from '../qrl/wait-for-code';
+import { renderLogicChunks } from '../qrl/reachable-code';
 import { collectComputedLoads } from '../serdes/loading-holder';
 import { computedsMadeBy } from '../serdes/page-state';
+import { registerSingleton } from '../singletons';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
 import { ELEMENT_SEQ, ELEMENT_PROPS, OnRenderProp, QScopedStyle } from '../utils/markers';
 import { addComponentStylePrefix } from '../utils/scoped-styles';
@@ -174,6 +176,11 @@ export function executeNodeDiff(
   return vnode_diff(container as ClientContainer, journal, jsx, domVNode, cursor, null);
 }
 
+const waitedForLogic = /*#__PURE__*/ registerSingleton(
+  'waitedForLogic',
+  () => new WeakSet<object>()
+);
+
 /**
  * Executes a component for a vNode if the COMPONENT dirty bit is set. Gets the component QRL from
  * OnRenderProp and executes it.
@@ -205,12 +212,28 @@ export function executeComponentChore(
       throw error;
     });
   }
+  const props = container.getHostProp<Props | false | null>(host, ELEMENT_PROPS) || null;
+  const hasWaitedForLogic = waitedForLogic.delete(host);
+  if (isQrl(componentQRL) && !hasWaitedForLogic) {
+    const logic = whenCodeReady(
+      container,
+      {
+        ...renderStartOf(container, host, componentQRL, props, false),
+        $chunks$: renderLogicChunks(componentQRL),
+      },
+      () => {},
+      (error) => container.handleError(error, host),
+      true
+    );
+    if (isPromise(logic)) {
+      waitedForLogic.add(host);
+      return logic;
+    }
+  }
   vNode.dirty &= ~ChoreBits.COMPONENT;
   if (!componentQRL) {
     return;
   }
-
-  const props = container.getHostProp<Props | false | null>(host, ELEMENT_PROPS) || null;
 
   return executeComponentFunction(container, host, host, componentQRL, props, journal, cursor);
 }

@@ -101,6 +101,13 @@ function getHook(pageWindow: Window | null): QwikDevtoolsHookExtended | undefine
     | undefined;
 }
 
+function readPageMessage(event: MessageEvent, host: Window, type: string) {
+  if (event.source !== host || event.origin !== host.location.origin || event.data?.type !== type) {
+    return null;
+  }
+  return parsePageWindowMessage(event.data);
+}
+
 export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
   const getWindow = () => {
     if (!options.isBrowser) {
@@ -149,7 +156,11 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
         return null;
       }
       const handler = (event: MessageEvent) => {
-        const message = parsePageWindowMessage(event.data);
+        const message = readPageMessage(
+          event,
+          pageWindow,
+          DEVTOOLS_MESSAGES.types.componentTreeUpdate
+        );
         if (message?.type === DEVTOOLS_MESSAGES.types.componentTreeUpdate) {
           cb(message.tree);
         }
@@ -179,7 +190,7 @@ export function createInPageBridge(options: InPageBridgeOptions): InPageBridge {
         return null;
       }
       const handler = (event: MessageEvent) => {
-        const message = parsePageWindowMessage(event.data);
+        const message = readPageMessage(event, pageWindow, DEVTOOLS_MESSAGES.types.render);
         if (message?.type === DEVTOOLS_MESSAGES.types.render) {
           cb(message.event);
         }

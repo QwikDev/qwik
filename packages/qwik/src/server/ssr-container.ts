@@ -180,6 +180,18 @@ enum QwikLoaderInclude {
 
 const VALID_ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9._:-]*$/;
 
+/** Elements whose children are parsed as HTML again, inside SVG or MathML. */
+const HTML_INTEGRATION_POINTS = new Set([
+  'foreignObject',
+  'desc',
+  'title',
+  'mi',
+  'mo',
+  'mn',
+  'ms',
+  'mtext',
+]);
+
 const NO_SCRIPT_HERE_ELEMENTS = new Set([
   'script',
   'style',
@@ -340,6 +352,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   declare $hmrTargets$?: Map<string, Set<number>>;
 
   private lastNode: ISsrNode | null = null;
+  /** Set right after an open tag whose first newline the HTML parser drops. */
+  private isLeadingNewlineDropped = false;
   private currentComponentNode: ISsrNode | null = null;
   private styleIds = new Set<string>();
   private isBackpatchExecutorEmitted = false;
@@ -879,6 +893,9 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         ) || innerHTML;
     }
     this.write(GT);
+    // `pre` breaks out of SVG and MathML, so the parser always reads it as HTML.
+    this.isLeadingNewlineDropped =
+      elementName === 'pre' || (elementName === 'textarea' && !this.isInForeignContent());
 
     if (lastNode) {
       lastNode.setTreeNonUpdatable();
@@ -930,6 +947,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   private _closeElement() {
     const currentFrame = this.popFrame();
     const elementName = currentFrame.elementName!;
+    this.isLeadingNewlineDropped = false;
     if (!isSelfClosingTag(elementName)) {
       this.write(CLOSE_TAG);
       this.write(elementName);
@@ -1069,17 +1087,44 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
   /** Write a text node with correct escaping. Save the length of the text node in the vNodeData. */
   textNode(text: string) {
+    if (text) {
+      this.writeDroppedNewline(text);
+    }
     this.write(escapeHTML(text));
     vNodeData_addTextSize(this.currentElementFrame!.vNodeData, text.length);
     this.lastNode = null;
   }
 
   htmlNode(rawHtml: string) {
+    this.isLeadingNewlineDropped = false;
     this.write(rawHtml);
   }
 
   commentNode(text: string) {
+    this.isLeadingNewlineDropped = false;
     this.write('<!--' + escapeHTML(text) + '-->');
+  }
+
+  /** Whether the parser reads the current element as SVG or MathML. */
+  private isInForeignContent(): boolean {
+    let frame = this.currentElementFrame;
+    while (frame) {
+      if (frame.elementName === 'svg' || frame.elementName === 'math') {
+        return true;
+      }
+      if (HTML_INTEGRATION_POINTS.has(frame.elementName)) {
+        return false;
+      }
+      frame = frame.parent;
+    }
+    return false;
+  }
+
+  private writeDroppedNewline(text: string): void {
+    if (this.isLeadingNewlineDropped && startsWithNewline(text)) {
+      this.write('\n');
+    }
+    this.isLeadingNewlineDropped = false;
   }
 
   addRoot(obj: unknown) {
@@ -2160,7 +2205,10 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
           }
           continue;
         }
-        innerHTML = escapeHTML((value as string) || '');
+        const text = (value as string) || '';
+        // The textarea's open tag is not written yet, so prefix its content.
+        const isNewlineDropped = startsWithNewline(text) && !this.isInForeignContent();
+        innerHTML = (isNewlineDropped ? '\n' : '') + escapeHTML(text);
         key = QContainerAttr;
         value = QContainerValue.TEXT;
       }
@@ -2627,6 +2675,10 @@ function isSSRUnsafeAttr(name: string): boolean {
     }
   }
   return false;
+}
+
+function startsWithNewline(text: string): boolean {
+  return text.startsWith('\n') || text.startsWith('\r');
 }
 
 function randomStr() {

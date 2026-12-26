@@ -342,6 +342,10 @@ test('tracks non-callable factory results until a callable version loads', () =>
   ).toBe(data);
   expect(perf().bareModules?.get(path)).toBe(2);
   expect(perf().unavailableModules?.get(path)).toBe(2);
+  wrap(() => 1, symbol, path, '$', 1);
+  expect(perf().unavailableModules?.get(path)).toBe(2);
+  Reflect.apply(wrap, undefined, [data, symbol, path, '$', 1]);
+  expect(perf().unavailableModules?.get(path)).toBe(2);
   expect(wrap(() => 1, symbol, path, '$', 3)()).toBe(1);
   expect(perf().unavailableModules?.has(path)).toBe(false);
   expect(perf().executions).toHaveLength(1);

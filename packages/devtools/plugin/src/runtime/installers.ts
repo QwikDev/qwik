@@ -557,6 +557,7 @@ export function __qwik_install_perf_runtime__(options: PerfRuntimeOptions) {
         const unavailable = perf?.unavailableModules;
         if (
           unavailable &&
+          (unavailable.get(viteId) ?? 0) <= version &&
           (callable ? unavailable.delete(viteId) : unavailable.get(viteId) !== version)
         ) {
           if (!callable) {

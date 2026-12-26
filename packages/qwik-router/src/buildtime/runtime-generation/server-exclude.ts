@@ -3,7 +3,7 @@ import { findExports, findStaticImports } from 'mlly';
 import { createRouteTester } from '../../ssg/routes';
 import { isMarkdownExt, isPageExt } from '../../utils/fs';
 import type { RouteModule } from '../../runtime/src/types';
-import type { BuiltRoute, RoutingContext } from '../types';
+import type { BuildTrieNode, BuiltRoute, RoutingContext } from '../types';
 
 /**
  * Non-GET RouteModule handlers keep a route server-side (onGet is served statically). Typed against
@@ -67,6 +67,19 @@ export async function getServerExcludedRoutes(
     return excluded;
   }
   const isPrerendered = createRouteTester(ctx.opts.basePathname, ssg.include, ssg.exclude);
+  // Declared destinations also serve their sources, which aren't prerendered.
+  const declared = new Set<string>();
+  const collect = (node: BuildTrieNode) => {
+    if (node._X) {
+      declared.add(node._X.n);
+    }
+    node.children.forEach(collect);
+  };
+  collect(ctx.routeTrie);
+  // By file: renamed copies share it under other route names.
+  const destinations = new Set(
+    ctx.routes.filter((r) => declared.has(r.routeName)).map((r) => r.filePath)
+  );
   // Layouts are shared across routes, so memoize per file. Caching the in-flight promise (sync
   // get/set) dedupes concurrent checks of the same layout to one read+lex.
   const serverFreeByFile = new Map<string, Promise<boolean>>();
@@ -78,7 +91,8 @@ export async function getServerExcludedRoutes(
         !isPageExt(route.ext) ||
         route.paramNames.length > 0 ||
         /\/(?:404|error)\.html$/.test(route.pathname) ||
-        !isPrerendered(route.pathname)
+        !isPrerendered(route.pathname) ||
+        destinations.has(route.filePath)
       ) {
         return;
       }

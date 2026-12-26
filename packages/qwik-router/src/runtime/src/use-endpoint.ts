@@ -1,6 +1,6 @@
 import type { RouteActionValue } from './types';
 import { _deserialize } from '@qwik.dev/core/internal';
-import { ensureSlash } from '../../utils/pathname';
+import { toFetchPath } from '../../utils/pathname';
 import { QACTION_KEY } from './constants';
 
 /**
@@ -19,7 +19,7 @@ export async function submitAction(
   redirect?: string | URL;
   loaderHashes?: string[];
 }> {
-  const pathBase = ensureSlash(routeUrl.pathname);
+  const pathBase = toFetchPath(routeUrl.pathname);
   const searchParams = new URLSearchParams(routeUrl.search);
   searchParams.set(QACTION_KEY, action.id);
   const search = searchParams.toString();

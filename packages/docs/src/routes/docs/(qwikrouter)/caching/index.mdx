@@ -21,33 +21,32 @@ import { Note } from '~/components/note/note';
 
 Caching responses is critical for keeping your site as fast as possible, both for [pages](/docs/(qwikrouter)/pages/index.mdx) as well as [middleware](/docs/(qwikrouter)/middleware/index.mdx).
 
-A option is to use [stale-while-revalidate](https://web.dev/stale-while-revalidate/) caching for all responses. Note that this means that users will see a cached response even if the server is updated, and only when the user refreshes will they see the updated content.
+For pages that look the same to everyone, let your CDN keep a copy. Add an `onGet` export to the [layout](/docs/(qwikrouter)/layout/index.mdx) of those pages:
 
-For instance, we can add an `onGet` export to our root [layout](/docs/(qwikrouter)/layout/index.mdx) (`src/routes/layout.tsx`) like so, to apply good caching defaults site-wide:
-
-```tsx title="src/routes/layout.tsx"
-import { component$, Slot } from "@qwik.dev/core";
+```tsx title="src/routes/blog/layout.tsx"
 import type { RequestHandler } from "@qwik.dev/router";
 
 export const onGet: RequestHandler = async ({ cacheControl }) => {
   cacheControl({
-    // Always serve a cached response by default, up to a week stale
-    staleWhileRevalidate: 60 * 60 * 24 * 7,
-    // Max once every 5 seconds, revalidate on the server to get a fresh version of this page
+    // The CDN asks the server for a fresh version at most once every 5 seconds
     maxAge: 5,
-  });
+    // Meanwhile it can serve the old version, up to a week old
+    staleWhileRevalidate: 60 * 60 * 24 * 7,
+  }, "CDN-Cache-Control");
 };
-
-export default component$(() => {
-  return (
-    <main class="mx-auto max-w-[2200px] relative">
-      <Slot />
-    </main>
-  );
-});
 ```
 
-With the above setup, you will not only have better performance (pages are always served instantly from cache), but you can also have significantly decreased hosting costs, as our server or edge functions only need to run at most once every 5 seconds per page.
+Visitors get these pages straight from the CDN, and your server or edge functions run far less often. The header name depends on your CDN, see [CDN Cache Controls](#cdn-cache-controls).
+
+A layout's `onGet` also sets the headers of the `routeLoader$` responses below it, so don't add this to the root layout of a site that has sessions, forms or other data that visitors can change.
+
+### Avoid `staleWhileRevalidate` in the browser
+
+With `staleWhileRevalidate` in the regular `Cache-Control` header, the browser answers from its own cache and fetches the new version in the background. It doesn't tell the page when that version arrives, and Qwik can't update the page with it. The visitor keeps seeing the old data until a later request.
+
+This also affects client navigation and actions, because loader data goes through the browser cache. After a visitor adds an item to a cart, the refreshed loader can still return the old cart.
+
+Only use it in the browser for public content that visitors can't change and that may be one visit old, such as a blog post. Never use it for pages that depend on a session, or for loaders whose data an action changes.
 
 ## `cacheControl`
 
@@ -61,7 +60,6 @@ export const onGet: RequestHandler = async ({ cacheControl }) => {
     public: true,
     maxAge: 5,
     sMaxAge: 10,
-    staleWhileRevalidate: 60 * 60 * 24 * 365,
   });
 };
 ```
@@ -77,7 +75,6 @@ export const onGet: RequestHandler = async ({ cacheControl }) => {
     public: false,
     maxAge: 0,
     sMaxAge: 0,
-    staleWhileRevalidate: 0,
   });
 };
 
@@ -100,10 +97,9 @@ export const onGet: RequestHandler = async ({ cacheControl, url }) => {
   // Only our homepage is public and should be CDN cached. Other pages are unique per visitor
   if (url.pathname === '/') {
     cacheControl({
-      public: true,
       maxAge: 5,
       staleWhileRevalidate: 60 * 60 * 24 * 365,
-    });
+    }, "CDN-Cache-Control");
   }
 };
 ```
@@ -128,17 +124,17 @@ Some CDNs (such as Vercel Edge) may strip some of your "Cache-Control" headers.
 [On Vercel's documentation:](https://vercel.com/docs/edge-network/caching#cdn-cache-control)
 <Note>If you set Cache-Control without a CDN-Cache-Control, the Vercel Edge Network strips s-maxage and stale-while-revalidate from the response before sending it to the browser. To determine if the response was served from the cache, check the [x-vercel-cache](https://vercel.com/docs/edge-network/caching#x-vercel-cache) header in the response.</Note>
 
-If your CDN, such as Vercel Edge, automatically removes certain cache control headers and you wish to implement caching strategies like "stale-while-revalidate" or "s-maxage" in the browser, you can specify an additional cacheControl:
+If your CDN, such as Vercel Edge, automatically removes certain cache control headers, you can set the browser and CDN headers separately:
 
 ```tsx title="src/routes/layout.tsx"
 import type { RequestHandler } from "@qwik.dev/router";
 
 export const onGet: RequestHandler = async ({ cacheControl }) => {
-    // If you want the browser to use "stale-while-revalidate" or "s-maxage" Cache Control headers, you have to add the second cacheControl with "CDN-Cache-Control" or "Vercel-CDN-Cache-Control" on Vercel Edge 
+    // For the browser
     cacheControl({
-      staleWhileRevalidate: 60 * 60 * 24 * 365,
       maxAge: 5,
     });
+    // For the CDN, or "Vercel-CDN-Cache-Control" for Vercel only
     cacheControl({
       maxAge: 5,
       staleWhileRevalidate: 60 * 60 * 24 * 365,

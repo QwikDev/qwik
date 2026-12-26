@@ -9,7 +9,7 @@ import { IsQRoute } from '../request-path';
  * The response carries the headers set so far, so a middleware can make a rewrite cacheable with
  * `cacheControl()` / `headers.set('Cache-Tag', ...)` before `throw rewrite(...)`.
  */
-export function routeResolveHandler(): RequestHandler {
+export function routeResolveHandler(isEndpoint = false): RequestHandler {
   return (requestEv: RequestEvent) => {
     if (!requestEv.sharedMap.has(IsQRoute) || requestEv.headersSent || requestEv.exited) {
       return;
@@ -19,6 +19,10 @@ export function routeResolveHandler(): RequestHandler {
     if (!requestEv.headers.has('Cache-Control')) {
       requestEv.cacheControl('private');
     }
-    requestEv.json(200, { p: requestEv.url.pathname });
+    // An endpoint has no client page: the client loads it in the browser instead.
+    requestEv.json(
+      200,
+      isEndpoint ? { p: requestEv.url.pathname, e: 1 } : { p: requestEv.url.pathname }
+    );
   };
 }

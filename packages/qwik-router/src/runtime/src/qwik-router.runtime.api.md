@@ -571,7 +571,12 @@ export type RouteNavigate = QRL<(path?: string | number | URL, options?: {
 } | boolean) => Promise<void>>;
 
 // @public (undocumented)
-export const RouterOutlet: Component<unknown>;
+export const RouterOutlet: Component<RouterOutletProps>;
+
+// @public (undocumented)
+export interface RouterOutletProps {
+    interceptLinks?: boolean;
+}
 
 // Warning: (ae-forgotten-export) The symbol "ServerConfig" needs to be exported by the entry point index.d.ts
 //

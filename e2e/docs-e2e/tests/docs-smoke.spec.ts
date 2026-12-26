@@ -393,11 +393,46 @@ test.describe('Docs site smoke tests', () => {
     await expect(sidebar).toBeVisible();
     const links = sidebar.locator('a[href]');
     expect(await links.count()).toBeGreaterThanOrEqual(5);
-    await expect(sidebar.locator('a[href^="/"]:not([q\\:link])')).toHaveCount(0);
     expect(await sidebar.locator('svg.vanilla-icon').count()).toBeGreaterThanOrEqual(5);
     await expect(sidebar.locator('details').first()).toBeVisible();
     await expect(sidebar.locator('a[aria-current="page"]')).toHaveCount(1);
     await expect(page.locator('.docs-shell ~ [data-docs-sidebar]')).toHaveCount(1);
+  });
+
+  test('sidebar links navigate without reloading the page', async ({ page }) => {
+    await page.goto('/docs/');
+    const sidebar = page.locator('[data-docs-sidebar]');
+    const link = sidebar.locator('a[href="/docs/core/overview/"]');
+    // The listener is installed by the lazily loaded SPA init script.
+    await expect.poll(() => page.evaluate(() => !!(window as any)._qRouterLinks)).toBe(true);
+    await page.evaluate(() => ((window as any).__samePage = true));
+
+    await link.click();
+
+    await expect(page).toHaveURL(/\/docs\/core\/overview\/$/);
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    expect(await page.evaluate(() => (window as any).__samePage)).toBe(true);
+  });
+
+  test('sidebar opens the section of a page reached through a content link', async ({ page }) => {
+    await page.goto('/docs/');
+    const link = page.locator('[data-docs-sidebar] a[href^="/docs/concepts/think-qwik"]');
+    await expect(link).toBeHidden();
+    await expect.poll(() => page.evaluate(() => !!(window as any)._qRouterLinks)).toBe(true);
+    await page.locator('[data-docs-sidebar] a[href^="/docs/getting-started"]').click();
+    await expect(page).toHaveURL(/\/docs\/getting-started\/$/);
+
+    await page.evaluate(() => {
+      const content = document.createElement('a');
+      content.href = '/docs/concepts/think-qwik/';
+      content.id = 'content-link';
+      content.textContent = 'Think Qwik';
+      document.querySelector('main')!.prepend(content);
+    });
+    await page.locator('#content-link').click();
+
+    await expect(page).toHaveURL(/\/docs\/concepts\/think-qwik\/$/);
+    await expect(link).toBeVisible();
   });
 
   test('docs content keeps its position before the sidebar streams in', async ({ page }) => {

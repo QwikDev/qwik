@@ -242,7 +242,7 @@ Use `clearSsrCache()` to invalidate cached pages after deployments or data chang
 import { clearSsrCache } from '@qwik.dev/router/middleware/request-handler';
 
 // Clear a specific entry
-clearSsrCache('200|v1|/products/123');
+clearSsrCache('200|v1|https://example.com/products/123');
 
 // Clear the entire cache
 clearSsrCache();
@@ -301,5 +301,5 @@ Clear the loader cache the same way as the SSR cache:
 import { clearLoaderCache } from '@qwik.dev/router/middleware/request-handler';
 
 clearLoaderCache(); // clear all
-clearLoaderCache('/products/123||hash'); // clear one entry
+clearLoaderCache('https://example.com/products/123||hash'); // clear one entry
 ```

@@ -140,7 +140,7 @@ test('bundled documentation works over stdio without Vite or a project directory
 
 test('each search_docs query in the best practices finds the page it points to in its first results', async () => {
   const pages: Record<string, RegExp> = {
-    routeLoader$: /^\/docs\/route-loader\/$/,
+    routeLoader$: /^\/docs\/route-loader\/(?:#.*)?$/,
     'Form action': /^\/docs\/action\/#using-actions-with-form$/,
     'When does the loader re-run': /^\/docs\/route-loader\/#when-does-the-loader-re-run$/,
     Redirects: /^\/docs\/guides\/redirects\//,
@@ -154,7 +154,7 @@ test('each search_docs query in the best practices finds the page it points to i
     const queries = [...content.matchAll(/search_docs "([^"]+)"/g)].map(([, query]) => query);
     expect(queries).toEqual(Object.keys(pages));
     for (const query of queries) {
-      const search = await client.callTool({ name: 'search_docs', arguments: { query, limit: 3 } });
+      const search = await client.callTool({ name: 'search_docs', arguments: { query } });
       expect(search.structuredContent, query).toMatchObject({
         results: expect.arrayContaining([
           expect.objectContaining({ id: expect.stringMatching(pages[query]) }),

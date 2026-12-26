@@ -200,16 +200,13 @@ export function globalActionQrl(
  * `ActionStore` with `.value` for success data and `.error` for errors (including validation errors
  * from `zod$`/`valibot$` where `.fieldErrors` etc. are accessible directly on `.error`).
  *
- * By default, after an action completes, ALL current route loaders are invalidated on the client
- * and re-fetched as needed (so that the browser cache is correct). This can be controlled with:
+ * After an action completes, the client re-fetches the current route's loaders, except
+ * `cacheControl: 'immutable'` loaders whose inputs did not change. `strictLoaders` does not turn
+ * that refetch off. A Link hover can prefetch a loader, and the refetch can reuse that prefetch.
+ * `invalidate` forces the listed loaders to skip the browser cache and that prefetch:
  *
- * - `invalidate: [loader1, loader2]`: Only invalidate specific loaders. The client re-fetches them
- *   individually. Other loaders keep their current data.
- * - `invalidate: []`: No loaders are invalidated. The action response only contains the action
- *   result. Use this when the action doesn't affect any loader data.
- *
- * The `strictLoaders` Vite plugin option applies `invalidate: []` globally for all actions that
- * don't specify an explicit `invalidate` option.
+ * - `invalidate: [loader1, loader2]`: Force those loaders to refetch and skip the cache.
+ * - `invalidate: []`: Do not force a cache-skipping refetch. Current loaders still refetch.
  *
  * @public
  */

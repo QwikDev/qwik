@@ -7,6 +7,8 @@ export default component$(() => {
   return (
     <>
       <Link href="/router-recipe/products/mug/">Mug</Link>
+      <Link href="/router-recipe/products/teapot/">Teapot</Link>
+      <Link href="/router-recipe/">Home</Link>
       <Form action={addToCart}>
         <button>Add to cart</button>
       </Form>

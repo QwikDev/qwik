@@ -109,7 +109,7 @@ Under the hood, the `<Form/>` component uses a native HTML `<form>` element, so 
 
 When JavaScript is enabled, `<Form action={action}>` intercepts the submission and calls the action in SPA mode. Set `reloadDocument` to use a native submission with a full page reload instead.
 
-<Note>After an action completes, Qwik Router refreshes invalidated [route loaders](/docs/route-loader/). The action's `invalidate` option controls which loaders are refreshed.</Note>
+<Note>After an action completes, Qwik Router refetches the current route's [route loaders](/docs/route-loader/). The action's `invalidate` option forces the listed loaders to skip the browser cache and a hover prefetch.</Note>
 
 [Complex forms](/docs/advanced/complex-forms) can be created using dot notation.
 

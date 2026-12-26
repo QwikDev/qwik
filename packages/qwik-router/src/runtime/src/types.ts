@@ -567,9 +567,9 @@ export type ActionOptions = {
   readonly id?: string;
   readonly validation?: DataValidator[];
   /**
-   * Route loaders to invalidate after this action completes. The loader hooks' hashes are sent to
-   * the client so it knows which loaders to re-fetch. If omitted, ALL route loaders are invalidated
-   * (unless `strictLoaders` is enabled globally in the Vite plugin).
+   * Route loaders to force-refetch after this action, skipping the browser cache and a hover
+   * prefetch. If omitted, the current route's loaders still refetch. `strictLoaders` does not turn
+   * that refetch off.
    */
   readonly invalidate?: Loader<any>[];
 };

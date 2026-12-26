@@ -141,6 +141,11 @@ for (let i = 0; i < mutators.length; i++) {
   };
 }
 
+// Preserve V8's inlining budget for store writes.
+function combineEffects(direct: Set<EffectSubscription>, all: Set<EffectSubscription>) {
+  return new Set([...direct, ...all]);
+}
+
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   declare $pendingView$?: PendingView;
   declare $mutating$?: boolean;
@@ -197,7 +202,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
       scheduleEffects(
         this.$container$,
         this,
-        direct && all ? new Set([...direct, ...all]) : direct || all
+        direct && all ? combineEffects(direct, all) : direct || all
       );
     }
   }

@@ -2227,8 +2227,8 @@ After an action completes, the client re-fetches the current route's loaders. `s
 
 - `invalidate: [loader1, loader2]`: Force those loaders to refetch and skip the cache.
 - `invalidate: []`: Do not force a cache-skipping refetch. Current loaders still refetch.
-- omitted, with `strictLoaders` on: same as `invalidate: []`.
-- omitted, with `strictLoaders` off: force every current loader.
+- Omitted, with `strictLoaders` on: same as `invalidate: []`.
+- Omitted, with `strictLoaders` off: force every current loader.
 
 A loader with `cacheControl: 'immutable'` keeps its value when the action does not force it and its inputs did not change. A forced immutable loader refetches.
 

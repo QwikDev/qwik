@@ -116,6 +116,10 @@ export function qwikRolldown(qwikRolldownOpts: QwikRolldownPluginOptions = {}): 
       return qwikPlugin.transform(this, code, id);
     },
 
+    renderChunk(code, chunk) {
+      return qwikPlugin.renderChunk(this, code, chunk);
+    },
+
     async generateBundle(_, rollupBundle) {
       const opts = qwikPlugin.getOptions();
 

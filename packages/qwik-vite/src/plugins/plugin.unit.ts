@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path, { resolve } from 'node:path';
+import { parseAst } from 'vite';
 import { assert, describe, expect, test, vi } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import type { QwikManifest } from '../types';
@@ -202,6 +203,7 @@ test.each([
         {
           addWatchFile() {},
           emitFile() {},
+          parse: parseAst,
           async resolve() {
             return null;
           },
@@ -692,7 +694,7 @@ test('transform exposes SSR imports restored after client-only stripping as qwik
     {
       addWatchFile: () => undefined,
       emitFile: () => undefined,
-      parse: parseImportsOnly,
+      parse: parseAst,
       resolve: async (id: string) => {
         if (id === '@qwik.dev/core' || id === '@qwik.dev/core/jsx-runtime') {
           return { id: `/root/node_modules/${id}/index.mjs` };
@@ -728,7 +730,11 @@ test.each([false, true])(
       hot: {},
       moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
     } as any);
-    const ctx = { addWatchFile: () => undefined, emitFile: () => undefined } as any;
+    const ctx = {
+      addWatchFile: () => undefined,
+      emitFile: () => undefined,
+      parse: parseAst,
+    } as any;
     const transformWithSegments = async (code: string, id: string) => {
       const result = await plugin.transform(ctx, code, id);
       const segments = await Promise.all(
@@ -772,6 +778,7 @@ test('load skips HMR wrapper for worker$ segments', async () => {
     {
       addWatchFile: () => undefined,
       emitFile: () => undefined,
+      parse: parseAst,
     } as any,
     `import { worker$ } from '@qwik.dev/core/worker';
 export const runInWorker = worker$(() => 'hello');
@@ -805,6 +812,7 @@ test('load preserves worker chunk markers inside event segments', async () => {
     {
       addWatchFile: () => undefined,
       emitFile: () => undefined,
+      parse: parseAst,
     } as any,
     `import { component$, useSignal } from '@qwik.dev/core';
 import { worker$ } from '@qwik.dev/core/worker';
@@ -856,6 +864,7 @@ test('load wraps non-worker QRL segment HMR with a runtime document guard', asyn
     {
       addWatchFile: () => undefined,
       emitFile: () => undefined,
+      parse: parseAst,
     } as any,
     `import { component$ } from '@qwik.dev/core';
 export default component$(() => <button onClick$={() => 'hello'}>hi</button>);
@@ -905,7 +914,7 @@ export default component$(() => {
     const plugin = await mockPlugin(process.platform, true, true);
     await plugin.normalizeOptions({ rootDir });
     const result = await plugin.transform(
-      { addWatchFile: () => undefined, emitFile: () => undefined } as any,
+      { addWatchFile: () => undefined, emitFile: () => undefined, parse: parseAst } as any,
       decoratedComponent,
       path.join(rootDir, 'src/routes/index.tsx')
     );
@@ -934,7 +943,7 @@ export default component$(() => {
     });
     try {
       const result = await plugin.transform(
-        { addWatchFile: () => undefined, emitFile: () => undefined } as any,
+        { addWatchFile: () => undefined, emitFile: () => undefined, parse: parseAst } as any,
         `/** @public */
 export const greet = () => 'hi';
 `,
@@ -976,7 +985,7 @@ export const greet = () => 'hi';
     await plugin.init();
     await plugin.normalizeOptions({ rootDir });
     const result = await plugin.transform(
-      { addWatchFile: () => undefined, emitFile: () => undefined } as any,
+      { addWatchFile: () => undefined, emitFile: () => undefined, parse: parseAst } as any,
       decoratedComponent,
       path.join(rootDir, 'src/routes/index.tsx')
     );
@@ -994,6 +1003,7 @@ test('transform omits sourcemaps for public virtual modules', async () => {
     {
       addWatchFile: () => undefined,
       emitFile: () => undefined,
+      parse: parseAst,
     } as any,
     `export default p => <svg {...p} viewBox="0 0 1 1" />;`,
     'virtual:/root/src/components/favicon.svg.qwik.jsx'
@@ -1009,7 +1019,7 @@ test('isCompiledModule includes QRL segments registered by transform', async () 
   const plugin = await mockPlugin(process.platform, true);
   await plugin.normalizeOptions({ rootDir: root });
   const result = await plugin.transform(
-    { addWatchFile: () => undefined, emitFile: () => undefined } as any,
+    { addWatchFile: () => undefined, emitFile: () => undefined, parse: parseAst } as any,
     `import { $ } from '@qwik.dev/core';
 export const greet = $(() => 'hello');
 `,
@@ -1032,6 +1042,7 @@ export const Cold = component$(() => <div>hi</div>);
   const transformCtx = {
     addWatchFile: () => undefined,
     emitFile: () => undefined,
+    parse: parseAst,
   } as any;
 
   // Discover the real segment id the optimizer produces for this parent.
@@ -1091,17 +1102,6 @@ async function mockPlugin(os = process.platform, useRealOptimizer = false, tsOpt
   });
   await plugin.init();
   return plugin;
-}
-
-function parseImportsOnly(code: string) {
-  const body = Array.from(
-    code.matchAll(/(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g)
-  ).map(([, value]) => ({
-    type: 'ImportDeclaration',
-    importKind: 'value',
-    source: { value },
-  }));
-  return { type: 'Program', body };
 }
 
 describe('transform: globalThis.__QWIK_MANIFEST__ replacement', () => {

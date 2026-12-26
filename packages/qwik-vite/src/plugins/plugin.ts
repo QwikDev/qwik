@@ -466,6 +466,9 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   let optimizer: Optimizer;
   let qwikLoaderChunkRef: string | undefined;
   let preloaderChunkRef: string | undefined;
+  const renderedSegmentExports = new Map<string, string[]>();
+  const segmentNamespaceNames = new Map<string, SegmentAnalysis>();
+  let segmentNamespacesBuilt = false;
   const buildStart = async (_ctx: Rolldown.PluginContext) => {
     debug(`buildStart()`, opts.buildMode, opts.scope, opts.target, opts.rootDir, opts.srcDir);
     optimizer = getOptimizer();
@@ -480,6 +483,9 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     debug(`transformedOutputs.clear()`);
     clientTransformedOutputs.clear();
     serverTransformedOutputs.clear();
+    renderedSegmentExports.clear();
+    segmentNamespaceNames.clear();
+    segmentNamespacesBuilt = false;
 
     qwikLoaderChunkRef = undefined;
     preloaderChunkRef = undefined;
@@ -952,6 +958,11 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
       const { map, segment } = transformedModule[0];
       const parentId = transformedModule[1];
 
+      // SSR can reference nested qrls that client tree-shaking cannot see.
+      if (opts.target === 'client' && !devServer && segment) {
+        code = stripQrlPureAnnotations(code);
+      }
+
       // In HMR mode, append self-accept code to QRL segments
       // When the parent file changes, Vite invalidates and re-serves the segment.
       // The custom event will ensure the re-rendering of mounted components, when non-segment files are changed.
@@ -1149,6 +1160,10 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
         clientResults.set(id, newOutput);
       }
       const deps = new Set<string>();
+      const allTransformedCode =
+        opts.target === 'client' && !devServer
+          ? newOutput.modules.map((mod) => mod.code).join('\n')
+          : '';
       for (const mod of newOutput.modules) {
         // TODO handle noop modules
         if (mod !== module) {
@@ -1164,8 +1179,15 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
               devServer.moduleGraph.invalidateModule(mod);
             }
           }
-          if (opts.target === 'client' && !devServer) {
-            // rollup must be told about all entry points
+          if (
+            opts.target === 'client' &&
+            !devServer &&
+            mod.segment &&
+            !mod.segment.parent &&
+            (!hasStaticQrlReference(allTransformedCode, mod.segment.name) ||
+              hasStaticImportOf(ctx, mod.code, key, normalizedPathId, path, normalizePath))
+          ) {
+            // Orphaned or circular root qrls need their own entries.
             ctx.emitFile({
               id: key,
               type: 'chunk',
@@ -1494,12 +1516,92 @@ export const isDev = ${JSON.stringify(isDev)};
     };
   };
 
+  const renderChunk = (
+    ctx: Rolldown.PluginContext,
+    code: string,
+    chunk: Rolldown.RenderedChunk
+  ) => {
+    if (opts.target !== 'client') {
+      return null;
+    }
+
+    const missingSymbols = new Set<string>();
+    for (const [id, renderedModule] of Object.entries(chunk.modules)) {
+      const segment = ctx.getModuleInfo(id)?.meta.segment as SegmentAnalysis | undefined;
+      if (
+        segment &&
+        renderedModule.code &&
+        !chunk.exports.includes(segment.name) &&
+        !missingSymbols.has(segment.name)
+      ) {
+        missingSymbols.add(segment.name);
+      }
+    }
+    if (!segmentNamespacesBuilt) {
+      for (const [id, [module]] of clientTransformedOutputs) {
+        if (module.segment) {
+          segmentNamespaceNames.set(segmentNamespaceObjectName(id), module.segment);
+        }
+      }
+      segmentNamespacesBuilt = true;
+    }
+    const missingNamespaces = findMissingSegmentNamespaces(ctx, code, segmentNamespaceNames);
+    if (missingSymbols.size === 0 && missingNamespaces.size === 0) {
+      return null;
+    }
+
+    const symbolsToBind = new Set(missingSymbols);
+    for (const segment of missingNamespaces.values()) {
+      symbolsToBind.add(segment.name);
+    }
+    const bindings = findSegmentBindings(ctx, code, symbolsToBind);
+    for (const symbol of symbolsToBind) {
+      if (!bindings.has(symbol)) {
+        throw new Error(
+          `Qwik segment ${symbol} is in ${chunk.fileName}, but has no exportable binding.`
+        );
+      }
+    }
+    if (missingSymbols.size > 0) {
+      renderedSegmentExports.set(chunk.fileName, [...missingSymbols]);
+    }
+    const exportedBindings = [...missingSymbols].map((symbol) => {
+      const binding = bindings.get(symbol)!;
+      return binding === symbol ? symbol : `${binding} as ${symbol}`;
+    });
+    const s = new MagicString(code);
+    for (const [namespace, segment] of missingNamespaces) {
+      s.append(
+        `\nvar ${namespace} = Object.defineProperty({}, ${JSON.stringify(segment.name)}, { get: () => ${bindings.get(segment.name)!}, enumerable: true });`
+      );
+    }
+    if (exportedBindings.length > 0) {
+      s.append(`
+export { ${exportedBindings.join(', ')} };
+`);
+    }
+    return {
+      code: s.toString(),
+      map: s.generateMap({ hires: true }),
+    };
+  };
+
   async function generateManifest(
     ctx: Rolldown.PluginContext,
     rollupBundle: Rolldown.OutputBundle,
     bundleGraphAdders?: Set<BundleGraphAdder>,
     manifestExtra?: Partial<QwikManifest>
   ) {
+    for (const outputBundle of Object.values(rollupBundle)) {
+      if (outputBundle.type !== 'chunk') {
+        continue;
+      }
+      for (const symbol of renderedSegmentExports.get(outputBundle.preliminaryFileName) ?? []) {
+        if (!outputBundle.exports.includes(symbol)) {
+          outputBundle.exports.push(symbol);
+        }
+      }
+    }
     const qwikLoaderFileName = qwikLoaderChunkRef ? ctx.getFileName(qwikLoaderChunkRef) : undefined;
     const preloaderFileName = preloaderChunkRef ? ctx.getFileName(preloaderChunkRef) : undefined;
     const outputAnalyzer = createOutputAnalyzer(
@@ -1579,6 +1681,7 @@ export const isDev = ${JSON.stringify(isDev)};
     configureServer,
     hotUpdate,
     codeSplitting,
+    renderChunk,
     generateManifest,
     isCompiledModule,
   };
@@ -1761,6 +1864,255 @@ const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
 
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const hasStaticQrlReference = (code: string, symbol: string) => {
+  const escapedSymbol = escapeRegExp(symbol);
+  const symbolPattern = new RegExp(`["']${escapedSymbol}["']`, 'g');
+  const variables = new Set<string>();
+  let symbolMatch: RegExpExecArray | null;
+  let sawSymbol = false;
+  let sawImportCreation = false;
+  let directCreation = false;
+  while ((symbolMatch = symbolPattern.exec(code))) {
+    sawSymbol = true;
+    const before = code.slice(Math.max(0, symbolMatch.index - 1000), symbolMatch.index);
+    const statement = before.slice(before.lastIndexOf(';') + 1);
+    if (!/\bimport\s*\(/.test(statement)) {
+      continue;
+    }
+    sawImportCreation = true;
+    const declaration = statement.match(
+      /(?:const|let|var)\s+([$\w]+)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(?:qrlDEV\d*|qrl|inlinedQrl)\s*\(/
+    );
+    if (declaration) {
+      variables.add(declaration[1]);
+    } else if (!statement.includes('import.meta.env.SSR')) {
+      directCreation = true;
+    }
+  }
+  if (!sawSymbol || !sawImportCreation) {
+    return false;
+  }
+  if (directCreation || variables.size === 0) {
+    return true;
+  }
+  for (const variable of variables) {
+    const escapedVariable = escapeRegExp(variable);
+    const referencePattern = new RegExp(`\\b${escapedVariable}\\b`, 'g');
+    let references = 0;
+    let referenceMatch: RegExpExecArray | null;
+    while ((referenceMatch = referencePattern.exec(code))) {
+      const statementEnd = code.indexOf(';', referenceMatch.index);
+      const statementStart = code.lastIndexOf(';', referenceMatch.index) + 1;
+      // SSR conditionals are removed after this scan.
+      if (!code.slice(statementStart, statementEnd).includes('import.meta.env.SSR')) {
+        references++;
+      }
+    }
+    const declarations =
+      code.match(new RegExp(`(?:const|let|var)\\s+${escapedVariable}\\s*=`, 'g'))?.length ?? 0;
+    if (references > declarations) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasStaticImportOf = (
+  ctx: Rolldown.PluginContext,
+  code: string,
+  importerId: string,
+  importeeId: string,
+  path: Optimizer['sys']['path'],
+  normalizePath: (id: string) => string
+) => {
+  const importeeStem = path.basename(importeeId, path.extname(importeeId));
+  if (!code.includes(importeeStem)) {
+    return false;
+  }
+  let ast: any;
+  try {
+    ast = ctx.parse(code);
+  } catch {
+    // Unparseable segments can hide circular imports, so retain them.
+    return true;
+  }
+  for (const node of ast.body ?? []) {
+    const isStaticImport = node.type === 'ImportDeclaration' && node.importKind !== 'type';
+    const isStaticReExport =
+      (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') &&
+      node.exportKind !== 'type';
+    if (!isStaticImport && !isStaticReExport) {
+      continue;
+    }
+    const specifier = node.source?.value;
+    if (typeof specifier !== 'string' || !specifier.startsWith('.')) {
+      continue;
+    }
+    const resolved = normalizePath(path.resolve(path.dirname(importerId), specifier));
+    if (resolved === importeeId) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stripQrlPureAnnotations = (code: string) => {
+  const annotation = /\/\*#__PURE__\*\/\s+(qrl(?:DEV\d*)?\()/y;
+  let output = '';
+  let index = 0;
+  let state: 'code' | 'single' | 'double' | 'template' | 'line-comment' | 'block-comment' = 'code';
+  while (index < code.length) {
+    const char = code[index];
+    const next = code[index + 1];
+    if (state === 'code') {
+      annotation.lastIndex = index;
+      const match = annotation.exec(code);
+      if (match) {
+        output += match[1];
+        index += match[0].length;
+        continue;
+      }
+      if (char === "'") {
+        state = 'single';
+      } else if (char === '"') {
+        state = 'double';
+      } else if (char === '`') {
+        state = 'template';
+      } else if (char === '/' && next === '/') {
+        state = 'line-comment';
+      } else if (char === '/' && next === '*') {
+        state = 'block-comment';
+      }
+      output += char;
+      index++;
+      continue;
+    }
+    if (state === 'line-comment') {
+      output += char;
+      index++;
+      if (char === '\n') {
+        state = 'code';
+      }
+      continue;
+    }
+    if (state === 'block-comment') {
+      output += char;
+      index++;
+      if (char === '*' && next === '/') {
+        output += next;
+        index++;
+        state = 'code';
+      }
+      continue;
+    }
+    output += char;
+    index++;
+    if (char === '\\') {
+      if (index < code.length) {
+        output += code[index];
+        index++;
+      }
+      continue;
+    }
+    if (
+      (state === 'single' && char === "'") ||
+      (state === 'double' && char === '"') ||
+      (state === 'template' && char === '`')
+    ) {
+      state = 'code';
+    }
+  }
+  return output;
+};
+
+const segmentNamespaceObjectName = (id: string) => {
+  const basename = id.slice(id.lastIndexOf('/') + 1).replace(/\.js$/, '');
+  return `${basename.replace(/\W/g, '_')}_exports`;
+};
+
+const findMissingSegmentNamespaces = (
+  ctx: Rolldown.PluginContext,
+  code: string,
+  namespaces: Map<string, SegmentAnalysis>
+) => {
+  const missing = new Map<string, SegmentAnalysis>();
+  const exportedNamespaces = new Set<string>();
+  if (!code.includes('_exports')) {
+    return missing;
+  }
+  const ast = ctx.parse(code) as any;
+  for (const node of ast.body) {
+    if (node.type !== 'ExportNamedDeclaration' || node.source) {
+      continue;
+    }
+    for (const specifier of node.specifiers ?? []) {
+      const name = specifier.local?.name;
+      if (namespaces.has(name)) {
+        exportedNamespaces.add(name);
+      }
+    }
+  }
+  if (exportedNamespaces.size === 0) {
+    return missing;
+  }
+  const bindings = findSegmentBindings(ctx, code, exportedNamespaces);
+  for (const namespace of exportedNamespaces) {
+    if (!bindings.has(namespace)) {
+      missing.set(namespace, namespaces.get(namespace)!);
+    }
+  }
+  return missing;
+};
+
+const findNamespaceBindings = (value: any, symbols: Set<string>, bindings: Map<string, string>) => {
+  if (value?.type !== 'CallExpression') {
+    return;
+  }
+  const object = value.arguments.find((arg: any) => arg.type === 'ObjectExpression');
+  for (const property of object?.properties ?? []) {
+    const key = property.key?.name ?? property.key?.value;
+    if (
+      symbols.has(key) &&
+      property.value?.type === 'ArrowFunctionExpression' &&
+      property.value.body?.type === 'Identifier'
+    ) {
+      bindings.set(key, property.value.body.name);
+    }
+  }
+};
+
+const findSegmentBindings = (ctx: Rolldown.PluginContext, code: string, symbols: Set<string>) => {
+  const bindings = new Map<string, string>();
+  const ast = ctx.parse(code) as any;
+  for (const node of ast.body) {
+    if (
+      (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') &&
+      symbols.has(node.id?.name)
+    ) {
+      bindings.set(node.id.name, node.id.name);
+    }
+    if (node.type === 'ImportDeclaration') {
+      for (const specifier of node.specifiers ?? []) {
+        if (symbols.has(specifier.local?.name)) {
+          bindings.set(specifier.local.name, specifier.local.name);
+        }
+      }
+    }
+    if (node.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declaration of node.declarations) {
+      if (symbols.has(declaration.id?.name)) {
+        bindings.set(declaration.id.name, declaration.id.name);
+      }
+      findNamespaceBindings(declaration.init, symbols, bindings);
+    }
+  }
+  return bindings;
+};
 
 const QWIK_OWNED_GROUP = {
   includeDependenciesRecursively: false,

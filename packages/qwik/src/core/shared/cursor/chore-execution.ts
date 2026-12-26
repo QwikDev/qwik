@@ -9,7 +9,6 @@ import { isQrl } from '../qrl/qrl-utils';
 import { renderStartOf, whenCodeReady } from '../qrl/wait-for-code';
 import { renderLogicChunks } from '../qrl/reachable-code';
 import { collectComputedLoads } from '../serdes/loading-holder';
-import { computedsMadeBy } from '../serdes/page-state';
 import { registerSingleton } from '../singletons';
 import { ChoreBits } from '../vnode/enums/chore-bits.enum';
 import { ELEMENT_SEQ, ELEMENT_PROPS, OnRenderProp, QScopedStyle } from '../utils/markers';
@@ -302,10 +301,6 @@ function executeComponentFunction(
             styleScopedIdPrefix
           )
         );
-      if (!isQrl(componentFn)) {
-        computedsMadeBy.delete(host);
-        return diff();
-      }
       const start = renderStartOf(container, host, componentFn, props);
       start.$loads$ = loads;
       return whenCodeReady(

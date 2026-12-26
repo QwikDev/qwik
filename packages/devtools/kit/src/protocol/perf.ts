@@ -1,5 +1,8 @@
 export const PERF_VIRTUAL_MODULE_ID = 'virtual:qwik-component-proxy';
 
+// Trim detail logs in batches so frequent events don't shift the entire array on every call.
+export const MAX_TIMING_ENTRIES = 2048;
+
 export const PERF_PHASE_SSR = 'ssr';
 export const PERF_PHASE_CSR = 'csr';
 

@@ -46,6 +46,10 @@ class InPageDataSource implements PageDataSource {
     return this.bridge.subscribePreloadUpdates(cb);
   }
 
+  subscribeTimingUpdates(cb: () => void): (() => void) | null {
+    return this.bridge.subscribeTimingUpdates(cb);
+  }
+
   async readComponentTree(): Promise<QwikDevtoolsComponentSnapshot[] | null> {
     return this.bridge.readComponentTree();
   }
@@ -147,6 +151,10 @@ class IframePageDataSource extends InPageDataSource {
 
   override subscribePreloadUpdates(cb: () => void): () => void {
     return this.subscribeToHost(() => this.bridge.subscribePreloadUpdates(cb), cb);
+  }
+
+  override subscribeTimingUpdates(cb: () => void): () => void {
+    return this.subscribeToHost(() => this.bridge.subscribeTimingUpdates(cb), cb);
   }
 
   override subscribeTreeUpdates(cb: (tree: VNodeTreeNode[]) => void): () => void {

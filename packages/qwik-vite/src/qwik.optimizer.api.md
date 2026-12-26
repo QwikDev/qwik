@@ -5,6 +5,7 @@
 ```ts
 
 import type { Plugin as Plugin_2 } from 'vite';
+import type { Rolldown } from 'vite';
 
 // @public
 export type BundleGraphAdder = (manifest: QwikManifest) => Record<string, {

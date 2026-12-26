@@ -1,3 +1,5 @@
+import { createContext, runInContext, runInThisContext } from 'node:vm';
+import perfRuntime from '../../virtualmodules/perfRuntime';
 import { describe, expect, test } from 'vitest';
 import {
   DEVTOOLS_MESSAGES,
@@ -36,7 +38,66 @@ function createMiddleware() {
   return middleware!;
 }
 
+const wrap = runInThisContext(`(() => {\n${perfRuntime}\nreturn __qwik_wrap__;\n})()`);
+
 describe('ssrPerfMiddleware', () => {
+  test('each HTML response only includes timings from its own render', async () => {
+    const middleware = createMiddleware();
+    const render = (page: string) =>
+      new Promise<string>((resolve) => {
+        const res = { write: resolve, end(_body: string) {}, setHeader() {} };
+        middleware({ headers: { accept: 'text/html' }, url: '/' + page }, res, async () => {
+          await wrap(async () => page, page, page + '.tsx')();
+          res.end('<html><head></head></html>');
+        });
+      });
+    const [cart, home] = await Promise.all([render('Cart'), render('Home')]);
+    expect(cart).toContain('Cart.tsx');
+    expect(home).toContain('Home.tsx');
+    expect(home).not.toContain('Cart.tsx');
+    expect(cart).not.toContain('Home.tsx');
+    expect(await render('Login')).not.toContain('Home.tsx');
+  });
+
+  test('an SSR response with both scripts preserves renders, preloads and the VNode bridge', () => {
+    const html = injectSsrDevtoolsIntoHtml(
+      '<html><head></head></html>',
+      {
+        __QWIK_SSR_PERF__: [{ component: 'Cart', phase: 'ssr', duration: 2 }],
+        __QWIK_SSR_PRELOADS__: [{ href: '/src/cart.js', phase: 'ssr' }],
+      },
+      '/'
+    );
+    const window = { dispatchEvent: () => true } as Record<string, any>;
+    const context = createContext({ window, CustomEvent: class {} });
+    for (const match of html.matchAll(/<script>([\s\S]+?)<\/script>/g)) {
+      runInContext(match[1], context);
+    }
+    const state = window[QWIK_DEVTOOLS_GLOBAL.key];
+    expect(state.perf.ssr[0].component).toBe('Cart');
+    expect(state[QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads][0].href).toBe('/src/cart.js');
+    expect(html).toContain(QWIK_VNODE_PROTOCOL.bridgeVirtualModuleId);
+  });
+  test('prevents SSR entries from closing the injected script element', () => {
+    const name = '</script><script>unexpected()</script>';
+    const html = injectSsrDevtoolsIntoHtml(
+      '<head></head>',
+      {
+        __QWIK_SSR_PERF__: [{ component: name, phase: 'ssr' }],
+        __QWIK_SSR_PRELOADS__: [{ href: name, phase: 'ssr' }],
+      },
+      '/'
+    );
+    expect(html).not.toContain(name);
+    const window = { dispatchEvent: () => true } as Record<string, any>;
+    const context = createContext({ window, CustomEvent: class {} });
+    for (const match of html.matchAll(/<script>([\s\S]+?)<\/script>/g)) {
+      runInContext(match[1], context);
+    }
+    const state = window[QWIK_DEVTOOLS_GLOBAL.key];
+    expect(state.perf.ssr[0].component).toBe(name);
+    expect(state[QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads][0].href).toBe(name);
+  });
   test('uses the Vite base for the application VNode bridge', () => {
     const html = '<html><head></head><body></body></html>';
     expect(injectSsrDevtoolsIntoHtml(html, {}, '/docs/', '/docs/')).toContain(
@@ -170,30 +231,13 @@ describe('ssr preload middleware helpers', () => {
         headers.set(name, value);
       },
     };
-    const processWithPerf = process as typeof process & {
-      __QWIK_SSR_PERF__?: unknown[];
-    };
-    processWithPerf.__QWIK_SSR_PERF__ = [
-      { id: 1, component: 'App', phase: 'ssr', duration: 1, start: 0, end: 1 },
-    ];
-
-    try {
-      middleware(
-        {
-          headers: {
-            accept: ['application/xhtml+xml', 'text/html'],
-          },
-          url: '/demo',
-        },
-        res,
-        () => {}
-      );
-
-      expect(ended).toBe(false);
-      res.end(html);
-    } finally {
-      delete processWithPerf.__QWIK_SSR_PERF__;
-    }
+    middleware(
+      { headers: { accept: ['application/xhtml+xml', 'text/html'] }, url: '/demo' },
+      res,
+      () => wrap(() => 'App', 'App', 'app.tsx')()
+    );
+    expect(ended).toBe(false);
+    res.end(html);
 
     expect(headers.get('Content-Length')).toBeGreaterThan(0);
     expect(written).toContain('qwik:ssr-perf');

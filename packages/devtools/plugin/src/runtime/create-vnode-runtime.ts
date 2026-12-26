@@ -3,6 +3,7 @@ import {
   QWIK_DEVTOOLS_GLOBAL,
   QWIK_VNODE_PROTOCOL,
 } from '@qwik.dev/devtools/kit';
+import { QRL_COMPONENT_SUFFIX } from '../../../kit/src/protocol/qrl';
 import {
   createRuntimeCall,
   createRuntimeInstallerSource,
@@ -43,6 +44,7 @@ import {
     createRuntimeCall('__qwik_install_vnode_runtime__', [
       {
         chunkKey: runtimeExpression('CHUNK_KEY'),
+        componentSuffix: QRL_COMPONENT_SUFFIX,
         componentTreeUpdateType: DEVTOOLS_MESSAGES.types.componentTreeUpdate,
         devtoolsGlobalKey: QWIK_DEVTOOLS_GLOBAL.key,
         hookKey: QWIK_DEVTOOLS_GLOBAL.props.hook,

@@ -25,7 +25,10 @@ export function transformRootFile(
   if (bodyClosingStart !== null) {
     const excludeProp =
       excludePathnames.length > 0 ? ` excludePathnames={${JSON.stringify(excludePathnames)}}` : '';
-    const baseProp = shouldInjectOverlay && appBase ? ` appBase={${JSON.stringify(appBase)}}` : '';
+    const baseProp =
+      appBase && (shouldInjectOverlay || appBase !== '/')
+        ? ` appBase={${JSON.stringify(appBase)}}`
+        : '';
     const devtoolsElement = `<${component}${excludeProp}${baseProp} />`;
     code = applySourceEdits(code, [
       { kind: 'insert', pos: bodyClosingStart, text: devtoolsElement },

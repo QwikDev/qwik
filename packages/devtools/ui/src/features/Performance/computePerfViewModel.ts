@@ -1,14 +1,14 @@
-import type { QwikPerfStoreRemembered } from '@qwik.dev/devtools/kit';
+import {
+  QRL_COMPONENT_CONTEXT,
+  type QwikPerfEntryRemembered as PerfEntry,
+  type QwikPerfStoreRemembered as PerfPayload,
+} from '@qwik.dev/devtools/kit';
 import {
   groupCsrBySsr,
   parseComponentAndEventName,
-  type PerfCsrItem,
   type PerfGroupedCsrItem,
-  type PerfSsrItem,
 } from './transformPerformanceData';
 import { formatMs } from './utils/formatMs';
-
-export type PerfPayload = QwikPerfStoreRemembered;
 
 export interface PerfOverviewVm {
   totalRenderTime: number;
@@ -27,7 +27,7 @@ export interface PerfComponentVm {
   totalTime: number;
   calls: number;
   avgTime: number;
-  ssr?: PerfSsrItem;
+  ssr?: PerfEntry;
   csrItems: PerfGroupedCsrItem[];
 }
 
@@ -43,23 +43,36 @@ export interface PerfViewModel {
 }
 
 /** Card label for a component's server renders; setup-only entries have no `renderCount`. */
-export function describeSsrRenders(ssr: PerfSsrItem | undefined): string {
+export function describeSsrRenders(ssr: PerfEntry | undefined): string {
   if (typeof ssr?.renderCount !== 'number') {
     return 'SSR: -';
   }
   return `SSR: ${formatMs(ssr.duration)} × ${ssr.renderCount}`;
 }
 
+// Hosts predating the context field only provided component-oriented summaries.
+export function isRenderEntry(item: PerfEntry) {
+  return item.context === undefined || item.context === QRL_COMPONENT_CONTEXT;
+}
+
 function getCallsFromCsr(item: PerfGroupedCsrItem): number {
-  return typeof item.renderCount === 'number' ? item.renderCount : 1;
+  return item.callCount ?? item.renderCount ?? 1;
+}
+
+function totalDuration(item: PerfGroupedCsrItem): number {
+  // Older hosts only recorded the latest duration.
+  return item.totalDuration ?? (getCallsFromCsr(item) > 1 ? NaN : item.duration);
 }
 
 export function computeEventRows(csrItems: PerfGroupedCsrItem[]): PerfEventVm[] {
   const byEvent = new Map<string, { time: number; calls: number }>();
   for (const item of csrItems) {
-    const eventName = item.eventName || 'render';
+    const eventName =
+      item.context === QRL_COMPONENT_CONTEXT
+        ? 'render'
+        : (item.context ?? item.eventName ?? 'render');
     const prev = byEvent.get(eventName) || { time: 0, calls: 0 };
-    prev.time += item.duration || 0;
+    prev.time += totalDuration(item);
     prev.calls += getCallsFromCsr(item);
     byEvent.set(eventName, prev);
   }
@@ -71,13 +84,15 @@ export function computeEventRows(csrItems: PerfGroupedCsrItem[]): PerfEventVm[] 
 function computeComponentVmFromCsr(
   componentName: string,
   csrItems: PerfGroupedCsrItem[],
-  ssr?: PerfSsrItem
+  ssr?: PerfEntry
 ): PerfComponentVm {
   let totalTime = 0;
   let calls = 0;
   for (const item of csrItems) {
-    totalTime += item.duration || 0;
-    calls += getCallsFromCsr(item);
+    if (isRenderEntry(item)) {
+      totalTime += totalDuration(item);
+      calls += getCallsFromCsr(item);
+    }
   }
   const avgTime = calls > 0 ? totalTime / calls : 0;
   return { componentName, totalTime, calls, avgTime, ssr, csrItems };
@@ -91,20 +106,22 @@ function computeComponentVmFromCsr(
 function groupComponentsBySsr(safe: PerfPayload): PerfComponentVm[] {
   const grouped = groupCsrBySsr(safe);
   const result: PerfComponentVm[] = [];
-  for (const raw of safe.ssr) {
-    const ssrItem: PerfSsrItem = { ...raw, phase: 'ssr' as const };
+  for (const ssrItem of safe.ssr) {
     const componentName = parseComponentAndEventName(ssrItem.component).componentName;
-    const csrItems = grouped.get(raw as PerfSsrItem) || [];
+    const csrItems = grouped.get(ssrItem) || [];
     result.push(computeComponentVmFromCsr(componentName, csrItems, ssrItem));
   }
-  return result;
+  const names = new Set(result.map((component) => component.componentName));
+  const clientOnly = safe.csr.filter(
+    (entry) => !names.has(parseComponentAndEventName(entry.component).componentName)
+  );
+  return result.concat(groupComponentsByName(clientOnly));
 }
 
 /** Build component view-models from CSR-only data, grouped by component name. */
 function groupComponentsByName(csrRaw: PerfPayload['csr']): PerfComponentVm[] {
   const byName = new Map<string, PerfGroupedCsrItem[]>();
-  for (const entry of csrRaw) {
-    const csrItem: PerfCsrItem = { ...entry, phase: 'csr' as const };
+  for (const csrItem of csrRaw) {
     const parsed = parseComponentAndEventName(csrItem.component);
     const list = byName.get(parsed.componentName) || [];
     list.push({ ...csrItem, ...parsed });
@@ -112,7 +129,9 @@ function groupComponentsByName(csrRaw: PerfPayload['csr']): PerfComponentVm[] {
   }
   const result: PerfComponentVm[] = [];
   for (const [componentName, csrItems] of byName.entries()) {
-    result.push(computeComponentVmFromCsr(componentName, csrItems));
+    if (csrItems.some(isRenderEntry)) {
+      result.push(computeComponentVmFromCsr(componentName, csrItems));
+    }
   }
   return result;
 }
@@ -131,7 +150,7 @@ function computeOverview(components: PerfComponentVm[]): PerfOverviewVm {
   const avgTime = totalCalls > 0 ? totalRenderTime / totalCalls : 0;
 
   const slowest = components
-    .filter((c) => c.calls > 0)
+    .filter((c) => c.calls > 0 && Number.isFinite(c.avgTime))
     .reduce<PerfComponentVm | undefined>((acc, cur) => {
       if (!acc) {
         return cur;

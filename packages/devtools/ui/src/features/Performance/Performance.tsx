@@ -1,6 +1,6 @@
 import { $, component$, useComputed$, useSignal, useTask$, useVisibleTask$ } from '@qwik.dev/core';
 import type { QwikPerfStoreRemembered } from '@qwik.dev/devtools/kit';
-import { computePerfViewModel } from './computePerfViewModel';
+import { computePerfViewModel, isRenderEntry } from './computePerfViewModel';
 import { ComponentCard } from './components/ComponentCard';
 import { HookDetailsPanel } from './components/HookDetailsPanel';
 import { PerformanceOverview } from './components/PerformanceOverview';
@@ -9,7 +9,12 @@ import type { DevtoolsState } from '../../devtools/state';
 
 const MAX_RENDER_EVENTS = 200;
 
-export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
+export interface PerformanceProps {
+  state: DevtoolsState;
+  deferClear?: boolean;
+}
+
+export const Performance = component$<PerformanceProps>(({ state, deferClear }) => {
   const perf = useSignal<QwikPerfStoreRemembered | null>(null);
   const selectedComponent = useSignal<string | null>(null);
   const renderEvents = useSignal<RenderEvent[]>([]);
@@ -25,10 +30,10 @@ export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
 
     // Pre-populate from existing CSR data
     const data = await source.readPerfData();
-    const all = [...(data?.ssr || []), ...(data?.csr || [])];
+    const all = [...(data?.ssr || []), ...(data?.csr || [])].filter(isRenderEntry);
     if (all.length) {
       renderEvents.value = all
-        .map((e: any) => ({
+        .map((e) => ({
           component: e.component || 'unknown',
           phase: e.phase || 'csr',
           duration: e.duration || 0,
@@ -69,7 +74,7 @@ export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
 
   // The palette requests a clear; reset the flag once handled so it can fire again.
   useTask$(({ track }) => {
-    if (!track(() => state.clearPerformanceRequested)) {
+    if (track(() => deferClear) || !track(() => state.clearPerformanceRequested)) {
       return;
     }
     renderEvents.value = [];
@@ -77,7 +82,7 @@ export const Performance = component$<{ state: DevtoolsState }>(({ state }) => {
     state.clearPerformanceRequested = false;
   });
 
-  const hasData = (perf.value?.ssr?.length ?? 0) > 0 || (perf.value?.csr?.length ?? 0) > 0;
+  const hasData = vm.value.components.length > 0;
   const hasRenderEvents = renderEvents.value.length > 0;
 
   if (!hasData && !hasRenderEvents) {

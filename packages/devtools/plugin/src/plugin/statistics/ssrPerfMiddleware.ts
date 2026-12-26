@@ -1,4 +1,5 @@
-import { DEVTOOLS_MESSAGES, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
+import { DEVTOOLS_IFRAME, DEVTOOLS_MESSAGES, QWIK_DEVTOOLS_GLOBAL } from '@qwik.dev/devtools/kit';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AnyRecord } from './constants';
 import { log } from './constants';
 import hookRuntime from '../../virtualmodules/hookRuntime';
@@ -26,14 +27,19 @@ function normalizeAcceptHeader(raw: string | string[] | undefined): string {
 }
 
 export function attachSsrPerfInjectorMiddleware(server: any) {
+  const host: Record<PropertyKey, any> = getStoreForSSR();
+  // The generated runtime shares this context across Vite module instances.
+  const requests: AsyncLocalStorage<AnyRecord> = (host[
+    Symbol.for(QWIK_DEVTOOLS_GLOBAL.ssr.perfStore)
+  ] ??= new AsyncLocalStorage());
   server.middlewares.use(
     (req: MinimalMiddlewareReq, res: MinimalMiddlewareRes, next: MiddlewareNext) => {
       const accept = normalizeAcceptHeader(req.headers.accept);
-      if (!accept.includes('text/html') || req.url?.startsWith('/__qwik_devtools__/')) {
+      if (!accept.includes('text/html') || req.url?.startsWith(DEVTOOLS_IFRAME.base)) {
         return next();
       }
 
-      const store = getStoreForSSR() as Record<string, unknown>;
+      const store: AnyRecord = {};
       const originalWrite = res.write.bind(res);
       const originalEnd = res.end.bind(res);
       let body = '';
@@ -87,6 +93,8 @@ export function attachSsrPerfInjectorMiddleware(server: any) {
         const args = normalizeBodyArgs(chunk, encodingOrCallback, callback);
         appendChunk(args.chunk, args.encoding);
 
+        const preloadKey = QWIK_DEVTOOLS_GLOBAL.ssr.preloadsProcessStore;
+        store[preloadKey] = host[preloadKey];
         const nextBody = injectSsrDevtoolsIntoHtml(body, store, req.url, server.config?.base);
 
         try {
@@ -100,7 +108,7 @@ export function attachSsrPerfInjectorMiddleware(server: any) {
         return originalEnd(args.callback);
       } as typeof res.end;
 
-      next();
+      requests.run(store, next);
     }
   );
 }
@@ -269,34 +277,34 @@ function createHookInjectionScript(base: string): string {
 }
 
 function createSsrPerfInjectionScript(entries: unknown[]): string {
-  const serializedEntries = JSON.stringify(entries);
+  const serializedEntries = JSON.stringify(entries).replaceAll('<', '\\u003c');
   const globalKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.key);
   const componentStateKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.componentState);
   const perfKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.perf);
   return `
-<script>
+<script>{
   const root = window[${globalKey}] || (window[${globalKey}] = { version: ${QWIK_DEVTOOLS_GLOBAL.version}, [${componentStateKey}]: {} });
   root.version = root.version || ${QWIK_DEVTOOLS_GLOBAL.version};
   root[${componentStateKey}] = root[${componentStateKey}] || {};
   root[${perfKey}] = root[${perfKey}] || { ssr: [], csr: [] };
   root[${perfKey}].ssr = ${serializedEntries};
   window.dispatchEvent(new CustomEvent('${DEVTOOLS_MESSAGES.events.ssrPerf}', { detail: ${serializedEntries} }));
-</script>`;
+}</script>`;
 }
 
 function createSsrPreloadInjectionScript(entries: SsrPreloadSnapshotEntry[]): string {
-  const serializedEntries = JSON.stringify(entries);
+  const serializedEntries = JSON.stringify(entries).replaceAll('<', '\\u003c');
   const globalKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.key);
   const componentStateKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.componentState);
   const ssrPreloadsKey = JSON.stringify(QWIK_DEVTOOLS_GLOBAL.props.ssrPreloads);
   return `
-<script>
+<script>{
   const root = window[${globalKey}] || (window[${globalKey}] = { version: ${QWIK_DEVTOOLS_GLOBAL.version}, [${componentStateKey}]: {} });
   root.version = root.version || ${QWIK_DEVTOOLS_GLOBAL.version};
   root[${componentStateKey}] = root[${componentStateKey}] || {};
   root[${ssrPreloadsKey}] = ${serializedEntries};
   window.dispatchEvent(new CustomEvent('${DEVTOOLS_MESSAGES.events.ssrPreloads}', { detail: { entries: ${serializedEntries} } }));
-</script>`;
+}</script>`;
 }
 
 function parseAttributes(raw: string): Record<string, string> {

@@ -10,6 +10,7 @@ import { getModulesContent } from '../inspect';
 export function getServerFunctions(ctx: ServerContext): ServerFunctions {
   return {
     healthCheck: () => true,
+    getQrlSegments: async () => ctx.getQrlSegments(),
     ...getAssetsFunctions(ctx),
     ...getComponentsFunctions(ctx),
     ...getRouteFunctions(ctx),

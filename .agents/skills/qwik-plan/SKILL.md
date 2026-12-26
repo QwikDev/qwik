@@ -5,18 +5,21 @@ description: Plan a change for my review. Use when I ask for a plan, in a senten
 
 # Qwik Plan
 
-Draft in the chat until step 4, then write the plan in plan mode's plan file, which the plan pane
-shows (in tools without plan mode, in `.claude/plans/<topic>.md`). Never commit the plan,
-`.claude/poc/` or `.claude/other-libs/`. Apart from POCs, don't edit project files until I approve
-the plan.
+Draft in one file from step 1, `.claude/drafts/<topic>.md` in this session's folder, and update that
+file as we go. Each time you change it, link it in the chat, and send it when your tools can send
+files, so I can always open it from there. In the chat, only write what changed and your questions,
+never the draft itself.
+
+Never commit the draft, the plan, `.claude/poc/` or `.claude/other-libs/`. Apart from POCs, don't
+edit project files until I approve the plan.
 
 A forked session starts a fresh plan.
 
 ## Steps
 
 1. **Pin down the issue.** Read enough code to explain it, draft the Issue, Related issues and Goal
-   sections in the chat, with your questions (AskUserQuestion). Don't research solutions until I
-   confirm them.
+   sections in the file, then ask me your questions (AskUserQuestion). Don't research solutions
+   until I confirm the sections.
 2. **Research.** Read how the code works today. When it's worth it, ask me in one short question
    (AskUserQuestion) which of these to run, naming each library and POC and the folder it will go
    in, with no method, cost or caveats, and start them only on my yes:
@@ -33,8 +36,12 @@ A forked session starts a fresh plan.
    choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
    [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
    yes.
-4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, then call
-   ExitPlanMode for my review.
+4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, all but
+   the test bodies. They give the test trees and the behaviors to confirm. Ask me about those
+   behaviors now, since my answer can rule out a solution.
+5. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which the plan pane
+   shows and which replaces the draft, then call ExitPlanMode for my review. In tools without plan
+   mode, finish the plan in the draft file.
 
 On feedback, edit the plan in place and list what changed at the top. Write in plain English and the
 project's words.
@@ -42,61 +49,41 @@ project's words.
 ## Sections
 
 1. **Issue**: the problem from the user's or the developer's side, explained from scratch, in two
-   sub-sections:
-   - **Problem space**: the general problem, outside this codebase.
-   - **Current state**: how the code handles it today and where it fails. A minimal repro code
-     example if applicable.
+   sub-sections, **Problem space** and **Current state**, as the Writing An Issue section of the
+   `qwik-issues` skill describes them. A minimal repro code example if applicable.
 2. **Related issues**: other problems that touch this one, each with a line on how, when there are
    any. When one should be fixed first, ask me; on my yes, start a session to fix it in its own
    worktree: a fork when it needs this conversation (it gets its own worktree only when this session
    runs in one), otherwise a fresh session with `use_worktree: true`.
 3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
    leaves out on purpose.
-4. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
-   numbered A1, A2: how it could break things compared with today. With a comparative analysis, the
-   analysis takes this section's place.
-5. **Target design**: the chosen solution and why. When several real use cases matter, give each a
+4. **🤔 Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
+   says.
+5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
+   compared with today's code, numbered `⚠️A1`, `⚠️A2`, of the three kinds in the Risks section of
+   the `qwik-pull-request` skill. When no test can catch a risk, say so and name the code to review.
+   When a solution only works with one answer to a behavior to confirm, give its number. With a
+   comparative analysis, the analysis takes this section's place.
+6. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
-6. **Plan**: the steps, with every test of the target design grouped in `describe` blocks, as a tree
-   per test file in a code block: `✓` existing, `+` added, `~` changed, `-` removed. Existing tests
-   keep their real names unless a plain-English rename reads clearer (mark it `~`); new tests get
-   plain-English names that state the rule, then its most common concrete case, a named input and
-   what it gives: `keeps running after a failure: runAll([ok, throws, ok]) runs the third task`. A
-   test name stands on its own: it never points at another test
-   (`those chunks`, `them`, `also`). When tests share a subject, put them in a `describe` block that
-   names it. Write a changed test as `~ previous name -> new name`, or `~ name` when only its body
-   changes. A change may also regroup the file's old tests into more logical `describe`
-   blocks: do it in its own commit, before the change, without touching the test bodies, and write
-   a moved test as `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at
-   least one test, tagged with its ID.
-   So does another solution's risk that could hit the chosen one too, or that a later change could
-   bring back. With a comparative analysis, each use case the chosen options pass that a test can
-   check, tagged with its ID (D1.2). Approving the plan approves these tests.
-7. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
-8. **Further exploration**: questions not clear enough to plan yet; they need research first.
+7. **Plan**: the steps, with every test of the target design, as the trees from step 4. Each risk of
+   the chosen solution gets at least one test, marked `⚠️B1`. So does another solution's risk that
+   could hit the chosen one too, or that a later change could bring back. With a comparative
+   analysis, each use case the chosen options pass that a test can check, tagged with its ID (D1.2).
+   Approving the plan approves these tests.
+8. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
+9. **Further exploration**: questions not clear enough to plan yet; they need research first.
 
-Mark with ⚠ any risk, use case or test that could let a bug through unless I review it closely:
-you're unsure the design handles it, unsure the test would catch it, or a mistake would break
-behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠`, `D1.2⚠`), and
-right after the `+`/`~`/`-` symbol on tests (`+⚠`). Give a few words on why next to each marked
-risk or use case, and next to a test only when the test itself is the doubt. List every marked item
-in a **Review first** line under the plan's title. Keep them few: if everything is marked, nothing
-is.
-
-Test tree example, with B chosen:
+Test tree example, with B chosen and one behavior to confirm:
 
 ```
 src/queue.unit.ts
 describe('runAll')
   ✓ runs every task
-  ~ waits for tasks -> waits for every task, even after one fails
   ~ stops when the queue is empty (moved from the top level)
-  + keeps the count right when a task throws: runAll([ok, throws]) counts 2 run and 1 failed (B1)
-  +⚠ runs tasks queued while running: a task queues another, runAll runs both (B2)
-  describe('a task that fails')
-    + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
-    + keeps running: runAll([ok, throws, ok]) runs the third task
+  + ⚠️B2 WHEN a task queues another while running THEN it runs both
+  describe('GIVEN the tasks [ok, throws, ok]')
+    ~ 🤔1 waits for tasks -> THEN it runs the third task
+    + ⚠️B1 THEN it counts 2 run and 1 failed
+    + ⚠️A1 THEN it returns the second task's error
 ```
-
-Keep the trees in code blocks in the plan file. On GitHub, fold them as the `qwik-pull-request`
-skill's Test Trees section says.

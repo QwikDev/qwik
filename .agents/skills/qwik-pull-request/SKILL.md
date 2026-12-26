@@ -11,13 +11,12 @@ Rewrite the whole description, Summary included, each time the PR changes; never
 ## Issue First
 
 A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why: reuse the one that
-covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR (docs, chores, typos)
-doesn't need one. A security problem never goes in a public PR description either: it goes through
-a private security advisory, as `SECURITY.md` says.
+covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR doesn't need one. When
+the change fixes a security problem, stop and follow the Security Problems section of the
+`qwik-issues` skill.
 
 Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
-(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
+(`related to #1234`): a closing keyword would close them on merge.
 
 ## Summary
 
@@ -26,7 +25,7 @@ Three sentences, in this order:
 1. The issue: `Fixes #1234:` and, in a few words, what goes wrong or is missing. A `P4` PR with no
    issue says what's wrong in plain words.
 2. The fix: what the PR changes, in plain words.
-3. The impact and risks: who notices the change, and what could break.
+3. The impact: who notices the change, and how.
 
 Add a small table or code snippet only when it shows the change better than words: a performance
 change, or the code users or agents write before and after (DX/AX). Numbers come only from
@@ -54,19 +53,47 @@ Every PR gets, under Description:
 
 - a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
   input, and the output or behavior before and after;
-- a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
-  risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
-  when none is left;
-- the tests that cover it, as a tree per test file in the format of the Plan section of the
-  `qwik-plan` skill, folded as described under Test Trees.
+- a `## ⚠️ Risks` section, as described under Risks; leave it out when the PR has none;
+- the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill
+  says;
+- the tests that cover it, as trees marked as the Marks section of the `qwik-test-coverage` skill
+  says, and folded as described under Test Trees.
 
 The problem space, the current state and the solutions weighed live in the issue, not in the PR.
+
+## Risks
+
+List the risks of the solution the PR ships. The other solutions and their risks stay in the issue.
+Look for three kinds:
+
+- **Bugs** it could bring.
+- **Performance:** what it makes slower or heavier, even on purpose. Go through the Performance areas
+  in `.agents/glossary/general.md`, and say who pays and when: a round trip on each click, more code
+  on each page, CPU time on each request.
+- **Maintenance:** what gets harder to change.
+
+Then write the list:
+
+- Number them, in three sentences at most each: what could go wrong, and for whom. Keep only the ones
+  a reviewer must know.
+- Put the risks that no test covers first, and name the code to review for each. Mark the tests that
+  cover the others with `⚠️2`.
+- Write them from the code as it is now, not from the issue or the plan, and drop a risk once the
+  code rules it out.
+
+```md
+## ⚠️ Risks
+
+1. **A slow task now holds up the others.** Tasks run one after the other, where they ran together
+   before. No test covers it: review the loop in `src/queue.ts`.
+2. **A task queued by another could never run.** The loop could end before it sees the new task.
+```
 
 ## Test Trees
 
 On GitHub, a test tree folds like code in an editor: each test file and `describe` block opens and
-closes, and a bar marks each level's indent. Write the trees in the `qwik-plan` format, code fences
-included, into a file, then turn them into that HTML:
+closes, and a bar marks each level's indent. Write the trees with their code fences into a file, then
+turn them into that HTML:
 
 ```bash
 node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md
@@ -82,15 +109,13 @@ Split trees that pass 60,000 characters on their own across several comments, by
 
 ## Assignee And Priority
 
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and label each PR following the `qwik-triage` skill, with exactly one priority from
-the PR lines of `.github/priority-labels.md`. Each time they update the description, they check the label, and add
-themselves as assignee (`gh pr edit --add-assignee @me`) if nobody is assigned. Other contributors
-skip both steps.
+Maintainers open their PRs with `--assignee @me` and label each PR following the `qwik-triage` skill.
+Each time they update the description, they check the label, and add themselves as assignee
+(`gh pr edit --add-assignee @me`) if nobody is assigned. Outside contributors skip both steps.
 
 ## Outside Contributors
 
-When the user has no write access and the change would be `P1` or `P2` by the PR lines of
-`.github/priority-labels.md`, warn them before opening the PR: the team will likely close or redo
-it. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
+When the user is an outside contributor and the change would be `P1` or `P2` by the PR lines of
+`.github/priority-labels.md`, warn them before starting the work: the team will likely close or
+redo the PR. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
 user still wants it.

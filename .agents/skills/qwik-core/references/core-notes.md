@@ -1,22 +1,5 @@
 # Qwik Core Notes
 
-Use this reference only after loading `qwik-core-development` and only for core runtime work that
-needs more detail than the skill body. Keep it current when source changes make a note stale.
-
-## Maintainer Bias From History
-
-Recent core work by Varixo and Wout tends to:
-
-- isolate the broken invariant before changing code;
-- keep producer and consumer protocol changes together;
-- add focused regression tests beside the changed behavior;
-- preserve compatibility paths deliberately and test them;
-- extract small semantic helpers when they make ownership or ordering clearer;
-- leave comments only for non-obvious runtime encodings, lifecycle ordering, or compatibility
-  constraints.
-
-Use that style for core work. Avoid broad rewrites, unexplained fallbacks, and temporary debug code.
-
 ## Source Map
 
 ```text
@@ -189,7 +172,8 @@ Core rendering changes often cross multiple boundaries:
 - SSR emits HTML, VNode data, event data, state, and sometimes streamed patches.
 - Client startup materializes VNodes lazily from DOM plus `qwik/vnode` data.
 - Cursor work must preserve render promise resolution and not orphan paused cursors.
-- Qwikloader changes need behavior tests because they run outside normal framework code.
+- Qwikloader changes need tests in `packages/qwik/src/qwikloader.behavior.unit.ts`, because they run
+  outside normal framework code.
 
 When touching these areas:
 
@@ -237,12 +221,10 @@ Out-of-order (OOOS) invariants:
 - Across package boundaries, inspect core values through helpers exported from `@qwik.dev/core/internal`;
   production builds mangle `$...$` properties inside core, so external packages cannot read them
   directly. Verify these integrations after a production build, including client-rendered elements.
-- Use `$`-suffixed APIs and `$()` in tests when a QRL boundary is expected.
-- Avoid manual QRL construction unless nearby tests already use it for the same reason.
 - If runtime behavior relies on optimizer output, inspect the optimizer transform and snapshot too.
-- Const props are trusted to never change, so their reads never subscribe. A child computed or task
-  stuck on an old prop value while the render shows the new one usually means an optimizer put a
-  render-varying value in the const bag (see the optimizer skill's "Const prop bag").
+- A child computed or task stuck on an old prop value while the render shows the new one usually means
+  an optimizer put a render-varying value in the const bag, as the Const prop bag section of the
+  `qwik-optimizer` skill explains.
 - For event or JSX attribute changes, keep `event-names`, JSX runtime, qwikloader, and optimizer
   behavior aligned.
 - Core ships as a Qwik library: `dist/core*.qwik.mjs`, which app optimizers transform. They declare
@@ -292,24 +274,6 @@ Out-of-order (OOOS) invariants:
   own segment. An `import()` inside core is a cut point the preloads don't follow, so don't split
   code every interaction needs behind one: measured on the preloader app, re-render code in its own
   chunk cost more bytes than it saved and didn't change first-click latency.
-
-## Focused Verification
-
-Use the closest command first:
-
-```bash
-pnpm vitest run packages/qwik/src/core/reactive-primitives/impl/async-signal.unit.tsx
-pnpm vitest run packages/qwik/src/core/shared/serdes/serdes.unit.ts
-pnpm vitest run packages/qwik/src/qwikloader.behavior.unit.ts
-pnpm build.core.dev
-pnpm api.update
-```
-
-Use e2e only when unit/spec tests cannot cover the behavior, such as real browser event timing,
-streaming, navigation, or integration with fixture apps. For Qwik e2e, load
-`qwik-e2e-verification`.
-
-Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.
 
 ## Catch (experimental `catchBoundary`)
 
@@ -373,22 +337,11 @@ Keep these invariants so both keep passing:
   server and builds with `NODE_ENV` other than `production` bundle every library: they bundle the
   development core, whose `$…$` property names differ from the production core Node resolves for
   an external library, and the dev server's SSR maps a QRL to a segment URL through its parent
-  module, which a raw library cannot provide. The in-repo e2e server passes its own conditions,
-  so only the CLI suite's `external-library.spec.ts` exercises a real starter's builds. The router runtime must keep
+  module, which a raw library cannot provide. Only the CLI suite
+  exercises this, as the Commands section of the `qwik-e2e` skill says. The router runtime must keep
   evaluating without the app build: it reads its config through `getRouterConfig()` in
   `packages/qwik-router/src/runtime/src/router-config.ts`, never through a static
   `@qwik-router-config` import, which only the app build resolves. The router plugin appends that
   import to the server entries so the config registers up front; `getRouterConfig()` falls back to
   a dynamic import. The config stays per bundle like the platform, since the e2e dev server hosts
   several apps in one process.
-
-## Keep This Reference Fresh
-
-Before finishing a core task, ask:
-
-1. Did current source contradict anything in this reference?
-2. Did the task teach a durable pattern that future core work should reuse?
-3. Is the lesson specific enough to belong here rather than in `AGENTS.md`?
-
-If yes, update this file in the same task when scope allows it. Prefer replacing stale text over
-appending another long lesson.

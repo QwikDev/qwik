@@ -2,14 +2,7 @@
 
 > Canonical source for repo-wide AI coding agent rules. For contributor setup, see
 > [CONTRIBUTING.md](./CONTRIBUTING.md). For package-specific workflows, load the relevant
-> `.agents/skills/*/SKILL.md` file.
-
-## Source Of Truth
-
-- This file holds the repo-wide guidance for every agent. Edit it by hand; `CLAUDE.md` only imports
-  it.
-- Skills live in `.agents/skills/<name>/`. `.claude/skills` is a committed symlink to that folder,
-  so Claude Code and Codex read the same files with no setup step.
+> `.agents/skills/*/SKILL.md` file. To change any of them, load the `qwik-maintenance` skill.
 
 ## Project Snapshot
 
@@ -49,7 +42,7 @@ compatibility override code.
 This is the canonical loop for nearly all framework work. Default to it; do not substitute broader
 commands:
 
-### getting started
+### Getting started
 
 ```bash
 pnpm i
@@ -90,7 +83,10 @@ pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --confi
 # for type-level verification when no focused test covers the change
 pnpm tsc.check
 
-# update the API
+# Lint and check formatting, as CI's Lint Package job does
+pnpm lint
+
+# update the API reports; never edit an `*.api.md` file by hand
 pnpm api.update
 
 # Verify the build passes
@@ -125,34 +121,40 @@ Follow that bias:
 ### Guidance Freshness
 
 - If a skill or reference you used is stale, incomplete, or contradicted by current source, update
-  `AGENTS.md` or the skill before finishing the task unless the user explicitly restricted the
-  scope.
-- Keep new durable lessons in the most specific skill or reference that future agents are likely to
-  load. Do not add package-specific details to these always-on rules unless they affect most tasks.
-- Only add a lesson to a skill when it generalizes to future tasks. Keep single-PR specifics (one
-  module's protocol, one fix's mechanics) in the code and its tests, not in a skill.
-- Write those notes **prescriptively** — the invariants to keep, the traps that cause false passes,
-  where things live, and how to verify — rather than describing how the code currently works. Omit "don't do X" prohibitions for anything a test already enforces; the
-  suite is the guardrail, so reserve notes for what it can't self-enforce.
-- When updating guidance, load the `qwik-guidance-maintenance` skill.
+  it before finishing the task unless the user explicitly restricted the scope.
+- When a change adds, renames or removes a public API, or the user or a review corrects a word,
+  update `.agents/glossary/` in the same turn, without being asked.
+- For both, load the `qwik-maintenance` skill: it says where a lesson goes and how to write it.
 
 ### Skill Selection
 
-Load the relevant skill before non-trivial work in that area:
+Load a skill before the first step its row covers, not after: before reading code to plan a
+change, before the first edit, before writing or reviewing a test, and before drafting an issue, a
+PR or its description. Small changes count: a one-line fix in `packages/qwik` still loads
+`qwik-core`.
 
-| Skill                        | Use when                                                                   |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `qwik-core-development`      | Editing/reviewing `packages/qwik/**` core runtime code                     |
-| `qwik-router-development`    | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
-| `qwik-optimizer-development` | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
-| `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
-| `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
-| `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
-| `qwik-plan`                  | Planning a change                                                          |
-| `qwik-issues`                | Opening, updating or commenting on an issue or a tracker                   |
-| `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
-| `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
-| `qwik-triage`                | Labeling an issue or PR as a maintainer: type, areas, priority             |
+- When unsure whether a skill applies, load it. Reading a skill costs less than redoing work that
+  missed its rules; if it turns out not to apply, set it aside.
+- Load every skill that matches. A Router bug fix usually needs `qwik-router`,
+  `qwik-test-coverage`, `qwik-e2e` when it adds an e2e test, and `qwik-pull-request`
+  to open the PR.
+- When the task moves into another row's area, such as from the code to its PR, load that skill
+  then.
+
+| Skill                  | Use when                                                                   |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `qwik-core`            | Editing/reviewing `packages/qwik/**` core runtime code                     |
+| `qwik-router`          | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
+| `qwik-optimizer`       | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
+| `qwik-e2e`             | Creating, debugging, or running Playwright e2e suites                      |
+| `qwik-docs`            | Writing/editing docs content, docs site routes, or docs LLM outputs        |
+| `qwik-maintenance`     | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
+| `qwik-plan`            | Planning a change                                                          |
+| `qwik-test-coverage`   | Planning, naming, grouping or reviewing tests, or picking their level      |
+| `qwik-issues`          | Opening, updating or commenting on an issue or a tracker                   |
+| `qwik-pull-request`    | Opening a PR, or writing or updating its description                       |
+| `qwik-security-review` | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-triage`          | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 
@@ -162,9 +164,17 @@ If a skill above is not loadable (for example in a checkout without symlinks), r
 Keep the `qwik-` prefix on skill names. Agents list them beside user and plugin skills, so the
 prefix keeps the list unambiguous.
 
+### Glossary
+
+`.agents/glossary/` picks the word to write for each Qwik and web concept. Before you write any text
+that people read, from a test name to a changeset or an error message, open its `README.md`: it says
+which files to read for the package you work on, and how to look a word up.
+
 ### Changesets
 
-When a change affects published packages, add a changeset under `.changeset/`.
+When a change affects published packages, add a changeset under `.changeset/`, one per patch,
+minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
+never the internals.
 
 - Use `patch` for bug fixes: focus on the issue rather than the solution.
 - `minor` for new features: explain the new feature.
@@ -187,17 +197,16 @@ When a change affects published packages, add a changeset under `.changeset/`.
 
 #### Sanity
 
-- Remember to keep your code DRY.
+- Avoid duplicates as much as possible, in code, tests, docs and skills alike. Write each thing once,
+  where its subject lives, and have the other places use it or point to it.
 - Do not leave debug logging or temporary names in the final diff.
-- Only add comments for crucial information that is not self-explanatory. Keep your comments constrained to 1 short sentence (10-ish words) maximum. Focus on explaning the why/issue rather than implementation details.
-- Write one changeset per patch/minor/major change. Keep the changeset message constrained to 1 short sentence or 2 maximum, focused on the bug fix, feature or breaking changes. Don't explain the internals or implementation details.
+- Only add comments for crucial information that is not self-explanatory. Keep your comments
+  constrained to 1 short sentence (10-ish words) maximum. Focus on explaining the why/issue rather
+  than implementation details.
 
 #### Naming
 
 - Keep existing public API names unless the task is intentionally changing the API.
-- Name tests in their reader's words. End-feature tests use product terms, the ones the product's
-  users would say. DX and code tests use the terms a typical developer and the codebase use (for
-  QRLs: `qrl` or `component qrl`, not `marker`).
 
 #### Control Flow
 
@@ -253,13 +262,7 @@ Use test-driven development for behavior changes and bug fixes.
 
 #### Test Selection
 
-- Prefer unit/spec tests next to the changed code.
-- Use optimizer fixtures and snapshots for Rust transform behavior.
-- Use e2e tests only when the behavior depends on a real browser, navigation, streaming, SSR/CSR
-  integration, adapter behavior, or fixture app wiring.
-- For serialization, resume, streaming, or loader protocol changes, test both the writer and the
-  reader path.
-- For compatibility behavior, test both the current API path and the supported deprecated path.
+Pick, name, group and place tests with the `qwik-test-coverage` skill.
 
 #### Exceptions
 
@@ -273,10 +276,10 @@ is resolved.
 
 ### Outside Contributors
 
-When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see
-`.github/priority-labels.md`), warn them before starting: the team will likely close or redo such a
-PR. Offer an issue with a minimal reproduction instead, as the `qwik-issues` skill describes.
-A security problem never goes in a public issue or PR: report it privately, as `SECURITY.md` says.
+A maintainer has write access to QwikDev/qwik:
+`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`. Everyone else is an outside
+contributor: follow the Outside Contributors section of the `qwik-pull-request` skill before starting
+a fix or feature for them.
 
 ### Boundaries
 
@@ -287,11 +290,5 @@ A security problem never goes in a public issue or PR: report it privately, as `
 
 ### No Hydration Terminology
 
-Qwik does not hydrate, it resumes. Never use hydration vocabulary ("hydration", "hydrated",
-"rehydration", "partial hydration") for Qwik or any part of how it works, even casually or by
-analogy. Use Qwik's terms instead: "resumability", "resume", "serialization", "deserialization",
-"lazy execution", "javascript streaming", "JIT preloading". Client startup is Qwik resuming from
-serialized state, not booting, mounting, or hydrating the app.
-
-The word may appear only to contrast Qwik with frameworks that hydrate: "Unlike frameworks that
-hydrate on the client, Qwik resumes from serialized state."
+Qwik resumes; it never hydrates. Never use hydration words for Qwik, even casually. The No Hydration
+Terminology section of the `qwik-docs` skill lists the few allowed mentions.

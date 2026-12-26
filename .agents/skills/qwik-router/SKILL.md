@@ -1,12 +1,9 @@
 ---
-name: qwik-router-development
+name: qwik-router
 description: Use when modifying or reviewing Qwik Router code under packages/qwik-router, including runtime routing, buildtime route generation, middleware, adapters, SSG, markdown/MDX handling, or router tests.
 ---
 
 # Qwik Router Development
-
-Use this skill for `packages/qwik-router/**` work. Keep the repo-wide rules from `AGENTS.md`
-in force.
 
 ## Fast Path
 
@@ -16,10 +13,6 @@ in force.
    behavior.
 3. For middleware, loader, action, or navigation changes, trace handler ordering and shared state
    from request creation through response/client consumption before editing.
-4. For unit/spec coverage, run `pnpm vitest run <path>`.
-5. For browser/router behavior, rebuild first with `pnpm build.core.dev`, then use the focused
-   Qwik Router e2e command.
-6. If public router API markdown changes are expected, run `pnpm api.update` after tests pass.
 
 ## Source Map
 
@@ -30,20 +23,6 @@ in force.
 - Adapters: `packages/qwik-router/src/adapters/`
 - SSG: `packages/qwik-router/src/ssg/`
 - Router e2e tests: `e2e/qwik-e2e/tests/qwikrouter/`
-
-## Verification
-
-Use the closest command that covers the changed surface:
-
-```bash
-pnpm vitest run packages/qwik-router/src/buildtime/routing/parse-pathname.unit.ts
-pnpm vitest run packages/qwik-router/src/runtime/src/client-navigate.unit.ts
-pnpm build.core.dev
-pnpm playwright test e2e/qwik-e2e/tests/qwikrouter/nav.e2e.ts --browser=chromium --config e2e/qwik-e2e/playwright.config.ts
-```
-
-Do not use `--project chromium` with `e2e/qwik-e2e/playwright.config.ts`; this config expects the
-`--browser=chromium` flag.
 
 ## Quality Bar
 
@@ -64,11 +43,3 @@ Do not use `--project chromium` with `e2e/qwik-e2e/playwright.config.ts`; this c
   non-client environments. An explicit conditions list replaces Vite's defaults for the target, so
   re-include them alongside adapter-specific ones like `deno`: `module`, `development|production`,
   and `browser` for a webworker target or `node` for a Node one.
-- If router work exposes stale guidance here or in `AGENTS.md`, update the guidance before
-  finishing or record why guidance edits were out of scope.
-
-## Stop Conditions
-
-- Stop and inspect the generated API workflow before hand-editing any `*.api.md` file.
-- Stop and switch to `qwik-e2e-verification` when most of the work is Playwright setup/debugging.
-- Stop and run `pnpm api.update` if exported router API changed.

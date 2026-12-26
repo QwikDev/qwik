@@ -168,4 +168,10 @@ export default function Layout({ children: content }) {
       }
     `);
   });
+
+  test.each(['.md', '.mdx'])('does not run code from the module id of a %s file', async (ext) => {
+    const result = await transformer('# Hello', `file:"+\n\ninjected();\n\n${ext}`);
+
+    expect(result!.code).not.toMatch(/^injected\(\);$/m);
+  });
 });

@@ -1454,7 +1454,8 @@ function initializeSPA(goto: Navigate, scroller: HTMLElement) {
     // Firefox only does it once and no more, but will still scroll. It also sets state to null.
     // Any <a> tags w/ #hash href will break SPA state in Firefox.
     // We patch these events and direct them to Link pipeline during SPA.
-    document.addEventListener('click', (event) => {
+    // On window, so document:onClick$ handlers can prevent it first.
+    window.addEventListener('click', (event) => {
       if (event.defaultPrevented || !isPlainPrimaryClick(event)) {
         return;
       }
@@ -1492,7 +1493,7 @@ function initializeSPA(goto: Navigate, scroller: HTMLElement) {
       }
     });
 
-    document.removeEventListener('click', window._qRouterInitAnchors!);
+    window.removeEventListener('click', window._qRouterInitAnchors!);
     window._qRouterInitAnchors = undefined;
 
     // TODO Remove block after Navigation API PR.

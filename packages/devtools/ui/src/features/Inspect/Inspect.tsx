@@ -58,7 +58,7 @@ export const Inspect = component$(() => {
           class="h-full w-full rounded-xl"
         />
       ) : (
-        <div class="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm">
+        <div class="text-muted-foreground flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto p-4 text-center text-sm">
           {inspectSrc.value === undefined ? (
             <p role="status">Checking Vite DevTools…</p>
           ) : (

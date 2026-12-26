@@ -214,8 +214,9 @@ export function globalActionQrl(
  * its inputs did not change. A forced immutable loader refetches.
  *
  * These rules apply when the action returns a result. An action that redirects starts a navigation
- * and does not send the invalidate list. A redirect to the current URL leaves the current loaders
- * unchanged.
+ * and does not send the invalidate list. On a client submission, a redirect to the current URL
+ * leaves the current loaders unchanged. With `reloadDocument`, or with JavaScript disabled, that
+ * redirect is a full page request and the route loaders run.
  *
  * @public
  */

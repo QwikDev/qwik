@@ -113,6 +113,7 @@ describe('sourceTransforms', () => {
     await mkdir(root);
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture' }));
     await writeFile(join(root, 'core.ts'), 'export {};');
+    await writeFile(join(root, 'blocked.js'), 'export const blocked = () => 42;');
     await writeFile(
       join(parentDir, 'checkout.js'),
       `export const pay = () => 7;
@@ -125,6 +126,8 @@ describe('sourceTransforms', () => {
       join(root, 'cart.tsx'),
       `import { $, component$, useComputed$ } from '@qwik.dev/core';
       import refund, { pay as charge, data, mutable } from '@shared/checkout';
+      import { blocked } from './blocked';
+      export const restricted = $(blocked);
       export const click = $(charge);
       export const cancel = $(refund);
       export const value = $(data);
@@ -153,7 +156,7 @@ describe('sourceTransforms', () => {
         statisticsPlugin(index),
       ],
       server: {
-        fs: { allow: [parentDir] },
+        fs: { allow: [parentDir], deny: ['**/blocked.js'] },
         middlewareMode: true,
         ws: false,
         watch: null,
@@ -171,12 +174,18 @@ describe('sourceTransforms', () => {
         '$',
         '$',
         '$',
+        '$',
         'component$',
         'onClick$',
         'useComputed$',
       ]);
       for (const row of rows) {
         const code = (await client.transformRequest('/' + row.chunk))!.code;
+        if (row.symbol.includes('_blocked_')) {
+          expect(row.timingUnavailable).toBe(true);
+          expect(code).toContain('export { blocked as ');
+          continue;
+        }
         if (row.symbol.includes('_data_') || row.symbol.includes('_mutable_')) {
           const name = row.symbol.includes('_data_') ? 'data' : 'mutable';
           expect(code).toContain('export { ' + name + ' as ');

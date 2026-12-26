@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import { isFileLoadingAllowed, type Plugin } from 'vite';
 import type { createQrlSegments } from './qrl-segments';
 import { normalizeVirtualModuleId } from '../virtualmodules/ids';
 import { exportsFunction } from './statistics/exportsFunction';
@@ -38,7 +38,12 @@ export function statisticsPlugin(segments: ReturnType<typeof createQrlSegments>)
           async (source, imported) => {
             try {
               const target = await this.resolve(source, id);
-              if (!target || target.external || !segments.timingFile(target.id)) {
+              if (
+                !target ||
+                target.external ||
+                !segments.timingFile(target.id) ||
+                !isFileLoadingAllowed(this.environment.getTopLevelConfig(), target.id)
+              ) {
                 return false;
               }
               this.addWatchFile(target.id);

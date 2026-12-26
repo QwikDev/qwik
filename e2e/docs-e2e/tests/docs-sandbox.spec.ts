@@ -286,8 +286,8 @@ export default (opts: RenderToStreamOptions) => renderToStream(<><head/><body><A
       await expect(originalBundle.getByRole('button', { name: 'Show less' })).toBeVisible();
 
       const editor = page.locator('.monaco-editor textarea').first();
-      await editor.focus();
-      await page.keyboard.press('ControlOrMeta+A');
+      // Monaco uses Desktop Chrome's Windows shortcuts even on macOS.
+      await editor.press('Control+a');
       await page.keyboard.insertText(fixtureSource('longBundleAfterEdit'));
 
       const editedBundle = bundleWith('longBundleAfterEdit');

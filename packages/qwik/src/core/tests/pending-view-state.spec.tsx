@@ -16,7 +16,6 @@ import {
   _openView,
   _usePendingOutlet,
   type _ComputedSignalImpl,
-  type _ComputedSignalInternal,
   type _PendingView,
   type _SignalImpl,
 } from '@qwik.dev/core/internal';
@@ -58,8 +57,8 @@ let request: Gate<string>;
 let refresh: Gate<string>;
 let release: Gate<void>;
 let entered: Gate<void>;
-let onEnterB: ((state: State) => void) | undefined;
-let loadProfile: () => Promise<string>;
+let onEnterB: ((state: State, track: (read: () => boolean) => boolean) => void) | undefined;
+let loadProfile: (track: (read: () => string) => string) => Promise<string>;
 let menu: Gate<void> | undefined;
 let view: _PendingView;
 /** The state of the running app. */
@@ -86,10 +85,10 @@ const openPage = (state: State, page: string) => {
     }
   });
   view.split(state.location, { url });
-  const next = view.split(state.loader);
-  next.invalidate({ request: request.promise });
-  // The request starts before anyone reads it.
-  void next.untrackedPending;
+  view.run(() => {
+    state.loader.invalidate({ request: request.promise });
+    void state.loader.pending;
+  });
   state.page.value = page;
 };
 
@@ -147,7 +146,7 @@ const PageB = component$(() => {
     reads.bHeading = state.heading.value;
     reads.bLate = state.late.value;
     reads.bLabel = state.label.value.url;
-    onEnterB?.(state);
+    onEnterB?.(state, track);
     entered.open();
     await release.promise;
     reads.bAfterAwait = track(() => `${state.location.url} ${state.loader.value}`);
@@ -235,7 +234,7 @@ const Layout = component$<{ start?: string }>(({ start = 'a' }) => {
   const count = useSignal(0);
   const loader = useComputed$<string>(async ({ info }) => load(info));
   const status = useComputed$(() => (loader.pending ? 'loading' : 'ready'));
-  const profile = useComputed$(() => loadProfile());
+  const profile = useComputed$(({ track }) => loadProfile(track));
   const cart = useStore<State['cart']>({ quantity: 0, items: [1] });
   const title = useComputed$(() => ({ text: loader.value + count.value }));
   const heading = useComputed$(() => title.value.text.toUpperCase());
@@ -305,7 +304,7 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   }
 
   /** Page A is visible and page B waits for its task, with its data loaded. */
-  async function startB(onEnter?: (state: State) => void) {
+  async function startB(onEnter?: typeof onEnterB) {
     const app = await open();
     onEnterB = onEnter;
     await app.click('go');
@@ -418,6 +417,124 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
       request.open('data2');
       await app.shows('layout-status', 'ready');
       await app.drain();
+    });
+
+    it('updates a computed first read by B before B writes its input', async () => {
+      const app = await startB(({ count, double }) => {
+        reads.before = double.value;
+        count.value = 10;
+        reads.after = double.value;
+      });
+      expect(held.double.value).toBe(0);
+      await finishB(app);
+      expect(reads).toMatchObject({ before: 0, after: 20 });
+      expect(held.double.value).toBe(20);
+    });
+
+    it.each(['signal', 'store'])(
+      'refreshes an observed request when B writes a %s',
+      async (kind) => {
+        const response = createGate<void>();
+        const inputs: number[] = [];
+        loadProfile = () => {
+          const input = kind === 'signal' ? held.count.value : held.cart.quantity!;
+          inputs.push(input);
+          return response.promise.then(() => String(input));
+        };
+        const app = await startB(({ count, cart, profile }, track) => {
+          reads.pending = track(() => profile.pending);
+          if (kind === 'signal') {
+            count.value = 10;
+          } else {
+            cart.quantity = 10;
+          }
+        });
+        const started = inputs.slice();
+        await finishB(app);
+        response.open();
+        await held.profile.promise();
+        expect(held.profile.value).toBe('10');
+        expect(started).toEqual([0, 10]);
+        expect(inputs).toEqual([0, 10]);
+      }
+    );
+
+    it('does not restart a request for an unchanged input', async () => {
+      const response = createGate<string>();
+      loadProfile = vi.fn(() => {
+        void held.count.value;
+        void held.cart.quantity;
+        return response.promise;
+      });
+      const app = await startB(({ count, cart, profile }) => {
+        reads.pending = profile.pending;
+        count.value = 0;
+        cart.quantity = 0;
+        reads.updated = profile.pending;
+      });
+      await finishB(app);
+      response.open('shared');
+      await held.profile.promise();
+      expect(held.profile.value).toBe('shared');
+      expect(loadProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['show', 'cancel'])(
+      'keeps concurrent requests separate until we %s B',
+      async (outcome) => {
+        const first = createGate<string>();
+        const second = createGate<string>();
+        const inputs: string[] = [];
+        loadProfile = () => {
+          const url = held.location.url;
+          inputs.push(url);
+          return (url === '/a' ? first : second).promise;
+        };
+        const app = await startB(({ profile }) => {
+          reads.pending = profile.pending;
+        });
+        const visible = held.profile.promise();
+        expect(inputs).toEqual(['/b', '/a']);
+        if (outcome === 'cancel') {
+          view.cancel();
+        }
+        await finishB(app);
+        first.open('A');
+        second.open('B');
+        await visible;
+        await held.profile.promise();
+        expect(held.profile.value).toBe(outcome === 'cancel' ? 'A' : 'B');
+        expect(inputs).toEqual(['/b', '/a']);
+      }
+    );
+
+    it('resolves a dependency first tracked after await against its own page', async () => {
+      const response = createGate<void>();
+      const urls: string[] = [];
+      const finish = createGate<void>();
+      loadProfile = async (track) => {
+        await response.promise;
+        const url = track(() => held.location.url);
+        urls.push(url);
+        if (url === '/b') {
+          await finish.promise;
+        }
+        return url;
+      };
+      const app = await startB(({ profile }) => {
+        reads.pending = profile.pending;
+      });
+      const visible = held.profile.promise();
+      response.open();
+      try {
+        await vi.waitFor(() => expect(urls).toEqual(['/b', '/a']));
+        await visible;
+        expect(held.profile.value).toBe('/a');
+      } finally {
+        finish.open();
+      }
+      await finishB(app);
+      expect(held.profile.value).toBe('/b');
     });
 
     it('shares one request when B reads an unrelated async computed before A', async () => {

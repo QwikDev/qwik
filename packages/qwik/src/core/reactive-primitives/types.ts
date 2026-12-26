@@ -1,5 +1,6 @@
 import type { Task, Tracker } from '../use/use-task';
 import type { SubscriptionData } from './subscription-data';
+import type { ComputedSignalImpl } from './impl/computed-signal-impl';
 import type { SignalImpl } from './impl/signal-impl';
 import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { SerializerSymbol } from '../shared/serdes/verify';
@@ -139,7 +140,9 @@ export type AllSignalFlags = ComputedSignalFlags | SerializationSignalFlags | As
  * - `VNode` and `ISsrNode`: Either a component or `<Signal>`
  * - `Signal2`: A derived signal which contains a computation function.
  */
-export type Consumer = Task | VNode | SignalImpl | ISsrNode;
+export type Consumer = (Task | VNode | SignalImpl | ISsrNode) & {
+  $observe$?: ComputedSignalImpl<unknown>['$observe$'];
+};
 
 /**
  * An effect consumer plus type of effect, back references to producers and additional data

@@ -176,19 +176,22 @@ export interface ComputedSignal<T> extends Signal<T> {
 //
 // @internal
 export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> extends _SignalImpl<T> implements BackRef {
+    // Warning: (ae-forgotten-export) The symbol "PendingComputation" needs to be exported by the entry point index.d.ts
+    $adopt$(record: PendingComputation<T>, inPlace?: boolean): void;
     // (undocumented)
     $computationTimeoutId$: ReturnType<typeof setTimeout> | undefined;
-    $computeAsync$(): void;
-    $computeIfNeeded$(): void;
+    $computeAsync$(state?: Computation<T>): void;
+    $computeIfNeeded$(state?: Computation<T>): void;
     $computeQrl$: S;
     // (undocumented)
     $concurrency$: number | undefined;
-    $copy$(): _ComputedSignalImpl<T, any>;
     // Warning: (ae-forgotten-export) The symbol "Job" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
     $current$: Job<T> | null | undefined;
     $destroy$(): Promise<void>;
+    // (undocumented)
+    $discard$(record: PendingComputation<T>): void;
     $dispose(): void;
     // (undocumented)
     $disposed$: boolean | undefined;
@@ -206,37 +209,27 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
     // (undocumented)
-    $merge$(copy: _ComputedSignalImpl<T, any>, inPlace?: boolean): void;
-    // (undocumented)
-    $origin$?: _ComputedSignalImpl<T, any>;
+    $observe$(view: _PendingView, effect: _EffectSubscription, effects: Set<_EffectSubscription>, different: boolean): void;
     $ownerSeq$: unknown[] | number | undefined;
     // (undocumented)
-    $parents$?: Set<_ComputedSignalImpl<any, any>>;
-    // (undocumented)
-    $prepareMerge$(copy: _ComputedSignalImpl<T, any>): void;
+    $publish$(value: T, state: Computation<T>): void;
     $pull$(): void;
+    // Warning: (ae-forgotten-export) The symbol "Computation" needs to be exported by the entry point index.d.ts
+    //
     // (undocumented)
-    protected $readTarget$(state?: boolean): this;
+    $pullPending$(state: Computation<T>): void;
     // (undocumented)
-    protected $readValue$(): T;
-    // (undocumented)
-    $release$?: () => void;
+    $readValue$(): T;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
     $runCleanupCallbacks$(job: Job<T>): Promise<void> | undefined;
     $runCleanups$(job: Job<T>): ValueOrPromise<void>;
     $scheduleEagerCleanup$(): void;
-    // (undocumented)
-    $separate$(): void;
     $setError$(job: Job<T>, error: unknown): void;
     // (undocumented)
     $setInvalid$(allowRecalc: boolean): void;
     // (undocumented)
     $settleComputation$(running: Job<T>, first?: Promise<T>): Promise<void>;
-    // (undocumented)
-    $settled$(): void;
-    // (undocumented)
-    $splitEffects$(view: _PendingView): void;
     // (undocumented)
     $timeoutMs$: number | undefined;
     // (undocumented)
@@ -244,11 +237,10 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     // (undocumented)
     $untrackedPending$: boolean | undefined;
     // (undocumented)
-    $wait$?: Promise<void>;
-    // (undocumented)
     [_EFFECT_BACK_REF]: Map<_EffectProperty | string, _EffectSubscription> | undefined;
     constructor(container: _Container | null, fn: S, flags?: number, options?: ComputedOptions<T>);
     abort(reason?: any): void;
+    // (undocumented)
     clear(): void;
     get error(): Error | undefined;
     // (undocumented)
@@ -967,38 +959,52 @@ export type PendingProps = {
 // @internal
 export class _PendingView {
     // (undocumented)
+    $accepts$(effect: _EffectSubscription, pending: boolean | undefined, effects: Set<_EffectSubscription>): boolean;
+    // (undocumented)
     $close$(shown: boolean): void;
+    // (undocumented)
+    $committing$: boolean;
+    // (undocumented)
+    $computations$: Map<_ComputedSignalImpl<any, any>, PendingComputation<any>>;
     // (undocumented)
     readonly $container$: ClientContainer;
     // (undocumented)
     $contains$(vNode: _VNode): boolean;
-    $copies$: Map<object, any>;
     $failed$(host: _VNode | null): void;
     // Warning: (ae-forgotten-export) The symbol "Cursor" needs to be exported by the entry point index.d.ts
     $flushed$(cursor: Cursor): void;
     $keep$(vNode: _VNode): boolean;
     // (undocumented)
     readonly $onClose$: (shown: boolean) => void;
+    // (undocumented)
     $overrides$: Map<object, object>;
     $owner$: _VNode | null;
     // (undocumented)
-    $ownSignals$: Set<unknown>;
+    $readComputation$(signal: _ComputedSignalImpl<any, any>, status: boolean): PendingComputation<any> | undefined;
     // (undocumented)
-    $readCopy$<T extends object>(target: T, state?: boolean): T | undefined;
+    $record$(signal: _ComputedSignalImpl<any, any>, shared?: boolean): PendingComputation<any>;
     // Warning: (ae-forgotten-export) The symbol "ChoreBits" needs to be exported by the entry point index.d.ts
     $render$(vNode: _VNode, chore: ChoreBits): void;
     $root$: _VNode | null;
     // (undocumented)
     $scopeFor$(ctx: InvokeContext, inherited: boolean): boolean;
+    // (undocumented)
+    $share$(record: PendingComputation<any>): void;
     // Warning: (ae-forgotten-export) The symbol "Effects" needs to be exported by the entry point index.d.ts
-    $splitReaders$(effects: Effects): void;
+    $splitReaders$(effects: Effects): boolean;
+    // (undocumented)
+    $stores$: Map<StoreTarget, any[] | Map<string, unknown>>;
     $toRemove$: Set<_VNode>;
     // (undocumented)
-    $write$(source: object, key: string, value: any, remove?: boolean): boolean;
+    $values$: Map<_SignalImpl<any>, unknown>;
+    // (undocumented)
+    $versions$: WeakMap<Set<_EffectSubscription>, number>;
+    // (undocumented)
+    $write$(signal: _SignalImpl, value: unknown): void;
     constructor($container$: ClientContainer, $onClose$: (shown: boolean) => void);
     cancel(): void;
+    run<T>(fn: () => T): T;
     show(): void;
-    split<T>(target: Signal<T>): _ComputedSignalInternal<T>;
     // (undocumented)
     split<T extends object>(target: T, values: Partial<T>): T;
 }
@@ -1396,9 +1402,11 @@ export type SerializationStrategy = 'never' | 'always' | 'auto';
 // @public
 export class _SerializerSignalImpl<T, S> extends _ComputedSignalImpl<T> {
     // (undocumented)
-    $computeIfNeeded$(): void;
+    $adopt$(record: PendingComputation<T>, inPlace?: boolean): void;
     // (undocumented)
-    $copy$(): _SerializerSignalImpl<T, S>;
+    $computeIfNeeded$(state?: Computation<T> & {
+        $didInitialize$?: boolean;
+    }): void;
     // (undocumented)
     $didInitialize$: boolean;
     // Warning: (ae-incompatible-release-tags) The symbol "__constructor" is marked as @public, but its signature references "_Container" which is marked as @internal
@@ -1501,20 +1509,13 @@ export interface Signal<T = any> {
 export class _SignalImpl<T = any> implements Signal<T> {
     // (undocumented)
     $container$: _Container | null;
-    // (undocumented)
-    $copy$(container: _Container, values: Record<string, unknown>): _SignalImpl<T>;
     $effects$: undefined | Set<_EffectSubscription>;
     // (undocumented)
     $hostElement$?: _HostElement;
-    $merge$(copy: _SignalImpl<T>, _inPlace?: boolean): void;
     // (undocumented)
     $pendingView$?: _PendingView;
     // (undocumented)
-    protected $readTarget$(): this;
-    // (undocumented)
     protected $readValue$(): T;
-    // (undocumented)
-    $splitEffects$(view: _PendingView): void;
     // Warning: (ae-forgotten-export) The symbol "SubscriptionPatchChannel" needs to be exported by the entry point index.d.ts
     $subscribe$(channel?: SubscriptionPatchChannel): void;
     // (undocumented)

@@ -14,7 +14,8 @@ import {
 import { createQRL } from '../shared/qrl/qrl-class';
 import type { Container } from '../shared/types';
 import { OnRenderProp } from '../shared/utils/markers';
-import { trackSignal } from '../use/use-core';
+import type { ComputedFn } from '../use/use-computed';
+import { invoke, newInvokeContext, trackSignal } from '../use/use-core';
 import { Task, TaskFlags } from '../use/use-task';
 import { vnode_newVirtual, vnode_setProp } from './vnode-utils';
 
@@ -38,9 +39,10 @@ it('reads each page’s computed error with and without tracking', () => {
   const message = createComputed$(() => signal.error?.message, { container: owner });
   expect(message.value).toBe('visible');
   const view = _openView(owner, () => {});
-  const copy = view.split(signal);
-  copy.value = 'ready';
-  copy.untrackedError = pendingError;
+  view.run(() => {
+    signal.value = 'ready';
+    signal.untrackedError = pendingError;
+  });
   view.$root$ = vnode_newVirtual();
 
   const read = () => [signal.error, signal.untrackedError, message.value];
@@ -56,6 +58,39 @@ it('reads each page’s computed error with and without tracking', () => {
   ]);
 });
 
+it('restores the visible computation when a pending read throws', () => {
+  const owner = {} as Container;
+  const signal = createComputed$(({ info }) => info ?? 'A', { container: owner });
+  const view = _openView(owner, () => {});
+  expect(signal.value).toBe('A');
+  expect(() =>
+    view.run(() => {
+      signal.invalidate('B');
+      expect(signal.value).toBe('B');
+      throw new Error('stop');
+    })
+  ).toThrow('stop');
+  expect(signal.value).toBe('A');
+  view.show();
+  expect(signal.value).toBe('B');
+});
+
+it('starts a lazy computation in the pending view once its QRL resolves', async () => {
+  const owner = {} as Container;
+  const calls: unknown[] = [];
+  const compute = createQRL<ComputedFn<number>>(
+    null,
+    'lazy',
+    Promise.resolve(({ info }) => calls.push(info))
+  );
+  const signal = new ComputedSignalImpl(owner, compute);
+  const view = _openView(owner, () => {});
+  view.run(() => signal.invalidate('B'));
+  await view.run(() => signal.promise());
+  expect(calls).toEqual(['B']);
+  view.cancel();
+});
+
 it('keeps a computed shared until B changes the field it reads', () => {
   const owner = { $storeProxyMap$: new WeakMap() } as Container;
   const store = getOrCreateStore({ url: '/a', count: 1 }, StoreFlags.NONE, owner);
@@ -64,11 +99,49 @@ it('keeps a computed shared until B changes the field it reads', () => {
   const view = _openView(owner, () => {});
   view.split(store, { url: '/b' });
   view.$root$ = vnode_newVirtual();
+  const ctx = newInvokeContext(undefined, view.$root$);
+  ctx.$container$ = owner;
   const read = () => result.value;
-  expect(trackSignal(read, view.$root$, EffectProperty.COMPONENT, owner)).toBe(first);
-  trackSignal(() => (store.count = 2), view.$root$, EffectProperty.COMPONENT, owner);
-  expect(trackSignal(read, view.$root$, EffectProperty.COMPONENT, owner)).toEqual({ count: 2 });
+  expect(invoke(ctx, read)).toBe(first);
+  invoke(ctx, () => (store.count = 2));
+  expect(invoke(ctx, read)).toEqual({ count: 2 });
   expect(result.value).toBe(first);
+});
+
+it('tracks both branches of a shared computed until the new page wins', () => {
+  const owner = { $storeProxyMap$: new WeakMap() } as Container;
+  const route = getOrCreateStore({ page: 'A' }, StoreFlags.NONE, owner);
+  const a = new SignalImpl(owner, 1);
+  const b = new SignalImpl(owner, 2);
+  const calls: number[] = [];
+  const result = createComputed$(
+    () => {
+      const value = route.page === 'A' ? a.value : b.value;
+      calls.push(value);
+      return value;
+    },
+    { container: owner }
+  );
+  expect(result.value).toBe(1);
+  const view = _openView(owner, () => {});
+  view.split(route, { page: 'B' });
+  view.$root$ = vnode_newVirtual();
+  const ctx = newInvokeContext(undefined, view.$root$);
+  ctx.$container$ = owner;
+  const readB = () => invoke(ctx, () => result.value);
+  expect(readB()).toBe(2);
+  a.value = 3;
+  expect(result.value).toBe(3);
+  expect(readB()).toBe(2);
+  b.value = 4;
+  expect(readB()).toBe(4);
+  expect(result.value).toBe(3);
+  view.$root$ = null;
+  view.show();
+  expect(result.value).toBe(4);
+  expect(a.$effects$?.size).toBe(0);
+  expect(b.$effects$?.size).toBe(1);
+  expect(calls).toEqual([1, 2, 3, 4]);
 });
 
 describe('mutating an array while the next page has its own copy', () => {

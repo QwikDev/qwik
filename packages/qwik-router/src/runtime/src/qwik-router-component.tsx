@@ -814,11 +814,19 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const blocking: Promise<void>[] = [];
       await whenReady(() => {
         for (const loader of loaders) {
-          if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
-            const signal = (updates?.get(loader.__id)?.signal ??
-              router.loaderSignals.get(loader.__id)) as _ComputedSignalInternal<unknown>;
-            if (signal.untrackedPending && loader.__blockSSR) {
-              blocking.push(signal.promise());
+          const id = loader.__id;
+          if (loader.__blockSSR || !isImmutableLoader(id)) {
+            const signal = router.loaderSignals.get(id) as _ComputedSignalInternal<unknown>;
+            const view = updates?.get(id)?.view;
+            const start = () => {
+              if (signal.untrackedPending && loader.__blockSSR) {
+                blocking.push(signal.promise());
+              }
+            };
+            if (!view) {
+              start();
+            } else if (router.next?.view === view) {
+              view.run(start);
             }
           }
         }

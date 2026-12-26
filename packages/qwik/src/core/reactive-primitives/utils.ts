@@ -1,3 +1,4 @@
+import type { ClientContainer } from '../client/types';
 import { qTest } from '../shared/utils/qdev';
 import { assertDefined } from '../shared/error/assert';
 import { isServerPlatform } from '../shared/platform/platform';
@@ -68,8 +69,6 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
-type Effects = Set<EffectSubscription> | undefined;
-
 /** Keep both sides of a subscription in sync. */
 export function addEffect(
   source: EffectBackRef,
@@ -79,22 +78,6 @@ export function addEffect(
   effects.add(effect);
   (effect.backRef ||= new Set()).add(source);
   return effects;
-}
-
-export function moveEffects(
-  copy: EffectBackRef,
-  target: EffectBackRef,
-  from: Effects,
-  to: Effects
-) {
-  if (from) {
-    for (const effect of from) {
-      effect.backRef!.delete(copy);
-      to = addEffect(target, effect, to);
-    }
-    from.clear();
-  }
-  return to;
 }
 
 export const getEffectSerializationContainer = (
@@ -134,14 +117,28 @@ const isDerivedSource = (source: EffectBackRef): source is DerivedSignal =>
 export const scheduleEffects = (
   container: Container | null,
   signal: SignalImpl | StoreTarget,
-  effects: Set<EffectSubscription> | undefined
+  effects: Set<EffectSubscription> | undefined,
+  pending = false
 ) => {
   if (!effects) {
     return;
   }
+  const local = signal.$pendingView$;
+  const view = local ?? (container as ClientContainer | null)?.$pendingView$;
+  const scope = pending ? true : local ? false : undefined;
+  if (view && scope !== false) {
+    view.$versions$.set(effects, (view.$versions$.get(effects) ?? 0) + 1);
+    if (pending) {
+      view.$splitReaders$(effects);
+    }
+  }
   let toPull: DerivedSignal[] | undefined;
   let toDispatch: EffectSubscription[] | undefined;
-  for (const effectSubscription of effects) {
+  const subscribers = view ? new Set(effects) : effects;
+  for (const effectSubscription of subscribers) {
+    if (view && !view.$accepts$(effectSubscription, scope, effects)) {
+      continue;
+    }
     const consumer = effectSubscription.consumer;
     if (isDerivedConsumer(consumer)) {
       toPull = markDirty(consumer, toPull);
@@ -253,6 +250,20 @@ const markObserversCheck = (
   signal: DerivedSignal,
   toPull: DerivedSignal[] | undefined
 ): DerivedSignal[] | undefined => {
+  // Keep the leaf path small enough for V8 to inline.
+  if (
+    !signal.$effects$ &&
+    !(signal instanceof ComputedSignalImpl && (signal.$loadingEffects$ || signal.$errorEffects$))
+  ) {
+    return toPull;
+  }
+  return visitObservers(signal, toPull);
+};
+
+const visitObservers = (
+  signal: DerivedSignal,
+  toPull: DerivedSignal[] | undefined
+): DerivedSignal[] | undefined => {
   let hasEffectSubscribers =
     signal instanceof ComputedSignalImpl &&
     !!(signal.$loadingEffects$?.size || signal.$errorEffects$?.size);
@@ -261,6 +272,12 @@ const markObserversCheck = (
     for (const effectSubscription of effects) {
       const consumer = effectSubscription.consumer;
       if (isDerivedConsumer(consumer)) {
+        if (
+          consumer.$pendingView$?.$computations$.get(consumer as ComputedSignalImpl<any, any>)
+            ?.$subscriber$ === effectSubscription
+        ) {
+          continue;
+        }
         toPull = markCheck(consumer, toPull);
       } else {
         hasEffectSubscribers = true;

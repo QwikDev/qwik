@@ -11,7 +11,7 @@ import {
   type ComputeQRL,
 } from '../types';
 import { scheduleEffects, throwIfQRLNotResolved } from '../utils';
-import { ComputedSignalImpl } from './computed-signal-impl';
+import { ComputedSignalImpl, PendingComputation, type Computation } from './computed-signal-impl';
 import { Brand, brandClass } from '../../shared/utils/brand';
 
 const DEBUG = false;
@@ -34,16 +34,17 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
   }
   $didInitialize$: boolean = false;
 
-  $copy$() {
-    return new SerializerSignalImpl<T, S>(this.$container$, this.$computeQrl$ as any);
+  override $adopt$(record: PendingComputation<T>, inPlace?: boolean) {
+    this.$didInitialize$ = !!record.$didInitialize$;
+    super.$adopt$(record, inPlace);
   }
 
-  $computeIfNeeded$() {
-    if (this.$flags$ & ComputedSignalFlags.CHECK) {
+  $computeIfNeeded$(state: Computation<T> & { $didInitialize$?: boolean } = this) {
+    if (state.$flags$ & ComputedSignalFlags.CHECK) {
       // The update fn decides itself whether anything changed, so skip the source walk
-      this.$flags$ = (this.$flags$ & ~ComputedSignalFlags.CHECK) | ComputedSignalFlags.INVALID;
+      state.$flags$ = (state.$flags$ & ~ComputedSignalFlags.CHECK) | ComputedSignalFlags.INVALID;
     }
-    if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
+    if (!(state.$flags$ & ComputedSignalFlags.INVALID)) {
       return;
     }
     throwIfQRLNotResolved(this.$computeQrl$);
@@ -53,32 +54,36 @@ export class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> {
     const { deserialize, initial } = arg;
     const update = (arg as any).update as ((current: T) => T) | undefined;
     const currentValue =
-      this.$untrackedValue$ === NEEDS_COMPUTATION ? initial : this.$untrackedValue$;
+      state.$untrackedValue$ === NEEDS_COMPUTATION ? initial : state.$untrackedValue$;
 
     const untrackedValue = trackSignal(
       () =>
-        this.$didInitialize$
+        state.$didInitialize$
           ? update?.(currentValue as T) || currentValue
           : deserialize(currentValue as Awaited<S>),
       this,
       EffectProperty.VNODE,
-      this.$container$!
+      this.$container$!,
+      undefined,
+      state instanceof PendingComputation ? state.$subscriber$ : undefined
     );
-    this.$didInitialize$ = true;
+    state.$didInitialize$ = true;
 
     // Needs to invalidate only after all possible Promise throws happened
-    this.$flags$ &= ~ComputedSignalFlags.INVALID;
+    state.$flags$ &= ~ComputedSignalFlags.INVALID;
 
     DEBUG && log('SerializerSignal.$compute$', untrackedValue);
     // We allow forcing the update of the signal without changing the value, for example when the deserialized value is the same reference as the old value but its internals have changed. In that case we want to trigger effects that depend on this signal, even though the value is the same.
     const didChange =
-      (this.$didInitialize$ && untrackedValue !== 'undefined') ||
-      untrackedValue !== this.$untrackedValue$;
+      (state.$didInitialize$ && untrackedValue !== 'undefined') ||
+      untrackedValue !== state.$untrackedValue$;
     if (didChange) {
-      this.$untrackedValue$ = untrackedValue as T;
-      scheduleEffects(this.$container$, this, this.$effects$);
+      state.$untrackedValue$ = untrackedValue as T;
+      scheduleEffects(this.$container$, this, this.$effects$, state !== this);
     }
-    this.$settled$();
+    if (state instanceof PendingComputation && state.$shared$) {
+      state.$view$.$share$(state);
+    }
   }
 }
 brandClass(SerializerSignalImpl, Brand.SerializerSignal);

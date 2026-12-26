@@ -21,6 +21,7 @@ import {
   SerializerSymbol,
   type _AsyncSignalImpl,
   type _Container,
+  type _PendingView,
   type SerializationStrategy,
 } from '@qwik.dev/core/internal';
 import type {
@@ -157,7 +158,7 @@ export type LoaderPage = {
     string,
     {
       loader: LoaderInternal;
-      signal?: ComputedSignal<unknown>;
+      view?: _PendingView;
       response?: LoaderResponse;
       load?: () => Promise<LoaderResponse>;
     }
@@ -886,17 +887,18 @@ export function commitPageLoaders(
   router: LoaderRouter,
   ctx: ClientRouteLoaderCtx,
   page: LoaderPage,
-  view: { split(signal: ComputedSignal<unknown>): ComputedSignal<unknown> }
+  view?: _PendingView
 ) {
-  const { loaderSignals } = router;
   const updates = page.loaderUpdates;
   for (const [id, update] of updates ?? []) {
-    const current = loaderSignals.get(id);
-    const signal = current
-      ? view.split(current)
-      : ensureRouteLoaderSignal(update.loader, loaderSignals, ctx);
-    update.signal = signal;
-    signal.invalidate({ request: page.loaders.get(id), page });
+    const current = router.loaderSignals.get(id);
+    const info = { request: page.loaders.get(id), page };
+    if (current && view) {
+      update.view = view;
+      view.run(() => current.invalidate(info));
+    } else {
+      ensureRouteLoaderSignal(update.loader, router.loaderSignals, ctx).invalidate(info);
+    }
   }
   page.loaderUpdates = undefined;
   return updates;

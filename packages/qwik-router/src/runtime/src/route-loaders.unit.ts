@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { noSerialize, type ComputedSignal } from '@qwik.dev/core';
+import { createComputed$, noSerialize } from '@qwik.dev/core';
 import {
-  _invoke,
-  _newInvokeContext,
   _openView,
   _retryOnPromise,
   type _AsyncSignalImpl,
-  type _ComputedSignalInternal,
   type SerializationStrategy,
 } from '@qwik.dev/core/internal';
 import { _serialize } from '@qwik.dev/core/internal/serializer';
@@ -62,8 +59,6 @@ describe('loader serialization defaults', () => {
 });
 
 describe('route loader execution', () => {
-  const immediateView = { split: (signal: ComputedSignal<unknown>) => signal };
-
   const setup = (url: string, ...loaders: LoaderInternal[]) => {
     const current = new URL(url, 'http://test');
     const loaderPaths = Object.fromEntries(
@@ -88,7 +83,7 @@ describe('route loader execution', () => {
       );
     const commit = (plan: ReturnType<typeof prepareRouteLoaders>) => {
       router.current = plan.page;
-      commitPageLoaders(router, ctx, plan.page, immediateView);
+      commitPageLoaders(router, ctx, plan.page);
       finalizePageLoaders(router, ctx);
     };
     return { router, ctx, prepare, commit, loaderSignals: router.loaderSignals };
@@ -139,10 +134,12 @@ describe('route loader execution', () => {
     async ({ outcome, id }) => {
       const shared = routeLoaderQrl(createQrl('shared'));
       const { router, ctx, loaderSignals } = setup('/7/', shared);
-      const signal = loaderSignals.get('shared')! as _ComputedSignalInternal<unknown>;
-      setLoaderSignalValue(signal, { id: 7 });
+      const signal = createComputed$(async ({ info }) => {
+        const update = info as { request: Promise<LoaderResponse> } | undefined;
+        return update ? (await update.request).d : { id: 7 };
+      });
+      loaderSignals.set('shared', signal);
       await signal.promise();
-      const invalidate = vi.spyOn(signal, 'invalidate');
       const plan = prepareRouteLoaders(
         [{ shared } as unknown as RouteModule],
         router,
@@ -154,23 +151,17 @@ describe('route loader execution', () => {
         new Map([[shared, Promise.resolve({ raw: await _serialize({ d: { id: 8 } }) })]])
       );
       await plan.blocking;
-      const layout = {} as any;
-      const readVisible = () => _invoke(_newInvokeContext(undefined, layout), () => signal.value);
       const view = _openView({} as any, () => (router.next = undefined));
       router.next = { page: plan.page, closed: new Promise(() => {}) };
       const updates = commitPageLoaders(router, ctx, plan.page, view);
-      const next = view.split(signal);
-      expect(updates?.get('shared')?.signal).toBe(next);
-      // Loaders cannot fetch here, so the answer comes without a request.
-      setLoaderSignalValue(next, { id: 8 });
-      await next.promise();
-      expect(next.value).toEqual({ id: 8 });
-      expect(readVisible()).toEqual({ id: 7 });
+      expect(updates?.get('shared')?.view).toBe(view);
+      await view.run(() => signal.promise());
+      expect(view.run(() => signal.value)).toEqual({ id: 8 });
+      expect(signal.value).toEqual({ id: 7 });
 
       outcome === 'shows' ? view.show() : view.cancel();
       expect(loaderSignals.get('shared')).toBe(signal);
       expect(signal.value).toEqual({ id });
-      expect(invalidate).not.toHaveBeenCalled();
     }
   );
 
@@ -477,7 +468,7 @@ describe('route loader execution', () => {
     ];
     expect(readTitle(page, loaderSignals, modules)).toBe('Home');
     router.current = page;
-    commitPageLoaders(router, ctx, page, immediateView);
+    commitPageLoaders(router, ctx, page);
     expect(loaderSignals.get('list')).toBe(signal);
     router.pending = {
       phase: 'settling',

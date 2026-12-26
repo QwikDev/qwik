@@ -6,12 +6,17 @@ import {
   vnode_remove,
   vnode_setProp,
 } from './vnode-utils';
-import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
+import { scheduleEffects } from '../reactive-primitives/utils';
+import {
+  ComputedSignalImpl,
+  PendingComputation,
+} from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getStoreHandler } from '../reactive-primitives/impl/store';
-import type { ComputedSignalInternal, Signal } from '../reactive-primitives/signal.public';
 import {
+  AsyncSignalFlags,
   ComputedSignalFlags,
+  type StoreTarget,
   NEEDS_COMPUTATION,
   type EffectSubscription,
 } from '../reactive-primitives/types';
@@ -26,7 +31,7 @@ import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
 import type { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
-import { activeView, tryGetInvokeContext, type InvokeContext } from '../use/use-core';
+import { activeView, runInView, tryGetInvokeContext, type InvokeContext } from '../use/use-core';
 import { isTask } from '../use/use-task';
 import { VNodeFlags, type ClientContainer } from './types';
 import { cleanup } from './vnode-cleanup';
@@ -51,8 +56,6 @@ const discard = (container: ClientContainer, vNode: VNode) => {
 
 type Effects = Set<EffectSubscription> | undefined;
 
-const getSource = (target: object) => getStoreHandler(target) ?? (target as SignalImpl<unknown>);
-
 /**
  * The next view, rendered outside the document while the previous one stays interactive.
  *
@@ -65,118 +68,160 @@ export class PendingView {
   $root$: VNode | null = null;
   /** Siblings that stay interactive until the new view is shown. */
   $toRemove$ = new Set<VNode>();
-  /** The signals and stores that the view reads from a copy. */
-  $copies$: Map<object, any> = new Map();
-  /** Explicit overrides stay private even if the visible page writes. */
+  $values$ = new Map<SignalImpl, unknown>();
+  $stores$ = new Map<StoreTarget, Map<string, unknown> | any[]>();
+  $computations$ = new Map<ComputedSignalImpl<any, any>, PendingComputation<any>>();
   $overrides$ = new Map<object, object>();
-  $ownSignals$: Set<unknown> = new Set();
+  // Each property and each computed channel has its own subscriber set.
+  $versions$ = new WeakMap<Set<EffectSubscription>, number>();
+  $committing$ = false;
 
   constructor(
     readonly $container$: ClientContainer,
     readonly $onClose$: (shown: boolean) => void
   ) {}
 
-  /**
-   * Gives the view its own copy of a computed, or of some fields of a signal or a store. Everyone
-   * else keeps reading the original until the view is shown.
-   */
-  split<T>(target: Signal<T>): ComputedSignalInternal<T>;
-  split<T extends object>(target: T, values: Partial<T>): T;
-  split(target: object, values?: Record<string, unknown>): unknown {
-    let copy = this.$copies$.get(target);
-    if (copy) {
-      return copy;
-    }
-    const source = getSource(target);
-    copy = source.$copy$(this.$container$, values!, target);
-    if (values) {
-      this.$overrides$.set(target, values);
-    }
-    this.$copies$.set(target, copy);
-    this.$ownSignals$.add(copy);
-    source.$pendingView$ = this;
-    source.$splitEffects$(this, values!);
-    return copy;
+  /** Scope synchronous work before the view has a host. */
+  run<T>(fn: () => T): T {
+    return runInView(this, fn);
   }
 
-  /** The computeds of the visible page have a result for each page too. */
-  $splitReaders$(effects: Effects) {
-    if (!effects) {
-      return;
+  split<T extends object>(target: T, values: Partial<T>): T;
+  split(target: object, values: StoreTarget): unknown {
+    this.$overrides$.set(target, values);
+    const handler = getStoreHandler(target);
+    if (handler) {
+      const changes = handler.$stage$(this, target, values);
+      return Array.isArray(changes) ? changes : target;
     }
-    for (const { consumer } of effects) {
-      if (consumer instanceof ComputedSignalImpl && !this.$ownSignals$.has(consumer)) {
-        this.split(consumer);
+    const signal = target as SignalImpl;
+    this.$write$(signal, values.value);
+    return signal;
+  }
+
+  $write$(signal: SignalImpl, value: unknown) {
+    const old = this.$values$.has(signal) ? this.$values$.get(signal) : signal.$untrackedValue$;
+    this.$values$.set(signal, value);
+    signal.$pendingView$ = this;
+    if (old !== value) {
+      scheduleEffects(this.$container$, signal, signal.$effects$, true);
+    }
+  }
+
+  $record$(signal: ComputedSignalImpl<any, any>, shared = false) {
+    let record = this.$computations$.get(signal);
+    if (!record) {
+      record = new PendingComputation(signal, this);
+      record.$shared$ = shared;
+      this.$computations$.set(signal, record);
+      signal.$pendingView$ = this;
+      if (!shared) {
+        const value = this.$splitReaders$(signal.$effects$);
+        const pending = this.$splitReaders$(signal.$loadingEffects$);
+        const error = this.$splitReaders$(signal.$errorEffects$);
+        if (value || pending || error) {
+          this.$schedule$(record);
+        }
       }
     }
+    return record;
+  }
+
+  $share$(record: PendingComputation<any>) {
+    const signal = record.$signal$;
+    this.$computations$.delete(signal);
+    signal.$adopt$(record);
+    signal.$pendingView$ = undefined;
+  }
+
+  $readComputation$(signal: ComputedSignalImpl<any, any>, status: boolean) {
+    const record = this.$computations$.get(signal);
+    if (activeView() !== this) {
+      if (record?.$shared$ && record.$current$?.$promise$) {
+        if (status) {
+          return record;
+        }
+        // A can continue once a late dependency makes this run private.
+        throw (record.$wait$ ||= new Promise<void>((resolve) => (record.$release$ = resolve)));
+      }
+      return;
+    }
+    if (!record && signal.$flags$ & ComputedSignalFlags.INVALID && !signal.$current$?.$promise$) {
+      return this.$record$(signal, true);
+    }
+    return record;
+  }
+
+  /** Keep existing subscriptions on the producer, including readers of the old branch. */
+  $splitReaders$(effects: Effects) {
+    let observed = false;
+    if (effects) {
+      for (const { consumer } of effects) {
+        if (consumer instanceof ComputedSignalImpl) {
+          const record = this.$computations$.get(consumer);
+          if (record?.$shared$ && record.$current$?.$promise$) {
+            this.$share$(record);
+          }
+          this.$record$(consumer);
+        } else if (consumer.$hostElement$ && this.$contains$(consumer.$hostElement$ as VNode)) {
+          observed = true;
+        }
+      }
+    }
+    return observed;
+  }
+
+  private $schedule$(record: PendingComputation<any>) {
+    queueMicrotask(() => {
+      if (this.$computations$.get(record.$signal$) === record) {
+        record.$signal$.$pullPending$(record);
+      }
+    });
   }
 
   $scopeFor$(ctx: InvokeContext, inherited: boolean) {
-    const reader = ctx.$effectSubscriber$?.consumer;
+    const effect = ctx.$effectSubscriber$;
+    const reader = effect?.consumer;
     if (reader instanceof ComputedSignalImpl) {
-      return this.$ownSignals$.has(reader);
+      return this.$computations$.get(reader)?.$subscriber$ === effect;
     }
     const host = ctx.$hostElement$ ?? reader?.$hostElement$;
     return host ? this.$contains$(host as VNode) : inherited;
   }
 
-  $write$(source: object, key: string, value: any, remove = false) {
-    if (this.$ownSignals$.has(source) || this.$container$.$pendingView$ !== this) {
-      return false;
-    }
-    const own = activeView() === this;
-    const overrides = this.$overrides$.get(source);
-    if (!own && (!overrides || Object.hasOwn(overrides, key))) {
-      return false;
-    }
-    const copy = this.$copies$.get(source) ?? this.split(source, {});
-    if (remove) {
-      delete copy[key];
-    } else {
-      copy[key] = value;
-    }
-    return own;
-  }
-
-  $readCopy$<T extends object>(target: T, state = false): T | undefined {
-    const own = activeView() === this;
-    let copy = this.$copies$.get(target);
-    if (
-      !copy &&
-      own &&
-      target instanceof ComputedSignalImpl &&
-      target.$flags$ & ComputedSignalFlags.INVALID &&
-      target.$untrackedValue$ === NEEDS_COMPUTATION &&
-      !target.$current$?.$promise$ &&
-      !this.$ownSignals$.has(target)
-    ) {
-      copy = this.split(target);
-      copy.$origin$ = target;
-    }
-    if (!copy) {
-      return;
-    }
-    const reader = tryGetInvokeContext()?.$effectSubscriber$?.consumer;
-    if (copy instanceof ComputedSignalImpl && copy.$origin$) {
-      if (!own) {
-        const wait = (copy.$wait$ ||= new Promise<void>((resolve) => (copy.$release$ = resolve)));
-        if (!state) {
-          throw wait;
+  $accepts$(
+    effect: EffectSubscription,
+    pending: boolean | undefined,
+    effects: Set<EffectSubscription>
+  ) {
+    const reader = effect.consumer;
+    if (reader instanceof ComputedSignalImpl) {
+      const record = this.$computations$.get(reader);
+      if (this.$committing$ && record) {
+        return false;
+      }
+      if (record?.$subscriber$ === effect) {
+        if (
+          pending !== false &&
+          (!record.$deps$.has(effects) ||
+            record.$deps$.get(effects) !== this.$versions$.get(effects))
+        ) {
+          record.$flags$ |= ComputedSignalFlags.INVALID;
+          if (record.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+            this.$schedule$(record);
+          } else {
+            reader.$pullPending$(record);
+          }
         }
-        copy.$origin$.$untrackedPending$ = copy.$untrackedPending$;
-        return;
+        return false;
       }
-      if (reader instanceof ComputedSignalImpl) {
-        (copy.$parents$ ||= new Set()).add(reader);
-      }
-    } else if (reader instanceof ComputedSignalImpl) {
-      if (own) {
-        reader.$separate$();
-      } else {
-        this.split(reader);
-      }
+      return !pending;
     }
-    return own ? copy : undefined;
+    if (pending === undefined) {
+      return true;
+    }
+    const host = reader.$hostElement$ ?? reader;
+    return this.$contains$(host as VNode) === pending;
   }
 
   $contains$(vNode: VNode): boolean {
@@ -253,19 +298,39 @@ export class PendingView {
         discard(container, root);
       }
     }
-    for (const [target, copy] of this.$copies$) {
-      getSource(target).$pendingView$ = undefined;
-      if (!shown && !(copy instanceof ComputedSignalImpl && copy.$wait$)) {
-        copy.$dispose?.();
-        this.$copies$.delete(target);
-      } else if (target instanceof ComputedSignalImpl) {
-        target.$prepareMerge$(copy);
+    this.$committing$ = shown;
+    this.$onClose$(shown);
+    for (const [signal, record] of this.$computations$) {
+      if (
+        (!shown && !(record.$shared$ && record.$wait$)) ||
+        (record.$untrackedValue$ === NEEDS_COMPUTATION &&
+          !record.$current$ &&
+          !record.$untrackedError$)
+      ) {
+        signal.$discard$(record);
+        this.$computations$.delete(signal);
+        signal.$pendingView$ = undefined;
       }
     }
-    this.$onClose$(shown);
-    for (const [target, copy] of this.$copies$) {
-      getSource(target).$merge$(copy, !root, target);
+    for (const [signal, value] of this.$values$) {
+      if (shown) {
+        signal.value = value;
+      }
+      signal.$pendingView$ = undefined;
     }
+    for (const [store, changes] of this.$stores$) {
+      getStoreHandler(store)!.$finish$(store, changes, shown);
+    }
+    for (const [signal, record] of this.$computations$) {
+      signal.$adopt$(record, !root);
+    }
+    for (const [signal] of this.$computations$) {
+      signal.$pendingView$ = undefined;
+    }
+    this.$computations$.clear();
+    this.$overrides$.clear();
+    this.$stores$.clear();
+    this.$values$.clear();
   }
 }
 

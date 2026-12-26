@@ -6,7 +6,12 @@ import {
 } from '../../reactive-primitives/impl/store';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import { getSubscriber } from '../../reactive-primitives/subscriber';
-import { EffectProperty, STORE_ALL_PROPS, type Consumer } from '../../reactive-primitives/types';
+import {
+  EffectProperty,
+  STORE_ALL_PROPS,
+  type Consumer,
+  type EffectSubscription,
+} from '../../reactive-primitives/types';
 import { isSignal } from '../../reactive-primitives/utils';
 import { qError, QError } from '../../shared/error/error';
 import type { Container } from '../../shared/types';
@@ -17,11 +22,16 @@ import { type Tracker } from '../use-task';
 import type { Destroyable } from './destroyable';
 
 export const trackFn =
-  (target: Consumer, container: Container | null, isCurrent?: () => boolean): Tracker =>
+  (
+    target: Consumer,
+    container: Container | null,
+    isCurrent?: () => boolean,
+    subscriber?: EffectSubscription
+  ): Tracker =>
   (obj: (() => unknown) | object | Signal<unknown>, prop?: string) => {
     const ctx = newInvokeContext();
     if (!isCurrent || isCurrent()) {
-      ctx.$effectSubscriber$ = getSubscriber(target, EffectProperty.VNODE);
+      ctx.$effectSubscriber$ = subscriber ?? getSubscriber(target, EffectProperty.VNODE);
     }
     ctx.$container$ = container || undefined;
     return invoke(ctx, () => {

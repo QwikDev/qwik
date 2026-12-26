@@ -46,6 +46,16 @@ const invokeContext = /*#__PURE__*/ registerSingleton<{
   view?: ActiveView;
 }>('invokeContext', () => ({ current: undefined }));
 
+export const runInView = <T>(view: ActiveView, fn: () => T): T => {
+  const previous = invokeContext.view;
+  invokeContext.view = view;
+  try {
+    return fn();
+  } finally {
+    invokeContext.view = previous;
+  }
+};
+
 export const tryGetInvokeContext = (): InvokeContext | undefined => {
   return invokeContext.current;
 };
@@ -215,12 +225,13 @@ export const trackSignal = <T>(
   subscriber: Consumer,
   property: EffectProperty | string,
   container: Container,
-  data?: SubscriptionData
+  data?: SubscriptionData,
+  effect?: EffectSubscription
 ): T => {
   const previousSubscriber = trackInvocation.$effectSubscriber$;
   const previousContainer = trackInvocation.$container$;
   try {
-    trackInvocation.$effectSubscriber$ = getSubscriber(subscriber, property, data);
+    trackInvocation.$effectSubscriber$ = effect ?? getSubscriber(subscriber, property, data);
     trackInvocation.$container$ = container;
     return invokeApply(trackInvocation, fn);
   } finally {

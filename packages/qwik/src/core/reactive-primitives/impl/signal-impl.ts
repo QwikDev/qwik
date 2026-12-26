@@ -9,7 +9,7 @@ import type { Container, HostElement } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
 import { activeView, tryGetInvokeContext } from '../../use/use-core';
-import { addEffect, getEffectSerializationContainer, moveEffects, scheduleEffects } from '../utils';
+import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
 import type { Signal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
@@ -49,30 +49,15 @@ export class SignalImpl<T = any> implements Signal<T> {
     scheduleEffects(this.$container$, this, this.$effects$);
   }
 
-  $copy$(container: Container, values: Record<string, unknown>) {
-    return new SignalImpl(container, values.value as T);
-  }
-
-  $splitEffects$(view: PendingView) {
-    view.$splitReaders$(this.$effects$);
-  }
-
-  /** Publish to existing readers before attaching the new ones. */
-  $merge$(copy: SignalImpl<T>, _inPlace?: boolean) {
-    this.value = copy.$untrackedValue$;
-    this.$effects$ = moveEffects(copy, this, copy.$effects$, this.$effects$);
-  }
-
-  protected $readTarget$(): this {
-    return this.$pendingView$?.$readCopy$(this) ?? this;
-  }
-
   protected $readValue$(): T {
-    return this.$untrackedValue$;
+    const view = this.$pendingView$;
+    return view && activeView() === view && view.$values$.has(this)
+      ? (view.$values$.get(this) as T)
+      : this.$untrackedValue$;
   }
 
   get untrackedValue() {
-    return this.$readTarget$().$readValue$();
+    return this.$readValue$();
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
@@ -80,9 +65,8 @@ export class SignalImpl<T = any> implements Signal<T> {
 
   get value() {
     // Important: first read, then subscribe. Otherwise, initial compute invalidation will cause the reading subscriber to be marked invalid.
-    const signal = this.$readTarget$();
-    const val = signal.$readValue$();
-    signal.$subscribe$();
+    const val = this.$readValue$();
+    this.$subscribe$();
     return val;
   }
 
@@ -113,6 +97,11 @@ export class SignalImpl<T = any> implements Signal<T> {
             ? (computed.$errorEffects$ ||= new Set())
             : (this.$effects$ ||= new Set());
       addEffect(this, effectSubscriber, effects);
+      const pending = this.$pendingView$;
+      const view = pending ?? activeView();
+      if (view) {
+        effectSubscriber.consumer.$observe$?.(view, effectSubscriber, effects, !!pending);
+      }
       if (qTest ? isServerPlatform() : isServer) {
         getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
           this,
@@ -129,8 +118,14 @@ export class SignalImpl<T = any> implements Signal<T> {
 
   set value(value) {
     const view = this.$pendingView$ ?? activeView();
-    if (view && this.constructor === SignalImpl && view.$write$(this, 'value', value)) {
-      return;
+    if (view && this.constructor === SignalImpl && !view.$committing$) {
+      if (view === activeView()) {
+        view.$write$(this, value);
+        return;
+      }
+      if (!view.$overrides$.has(this)) {
+        view.$write$(this, value);
+      }
     }
     if (value !== this.$untrackedValue$) {
       DEBUG &&

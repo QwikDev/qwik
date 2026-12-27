@@ -1628,19 +1628,23 @@ describe.each([
     beforeEach(() => Object.assign(waiting, { finish: () => {}, runs: 0, id: null, log: [] }));
 
     const Value = component$<{ value: number }>((props) => <p>{props.value}</p>);
+    type ReaderProps = { id: SignalType<number>; data?: ComputedSignal<number> };
     const readers = {
-      'component body': component$<{ id: SignalType<number> }>(({ id }) => {
+      'component body': component$<ReaderProps>(({ id, data: shared }) => {
         waiting.runs++;
-        const data = useComputed$(() => waiting.load());
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
         const value = id.value > 1 ? data.value + id.value : 0;
         return <p>{value}</p>;
       }),
-      'JSX expression': component$<{ id: SignalType<number> }>(({ id }) => {
-        const data = useComputed$(() => waiting.load());
+      'JSX expression': component$<ReaderProps>(({ id, data: shared }) => {
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
         return <p>{id.value > 1 ? data.value + id.value : 0}</p>;
       }),
-      'component prop': component$<{ id: SignalType<number> }>(({ id }) => {
-        const data = useComputed$(() => waiting.load());
+      'component prop': component$<ReaderProps>(({ id, data: shared }) => {
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
         return <Value value={id.value > 1 ? data.value + id.value : 0} />;
       }),
     };
@@ -1688,6 +1692,44 @@ describe.each([
       };
     };
 
+    const openThenLeave = async (Child: ComponentType<ReaderProps>, sharesValue = false) => {
+      const Tab = component$<ReaderProps>(({ id, data }) => {
+        const open = useSignal(false);
+        return (
+          <section>
+            <button id="open" onClick$={() => (open.value = true)} />
+            {open.value && <Child id={id} data={data} />}
+          </section>
+        );
+      });
+      const Page = component$(() => {
+        const id = useSignal(2);
+        const show = useSignal(true);
+        const data = useComputed$(() => waiting.load());
+        return (
+          <main>
+            <button
+              id="leave"
+              onClick$={() => {
+                waiting.id = id as SignalImpl<number>;
+                show.value = false;
+              }}
+            />
+            {show.value && <Tab id={id} data={sharesValue ? data : undefined} />}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      await trigger(document.body, '#open', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      expect(document.querySelector('section')).toBeFalsy();
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+    };
+
     describe.each(Object.keys(readers) as (keyof typeof readers)[])(
       'WHEN its %s waits',
       (reader) => {
@@ -1710,6 +1752,14 @@ describe.each([
           expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
         });
 
+        it.each(['component', 'page'] as const)(
+          'GIVEN the component waits as soon as it appears, for a value of the %s WHEN the user leaves THEN no signal keeps a subscriber',
+          async (owner) => {
+            await openThenLeave(readers[reader], owner === 'page');
+            expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+          }
+        );
+
         it('GIVEN the component is in a `<Slot>` WHEN the `<Slot>` is hidden, then shown after the wait THEN the value renders, and still updates', async () => {
           const { click, finish, text } = await renderPage(reader, true);
           await click('#next');
@@ -1723,6 +1773,49 @@ describe.each([
         });
       }
     );
+
+    it('WHEN the user leaves while its attribute waits THEN no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => <p title={(id.value + data!.value) as any} />),
+        true
+      );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN a JSX expression that reads a `useComputed$` with `eagerCleanup`, then waits for another value WHEN the only other reader goes away during the wait THEN the `cleanup()` does not run', async () => {
+      const Product = component$<{ price: ComputedSignal<number> }>(({ price }) => {
+        const data = useComputed$(() => waiting.load());
+        return <p>{price.value * data.value}</p>;
+      });
+      const Page = component$(() => {
+        const showsProduct = useSignal(false);
+        const price = useComputed$(
+          async ({ cleanup }) => {
+            cleanup(() => {
+              waiting.log.push('cleanup');
+            });
+            return 5;
+          },
+          { eagerCleanup: true }
+        );
+        return (
+          <main>
+            <button onClick$={() => (showsProduct.value = true)} />
+            {showsProduct.value ? <Product price={price} /> : <i>{price.value}</i>}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      waiting.log = [];
+      await trigger(document.body, 'button', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      expect(document.querySelector('p')).toBeFalsy();
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('35');
+      expect(waiting.log).toEqual([]);
+    });
 
     it('WHEN the component goes away while it waits THEN it does not run again', async () => {
       const { click, finish } = await renderPage('component body');

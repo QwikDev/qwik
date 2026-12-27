@@ -1256,6 +1256,21 @@ export interface ResourceCtx<T = unknown> extends ComputeCtx<T> {
 // @public (undocumented)
 export type ResourceFn<T> = (ctx: ResourceCtx) => ValueOrPromise<T>;
 
+// @internal (undocumented)
+export class _ResourceImpl<T> implements ResourceReturn<T> {
+    constructor(signal: _ComputedSignalInternal<{
+        r: T;
+    }>);
+    // (undocumented)
+    get loading(): boolean;
+    // (undocumented)
+    signal: _ComputedSignalInternal<{
+        r: T;
+    }>;
+    // (undocumented)
+    get value(): Promise<T>;
+}
+
 // @public
 export interface ResourceOptions {
     timeout?: number;
@@ -1501,10 +1516,10 @@ export interface SnapshotResult {
     objs?: any[];
     // (undocumented)
     qrls: QRL[];
-    // Warning: (ae-forgotten-export) The symbol "ResourceReturnInternal" needs to be exported by the entry point index.d.ts
+    // Warning: (ae-incompatible-release-tags) The symbol "resources" is marked as @public, but its signature references "_ResourceImpl" which is marked as @internal
     //
     // (undocumented)
-    resources: ResourceReturnInternal<any>[];
+    resources: _ResourceImpl<any>[];
     // @deprecated (undocumented)
     state?: SnapshotState;
 }

@@ -2,6 +2,7 @@ import { getStoreTarget, isStore } from '../../reactive-primitives/impl/store';
 import { SubscriptionData } from '../../reactive-primitives/subscription-data';
 import { NEEDS_COMPUTATION, STORE_ALL_PROPS } from '../../reactive-primitives/types';
 import { untrack } from '../../use/use-core';
+import { ResourceImpl } from '../../use/use-resource';
 import { isTask } from '../../use/use-task';
 import { isQwikComponent } from '../component.public';
 import { isJSXNode } from '../jsx/jsx-node';
@@ -71,6 +72,8 @@ export const canSerialize = (value: unknown, seen: WeakSet<any> = new WeakSet())
     } else if (isPromise(value)) {
       return true;
     } else if (isJSXNode(value)) {
+      return true;
+    } else if (value instanceof ResourceImpl) {
       return true;
     } else if (isSerializerObj(value)) {
       return true;

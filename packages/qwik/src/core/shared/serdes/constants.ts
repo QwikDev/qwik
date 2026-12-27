@@ -142,6 +142,7 @@ export const enum TypeIds {
   SubscriptionDataConstTrue,
   SubscriptionDataConstFalse,
   EffectSubscriptionNoData,
+  Resource,
 }
 
 // Used for dumpState, make sure they are in sync with TypeIds
@@ -191,6 +192,7 @@ export const _typeIdNames = [
   'SubscriptionDataConstTrue',
   'SubscriptionDataConstFalse',
   'EffectSubscriptionNoData',
+  'Resource',
 ];
 
 // Decimal BigInt parsing is super-linear, so bound untrusted payload size.

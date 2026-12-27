@@ -10,7 +10,7 @@ import {
 import { _EFFECT_BACK_REF } from '../../internal';
 import type { BackRef } from '../../reactive-primitives/backref';
 import type { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
-import type { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
+import { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../../reactive-primitives/impl/signal-impl';
 import { getStoreHandler, unwrapStore } from '../../reactive-primitives/impl/store';
 import type { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
@@ -27,6 +27,7 @@ import {
   type EffectBackRef,
   type StoreFlags,
 } from '../../reactive-primitives/types';
+import type { ResourceImpl } from '../../use/use-resource';
 import { Task } from '../../use/use-task';
 import { SERIALIZABLE_STATE } from '../component.public';
 import { qError, QError } from '../error/error';
@@ -475,6 +476,14 @@ function* inflateRestoredIterator(
           yield;
         }
       }
+      break;
+    }
+    case TypeIds.Resource: {
+      const signal = (data as unknown[])[0];
+      if (!(signal instanceof ComputedSignalImpl)) {
+        throw qError(QError.invalidSerializedPayload, ['Resource']);
+      }
+      (target as ResourceImpl<unknown>).signal = signal;
       break;
     }
     case TypeIds.JSXNode: {

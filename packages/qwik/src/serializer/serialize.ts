@@ -19,6 +19,7 @@ import {
   _isStore as isStore,
   _qrlToString as qrlToString,
   _redactToGeneric as redactToGeneric,
+  _ResourceImpl as ResourceImpl,
   _SerializerSignalImpl as SerializerSignalImpl,
   _SERIALIZABLE_STATE as SERIALIZABLE_STATE,
   _SignalImpl as SignalImpl,
@@ -896,6 +897,8 @@ export class Serializer {
         }
       }
       this.output(TypeIds.Map, combined);
+    } else if (value instanceof ResourceImpl) {
+      this.output(TypeIds.Resource, [value.signal]);
     } else if (isJSXNode(value)) {
       const out = [
         value.type,

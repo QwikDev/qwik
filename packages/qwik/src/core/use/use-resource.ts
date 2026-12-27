@@ -44,11 +44,20 @@ export type ResourceResolved<T> = ResourceReturn<T>;
 /** @public */
 export type ResourceRejected<T> = ResourceReturn<T>;
 
-export interface ResourceReturnInternal<T> {
-  __brand: 'resource';
-  value: Promise<T>;
-  loading: boolean;
-  signal: ComputedSignalInternal<{ r: T }>;
+/** @internal */
+export class ResourceImpl<T> implements ResourceReturn<T> {
+  constructor(public signal: ComputedSignalInternal<{ r: T }>) {}
+
+  get value(): Promise<T> {
+    const signal = this.signal;
+    return signal
+      .promise()
+      .then(() => (signal.error ? Promise.reject(signal.error) : signal.value.r));
+  }
+
+  get loading(): boolean {
+    return this.signal.loading;
+  }
 }
 
 /**
@@ -90,9 +99,9 @@ export const useResourceQrl = <T>(
 ): ResourceReturn<T> => {
   assertQrl(qrl);
 
-  const { val, set, iCtx } = useSequentialScope<ResourceReturnInternal<T>>();
+  const { val, set, iCtx } = useSequentialScope<ResourceImpl<T>>();
   if (val) {
-    return val as ResourceReturn<T>;
+    return val;
   }
 
   const wrapped = rscQrl().w([qrl]);
@@ -104,20 +113,7 @@ export const useResourceQrl = <T>(
   // Resource is eager
   asyncSignal.$computeIfNeeded$();
 
-  // Create a wrapper that presents the Promise-based ResourceReturn API
-  const resource: ResourceReturnInternal<T> = {
-    __brand: 'resource',
-    signal: asyncSignal,
-    get value(): Promise<T> {
-      return asyncSignal
-        .promise()
-        .then(() => (asyncSignal.error ? Promise.reject(asyncSignal.error) : asyncSignal.value.r));
-    },
-    get loading(): boolean {
-      return asyncSignal.loading;
-    },
-  };
-
+  const resource = new ResourceImpl(asyncSignal);
   set(resource);
   return resource;
 };
@@ -166,7 +162,7 @@ export const Resource = <T>({
     DEBUG && log('value is a promise, awaiting it');
     return value.then(onResolved, onRejected) as unknown as JSXOutput;
   }
-  const isRes = isResourceReturn<T>(value);
+  const isRes = value instanceof ResourceImpl;
   const signal = (isRes ? value.signal : value) as ComputedSignalInternal<unknown>;
   if (onPending && signal.loading) {
     return onPending() as unknown as JSXOutput;
@@ -178,8 +174,4 @@ export const Resource = <T>({
   return (isPromise<T>(val!)
     ? val.then(onResolved, onRejected)
     : onResolved(val!)) as unknown as JSXOutput;
-};
-
-const isResourceReturn = <T>(obj: any): obj is ResourceReturnInternal<T> => {
-  return obj && (obj as any).__brand === 'resource';
 };

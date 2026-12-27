@@ -388,6 +388,9 @@ function valueAfterRedirect(signal: ComputedSignal<unknown>) {
   }
 }
 
+/** Requests that got no answer, so the next navigation asks again. */
+const failedRequests = new WeakSet<Promise<LoaderResponse>>();
+
 const createRouteLoaderSignal = (
   loader: LoaderInternal,
   routeLoaderCtx: ClientRouteLoaderCtx,
@@ -438,6 +441,7 @@ const createRouteLoaderSignal = (
         prepared ??
         fetchLoaderRequest(id, owner, routeLoaderCtx, searchFilter, abortSignal, info === true);
       owner.loaders.set(id, request);
+      request.catch(() => failedRequests.add(request));
       const response: LoaderResponse & LoaderFetchResult = await wrapWithAbort(
         request,
         abortSignal
@@ -765,6 +769,7 @@ export function prepareRouteLoaders(
     const shared = loaderSignals.has(id);
     const keep =
       shared &&
+      !failedRequests.has(current.loaders.get(id)!) &&
       (current.loaderPaths[hash] ||
         current.loaderPaths[id] ||
         (current === ctx.resumed && current.url.pathname)) === path &&

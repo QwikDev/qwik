@@ -530,6 +530,25 @@ test.describe('a blocking loader', () => {
     await expect(page).toHaveURL(path + '#details');
   });
 
+  test('opens Details and loads the order again after a refresh got no answer', async ({
+    page,
+  }) => {
+    await openPage(page, base + 'order/7/');
+    const loader = loaderRequests('server-checks-order');
+    await page.route(loader, (route) => route.abort(), { times: 1 });
+    const failed = page.waitForEvent('requestfailed');
+    await page.getByRole('button', { name: 'Refresh order' }).click();
+    await failed;
+
+    const loaded = page.waitForResponse(loader);
+    await page.getByRole('link', { name: 'Details' }).click();
+    await loaded;
+
+    await expect(page).toHaveURL(base + 'order/7/?view=details');
+    await expect(page.locator('#server-checks-order-id')).toHaveText('7');
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+  });
+
   test('keeps home visible until the product and its title can appear together', async ({
     page,
   }) => {

@@ -683,7 +683,13 @@ function findCopiedLines(files, before, isTouched) {
   const runs = [];
   for (const window of found) {
     const run = runs.at(-1);
-    if (run && run.last.entry === window.entry && run.last.at === window.at - 1) {
+    if (
+      run &&
+      run.last.entry === window.entry &&
+      run.last.at === window.at - 1 &&
+      run.last.original.entry === window.original.entry &&
+      run.last.original.at === window.original.at - 1
+    ) {
       run.last = window;
     } else {
       runs.push({ first: window, last: window });

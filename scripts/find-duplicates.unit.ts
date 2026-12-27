@@ -513,4 +513,18 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       expect(result).toEqual(passedWithReport('docs/b.mdx:5', 'docs/a.mdx:3'));
     }
   );
+
+  test.concurrent(
+    'WHEN a commit adds a docs page that repeats two other pages THEN the output gives the file and line of both',
+    async ({ createRepo }) => {
+      const words = (from: number, to: number) =>
+        Array.from({ length: to - from }, (_, i) => `word${from + i}\n`).join('');
+      const repo = await createRepo({ 'docs/a.mdx': words(0, 25), 'docs/b.mdx': words(1, 26) });
+
+      const { output } = await repo.commit({ 'docs/c.mdx': words(0, 26) });
+
+      expect(output).toContain('like 25 lines  docs/a.mdx:1');
+      expect(output).toContain('like 25 lines  docs/b.mdx:1');
+    }
+  );
 });

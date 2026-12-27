@@ -37,6 +37,7 @@ import {
   getEffectSerializationContainer,
   invalidateDerived,
   pullSourcesIfCheck,
+  retryCompute,
   scheduleEffects,
   throwIfQRLNotResolved,
 } from '../utils';
@@ -221,8 +222,6 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
 
   /** Recompute sync signals and check async sources without starting their jobs. */
   $pull$(): void {
-    const ctx = newInvokeContext();
-    ctx.$container$ = this.$container$ || undefined;
     const compute =
       this.$flags$ & AsyncSignalFlags.ASYNC_MODE
         ? () => {
@@ -236,17 +235,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
             }
           }
         : this.$computeIfNeeded$;
-    // @ts-expect-error it's confused about args any[] vs []
-    const running = retryOnPromise(invokeApply.bind(this, ctx, compute));
-    if (isPromise(running)) {
-      running.catch((err: unknown) => {
-        if (this.$container$) {
-          this.$container$.handleError(err, null);
-        } else {
-          console.error('Error during computation', err);
-        }
-      });
-    }
+    retryCompute(this, compute);
   }
 
   /**

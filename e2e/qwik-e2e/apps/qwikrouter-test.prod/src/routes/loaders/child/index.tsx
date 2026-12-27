@@ -6,7 +6,10 @@ if (isBrowser) {
   document.documentElement.dataset.childModuleExecuted = 'true';
 }
 
-export const useQrlLoader = routeLoaderQrl($(() => 'qrl loader'));
+export const useQrlLoader = routeLoaderQrl(
+  $(() => 'qrl loader'),
+  { blocking: true }
+);
 
 export default component$(() => {
   const qrlLoader = useQrlLoader();

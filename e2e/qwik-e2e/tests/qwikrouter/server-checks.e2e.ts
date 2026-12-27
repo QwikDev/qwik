@@ -138,7 +138,7 @@ test.describe('a route check', () => {
     expect(requests).toEqual([item + 'q-route.json', item]);
   });
 
-  test("shows the app's 404 page without reloading when no route matches", async ({ page }) => {
+  test("loads the server's 404 page when no route matches, and Back returns", async ({ page }) => {
     await openPage(page, prodBase);
     await page.evaluate(() => ((window as any).__kept = true));
 
@@ -146,7 +146,10 @@ test.describe('a route check', () => {
 
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(page).toHaveURL(prodBase + 'nope/');
-    expect(await page.evaluate(() => (window as any).__kept)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
+
+    await page.goBack();
+    await expect(page.getByRole('link', { name: 'Missing page' })).toBeVisible();
   });
 
   test('ignores a late login redirect from Settings after opening Item 1', async ({ page }) => {
@@ -272,6 +275,30 @@ test.describe('a route check', () => {
 
     expect((await (await loaded).json()).params).toEqual({ org: 'builder.io', user: 'oss' });
     await expect(page).toHaveURL(endpoint);
+
+    await page.goBack();
+    await expect(page.locator('#server-checks-endpoint-link')).toBeVisible();
+  });
+
+  test('keeps the page usable at its own URL when a linked endpoint answers without a page, as a download does', async ({
+    page,
+  }) => {
+    const endpoint = '/qwikrouter-test/api/builder.io/oss.json/';
+    await openPage(page);
+    let requests = 0;
+    await page.route('**' + endpoint, (route) => {
+      requests++;
+      return route.fulfill({ status: 204 });
+    });
+
+    for (const click of [1, 2]) {
+      await page.locator('#server-checks-endpoint-link').click();
+      await expect.poll(() => requests).toBe(click);
+      await expect(page).toHaveURL(base);
+    }
+
+    await page.locator('#server-checks-item-link').click();
+    await expect(page.locator('#server-checks-item')).toHaveText('Item 1');
   });
 
   test('asks this site alone: Forward to a history entry whose path is //evil.test/ sends the route check to this site, not to evil.test', async ({

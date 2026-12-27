@@ -36,7 +36,7 @@ import {
   type RequestEventInternal,
 } from './request-event-core';
 import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
-import { jsonRequestWrapper } from './handlers/json-request-wrapper';
+import { jsonRequestWrapper, resolveLoaderPagePathname } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
 import { routeResolveHandler } from './handlers/route-resolve-handler';
 import { IsQLoader, IsQRoute, QLoaderId } from './request-path';
@@ -83,6 +83,21 @@ function createResolveRequestHandlers() {
       requestHandlers.push(serverErrorMiddleware(route, renderHandler));
     }
 
+    if (!isPageRoute) {
+      const notFoundLoaderHandler = loaderHandler([]);
+      const loaderJsonWrapper = jsonRequestWrapper();
+      requestHandlers.push(
+        // A loader request whose page path header names an endpoint is never the client's.
+        (requestEv) =>
+          resolveLoaderPagePathname(requestEv.request, requestEv.url.pathname)
+            ? notFoundLoaderHandler(requestEv)
+            : undefined,
+        // Layout loaders can live at an endpoint's path, e.g. when `/` redirects.
+        (requestEv) =>
+          requestEv.sharedMap.has(IsQLoader) ? loaderJsonWrapper(requestEv) : undefined
+      );
+    }
+
     if (serverPlugins) {
       _resolveRequestHandlers(
         routeLoaders,
@@ -104,10 +119,16 @@ function createResolveRequestHandlers() {
       routeActions,
       requestHandlers,
       routeModules,
-      isPageRoute,
+      // An endpoint route also collects its layouts' loaders.
+      true,
       method,
-      isPageRoute ? guardPageHandlerForLoader : guardEndpointHandlerForRouteCheck
+      isPageRoute ? 'page' : 'endpoint'
     );
+
+    if (!isPageRoute) {
+      // After middleware, so its rewrites and guards apply.
+      requestHandlers.push(routeResolveHandler(true), loaderHandler(routeLoaders, route));
+    }
     const routeName = route.$routeName$;
     if (
       checkOrigin &&
@@ -149,16 +170,21 @@ function createResolveRequestHandlers() {
     routeModules: RouteModule[],
     collectActions: boolean,
     method: string,
-    guardLastModule?: (routeModule: RouteModule, handler: RequestHandler) => RequestHandler
+    lastModule?: 'page' | 'endpoint'
   ) {
     for (let i = 0; i < routeModules.length; i++) {
       const routeModule = routeModules[i];
-      const moduleHandlers = getModuleRequestHandlers(routeModule, method);
-      // The last route module is the exact page, index or endpoint module.
-      const shouldGuard = guardLastModule && i === routeModules.length - 1;
+      const isLast = i === routeModules.length - 1;
+      const moduleHandlers = getModuleRequestHandlers(
+        routeModule,
+        method,
+        lastModule === 'endpoint' && isLast
+      );
+      // In a page route, the last route module is the exact page/index module.
+      const shouldGuardPageHandlers = lastModule === 'page' && isLast;
       requestHandlers.push(
-        ...(shouldGuard
-          ? moduleHandlers.map((handler) => guardLastModule(routeModule, handler))
+        ...(shouldGuardPageHandlers
+          ? moduleHandlers.map((handler) => guardPageHandlerForLoader(routeModule, handler))
           : moduleHandlers)
       );
 
@@ -176,7 +202,11 @@ function createResolveRequestHandlers() {
     }
   }
 
-  function getModuleRequestHandlers(routeModule: RouteModule, method: string): RequestHandler[] {
+  function getModuleRequestHandlers(
+    routeModule: RouteModule,
+    method: string,
+    isEndpoint = false
+  ): RequestHandler[] {
     const handlers: RequestHandler[] = [];
     addRequestHandlers(handlers, routeModule.onRequest);
 
@@ -212,9 +242,22 @@ function createResolveRequestHandlers() {
       }
     }
 
-    addRequestHandlers(handlers, methodReqHandler);
+    if (!isEndpoint) {
+      addRequestHandlers(handlers, methodReqHandler);
+      return handlers;
+    }
+    // Route and loader requests must not run an endpoint, e.g. a GET /logout/ on hover.
+    const methodHandlers: RequestHandler[] = [];
+    addRequestHandlers(methodHandlers, methodReqHandler);
+    return [
+      ...handlers.map((handler) => skipRequests(handler, IsQRoute)),
+      ...methodHandlers.map((handler) => skipRequests(handler, IsQRoute, IsQLoader)),
+    ];
+  }
 
-    return handlers;
+  function skipRequests(handler: RequestHandler, ...requestTypes: string[]): RequestHandler {
+    return (requestEv) =>
+      requestTypes.some((type) => requestEv.sharedMap.has(type)) ? undefined : handler(requestEv);
   }
 
   function addRequestHandlers(
@@ -238,20 +281,6 @@ function createResolveRequestHandlers() {
         if (!moduleHasLoader(routeModule, loaderId)) {
           return;
         }
-      }
-      return handler(requestEv);
-    };
-  }
-
-  function guardEndpointHandlerForRouteCheck(
-    _: RouteModule,
-    handler: RequestHandler
-  ): RequestHandler {
-    return (requestEv) => {
-      // An endpoint's handlers are its response, so a route check must not run them.
-      if (requestEv.sharedMap.has(IsQRoute)) {
-        requestEv.send(404, '');
-        return;
       }
       return handler(requestEv);
     };
@@ -343,25 +372,24 @@ function createResolveRequestHandlers() {
       }
       setRouteLoaderData(requestEv, routeLoaders, route);
 
-      // Start every loader concurrently. `blockSSR` loaders (the default) are awaited before SSR so
-      // a redirect/error short-circuits the response; the first one in route order wins. Loaders
-      // with `blockSSR: false` resolve in the background and only surface when their `.value` is
-      // read.
-      let allBlockSSRLoaders: Promise<void> | undefined;
+      // Start every loader concurrently. Blocking loaders are awaited before SSR so a
+      // redirect/error short-circuits the response; the first one in route order wins. Streamed
+      // loaders resolve in the background and only surface when their `.value` is read.
+      let allBlockingLoaders: Promise<void> | undefined;
       for (let i = 0; i < routeLoaders.length; i++) {
         const loader = routeLoaders[i];
         const promise = loadRouteLoader(loader, requestEv);
         // Handle every rejection so a background loader can't crash the request.
         promise.catch(() => {});
-        if (loader.__blockSSR) {
+        if (loader.__blocking) {
           // Chain the promises so a thrown error is handled in route order
           // Note: status changes are last-writer wins, but that's fine
-          allBlockSSRLoaders = (
-            allBlockSSRLoaders ? allBlockSSRLoaders.then(() => promise) : promise
+          allBlockingLoaders = (
+            allBlockingLoaders ? allBlockingLoaders.then(() => promise) : promise
           ) as Promise<void>;
         }
       }
-      return allBlockSSRLoaders;
+      return allBlockingLoaders;
     };
   }
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   getPathname,
   fixStaticTrailingSlash,
@@ -75,7 +75,7 @@ function createMockRequestEvent(
 function makeLoader(
   id: string,
   impl: (...args: any[]) => unknown,
-  { blockSSR = true }: { blockSSR?: boolean } = {}
+  { blocking = true }: { blocking?: boolean } = {}
 ) {
   const loader: any = () => {};
   loader.__brand = 'server_loader';
@@ -84,7 +84,7 @@ function makeLoader(
   loader.__validators = undefined;
   loader.__serializationStrategy = 'never';
   loader.__search = undefined;
-  loader.__blockSSR = blockSSR;
+  loader.__blocking = blocking;
   return loader;
 }
 
@@ -281,13 +281,24 @@ describe('resolve-request-handler', () => {
   });
 
   describe('a route check of an endpoint route', () => {
+    beforeEach(() => {
+      vi.stubGlobal('__NO_TRAILING_SLASH__', false);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
     const run = async (url: string) => {
       const layoutOnRequest = vi.fn();
+      const endpointOnRequest = vi.fn();
       const endpointOnGet = vi.fn();
       const route: LoadedRoute = {
         $routeName$: '/sign-out/',
         $params$: {},
-        $mods$: [{ onRequest: layoutOnRequest }, { onGet: endpointOnGet }] as any,
+        $mods$: [
+          { onRequest: layoutOnRequest },
+          { onRequest: endpointOnRequest, onGet: endpointOnGet },
+        ] as any,
       };
       const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
       const requestEv = createRequestEvent(
@@ -297,24 +308,29 @@ describe('resolve-request-handler', () => {
         '/',
         vi.fn()
       );
+      const json = vi.spyOn(requestEv, 'json');
       await requestEv.next();
-      return { layoutOnRequest, endpointOnGet, status: requestEv.status() };
+      return { layoutOnRequest, endpointOnRequest, endpointOnGet, json };
     };
 
-    it("does not run the endpoint: GET /sign-out/q-route.json runs the layout's onRequest and answers 404 without the endpoint's onGet", async () => {
-      const { layoutOnRequest, endpointOnGet, status } = await run(
+    it("does not run the endpoint: GET /sign-out/q-route.json runs the layout's onRequest and marks the endpoint without its onRequest and onGet", async () => {
+      const { layoutOnRequest, endpointOnRequest, endpointOnGet, json } = await run(
         'http://localhost:3000/sign-out/q-route.json'
       );
 
       expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnRequest).not.toHaveBeenCalled();
       expect(endpointOnGet).not.toHaveBeenCalled();
-      expect(status).toBe(404);
+      expect(json).toHaveBeenCalledWith(200, { p: '/sign-out/', e: 1 });
     });
 
-    it("leaves the endpoint's own request alone: GET /sign-out/ runs its onGet", async () => {
-      const { layoutOnRequest, endpointOnGet } = await run('http://localhost:3000/sign-out/');
+    it("leaves the endpoint's own request alone: GET /sign-out/ runs its onRequest and onGet", async () => {
+      const { layoutOnRequest, endpointOnRequest, endpointOnGet } = await run(
+        'http://localhost:3000/sign-out/'
+      );
 
       expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnRequest).toHaveBeenCalledTimes(1);
       expect(endpointOnGet).toHaveBeenCalledTimes(1);
     });
   });
@@ -708,7 +724,7 @@ describe('resolve-request-handler', () => {
     });
   });
 
-  describe('blockSSR loaders middleware', () => {
+  describe('blocking and streamed loaders middleware', () => {
     function pageRouteWithLoaders(...loaders: unknown[]): LoadedRoute {
       const loaderModule: Record<string, unknown> = {};
       loaders.forEach((loader, i) => (loaderModule[`useData${i}`] = loader));
@@ -743,7 +759,7 @@ describe('resolve-request-handler', () => {
       const background = vi.fn(() => 'b');
       const route = pageRouteWithLoaders(
         makeLoader('a', blocking),
-        makeLoader('b', background, { blockSSR: false })
+        makeLoader('b', background, { blocking: false })
       );
       const requestEv = runPage(route, exitRender());
 
@@ -886,10 +902,10 @@ describe('resolve-request-handler', () => {
       }
     }
 
-    it('does not await blockSSR:false loaders before render', async () => {
+    it('does not await a streamed loader before render', async () => {
       let release!: () => void;
       const gate = new Promise<string>((resolve) => (release = () => resolve('late')));
-      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blockSSR: false }));
+      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blocking: false }));
       const renderHandler = exitRender();
       const requestEv = runPage(route, renderHandler);
 
@@ -900,7 +916,7 @@ describe('resolve-request-handler', () => {
       release();
     });
 
-    it('errors the response when a blockSSR loader errors, before render', async () => {
+    it('errors the response when a blocking loader errors, before render', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('l1', () => {
           throw new ServerError(401, 'boom');
@@ -934,7 +950,7 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('login required');
     });
 
-    it('reports the first blockSSR loader (in route order) that errors', async () => {
+    it('reports the first blocking loader (in route order) that errors', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('first', () => {
           throw new ServerError(401, 'first-error');
@@ -951,14 +967,14 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('first-error');
     });
 
-    it('a failing blockSSR:false loader does not affect the response when unread', async () => {
+    it('a failing streamed loader does not affect the response when unread', async () => {
       const route = pageRouteWithLoaders(
         makeLoader(
           'l1',
           () => {
             throw new ServerError(401, 'boom');
           },
-          { blockSSR: false }
+          { blocking: false }
         )
       );
       const renderHandler = exitRender();
@@ -969,6 +985,32 @@ describe('resolve-request-handler', () => {
       expect(renderHandler).toHaveBeenCalledOnce();
       expect(requestEv.status()).toBe(200);
     });
+
+    it.each([
+      ['json', (ev: any) => ev.json(201, { ok: true })],
+      ['html', (ev: any) => ev.html(201, '<p>ok</p>')],
+      ['text', (ev: any) => ev.text(201, 'ok')],
+      ['send', (ev: any) => ev.send(201, 'ok')],
+      ['getWritableStream', (ev: any) => ev.getWritableStream()],
+      ['exit', (ev: any) => ev.exit()],
+      ['rewrite', (ev: any) => ev.rewrite('/other/')],
+    ])(
+      'a streamed loader cannot answer the page request: its %s() leaves the page at 200',
+      async (_method, call) => {
+        const answer = vi.fn(call);
+        const route = pageRouteWithLoaders(makeLoader('l1', answer, { blocking: false }));
+        const renderHandler = exitRender();
+        const requestEv = runPage(route, renderHandler);
+
+        await requestEv.next();
+        await vi.waitFor(() => expect(answer).toHaveBeenCalled());
+
+        expect(answer.mock.results[0].type).toBe('throw');
+        expect(renderHandler).toHaveBeenCalledOnce();
+        expect(requestEv.status()).toBe(200);
+        expect(requestEv.headersSent).toBe(false);
+      }
+    );
   });
 
   describe('action result resolution', () => {

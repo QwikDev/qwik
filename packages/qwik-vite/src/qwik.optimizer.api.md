@@ -51,13 +51,13 @@ export type EntryStrategy = InlineEntryStrategy | HoistEntryStrategy | SingleEnt
 // @public
 export enum ExperimentalFeatures {
     binaryState = "binaryState",
-    blockSSR = "blockSSR",
     catchBoundary = "catchBoundary",
     each = "each",
     insights = "insights",
     noSPA = "noSPA",
     pendingBoundary = "pendingBoundary",
     show = "show",
+    streamedLoaders = "streamedLoaders",
     valibot = "valibot"
 }
 

@@ -15,6 +15,7 @@ import {
   resumeLoaderPage,
   setLoaderSignalValue,
   ensureRouteLoaderSignal,
+  fetchRouteLoaderData,
   getRouteLoaderResponse,
   isImmutableLoader,
   loadRouteLoader,
@@ -176,7 +177,7 @@ describe('route loader execution', () => {
   it('loads a lazy result once when the destination title needs it', async () => {
     const details = createLoader('details', async () => 'Details');
     details.__cacheControl = 'immutable';
-    details.__blockSSR = false;
+    details.__blocking = false;
     const { router, ctx, loaderSignals } = setup('/7/');
     const url = new URL('http://test/8/');
     const modules: ContentModule[] = [
@@ -284,7 +285,7 @@ describe('route loader execution', () => {
 
   it('prepares a shared background loader without a prefetch, leaving the current page alone', async () => {
     const list = createLoader('list', async () => 'old');
-    list.__blockSSR = false;
+    list.__blocking = false;
     const { router, ctx } = setup('/7/', list);
     const raw = await _serialize({ d: 'new' });
     const fetch = vi.fn(async () => new Response(raw));
@@ -342,7 +343,7 @@ describe('route loader execution', () => {
 
   it('does not read a lazy loader when switching pages', () => {
     const lazy = createLoader('lazy', async () => 'lazy');
-    lazy.__blockSSR = false;
+    lazy.__blocking = false;
     const { prepare, commit, loaderSignals } = setup('/7/', lazy);
     const signal = loaderSignals.get('lazy')!;
     const read = vi.spyOn(signal, 'untrackedValue', 'get').mockReturnValue(undefined);
@@ -355,7 +356,7 @@ describe('route loader execution', () => {
     'keeps %j readable until a background refresh answers',
     (value) => {
       const list = createLoader('list', async () => value, 'always');
-      list.__blockSSR = false;
+      list.__blocking = false;
       const { loaderSignals, prepare } = setup('/list/?sort=old', list);
       const current = loaderSignals.get('list')!;
       current.value = value;
@@ -772,10 +773,37 @@ describe('route loader execution', () => {
     expect(loader.__cacheControl).toBe('immutable');
   });
 
-  it('rejects blockSSR: false when the experimental flag is not enabled', () => {
-    expect(() => routeLoaderQrl(createQrl('bg-loader'), { blockSSR: false })).toThrowError(
-      /experimental/
+  it('rejects `blocking: false` when the streamedLoaders flag is off', () => {
+    expect(() => routeLoaderQrl(createQrl('streamed-loader'), { blocking: false })).toThrowError(
+      /experimental: \["streamedLoaders"\]/
     );
+  });
+
+  it('a loader blocks by default when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('default-loader')) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+
+  it('accepts `blocking: true` when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('blocking-loader'), {
+      blocking: true,
+    }) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+});
+
+describe('fetchRouteLoaderData URL', () => {
+  it('stays on the page origin for a path that starts with //: //evil.com/ fetches /evil.com/', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await fetchRouteLoaderData('abc', '//evil.com/', 'h1');
+      expect(fetchMock.mock.calls[0][0]).toBe('/evil.com/q-loader-abc.h1.json');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

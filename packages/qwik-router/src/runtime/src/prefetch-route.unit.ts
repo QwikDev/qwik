@@ -11,7 +11,7 @@ const createLoader = (id: string, cacheControl?: LoaderInternal['__cacheControl'
   const loader = () => null;
   loader.__brand = 'server_loader' as const;
   loader.__id = id;
-  loader.__blockSSR = true;
+  loader.__blocking = true;
   loader.__qrl = { getHash: () => id };
   loader.__cacheControl = cacheControl;
   return loader as unknown as LoaderInternal;
@@ -79,6 +79,11 @@ describe('fetchRouteData', () => {
     vi.stubGlobal('fetch', fetch);
     expect(await fetchRouteCheck(url)).toEqual(failed ? { e: error } : { r: '/login/' });
     expect(await fetchRouteCheck(url, new AbortController().signal)).toEqual({ p: '/orders/' });
+  });
+
+  it('leaves an endpoint to the browser', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ p: '/orders/', e: 1 }));
+    expect(await fetchRouteCheck(url, new AbortController().signal)).toBe('reload');
   });
 
   it("asks the URL's own origin: a path of //evil.test/ on https://site.test is asked at https://site.test//evil.test/q-route.json", async () => {
@@ -260,7 +265,7 @@ describe('prefetchLoaderData', () => {
   );
 
   it('stops speculating after a streamed loader sends no-store but still fetches it on click', async () => {
-    const streamed = Object.assign(createLoader('streamed'), { __blockSSR: false });
+    const streamed = Object.assign(createLoader('streamed'), { __blocking: false });
     const page = createLoadedRoute([streamed]);
     const fetch = vi.fn(
       async () => new Response('data', { headers: { 'Cache-Control': 'private, no-store' } })

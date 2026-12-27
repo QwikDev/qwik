@@ -3,6 +3,7 @@ import { routeLoader$ } from '@qwik.dev/router';
 
 export const useGlossary = routeLoader$(() => ({ term: 'Resumability' }), {
   id: 'server-checks-glossary',
+  blocking: true,
   cacheControl: 'immutable',
 });
 

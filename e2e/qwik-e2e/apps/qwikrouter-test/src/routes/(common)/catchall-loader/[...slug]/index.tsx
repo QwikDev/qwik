@@ -11,7 +11,7 @@ export const useCatchallLoader = routeLoader$(
       slug: params.slug,
     };
   },
-  { serializationStrategy: 'always' }
+  { serializationStrategy: 'always', blocking: true }
 );
 
 export default component$(() => {

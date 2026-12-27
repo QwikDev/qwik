@@ -97,3 +97,6 @@ describe('runAll')
     + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
     + keeps running: runAll([ok, throws, ok]) runs the third task
 ```
+
+Keep the trees in code blocks in the plan file. On GitHub, fold them as the `qwik-pull-request`
+skill's Test Trees section says.

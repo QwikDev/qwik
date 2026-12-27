@@ -36,7 +36,7 @@ import {
   ServerError,
   throwIfControlFlowSignal,
 } from '../../middleware/request-handler/server-error';
-import { ensureSlash } from '../../utils/pathname';
+import { ensureSlash, toFetchPath } from '../../utils/pathname';
 import { DEFAULT_LOADERS_SERIALIZATION_STRATEGY } from './constants';
 import { RouteLoaderCtxContext, RouteStateContext } from './contexts';
 import { pendingTarget, REFRESH_HEAD } from './navigation-state';
@@ -196,7 +196,7 @@ class ServerRouteLoaderCapture {
     readonly hash: string,
     readonly qrl: QRL<(event: RequestEventLoader) => unknown>,
     readonly validators: DataValidator[] | undefined,
-    readonly blockSSR: boolean,
+    readonly blocking: boolean,
     readonly loader: LoaderInternal,
     readonly requestEv?: RequestEvent
   ) {}
@@ -224,13 +224,13 @@ class ServerRouteLoaderCapture {
     if (this.hash in values) {
       return values[this.hash];
     }
-    // A background (blockSSR:false) loader must not touch the page response.
-    const ev = this.blockSSR ? requestEv : detachResponseFromEvent(requestEv);
+    // A streamed loader must not touch the page response.
+    const ev = this.blocking ? requestEv : detachResponseFromEvent(requestEv);
     return loadRouteLoaderByQrl(this.hash, this.qrl, this.validators, ev);
   }
 
   [SerializerSymbol]() {
-    return this.blockSSR;
+    return this.blocking;
   }
 }
 
@@ -296,7 +296,7 @@ export const fetchRouteLoaderData = async (
   const pageUrl = opts?.pageUrl;
   const search = pageUrl?.search ?? '';
   // TODO allowList search params + compat flag that allows search params
-  const url = `${pathBase}${getLoaderName(loaderId, manifestHash)}${search}`;
+  const url = `${toFetchPath(pathBase)}${getLoaderName(loaderId, manifestHash)}${search}`;
 
   const headers: Record<string, string> = {};
   if (pageUrl && pageUrl.pathname !== pathBase) {
@@ -403,11 +403,11 @@ const createRouteLoaderSignal = (
         id,
         loader.__qrl,
         loader.__validators,
-        loader.__blockSSR,
+        loader.__blocking,
         loader,
         requestEv
       )
-    : loader.__blockSSR;
+    : loader.__blocking;
   const searchFilter = loader.__search;
   const loaderHash = loader.__qrl.getHash();
   // Raw text of the last successful fetch, to skip deserialization and keep object
@@ -429,7 +429,7 @@ const createRouteLoaderSignal = (
       if (isServer) {
         return (capture as ServerRouteLoaderCapture).load();
       }
-      const blockSSR = capture as boolean;
+      const blocking = capture as boolean;
       const current = self.signal;
       const router = routeLoaderCtx.router;
       const owner =
@@ -451,7 +451,7 @@ const createRouteLoaderSignal = (
         return previous;
       }
       let pending = response.r || response.e ? pendingLoaderNavigation(routeLoaderCtx) : undefined;
-      if (pending && blockSSR) {
+      if (pending && blocking) {
         // A redirect belongs only to the navigation that retained it.
         const forget = () => {
           if (owner.loaders.get(id) === request) {
@@ -547,7 +547,7 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
   let eTag: LoaderOptions['eTag'] | undefined;
   let cacheKey: LoaderOptions['cacheKey'] | undefined;
   let search: string[] | undefined;
-  let blockSSR = true;
+  let blocking = !__EXPERIMENTAL__.streamedLoaders;
   const validators: DataValidator[] = [];
 
   if (rest.length === 1) {
@@ -579,14 +579,12 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
         } else if (globalThis.__STRICT_LOADERS__) {
           search = [];
         }
-        if (options.blockSSR === false) {
-          if (!__EXPERIMENTAL__.blockSSR) {
-            throw new Error(
-              '`blockSSR: false` is an experimental feature and is not enabled. Please enable the feature flag by adding `experimental: ["blockSSR"]` to your qwikVite plugin options.'
-            );
-          }
-          blockSSR = false;
+        if (options.blocking === false && !__EXPERIMENTAL__.streamedLoaders) {
+          throw new Error(
+            '`blocking: false` is an experimental feature and is not enabled. Please enable the feature flag by adding `experimental: ["streamedLoaders"]` to your qwikVite plugin options.'
+          );
         }
+        blocking = options.blocking ?? blocking;
       }
     }
   } else if (rest.length > 1) {
@@ -601,7 +599,7 @@ function getLoaderOptions(rest: (LoaderOptions | DataValidator)[]) {
     eTag,
     cacheKey,
     search,
-    blockSSR,
+    blocking,
   };
 }
 
@@ -784,14 +782,14 @@ export function prepareRouteLoaders(
         (() => fetchLoaderRequest(id, page, ctx, loader.__search, signal, false, prefetch));
       (page.loaderUpdates ??= new Map()).set(id, { loader, load });
       request =
-        loader.__blockSSR || prefetch || (shared && loader.__cacheControl !== 'immutable')
+        loader.__blocking || prefetch || (shared && loader.__cacheControl !== 'immutable')
           ? load?.()
           : undefined;
     }
     if (request) {
       page.loaders.set(id, request);
     }
-    if (signal && loader.__blockSSR) {
+    if (signal && loader.__blocking) {
       blocking.push([id, keep ? current : page]);
     } else {
       request?.catch(() => {});
@@ -1089,14 +1087,30 @@ export const getLoaderRequestEvent = (
 
 /**
  * View of a request event whose response controls (status/headers/redirect/error/fail/cacheControl)
- * are captured locally, so a background (`blockSSR: false`) loader's status/redirect/error surfaces
- * on its own signal instead of mutating the page response. The originals also call `check()`, which
- * throws once SSR streaming has started — a background loader must fail on its signal, not crash.
+ * are captured locally, so a streamed loader's status/redirect/error surfaces on its own signal
+ * instead of mutating the page response. The originals also call `check()`, which throws once SSR
+ * streaming has started — a streamed loader must fail on its signal, not crash. The methods that
+ * answer the request throw, for the same reason.
  */
 const detachResponseFromEvent = (requestEv: RequestEvent): RequestEvent => {
   let status = 200;
   const headers = new Headers();
+  const cannotAnswer = {
+    value: () => {
+      throw new Error(
+        'A streamed loader cannot answer the page request. Set `blocking: true` on it.'
+      );
+    },
+    enumerable: true,
+  };
   return Object.create(requestEv, {
+    json: cannotAnswer,
+    html: cannotAnswer,
+    text: cannotAnswer,
+    send: cannotAnswer,
+    getWritableStream: cannotAnswer,
+    exit: cannotAnswer,
+    rewrite: cannotAnswer,
     headers: { value: headers, enumerable: true },
     status: {
       value: (statusCode?: number) => {
@@ -1142,8 +1156,8 @@ export const loadRouteLoader = (loader: LoaderInternal, requestEv: RequestEvent)
     loader.__id,
     loader.__qrl,
     loader.__validators,
-    // A background (blockSSR:false) loader must not touch the page response.
-    loader.__blockSSR ? loaderEv : detachResponseFromEvent(loaderEv)
+    // A streamed loader must not touch the page response.
+    loader.__blocking ? loaderEv : detachResponseFromEvent(loaderEv)
   );
 };
 
@@ -1181,7 +1195,7 @@ export function routeLoaderQrl(
   loaderQrl: QRL<(event: RequestEventLoader) => unknown>,
   ...rest: (LoaderOptions | DataValidator)[]
 ): LoaderInternal {
-  const { id, validators, serializationStrategy, cacheControl, eTag, cacheKey, search, blockSSR } =
+  const { id, validators, serializationStrategy, cacheControl, eTag, cacheKey, search, blocking } =
     getLoaderOptions(rest);
 
   function loader() {
@@ -1201,7 +1215,7 @@ export function routeLoaderQrl(
   loader.__eTag = eTag;
   loader.__cacheKey = cacheKey;
   loader.__search = search;
-  loader.__blockSSR = blockSSR;
+  loader.__blocking = blocking;
   Object.freeze(loader);
   return loader;
 }

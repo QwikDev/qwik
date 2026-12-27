@@ -1,4 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+const waitForVisibleTaskLayoutShift = (page: Page) =>
+  expect(page.locator('#issue1971-value')).toBeVisible();
 
 test.describe('context', () => {
   function tests(ssr: boolean) {
@@ -130,8 +133,6 @@ test.describe('context', () => {
         await expect(value).toHaveText('Value: bar');
       }
 
-      // Wait for the visible task's layout shift before clicking.
-      await expect(page.locator('#issue1971-value')).toBeVisible();
       await btn.click();
 
       await expect(value).toHaveText('Value: bar');
@@ -173,6 +174,7 @@ test.describe('context', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForVisibleTaskLayoutShift(page);
   });
   tests(true);
 
@@ -182,6 +184,7 @@ test.describe('context', () => {
       await rerender.click();
       await expect(page.locator('#render-count')).toHaveText('1');
       await expect(page.locator('#context-app-count')).toHaveText('1');
+      await waitForVisibleTaskLayoutShift(page);
     });
     tests(false);
   });

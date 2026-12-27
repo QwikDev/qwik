@@ -411,7 +411,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           continue;
         }
         const signal = loaderSignals.get(loader.__id)!;
-        if (loader.__blockSSR) {
+        if (loader.__blocking) {
           (signal as _ComputedSignalInternal<unknown>).untrackedPending;
         } else {
           // A non-blocking loader starts here, and the render does not wait for it.
@@ -753,6 +753,15 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       );
     };
 
+    const endNavigation = (pending: Navigation, error?: Error) => {
+      window._qRouterScrollEnabled = true;
+      routeLocation.error = error;
+      routeLocation.isNavigating = false;
+      pendingTarget(pending)?.controller.abort();
+      router.pending = undefined;
+      pending.resolvePrepared();
+    };
+
     const noAnswer = (pending: Navigation, error?: Error) => {
       if (router.pending !== pending) {
         return;
@@ -774,12 +783,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           history.replaceState(null, '', dest);
         }
       }
-      window._qRouterScrollEnabled = true;
-      routeLocation.error = error;
-      routeLocation.isNavigating = false;
-      pendingTarget(pending)?.controller.abort();
-      router.pending = undefined;
-      pending.resolvePrepared();
+      endNavigation(pending, error);
       if (goesBack) {
         // The step back is async and would undo a navigation started before it ends.
         window.addEventListener('popstate', () => pending.resolveFinished(), { once: true });
@@ -792,11 +796,11 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       const blocking: Promise<void>[] = [];
       await whenReady(() => {
         for (const loader of loaders) {
-          if (loader.__blockSSR || !isImmutableLoader(loader.__id)) {
+          if (loader.__blocking || !isImmutableLoader(loader.__id)) {
             const signal = router.loaderSignals.get(
               loader.__id
             ) as _ComputedSignalInternal<unknown>;
-            if (signal.untrackedPending && loader.__blockSSR) {
+            if (signal.untrackedPending && loader.__blocking) {
               blocking.push(signal.promise());
             }
           }
@@ -917,15 +921,24 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       } else if (!globalThis.__NO_TRAILING_SLASH__) {
         trackUrl.pathname = ensureSlash(trackUrl.pathname);
       }
-      const loadDocument = () => {
+      // A download or a 204 keeps this page, so leave it usable at its own URL.
+      const loadInBrowser = () => {
         const { replaceState, type, historyEntry } = navigation;
-        if (location.href === trackUrl.href) {
+        // As written: the server we hand it to may treat a trailing slash differently.
+        const { href } = navigation.dest;
+        if (historyEntry) {
+          history.replaceState(history.state, '', prevUrl);
+        }
+        if (location.href === href) {
+          // Going back or refreshing at a #hash URL would only scroll.
           location.reload();
         } else if (replaceState || type === 'popstate' || historyEntry) {
-          location.replace(trackUrl.href);
+          location.replace(href);
         } else {
-          location.href = trackUrl.href;
+          location.assign(href);
         }
+        endNavigation(pending);
+        pending.resolveFinished();
       };
       const redirect = (target: string, source: 'route' | 'loader') => {
         try {
@@ -953,7 +966,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           return;
         }
         console.error(`Could not load route ${trackUrl.pathname}, reloading:`, e);
-        return loadDocument();
+        return loadInBrowser();
       }
       if (signal.aborted) {
         return;
@@ -967,7 +980,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         return;
       }
       if (answer === 'reload') {
-        return loadDocument();
+        return loadInBrowser();
       }
       if (answer?.e) {
         return noAnswer(pending, answer.e);
@@ -985,11 +998,14 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             return;
           }
           console.error(`Could not load rewritten route ${rewrittenTo}, reloading:`, error);
-          return loadDocument();
+          return loadInBrowser();
         }
         if (signal.aborted) {
           return;
         }
+      } else if (answer && loadedRoute.$notFound$ && !isSamePath(trackUrl, prevUrl)) {
+        // Only the server knows what it serves here; a nav() refresh of a 404 page stays.
+        return loadInBrowser();
       }
 
       const prepared = prepareRouteLoaders(
@@ -1012,7 +1028,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
             return;
           }
           if (error instanceof InvalidLoaderResponse) {
-            return loadDocument();
+            return loadInBrowser();
           }
           return noAnswer(pending, error as Error);
         }
@@ -1020,7 +1036,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           return;
         }
         if (response?.e) {
-          return loadDocument();
+          return loadInBrowser();
         }
         if (response?.r) {
           return redirect(response.r, 'loader');

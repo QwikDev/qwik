@@ -248,12 +248,32 @@ describe('GIVEN a repo with the pre-commit hook', () => {
     test.concurrent(
       'GIVEN a cache from an older version of the check WHEN a commit adds a copy of `getTotal()` with other names in it in `b.ts` THEN the output gives the file and line of both functions',
       async ({ createRepo }) => {
-        const parser = pathToFileURL(createRequire(import.meta.url).resolve('oxc-parser')).href;
+        const { resolve } = createRequire(import.meta.url);
         const olderScript = (await readFile(scriptPath, 'utf8'))
-          .replace("import('oxc-parser')", `import('${parser}')`)
+          .replace(/'(oxc-parser.*?)'/g, (_, name) => `'${pathToFileURL(resolve(name)).href}'`)
           .replace('MIN_BLOCK_TOKENS = 25', 'MIN_BLOCK_TOKENS = 2500');
         const repo = await createRepo({ 'a.ts': getTotal, 'older.mjs': olderScript });
         expect(await repo.run('node', ['older.mjs'])).toEqual(foundNothing);
+
+        const result = await repo.commit({ 'b.ts': getSumOfRows });
+
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'GIVEN a cache from an older version of `oxc-parser` WHEN a commit adds a copy of `getTotal()` with other names in it in `b.ts` THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const exports = { '.': './index.js', './package.json': './package.json' };
+        const repo = await createRepo({
+          'a.ts': getTotal,
+          'node_modules/check.mjs': await readFile(scriptPath, 'utf8'),
+          'node_modules/oxc-parser/package.json': JSON.stringify({ type: 'module', exports }),
+          'node_modules/oxc-parser/index.js': `export class Visitor { visit() {} }
+export const parseSync = () => ({ program: { body: [] }, comments: [] });
+`,
+        });
+        expect(await repo.run('node', ['node_modules/check.mjs'])).toEqual(foundNothing);
 
         const result = await repo.commit({ 'b.ts': getSumOfRows });
 

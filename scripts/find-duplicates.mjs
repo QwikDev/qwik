@@ -367,13 +367,15 @@ function toRecord({ blocks, tokens }) {
 
 const recordKey = ({ file, sha }) =>
   `${sha}${file.slice(file.lastIndexOf('.'))}${GUIDANCE.test(file) ? ' rules' : ''}`;
-const version = createHash('sha1')
-  .update(readFileSync(import.meta.filename))
-  .digest('hex');
+const readVersion = () =>
+  createHash('sha1')
+    .update(readFileSync(import.meta.filename))
+    .update(readFileSync(new URL(import.meta.resolve('oxc-parser/package.json'))))
+    .digest('hex');
 
 const alignToInt = (offset) => Math.ceil(offset / 4) * 4;
 
-function loadCache() {
+function loadCache(version) {
   try {
     const bytes = readFileSync(CACHE_FILE);
     const headerEnd = 4 + bytes.readUInt32LE(0);
@@ -394,7 +396,7 @@ function loadCache() {
   }
 }
 
-function saveCache(records) {
+function saveCache(version, records) {
   let length = 0;
   const packed = [...records].map(([key, { ints, ...record }]) => {
     length += ints.length;
@@ -433,7 +435,8 @@ function addTexts(entries) {
 }
 
 async function readRecords(files, before) {
-  const cached = loadCache();
+  const version = readVersion();
+  const cached = loadCache(version);
   const missing = [...files, ...before].filter((entry) => !cached.has(recordKey(entry)));
   const parser = missing.length ? await import('oxc-parser') : undefined;
   if (missing.length) {
@@ -449,7 +452,8 @@ async function readRecords(files, before) {
     cached.set(recordKey({ file, sha, ...entry }), toRecord(read));
   }
   if (missing.length) {
-    saveCache(new Map([...files, ...before].map(recordKey).map((key) => [key, cached.get(key)])));
+    const keys = [...files, ...before].map(recordKey);
+    saveCache(version, new Map(keys.map((key) => [key, cached.get(key)])));
   }
   const withRecord = (entry) => ({ ...entry, record: cached.get(recordKey(entry)) });
   return [files.map(withRecord), before.map(withRecord)];

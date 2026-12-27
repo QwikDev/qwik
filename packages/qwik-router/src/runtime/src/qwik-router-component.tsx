@@ -210,6 +210,8 @@ type RouterState = {
   loaderSignals: RouteLoaderState;
   historyIndex?: number;
   pending?: Navigation;
+  /** Unlike `pending`, stays set after a failure, while history still steps back. */
+  lastNavigation?: Navigation;
   actionController?: AbortController;
   guard?: { controller: AbortController; preparation?: NavigationPreparation; popstate: boolean };
 };
@@ -701,8 +703,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       if (previous !== pending) {
         previous?.resolvePrepared(pending.prepared);
         pendingTarget(previous)?.controller.abort();
-        previous?.resolveFinished();
-        router.pending = pending;
+        router.lastNavigation?.resolveFinished();
+        router.pending = router.lastNavigation = pending;
       }
       // Asked before the first await, so the request leaves with the route's first chunks.
       const requests = isBrowser
@@ -755,12 +757,14 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         cancelGuard();
       }
       const dest = router.current.url;
+      let goesBack = false;
       if (route.type === 'popstate' || pending.phase === 'redirecting') {
         // A newer history traversal may have displaced the redirect.
-        restoreHistory(dest, router.historyIndex);
+        goesBack = restoreHistory(dest, router.historyIndex);
       } else if (route.historyEntry && route.historyIndex === getHistoryIndex()) {
         if (route.historyEntry === 'pushed') {
           history.back();
+          goesBack = true;
         } else {
           history.replaceState(null, '', dest);
         }
@@ -771,7 +775,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       pendingTarget(pending)?.controller.abort();
       router.pending = undefined;
       pending.resolvePrepared();
-      pending.resolveFinished();
+      if (goesBack) {
+        // The step back is async and would undo a navigation started before it ends.
+        window.addEventListener('popstate', () => pending.resolveFinished(), { once: true });
+      } else {
+        pending.resolveFinished();
+      }
     };
 
     const startLoaders = async (loaders: LoaderInternal[]) => {
@@ -1468,12 +1477,13 @@ function restoreHistory(url: URL, previous: number | undefined) {
   const delta = previous === undefined || current === undefined ? 0 : previous - current;
   if (delta && Math.abs(delta) < history.length) {
     history.go(delta);
-    return;
+    return true;
   }
   if (location.href !== url.href) {
     // Older entries may have no router position.
     history.replaceState(history.state, '', url);
   }
+  return false;
 }
 
 // See also spa-init.ts

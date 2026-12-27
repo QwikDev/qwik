@@ -1151,6 +1151,40 @@ test.describe('loader lifecycle', () => {
       expect(requests).toHaveLength(1);
     });
 
+    test('nav() opens another page right after a page that did not answer', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+
+      await page.evaluate(async (base) => {
+        const nav = (window as any).__navigateLoaderTest;
+        await nav(base + '43/');
+        await nav(base + '42/');
+      }, base);
+
+      await expect(page).toHaveURL(base + '42/');
+      await expect(page).toHaveTitle('child 42 - Qwik');
+      await page.goBack();
+      await expect(page).toHaveURL(base);
+    });
+
+    test('nav() settles when a newer nav() cancels its step back', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+      await page.evaluate((base) => {
+        // Firefox drops the step back when another page is pushed before it ends.
+        history.back = () => ((window as any).__steppedBack = true);
+        (window as any).__failedNav = (window as any).__navigateLoaderTest(base + '43/');
+      }, base);
+      await page.waitForFunction(() => (window as any).__steppedBack);
+
+      await page.evaluate((base) => (window as any).__navigateLoaderTest(base + '42/'), base);
+
+      await page.evaluate(() => (window as any).__failedNav);
+      await expect(page).toHaveURL(base + '42/');
+    });
+
     test('refreshes the shared loader for the visible page when Back fails', async ({ page }) => {
       await waitForQwikloader(page);
       const original = await snapshot(page);

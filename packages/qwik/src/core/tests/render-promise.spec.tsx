@@ -181,6 +181,13 @@ describe.each([
         return { document, container, click };
       };
 
+      it("WHEN 'A' loads THEN rendering ends", async () => {
+        const { document, container } = await closePanelDuringLoad();
+        loading.finish.A();
+        await waitForDrain(container);
+        expect(document.querySelector('p')!.textContent).toBe('no tab');
+      });
+
       it("WHEN the user opens tab 'B', and 'A' loads first THEN 'B' renders once it loads", async () => {
         const { document, container, click } = await closePanelDuringLoad();
         await click('#open-b');

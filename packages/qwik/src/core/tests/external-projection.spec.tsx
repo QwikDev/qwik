@@ -8,6 +8,7 @@ import {
   _removeProjection,
 } from '../internal';
 import { waitForDrain } from '../../testing/util';
+import { vnode_getFirstChild } from '../client/vnode-utils';
 
 const DEBUG = false;
 
@@ -53,6 +54,36 @@ describe('external-projection (CSR)', () => {
 
     // The child component should have rendered into the target element
     expect(targetEl.innerHTML).toContain('hello from projection');
+  });
+
+  it('should render into the target element when an element follows the parent component', async () => {
+    const childQrl = $(() => <span>projected</span>);
+    const Parent = component$(() => <i>parent content</i>);
+
+    const { document, container } = await domRender(
+      <main>
+        <Parent />
+        <p>after</p>
+      </main>,
+      { debug: DEBUG }
+    );
+    const main = document.querySelector('main')!;
+    const parentVNode = vnode_getFirstChild(container.vNodeLocate(main) as any);
+    const targetEl = document.createElement('div');
+    document.body.appendChild(targetEl);
+
+    const projectionVNode = _addProjection(
+      container,
+      parentVNode as any,
+      childQrl,
+      {},
+      '_rq:sibling-test'
+    );
+    _setProjectionTarget(projectionVNode, targetEl);
+    await waitForDrain(container);
+
+    expect(targetEl.textContent).toBe('projected');
+    expect(main.textContent).toBe('parent contentafter');
   });
 
   it('should update projection props', async () => {

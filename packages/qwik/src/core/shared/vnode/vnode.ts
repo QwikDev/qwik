@@ -23,6 +23,10 @@ export abstract class VNode implements BackRef {
     public props: Props | null
   ) {}
 
+  get $hostElement$() {
+    return this;
+  }
+
   // TODO: this creates debug issues
   toString(): string {
     if (isDev) {

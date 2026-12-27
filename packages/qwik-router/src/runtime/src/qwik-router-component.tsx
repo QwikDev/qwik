@@ -212,7 +212,6 @@ type RouterState = {
   pending?: Navigation;
   /** Unlike `pending`, stays set after a failure, while history still steps back. */
   lastNavigation?: Navigation;
-  actionController?: AbortController;
   guard?: { controller: AbortController; preparation?: NavigationPreparation; popstate: boolean };
 };
 
@@ -661,8 +660,6 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         } else {
           const navCount = ++internalState.navCount;
           internalState.currentTransition?.skipTransition();
-          router.actionController?.abort();
-          router.actionController = undefined;
 
           let resolveFinished!: Navigation['resolveFinished'];
           const finished = new Promise<void>((resolve) => {
@@ -812,9 +809,17 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       }
       // Let the interrupted Back guard restore history.
       router.guard?.controller.abort();
-      const navCount = internalState.navCount;
+      let navCount = internalState.navCount;
       const isCurrent = () =>
         navCount === internalState.navCount && action === actionState.untrackedValue;
+      const staysCurrent = async () => {
+        // A newer navigation can still fail and leave this page on screen.
+        while (navCount !== internalState.navCount && page === router.current) {
+          navCount = internalState.navCount;
+          await router.lastNavigation?.finished;
+        }
+        return isCurrent();
+      };
       let result;
       try {
         result = await submitAction(action, page.url);
@@ -831,7 +836,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         action.reject = undefined;
       }
 
-      if (!isCurrent()) {
+      if (!(await staysCurrent())) {
         return;
       }
 
@@ -850,17 +855,18 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         httpStatus.value = { status: result.status, message: 'OK' };
         // The server's modules are not serialized.
         if (!page.route) {
-          const { signal } = (router.actionController ??= new AbortController());
           try {
-            page.route = await loadModules(page.rewrittenTo ?? page.url.pathname, signal);
+            const { routes, cacheModules } = await getRouterConfig();
+            const pathname = page.rewrittenTo ?? page.url.pathname;
+            page.route = await loadRoute(routes, cacheModules, pathname);
           } catch (error) {
-            if (isCurrent()) {
+            if (await staysCurrent()) {
               // The server answered the action, so this client's code is outdated.
               console.error(`Could not load route ${page.url.pathname}, reloading:`, error);
               location.reload();
             }
           }
-          if (!page.route || !isCurrent()) {
+          if (!page.route || !(await staysCurrent())) {
             return;
           }
         }
@@ -871,7 +877,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         );
         refreshPageLoaders(router, result.loaderHashes);
         await startLoaders(loaders);
-        if (isCurrent()) {
+        if (await staysCurrent()) {
           await updateHead();
           await whenRouteLoadersSettled(router.loaderSignals, getRouterContainer());
         }

@@ -1185,6 +1185,57 @@ test.describe('loader lifecycle', () => {
       await expect(page).toHaveURL(base + '42/');
     });
 
+    for (const first of ['link', 'form'] as const) {
+      test(`finishes a form after a link clicked meanwhile fails, with the ${first} answered first`, async ({
+        page,
+      }) => {
+        await waitForQwikloader(page);
+        const token = await page.locator('#shared-loader-token').innerText();
+        const head = page.locator('meta[name="lifecycle-token"]');
+        const headToken = (await head.getAttribute('content'))!;
+        await page.evaluate(() => {
+          // Let the form's answer arrive before the step back ends.
+          const back = history.back.bind(history);
+          history.back = () => {
+            (window as any).__steppedBack = false;
+            setTimeout(back, 500);
+          };
+          window.addEventListener('popstate', () => ((window as any).__steppedBack = true));
+        });
+        const submitAndFailLink = async (value: string) => {
+          const form = await holdLoader(page, '**/*qaction=*');
+          const check = new Promise<Route>((resolve) =>
+            page.route(routeCheckOf(base + '43/'), resolve, { times: 1 })
+          );
+          await page.getByLabel('Action value').fill(value);
+          await page.locator('#loader-refresh-action').click();
+          await form.requested;
+          await page.locator('#navigate-next-dynamic').click();
+          const link = await check;
+          if (first === 'form') {
+            form.release();
+            await expect(page.locator('#loader-action-status')).toHaveText('idle');
+          }
+          await link.abort();
+          await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+          form.release();
+          await form.finished;
+          await page.waitForFunction(() => (window as any).__steppedBack);
+        };
+
+        await submitAndFailLink('saved');
+        await expect(page.locator('#loader-action-value')).toHaveText('saved');
+        await expect(page.locator('#shared-loader-token')).not.toHaveText(token);
+        await expect(head).not.toHaveAttribute('content', headToken);
+        await expect(page).toHaveURL(base);
+
+        await page.unroute('**/*qaction=*');
+        await submitAndFailLink('redirect');
+        await expect(page).toHaveURL(base + '42/');
+        await expect(page).toHaveTitle('child 42 - Qwik');
+      });
+    }
+
     test('refreshes the shared loader for the visible page when Back fails', async ({ page }) => {
       await waitForQwikloader(page);
       const original = await snapshot(page);

@@ -1,25 +1,52 @@
-import type { ClientContainer } from '../../client/types';
+import { VNodeFlags, type ClientContainer } from '../../client/types';
 import {
   registerQwikLoaderEvent,
+  vnode_isDescendantOf,
   vnode_journalToString,
   type VNodeJournal,
 } from '../../client/vnode-utils';
-import { runTask, TaskFlags } from '../../use/use-task';
+import { runTask, TaskFlags, type Task } from '../../use/use-task';
+import { registerSingleton } from '../singletons';
 import { QContainerValue, type Container } from '../types';
 import { directSetAttribute } from '../utils/attribute';
 import { dangerouslySetInnerHTML, QContainerAttr } from '../utils/markers';
+import { isPromise, maybeThen, retryOnPromise } from '../utils/promises';
 import { serializeAttribute } from '../utils/styles';
+import type { ElementVNode } from '../vnode/element-vnode';
 import {
+  CallRefOperation,
   DeleteOperation,
   InsertOrMoveOperation,
   RemoveAllChildrenOperation,
   SetAttributeOperation,
   SetTextOperation,
 } from '../vnode/types/dom-vnode-operation';
+import type { VNode } from '../vnode/vnode';
 import type { Cursor } from './cursor';
 import { getCursorData, getPendingQwikLoaderEvents, type CursorData } from './cursor-props';
 
 const DEBUG = false;
+
+interface RefWaits {
+  /** Elements whose function ref waits for an async value. */
+  refs: Map<ElementVNode, Promise<void>>;
+  /** Visible tasks that wait for a ref inside their component. */
+  tasks: Set<Task>;
+}
+
+/** Weak, so a ref that never finishes doesn't keep its app alive. */
+const refWaits = /*#__PURE__*/ registerSingleton(
+  'refWaits',
+  () => new WeakMap<Container, RefWaits>()
+);
+
+function getRefWaits(container: Container): RefWaits {
+  let waits = refWaits.get(container);
+  if (!waits) {
+    refWaits.set(container, (waits = { refs: new Map(), tasks: new Set() }));
+  }
+  return waits;
+}
 
 /**
  * Executes the flush phase for a cursor.
@@ -30,10 +57,14 @@ const DEBUG = false;
 export function executeFlushPhase(cursor: Cursor, container: Container): void {
   const cursorData = getCursorData(cursor)!;
   const journal = cursorData.journal;
+  let refCalls: CallRefOperation[] | null = null;
   if (journal && journal.length > 0) {
-    _flushJournal(journal);
+    refCalls = _flushJournal(journal);
     // Keep the array: a chore waiting on a promise still writes to it.
     journal.length = 0;
+  }
+  if (refCalls) {
+    callRefs(refCalls, container);
   }
   const loaderEvents = getPendingQwikLoaderEvents(cursorData);
   if (loaderEvents) {
@@ -41,7 +72,49 @@ export function executeFlushPhase(cursor: Cursor, container: Container): void {
       registerQwikLoaderEvent(container as ClientContainer, loaderEvents[i]);
     }
   }
+  runWaitingTasks(container);
   executeAfterFlush(container, cursorData);
+}
+
+function callRefs(refCalls: CallRefOperation[], container: Container): void {
+  const { refs } = getRefWaits(container);
+  for (let i = 0; i < refCalls.length; i++) {
+    const { target, ref } = refCalls[i];
+    const result = maybeThen(refs.get(target), () =>
+      // Reading a pending async value throws its promise.
+      retryOnPromise(
+        () => {
+          // It has no parent when creating it failed.
+          if (target.parent && !(target.flags & VNodeFlags.Deleted)) {
+            ref(target.node);
+          }
+        },
+        (error) => container.handleError(error, target)
+      )
+    );
+    if (isPromise(result)) {
+      refs.set(target, result);
+      result.finally(() => {
+        if (refs.get(target) === result) {
+          refs.delete(target);
+          runWaitingTasks(container);
+        }
+      });
+    }
+  }
+}
+
+function runWaitingTasks(container: Container): void {
+  const { refs, tasks } = getRefWaits(container);
+  for (const [target] of refs) {
+    // The ref of a removed element may never finish.
+    if (target.flags & VNodeFlags.Deleted) {
+      refs.delete(target);
+    }
+  }
+  for (const task of new Set(tasks)) {
+    runVisibleTask(task, container);
+  }
 }
 
 let _insertBefore: typeof Element.prototype.insertBefore | null = null;
@@ -57,12 +130,14 @@ const fastInsertBefore = (
   _insertBefore.call(insertBeforeParent, target, insertBefore);
 };
 
-export function _flushJournal(journal: VNodeJournal): void {
+/** @returns The ref calls that must wait until the whole journal is in the DOM. */
+export function _flushJournal(journal: VNodeJournal): CallRefOperation[] | null {
   DEBUG && console.warn('walkCursor: flushing journal', vnode_journalToString(journal));
   let batchParent: Node | null = null;
   let batchBefore: Node | null = null;
   let batchNodes: Node[] | null = null;
   const batchSet = new Set<Node>();
+  let refCalls: CallRefOperation[] | null = null;
 
   const flush = () => {
     if (batchNodes) {
@@ -188,9 +263,12 @@ export function _flushJournal(journal: VNodeJournal): void {
       } else {
         directSetAttribute(element, attrName, attrValue, operation.isSvg);
       }
+    } else if (operation instanceof CallRefOperation) {
+      (refCalls ||= []).push(operation);
     }
   }
   flush();
+  return refCalls;
 }
 
 function executeAfterFlush(container: Container, cursorData: CursorData): void {
@@ -205,14 +283,26 @@ function executeAfterFlush(container: Container, cursorData: CursorData): void {
       visibleTasks.map((t) => t.$qrl$.$symbol$)
     );
   for (let i = 0; i < visibleTasks.length; i++) {
-    const task = visibleTasks[i];
-    // A task invalidated twice in one pass is queued twice; run it only while dirty.
-    if (!(task.$flags$ & TaskFlags.DIRTY)) {
-      continue;
-    }
-    runTask(task, container, task.$el$);
+    runVisibleTask(visibleTasks[i], container);
   }
   cursorData.afterFlushTasks = null;
+}
+
+function runVisibleTask(task: Task, container: Container): void {
+  const { refs, tasks } = getRefWaits(container);
+  tasks.delete(task);
+  const host = task.$el$ as VNode | null;
+  // A task invalidated twice in one pass is queued twice; run it only while dirty.
+  if (!host || host.flags & VNodeFlags.Deleted || !(task.$flags$ & TaskFlags.DIRTY)) {
+    return;
+  }
+  for (const [target] of refs) {
+    if (vnode_isDescendantOf(target, host)) {
+      tasks.add(task);
+      return;
+    }
+  }
+  runTask(task, container, host);
 }
 
 const isBooleanAttr = (element: Element, key: string): boolean => {

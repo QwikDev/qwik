@@ -197,6 +197,10 @@ const totalTestEach = (quantities: string, each = 'test.each') =>
     .replace('() =>', '(quantity) =>')
     .replace('quantity: 0', 'quantity');
 
+const loopedTotalTest = totalTest('adds up the prices', 0).replace('quantity: 0', 'quantity');
+const loopTotalTest = (quantities: string) =>
+  `for (const quantity of ${quantities}) {${loopedTotalTest}}\n`;
+
 const skill = (name: string, rule: string) => `# ${name}
 
 ## Rules
@@ -724,7 +728,28 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
     );
   });
 
+  test.concurrent(
+    'GIVEN a test in a `for` loop in `a.unit.ts` WHEN a commit adds a copy of the loop in `b.unit.ts` THEN the output gives the file and line of both tests',
+    async ({ createRepo }) => {
+      const repo = await createRepo({ 'a.unit.ts': loopTotalTest('[4, 8]') });
+
+      const result = await repo.commit({ 'b.unit.ts': `\n${loopTotalTest('[4, 8]')}` });
+
+      expect(result).toEqual(passedWithReport('b.unit.ts:3', 'a.unit.ts:2'));
+    }
+  );
+
   for (const [kind, eachOf] of [
+    ['`for` loop around a test', loopTotalTest],
+    [
+      '`forEach` around a test',
+      (quantities: string) => `${quantities}.forEach((quantity) => {${loopedTotalTest}});\n`,
+    ],
+    [
+      '`describe.each`',
+      (quantities: string) =>
+        `describe.each(${quantities})('%i', (quantity) => {${loopedTotalTest}});\n`,
+    ],
     ['`test.each`', (quantities: string) => totalTestEach(quantities)],
     [
       '`test.concurrent.each`',

@@ -192,6 +192,14 @@ function readCode({ parseSync, Visitor }, file, sha, text) {
   const blocks = [];
   const tests = [];
   const values = new Map();
+  const lists = [];
+  const listOf = ({ callee }) => {
+    const each = callee.callee ?? callee.tag;
+    if (/^(each|for)$/.test(each?.property?.name)) {
+      return callee.arguments?.[0] ?? callee.quasi;
+    }
+    return callee.property?.name === 'forEach' ? callee.object : undefined;
+  };
   const textsIn = ({ start, end }) =>
     tokens.texts.slice(firstTokenFrom(tokens.starts, start), firstTokenFrom(tokens.starts, end));
   const addBlock = (kind, name, node, body = node, inputs = []) => {
@@ -243,15 +251,29 @@ function readCode({ parseSync, Visitor }, file, sha, text) {
     MethodDefinition(node) {
       addBlock('method', node.key.name ?? '', node.value);
     },
+    ForOfStatement(node) {
+      lists.push(node.right);
+    },
+    'ForOfStatement:exit'() {
+      lists.pop();
+    },
     CallExpression(node) {
       const { callee } = node;
+      const list = listOf(node);
+      if (list) {
+        lists.push(list);
+      }
       const [title, ...others] = node.arguments;
       const body = others.find(isFunction);
       if (body && TEST_CALL.test(text.slice(callee.start, callee.end))) {
         const name = text.slice(title.start, title.end).replace(/^(['"`])(.*)\1$/s, '$2');
-        const table = callee.arguments?.[0] ?? callee.quasi;
-        const inputs = table && textsIn(values.get(table.name) ?? table);
+        const inputs = lists.flatMap((list) => textsIn(values.get(list.name) ?? list));
         addBlock('test', name.replace(/\s+/g, ' '), node, body, inputs);
+      }
+    },
+    'CallExpression:exit'(node) {
+      if (listOf(node)) {
+        lists.pop();
       }
     },
   }).visit(program);

@@ -19,7 +19,8 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 <!--
 One sentence each: the issue, the fix, and its impact.
-Add a small table or code snippet when it shows the change better: a measured performance change, or the code users write before and after.
+Add a code snippet when it shows the change better: the code users write before and after.
+Give each measured number its own line, with its current value and the PR's.
 -->
 
 # Description

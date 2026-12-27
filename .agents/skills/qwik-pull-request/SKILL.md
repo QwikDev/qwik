@@ -27,9 +27,13 @@ Three sentences, in this order:
 2. The fix: what the PR changes, in plain words.
 3. The impact: who notices the change, and how.
 
-Add a small table or code snippet only when it shows the change better than words: a performance
-change, or the code users or agents write before and after (DX/AX). Numbers come only from
-measurements made for this PR, with the command under the table; without one, leave the table out.
+Add a code snippet only when it shows the change better than words, such as the code users or agents
+write before and after (DX/AX).
+
+Numbers come only from measurements made for this PR. Pick the ones the team already follows, and
+give each its own line, with its current value and the PR's:
+`**Core size:** <current> -> <PR's> bytes`. Add the command that gives it, unless a test in the repo
+already checks it.
 
 An example, with made-up numbers:
 
@@ -40,11 +44,10 @@ A click whose handler imports a lazy chunk waits for a second round trip before 
 The preloader now fetches that chunk together with the handler.
 Such clicks respond one round trip sooner; pages preload a few more kilobytes up front.
 
-| Click to handler run, Slow 4G | before | after  |
-| ----------------------------- | ------ | ------ |
-| lazy chunk in handler         | 820 ms | 410 ms |
+**Click to handler run, Slow 4G:** 820 ms -> 410 ms
+(`pnpm playwright test e2e/preloader-e2e --config e2e/preloader-e2e/playwright.config.ts`)
 
-Measured with `pnpm playwright test e2e/preloader-e2e --config e2e/preloader-e2e/playwright.config.ts`.
+**Core size:** 32,100 -> 32,150 bytes
 ```
 
 ## Description

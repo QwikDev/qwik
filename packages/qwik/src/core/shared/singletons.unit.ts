@@ -174,7 +174,7 @@ describe('duplicate core copies share runtime state', async () => {
   test('cursors queued by one copy are drained by the other', () => {
     const container = { $pendingCount$: 0 } as any;
     const cursor = { flags: 0 } as any;
-    first.setCursorData(cursor, { priority: 1 } as any);
+    first.setCursorData(cursor, { $priority$: 1 } as any);
     first.addCursorToQueue(container, cursor);
     expect(second.getHighestPriorityCursor()).toBe(cursor);
     expect(second.removeCursorFromQueue(cursor, container)).toBe(true);

@@ -11,7 +11,7 @@ import { dangerouslySetInnerHTML, QContainerAttr } from '../utils/markers';
 import { serializeAttribute } from '../utils/styles';
 import { DomOp } from '../vnode/types/dom-vnode-operation';
 import type { Cursor } from './cursor';
-import { getCursorData, getPendingQwikLoaderEvents, type CursorData } from './cursor-props';
+import { getCursorData, type CursorData } from './cursor-props';
 
 const DEBUG = false;
 
@@ -23,16 +23,17 @@ const DEBUG = false;
  */
 export function executeFlushPhase(cursor: Cursor, container: Container): void {
   const cursorData = getCursorData(cursor)!;
-  const journal = cursorData.journal;
+  const journal = cursorData.$journal$;
   if (journal && journal.length > 0) {
     _flushJournal(journal);
     // Keep the array: a chore waiting on a promise still writes to it.
     journal.length = 0;
   }
-  const loaderEvents = getPendingQwikLoaderEvents(cursorData);
-  if (loaderEvents) {
-    for (let i = 0; i < loaderEvents.length; i++) {
-      registerQwikLoaderEvent(container as ClientContainer, loaderEvents[i]);
+  const events = cursorData.$events$;
+  cursorData.$events$ = undefined;
+  if (events) {
+    for (const event of events) {
+      registerQwikLoaderEvent(container as ClientContainer, event);
     }
   }
   executeAfterFlush(container, cursorData);
@@ -144,16 +145,10 @@ export function _flushJournal(journal: VNodeJournal): void {
 }
 
 function executeAfterFlush(container: Container, cursorData: CursorData): void {
-  const visibleTasks = cursorData.afterFlushTasks;
-  if (!visibleTasks || visibleTasks.length === 0) {
-    cursorData.afterFlushTasks = null;
+  const visibleTasks = cursorData.$afterFlushTasks$;
+  if (!visibleTasks) {
     return;
   }
-  DEBUG &&
-    console.warn(
-      'walkCursor: executeAfterFlush',
-      visibleTasks.map((t) => t.$qrl$.$symbol$)
-    );
   for (let i = 0; i < visibleTasks.length; i++) {
     const task = visibleTasks[i];
     // A task invalidated twice in one pass is queued twice; run it only while dirty.
@@ -162,7 +157,7 @@ function executeAfterFlush(container: Container, cursorData: CursorData): void {
     }
     runTask(task, container, task.$hostElement$);
   }
-  cursorData.afterFlushTasks = null;
+  cursorData.$afterFlushTasks$ = null;
 }
 
 const booleanAttrs = new Set(

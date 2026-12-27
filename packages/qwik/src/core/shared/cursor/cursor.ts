@@ -11,7 +11,7 @@ import { triggerCursors } from './cursor-walker';
  * The cursor root is the vNode where the cursor was created (the dirty root). The cursor's current
  * position is tracked in the vNode's props.
  */
-export type Cursor = VNode;
+export type Cursor = VNode & { $cursorData$?: CursorData };
 
 /**
  * Adds a cursor to the given vNode (makes the vNode a cursor). Sets the cursor priority and
@@ -27,15 +27,15 @@ export function addCursor(container: Container, root: VNode, priority: number): 
     return root;
   }
   const cursorData: CursorData = {
-    afterFlushTasks: null,
-    extraPromises: null,
-    journal: null,
+    $afterFlushTasks$: null,
+    $extraPromises$: null,
+    $journal$: null,
     $commitBlockers$: null,
-    container: container,
-    position: root,
-    priority: priority,
-    promise: null,
-    boundaries: null,
+    $container$: container,
+    $position$: root,
+    $priority$: priority,
+    $promise$: null,
+    $boundaries$: null,
   };
 
   setCursorData(root, cursorData);

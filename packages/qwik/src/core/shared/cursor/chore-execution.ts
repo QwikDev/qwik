@@ -37,13 +37,12 @@ import { _getProps } from '../jsx/props-proxy';
 import type { EachProps } from '../../control-flow/each';
 import type { DomContainer } from '../../client/dom-container';
 
-interface InlineComponentData {
-  componentFn: Function;
-  subscriptionHost: HostElement | null;
-  props: Props | null;
-  /** Scoped style prefix of the JSX that rendered the inline component. */
-  scopedStyleIdPrefix: string | null;
-}
+type InlineComponentData = [
+  component: Function,
+  host: HostElement | null,
+  props: Props | null,
+  scopedStyleIdPrefix: string | null,
+];
 
 /**
  * Executes tasks for a vNode if the TASKS dirty bit is set. Tasks are stored in the ELEMENT_SEQ
@@ -71,7 +70,7 @@ export function executeTasks(
 
   const elementSeq = container.getHostProp<unknown[] | null>(vNode, ELEMENT_SEQ);
 
-  if (!elementSeq || elementSeq.length === 0) {
+  if (!elementSeq) {
     // No tasks to execute, clear the bit
     return;
   }
@@ -91,7 +90,7 @@ export function executeTasks(
 
       if (task.$flags$ & TaskFlags.VISIBLE_TASK) {
         // VisibleTasks: store for execution after flush (don't execute now)
-        (cursorData.afterFlushTasks ||= []).push(task);
+        (cursorData.$afterFlushTasks$ ||= []).push(task);
         blockEarlyCommit(cursorData, vNode);
       } else {
         // Regular tasks: chain promises only between each other
@@ -104,7 +103,7 @@ export function executeTasks(
               : (result as Promise<void>);
           } else {
             // TODO: set extrapromises on vNode instead of cursorData if server
-            (cursorData.extraPromises ||= []).push(result as Promise<void>);
+            (cursorData.$extraPromises$ ||= []).push(result as Promise<void>);
           }
         }
       }
@@ -122,21 +121,12 @@ export function setInlineComponentData(
   scopedStyleIdPrefix: string | null
 ): void {
   const props = (vNode.props ||= {}) as Props;
-  props[INLINE_COMPONENT_DATA_KEY] = {
+  props[INLINE_COMPONENT_DATA_KEY] = [
     componentFn,
     subscriptionHost,
-    props: jsxProps,
+    jsxProps,
     scopedStyleIdPrefix,
-  } satisfies InlineComponentData;
-}
-
-function getInlineComponentData(vNode: VNode): InlineComponentData | null {
-  const props = vNode.props as Props;
-  const data = (props?.[INLINE_COMPONENT_DATA_KEY] as InlineComponentData) || null;
-  if (data) {
-    delete props[INLINE_COMPONENT_DATA_KEY];
-  }
-  return data;
+  ] satisfies InlineComponentData;
 }
 
 function getNodeDiffPayload(vNode: VNode): JSXOutput | null {
@@ -219,20 +209,21 @@ export function executeInlineComponentChore(
 ): ValueOrPromise<void> {
   vNode.dirty &= ~ChoreBits.INLINE_COMPONENT;
   const host = vNode as HostElement;
-  const inlineComponentData = getInlineComponentData(vNode);
-  if (!inlineComponentData) {
+  const data = vNode.props?.[INLINE_COMPONENT_DATA_KEY] as InlineComponentData | undefined;
+  if (!data) {
     return;
   }
-
+  delete vNode.props![INLINE_COMPONENT_DATA_KEY];
+  const [component, owner, props, prefix] = data;
   return executeComponentFunction(
     container,
     host,
-    inlineComponentData.subscriptionHost || (container as DomContainer).rootVNode,
-    inlineComponentData.componentFn as OnRenderFn<unknown>,
-    inlineComponentData.props,
+    owner || (container as DomContainer).rootVNode,
+    component as OnRenderFn<unknown>,
+    props,
     journal,
     cursor,
-    inlineComponentData.scopedStyleIdPrefix
+    prefix
   );
 }
 
@@ -300,22 +291,8 @@ export function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
  */
 export function setNodePropData(vNode: VNode, property: string, nodeProp: NodeProp): void {
   const props = (vNode.props ||= {}) as Props;
-  let data = props[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | null;
-  if (!data) {
-    data = new Map();
-    props[NODE_PROPS_DATA_KEY] = data;
-  }
+  const data = (props[NODE_PROPS_DATA_KEY] ||= new Map()) as Map<string, NodeProp>;
   data.set(property, nodeProp);
-}
-
-/**
- * Clears node prop data from a vNode.
- *
- * @param vNode - The vNode to clear node prop data from
- */
-function clearNodePropData(vNode: VNode): void {
-  const props = (vNode.props ||= {}) as Props;
-  delete props[NODE_PROPS_DATA_KEY];
 }
 
 function setNodeProp(
@@ -379,7 +356,7 @@ export function executeNodeProps(vNode: VNode, journal: VNodeJournal): void {
   }
 
   // Clear pending prop data after processing
-  clearNodePropData(vNode);
+  delete vNode.props![NODE_PROPS_DATA_KEY];
 }
 
 /**
@@ -396,7 +373,7 @@ export function executeCleanup(vNode: VNode, container: Container): void {
 
   const elementSeq = container.getHostProp<unknown[] | null>(vNode, ELEMENT_SEQ);
 
-  if (!elementSeq || elementSeq.length === 0) {
+  if (!elementSeq) {
     // No tasks to execute, clear the bit
     return;
   }

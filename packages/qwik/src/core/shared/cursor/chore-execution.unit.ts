@@ -135,15 +135,15 @@ function createMockContainer(): Container {
 
 function createMockCursorData(container: Container): CursorData {
   return {
-    afterFlushTasks: null,
-    extraPromises: null,
-    journal: null,
+    $afterFlushTasks$: null,
+    $extraPromises$: null,
+    $journal$: null,
     $commitBlockers$: null,
-    container,
-    position: null,
-    priority: 0,
-    promise: null,
-    boundaries: null,
+    $container$: container,
+    $position$: null,
+    $priority$: 0,
+    $promise$: null,
+    $boundaries$: null,
   };
 }
 
@@ -214,7 +214,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.afterFlushTasks).toEqual([task]);
+    expect(cursorData.$afterFlushTasks$).toEqual([task]);
     expect(runTask).not.toHaveBeenCalled();
   });
 
@@ -258,7 +258,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.extraPromises).toEqual([promise]);
+    expect(cursorData.$extraPromises$).toEqual([promise]);
   });
 
   it('should handle multiple tasks of different types', () => {
@@ -270,7 +270,7 @@ describe('executeTasks', () => {
 
     executeTasks(vNode, container, cursorData);
 
-    expect(cursorData.afterFlushTasks).toEqual([visibleTask]);
+    expect(cursorData.$afterFlushTasks$).toEqual([visibleTask]);
     expect(runTask).toHaveBeenCalledWith(regularTask, container, vNode);
   });
 });

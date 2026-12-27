@@ -87,7 +87,7 @@ import {
   hmrQrl,
   isHtmlAttributeAnEventName,
   isObjectEmpty,
-  isPreventDefault,
+  isEventModifier,
   isPromise,
   mapArray_get,
   mapArray_has,
@@ -2150,8 +2150,8 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         if (tag === 'style') {
           continue;
         }
-      } else if (isPreventDefault(key)) {
-        addPreventDefaultEventToSerializationContext(this.serializationCtx, key);
+      } else if (isEventModifier(key)) {
+        this.serializationCtx.$eventNames$.add('e' + key.slice(key.indexOf(':')));
       }
       if (tag === 'textarea' && key === 'value') {
         if (value && typeof value !== 'string') {
@@ -2631,15 +2631,4 @@ function isSSRUnsafeAttr(name: string): boolean {
 
 function randomStr() {
   return (Math.random().toString(36) + '000000').slice(2, 8);
-}
-
-function addPreventDefaultEventToSerializationContext(
-  serializationCtx: SerializationContext,
-  key: string
-) {
-  // skip the `preventdefault`, leave the ':'
-  const eventName = 'e' + key.substring(14);
-  if (eventName) {
-    serializationCtx.$eventNames$.add(eventName);
-  }
 }

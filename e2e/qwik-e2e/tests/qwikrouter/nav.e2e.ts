@@ -318,6 +318,27 @@ test.describe('nav', () => {
         await expect(page.locator('h1')).toHaveText('Page Long', { timeout: 15000 });
       });
 
+      test('lets a document handler added after load prevent a same-page link', async ({
+        page,
+      }) => {
+        await page.goto('/qwikrouter-test/scroll-restoration/document-handler/');
+        await waitForQwikloader(page);
+        await page.locator('#block').click();
+        await expect(page.locator('#blocking')).toBeVisible();
+        // Without a router listener, the blocker alone would keep the URL.
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => !!(window as any)._qRouterSPA || !!(window as any)._qRouterInitAnchors
+            )
+          )
+          .toBe(true);
+
+        await page.locator('#blocked-hash').click();
+        await page.waitForTimeout(100);
+        await expect(page).toHaveURL('/qwikrouter-test/scroll-restoration/document-handler/');
+      });
+
       test('should scroll on hash change', async ({ page }) => {
         await page.goto('/qwikrouter-test/scroll-restoration/hash/');
         await expect(page).toHaveURL('/qwikrouter-test/scroll-restoration/hash/');

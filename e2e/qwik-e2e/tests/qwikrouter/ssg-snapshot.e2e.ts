@@ -17,7 +17,7 @@ const PRELOADER_BROTLI_BUDGET = 2200; // We currently group the vite preload hel
 const CORE_BROTLI_BUDGET = 35000;
 // Core without the `binaryState` flag, which is what apps ship by default.
 const CORE_JSON_BROTLI_BUDGET = 32700;
-const QWIKLOADER_BROTLI_BUDGET = 2200;
+const QWIKLOADER_BROTLI_BUDGET = 2400; // Ordering document and window handlers like native listeners added ~190 bytes.
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = resolve(__dirname, '../../../../');

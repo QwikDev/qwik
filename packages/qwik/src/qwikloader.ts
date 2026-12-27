@@ -81,6 +81,26 @@ const addEventListener = (
   passive = false
 ) => el.addEventListener(eventName, handler, { capture, passive });
 
+// Bubbling events reach document and window handlers last, as with native listeners.
+const addRootListener = (root: EventTarget, eventName: string, scope: QwikLoaderEventScope) => {
+  const passive = isPassiveScope(scope);
+  const kebabName = camelToKebab(eventName);
+  addEventListener(
+    root,
+    eventName,
+    (ev) => (ev.bubbles ? startRootDispatch(ev, kebabName) : dispatchRoot(scope, ev, kebabName)),
+    true,
+    passive
+  );
+  addEventListener(
+    root,
+    eventName,
+    (ev) => ev.bubbles && dispatchRoot(scope, ev, kebabName, (ev as RootEvent)._qR?.[scope] || []),
+    false,
+    passive
+  );
+};
+
 const findShadowRoots = (fragment: EventTarget & ParentNode) => {
   addEventOrRoot(fragment);
   const shadowRoots = nativeQuerySelectorAll(fragment, '[q\\:shadowroot]');
@@ -389,6 +409,10 @@ const processElementEvent = (
   const captureHandlers: boolean[] = [];
   const tasks: Task[] = [];
   let current = ev.target as Node | null;
+  startRootDispatch(ev, kebabName);
+  if ((ev as RootEvent)._qR?.s) {
+    return;
+  }
 
   while (current) {
     if (isElementNode(current)) {
@@ -425,40 +449,59 @@ const processElementEvent = (
 const processPassiveElementEvent = (ev: Event) =>
   processElementEvent(ev, passiveElementPrefix, false);
 
-const broadcast = (scope: QwikLoaderEventScope, ev: Event, allowPreventDefault = true) => {
-  const kebabName = camelToKebab(ev.type);
+const rootScopes: QwikLoaderEventScope[] = [
+  windowPrefix,
+  passiveWindowPrefix,
+  documentPrefix,
+  passiveDocumentPrefix,
+];
+/** The root handlers listed when the event started, and whether a `capture:` one stopped it */
+type RootEvent = Event & {
+  _qR?: Partial<Record<QwikLoaderEventScope, Element[]>> & { s?: boolean };
+};
+
+const dispatchRoot = (
+  scope: QwikLoaderEventScope,
+  ev: Event,
+  kebabName: string,
+  /** Listed when the event started, if it bubbles */
+  listed?: Element[]
+) => {
   const scopedKebabName = scope + ':' + kebabName;
-  const elements = querySelectorAll('[q-' + CSS.escape(scopedKebabName) + ']');
+  const elements = listed || querySelectorAll('[q-' + CSS.escape(scopedKebabName) + ']');
   const tasks: Task[] = [];
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
-    dispatch(el, ev, scopedKebabName, tasks, kebabName, allowPreventDefault);
+    if (el.isConnected) {
+      dispatch(el, ev, scopedKebabName, tasks, kebabName, !isPassiveScope(scope));
+    }
   }
   queueTasks(tasks, ev.type);
 };
 
 /**
- * Event handler responsible for processing browser events.
- *
- * If browser emits an event, the `eventProcessor` walks the DOM tree looking for corresponding
- * `(${event.type})`. If found the event's URL is parsed and `import()`ed.
- *
- * @param ev - Browser event.
+ * The first listener to see a bubbling event lists its window and document handlers, so elements
+ * rendered by its element handlers don't get it, and runs the `capture:` ones.
  */
-const processDocumentEvent = (ev: Event) => {
-  broadcast(documentPrefix, ev);
-};
-
-const processPassiveDocumentEvent = (ev: Event) => {
-  broadcast(passiveDocumentPrefix, ev, false);
-};
-
-const processWindowEvent = (ev: Event) => {
-  broadcast(windowPrefix, ev);
-};
-
-const processPassiveWindowEvent = (ev: Event) => {
-  broadcast(passiveWindowPrefix, ev, false);
+const startRootDispatch = (ev: Event, kebabName: string) => {
+  if (ev.bubbles && !(ev as RootEvent)._qR) {
+    const listeners: NonNullable<RootEvent['_qR']> = ((ev as RootEvent)._qR = {});
+    const captureAttribute = capturePrefix + kebabName;
+    const stopped = ev.cancelBubble;
+    for (let i = 0; i < rootScopes.length; i++) {
+      const scope = rootScopes[i];
+      const scopedKebabName = scope + ':' + kebabName;
+      if (events.has(scopedKebabName)) {
+        const elements = querySelectorAll('[q-' + CSS.escape(scopedKebabName) + ']');
+        const capturing: Element[] = [];
+        listeners[scope] = elements.filter(
+          (el) => !el.hasAttribute(captureAttribute) || !capturing.push(el)
+        );
+        ev.cancelBubble || dispatchRoot(scope, ev, kebabName, capturing);
+      }
+    }
+    listeners.s = !stopped && ev.cancelBubble;
+  }
 };
 
 /**
@@ -541,6 +584,17 @@ const processReadyStateChange = () => {
 
 // ====== Qwik Loader Initialization ======
 
+const addListener = (root: EventTarget, scope: QwikLoaderEventScope, eventName: string) =>
+  getRootScope(scope) === documentPrefix
+    ? addRootListener(root, eventName, scope)
+    : addEventListener(
+        root,
+        eventName,
+        isPassiveScope(scope) ? processPassiveElementEvent : processElementEvent,
+        true,
+        isPassiveScope(scope)
+      );
+
 const addEventOrRoot = (...eventNames: QwikEventItem[]) => {
   for (let i = 0; i < eventNames.length; i++) {
     const eventNameOrRoot = eventNames[i];
@@ -551,34 +605,12 @@ const addEventOrRoot = (...eventNames: QwikEventItem[]) => {
       if (!events.has(eventNameOrRoot)) {
         events.add(eventNameOrRoot);
         const { scope, eventName } = parseKebabEvent(eventNameOrRoot);
-        const passive = isPassiveScope(scope);
-        const rootScope = getRootScope(scope);
 
-        if (rootScope === windowPrefix) {
-          addEventListener(
-            win,
-            eventName,
-            passive ? processPassiveWindowEvent : processWindowEvent,
-            true,
-            passive
-          );
+        if (getRootScope(scope) === windowPrefix) {
+          addRootListener(win, eventName, scope);
         } else {
           // eslint-disable-next-line qwik-local/loop-style
-          roots.forEach((root) =>
-            addEventListener(
-              root,
-              eventName,
-              rootScope === documentPrefix
-                ? passive
-                  ? processPassiveDocumentEvent
-                  : processDocumentEvent
-                : passive
-                  ? processPassiveElementEvent
-                  : processElementEvent,
-              true,
-              passive
-            )
-          );
+          roots.forEach((root) => addListener(root, scope, eventName));
         }
       }
       // Re-process even when already registered so late-rendered qvisible elements get observed.
@@ -596,22 +628,8 @@ const addEventOrRoot = (...eventNames: QwikEventItem[]) => {
         // eslint-disable-next-line qwik-local/loop-style
         events.forEach((kebabEventName) => {
           const { scope, eventName } = parseKebabEvent(kebabEventName);
-          const passive = isPassiveScope(scope);
-          const rootScope = getRootScope(scope);
-          if (rootScope !== windowPrefix) {
-            addEventListener(
-              eventNameOrRoot,
-              eventName,
-              rootScope === documentPrefix
-                ? passive
-                  ? processPassiveDocumentEvent
-                  : processDocumentEvent
-                : passive
-                  ? processPassiveElementEvent
-                  : processElementEvent,
-              true,
-              passive
-            );
+          if (getRootScope(scope) !== windowPrefix) {
+            addListener(eventNameOrRoot, scope, eventName);
           }
         });
 

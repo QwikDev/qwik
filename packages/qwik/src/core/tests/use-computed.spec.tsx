@@ -20,13 +20,14 @@ import {
   useComputedQrl,
   useContext,
   useContextProvider,
+  useOn,
   useSignal,
   useStore,
   useTask$,
   useVisibleTask$,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ComputedSignal,
   ReadonlySignal,
@@ -37,6 +38,7 @@ import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-si
 import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
 import { EffectProperty, NEEDS_COMPUTATION } from '../reactive-primitives/types';
+import * as logUtils from '../shared/utils/log';
 import { delay } from '../shared/utils/promises';
 import { useConstant } from '../use/use-signal';
 import { useCatchStore } from '../use/use-catch-store';
@@ -1815,6 +1817,25 @@ describe.each([
       await waitForDrain(container);
       expect(document.querySelector('p')!.textContent).toBe('35');
       expect(waiting.log).toEqual([]);
+    });
+
+    it('GIVEN a `useVisibleTask$` and a `useOn()` listener WHEN the user leaves while the component waits THEN no warning says that it has no element', async () => {
+      const warn = vi.spyOn(logUtils, 'logWarn').mockImplementation(() => {});
+      await openThenLeave(
+        component$(() => {
+          useOn(
+            'click',
+            $(() => {})
+          );
+          useVisibleTask$(() => {});
+          const data = useComputed$(() => waiting.load());
+          const value = data.value;
+          return <p>{value}</p>;
+        })
+      );
+      const warnings = [...warn.mock.calls];
+      warn.mockRestore();
+      expect(warnings).toEqual([]);
     });
 
     it('WHEN the component goes away while it waits THEN it does not run again', async () => {

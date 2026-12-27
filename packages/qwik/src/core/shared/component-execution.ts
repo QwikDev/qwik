@@ -103,10 +103,6 @@ export const executeComponent = (
     safeCall<JSXOutput, JSXOutput, JSXOutput>(
       () => {
         if (retryCount > 0 && vnode_isVNode(renderHost)) {
-          // The component can be removed while it waits.
-          if (renderHost.flags & VNodeFlags.Deleted) {
-            return null;
-          }
           clearAllEffects(container, renderHost);
         }
         if (subscriptionHost) {
@@ -143,7 +139,9 @@ export const executeComponent = (
       (err) => {
         if (isPromise(err) && retryCount < MAX_RETRY_ON_PROMISE_COUNT) {
           return err.then(() =>
-            executeComponentWithPromiseExceptionRetry(++retryCount)
+            vnode_isVNode(renderHost) && renderHost.flags & VNodeFlags.Deleted
+              ? null
+              : executeComponentWithPromiseExceptionRetry(++retryCount)
           ) as Promise<JSXOutput>;
         } else {
           if (retryCount >= MAX_RETRY_ON_PROMISE_COUNT) {

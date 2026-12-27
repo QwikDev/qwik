@@ -174,9 +174,9 @@ test('${title}', () => {
 });
 `;
 
-const totalTestEach = (quantities: number[]) =>
+const totalTestEach = (quantities: string, each = 'test.each') =>
   totalTest('adds up %i prices', 0)
-    .replace('test(', `test.each([${quantities}])(`)
+    .replace('test(', `${each}(${quantities})(`)
     .replace('() =>', '(quantity) =>')
     .replace('quantity: 0', 'quantity');
 
@@ -511,43 +511,60 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       }
     );
 
-    test.concurrent(
-      'WHEN a commit adds a test with the same steps and another input in `a.unit.ts` THEN there is no output',
-      async ({ createRepo }) => {
-        const repo = await createRepo({ 'a.unit.ts': aTest });
+    for (const [title, options] of [
+      ['a title', "'adds up the prices'"],
+      ['a computed title', 'titleOf(Total.Price)'],
+      ['a title and options', "'adds up the prices', { retry: 2 }"],
+    ]) {
+      test.concurrent(
+        `WHEN a commit adds a test with ${title}, the same steps and another input in \`a.unit.ts\` THEN there is no output`,
+        async ({ createRepo }) => {
+          const testOf = (quantity: number) => totalTest('', quantity).replace("''", options);
+          const repo = await createRepo({ 'a.unit.ts': testOf(4) });
 
-        const change = { 'a.unit.ts': aTest + totalTest('takes a discount off', 12) };
-
-        expect(await repo.commit(change)).toEqual(passedInSilence);
-      }
-    );
+          expect(await repo.commit({ 'a.unit.ts': testOf(4) + testOf(12) })).toEqual(
+            passedInSilence
+          );
+        }
+      );
+    }
   });
 
   describe('GIVEN a `test.each` in `a.unit.ts`', () => {
-    const aTest = totalTestEach([4, 8]);
+    const aTest = totalTestEach('[4, 8]');
 
     test.concurrent(
-      'WHEN a commit adds a copy of it in `b.unit.ts` THEN the output gives the file and line of both tests',
+      'WHEN a commit adds a copy of it, with its inputs on two lines, in `b.unit.ts` THEN the output gives the file and line of both tests',
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.unit.ts': aTest });
 
-        const result = await repo.commit({ 'b.unit.ts': `\n${aTest}` });
+        const result = await repo.commit({ 'b.unit.ts': `\n${totalTestEach('[4,\n8]')}` });
 
         expect(result).toEqual(passedWithReport('b.unit.ts:3', 'a.unit.ts:2'));
       }
     );
+  });
 
+  for (const [kind, eachOf] of [
+    ['`test.each`', (quantities: string) => totalTestEach(quantities)],
+    [
+      '`test.concurrent.each`',
+      (quantities: string) => totalTestEach(quantities, 'test.concurrent.each'),
+    ],
+    [
+      '`test.each` with a named list of inputs',
+      (quantities: string) => `const quantities = ${quantities};\n${totalTestEach('quantities')}`,
+    ],
+  ] as const) {
     test.concurrent(
-      'WHEN a commit adds one with the same steps and other inputs in `a.unit.ts` THEN there is no output',
+      `GIVEN a ${kind} in \`a.unit.ts\` WHEN a commit adds one with the same steps and other inputs in \`b.unit.ts\` THEN there is no output`,
       async ({ createRepo }) => {
-        const repo = await createRepo({ 'a.unit.ts': aTest });
+        const repo = await createRepo({ 'a.unit.ts': eachOf('[4, 8]') });
 
-        const change = { 'a.unit.ts': aTest + totalTestEach([12, 16]) };
-
-        expect(await repo.commit(change)).toEqual(passedInSilence);
+        expect(await repo.commit({ 'b.unit.ts': eachOf('[12, 16]') })).toEqual(passedInSilence);
       }
     );
-  });
+  }
 
   describe('GIVEN a rule in the skill `a`', () => {
     for (const [copy, text] of [

@@ -32,6 +32,7 @@ const MAX_SHOWN = 20;
 
 const CODE_TOKEN =
   /\n|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|=>|[!=]==?|&&|\|\||\?\?|\?\.|\.{3}|\d[\w.]*|[\p{L}\p{N}$_]+|[^\s\w]/gu;
+const TEST_CALL = /^(test|it)(?![\w$]|\s*\.\s*(describe|step)\b)/;
 const PROSE_TOKEN = /\n|[\p{L}\p{N}$_.@/-]+/gu;
 const SHARED_WORDS = new Set(
   'if else for while do return switch case break continue throw try catch finally new await async yield typeof instanceof in of delete void null undefined true false this super class extends function const let var push map filter some every find join split length get set has slice'.split(
@@ -162,15 +163,6 @@ const isOptimizerCall = (node) =>
   node?.type === 'CallExpression' &&
   node.callee.name?.endsWith('$') &&
   isFunction(node.arguments[0]);
-const isTestCall = ({ callee, arguments: [title, body] }) => {
-  const { name, object, property } = callee.callee ?? callee.tag ?? callee;
-  return (
-    /^(test|it)$/.test(name ?? object?.name) &&
-    !/^(describe|step)$/.test(property?.name) &&
-    /Literal$/.test(title?.type ?? '') &&
-    isFunction(body)
-  );
-};
 
 const wordsIn = (text) =>
   text
@@ -199,26 +191,27 @@ async function readCode(file, sha, text) {
   const tokens = tokenize(code, CODE_TOKEN);
   const blocks = [];
   const tests = [];
-  const addBlock = (kind, name, node, body = node, inputs = '') => {
+  const values = new Map();
+  const textsIn = ({ start, end }) =>
+    tokens.texts.slice(firstTokenFrom(tokens.starts, start), firstTokenFrom(tokens.starts, end));
+  const addBlock = (kind, name, node, body = node, inputs = []) => {
     if (tests.at(-1)?.end > node.start) {
       return;
     }
     if (kind === 'test') {
       tests.push(node);
     }
-    const from = firstTokenFrom(tokens.starts, body.start);
-    const to = firstTokenFrom(tokens.starts, body.end);
-    if (to - from < MIN_BLOCK_TOKENS) {
+    const own = textsIn(body);
+    if (own.length < MIN_BLOCK_TOKENS) {
       return;
     }
-    const own = tokens.texts.slice(from, to);
     const block = {
       kind,
       name,
       from: tokens.lines[firstTokenFrom(tokens.starts, node.start)],
-      to: tokens.lines[to - 1],
+      to: tokens.lines[firstTokenFrom(tokens.starts, body.end) - 1],
       size: own.length,
-      id: hash(inputs + own.join(' ')),
+      id: hash([...inputs, ...own].join(' ')),
       words: [],
       shapes: [],
     };
@@ -235,6 +228,9 @@ async function readCode(file, sha, text) {
       addBlock('function', node.id?.name ?? 'default', node);
     },
     VariableDeclarator(node) {
+      if (node.id.type === 'Identifier') {
+        values.set(node.id.name, node.init);
+      }
       if (isFunction(node.init) || isOptimizerCall(node.init)) {
         addBlock('function', node.id.name ?? '', node.init);
       }
@@ -248,11 +244,14 @@ async function readCode(file, sha, text) {
       addBlock('method', node.key.name ?? '', node.value);
     },
     CallExpression(node) {
-      if (isTestCall(node)) {
-        const [title, body] = node.arguments;
-        const { start, end } = node.callee.arguments?.[0] ?? node.callee.quasi ?? {};
-        const inputs = start ? text.slice(start, end) : '';
-        addBlock('test', text.slice(title.start + 1, title.end - 1), node, body, inputs);
+      const { callee } = node;
+      const [title, ...others] = node.arguments;
+      const body = others.find(isFunction);
+      if (body && TEST_CALL.test(text.slice(callee.start, callee.end))) {
+        const name = text.slice(title.start, title.end).replace(/^(['"`])(.*)\1$/s, '$2');
+        const table = callee.arguments?.[0] ?? callee.quasi;
+        const inputs = table && textsIn(values.get(table.name) ?? table);
+        addBlock('test', name.replace(/\s+/g, ' '), node, body, inputs);
       }
     },
   }).visit(program);

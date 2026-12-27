@@ -667,6 +667,17 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
   });
 
   test.concurrent(
+    'GIVEN a long import in `a.ts` WHEN a commit adds a file with the same import THEN there is no output',
+    async ({ createRepo }) => {
+      const names = Array.from({ length: 40 }, (_, i) => `  price${i},\n`).join('');
+      const imports = `import {\n${names}} from './prices';\n\n`;
+      const repo = await createRepo({ 'a.ts': imports + getCount });
+
+      expect(await repo.commit({ 'b.ts': imports + getInitials })).toEqual(passedInSilence);
+    }
+  );
+
+  test.concurrent(
     'GIVEN a component in `a.tsx` WHEN a commit adds a copy with other names in it in `b.tsx` THEN the output gives the file and line of both components',
     async ({ createRepo }) => {
       const repo = await createRepo({ 'a.tsx': newsletter });
@@ -712,6 +723,22 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       );
     }
   });
+
+  test.concurrent(
+    'GIVEN a test in a `test.describe` in `a.e2e.ts` WHEN a commit adds a copy in another `test.describe` in `b.e2e.ts` THEN the output gives the file and line of both tests',
+    async ({ createRepo }) => {
+      const aTest = totalTest('adds up the prices', 4);
+      const repo = await createRepo({
+        'a.e2e.ts': `test.describe('prices', () => {${aTest}});\n`,
+      });
+
+      const result = await repo.commit({
+        'b.e2e.ts': `test.describe('totals', () => {\n  test.slow();${aTest}});\n`,
+      });
+
+      expect(result).toEqual(passedWithReport('b.e2e.ts:3', 'a.e2e.ts:2'));
+    }
+  );
 
   describe('GIVEN a `test.each` in `a.unit.ts`', () => {
     const aTest = totalTestEach('[4, 8]');

@@ -4,10 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import type { Cursor } from '../shared/cursor/cursor';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
-import {
-  InsertOrMoveOperation,
-  RemoveAllChildrenOperation,
-} from '../shared/vnode/types/dom-vnode-operation';
+import { DomOp } from '../shared/vnode/types/dom-vnode-operation';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { reconcileKeyedLoopToParent } from './reconcile-keyed-loop';
 import type { VNodeJournal } from './vnode-utils';
@@ -151,7 +148,7 @@ describe('reconcile-keyed-loop', () => {
     );
 
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toBeInstanceOf(InsertOrMoveOperation);
+    expect(journal[0].$op$).toBe(DomOp.InsertOrMove);
     expect(vNode).toMatchVDOM(_jsxSorted('test', {}, null, nextItems.map(createRow), 0, 'KA_root'));
 
     _flushJournal(journal);
@@ -180,7 +177,7 @@ describe('reconcile-keyed-loop', () => {
     );
 
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toBeInstanceOf(InsertOrMoveOperation);
+    expect(journal[0].$op$).toBe(DomOp.InsertOrMove);
     expect(vNode).toMatchVDOM(_jsxSorted('test', {}, null, nextItems.map(createRow), 0, 'KA_root'));
 
     _flushJournal(journal);
@@ -445,8 +442,8 @@ describe('reconcile-keyed-loop', () => {
     );
 
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toBeInstanceOf(RemoveAllChildrenOperation);
-    expect((journal[0] as RemoveAllChildrenOperation).target).toBe((vNode as ElementVNode).node);
+    expect(journal[0].$op$).toBe(DomOp.RemoveAllChildren);
+    expect(journal[0].target).toBe((vNode as ElementVNode).node);
 
     _flushJournal(journal);
 

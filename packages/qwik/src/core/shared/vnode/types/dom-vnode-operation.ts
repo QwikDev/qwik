@@ -1,4 +1,11 @@
-import { Brand, brandClass } from '../../utils/brand';
+export const enum DomOp {
+  Delete,
+  RemoveAllChildren,
+  SetText,
+  InsertOrMove,
+  SetAttribute,
+}
+
 export type VNodeOperation =
   | DeleteOperation
   | RemoveAllChildrenOperation
@@ -7,42 +14,47 @@ export type VNodeOperation =
   | SetAttributeOperation;
 
 export class DeleteOperation {
+  declare $op$: DomOp.Delete;
   constructor(public target: Element | Text) {}
 }
-brandClass(DeleteOperation, Brand.DeleteOperation);
+DeleteOperation.prototype.$op$ = DomOp.Delete;
 
 export class RemoveAllChildrenOperation {
+  declare $op$: DomOp.RemoveAllChildren;
   constructor(public target: Element) {}
 }
-brandClass(RemoveAllChildrenOperation, Brand.RemoveAllChildrenOperation);
+RemoveAllChildrenOperation.prototype.$op$ = DomOp.RemoveAllChildren;
 
 export class SetTextOperation {
+  declare $op$: DomOp.SetText;
   constructor(
     public target: Text,
     public text: string
   ) {}
 }
-brandClass(SetTextOperation, Brand.SetTextOperation);
+SetTextOperation.prototype.$op$ = DomOp.SetText;
 
 export class InsertOrMoveOperation {
+  declare $op$: DomOp.InsertOrMove;
   constructor(
     public target: Element | Text,
     public parent: Element,
-    public beforeTarget: Element | Text | null
+    public $beforeTarget$: Element | Text | null
   ) {}
 }
-brandClass(InsertOrMoveOperation, Brand.InsertOrMoveOperation);
+InsertOrMoveOperation.prototype.$op$ = DomOp.InsertOrMove;
 
 export class SetAttributeOperation {
+  declare $op$: DomOp.SetAttribute;
   constructor(
     public target: Element,
-    public attrName: string,
-    public attrValue: any,
-    public scopedStyleIdPrefix: string | null,
-    public isSvg: boolean
+    public $attrName$: string,
+    public $attrValue$: any,
+    public $scopedStyleIdPrefix$: string | null,
+    public $isSvg$: boolean
   ) {}
 }
-brandClass(SetAttributeOperation, Brand.SetAttributeOperation);
+SetAttributeOperation.prototype.$op$ = DomOp.SetAttribute;
 
 /** Factory functions to create operations with consistent hidden classes. */
 export const createDeleteOperation = (target: Element | Text): DeleteOperation =>
@@ -57,14 +69,14 @@ export const createSetTextOperation = (target: Text, text: string): SetTextOpera
 export const createInsertOrMoveOperation = (
   target: Element | Text,
   parent: Element,
-  beforeTarget: Element | Text | null
-): InsertOrMoveOperation => new InsertOrMoveOperation(target, parent, beforeTarget);
+  $beforeTarget$: Element | Text | null
+): InsertOrMoveOperation => new InsertOrMoveOperation(target, parent, $beforeTarget$);
 
 export const createSetAttributeOperation = (
   target: Element,
-  attrName: string,
-  attrValue: any,
-  scopedStyleIdPrefix: string | null = null,
-  isSvg: boolean = false
+  $attrName$: string,
+  $attrValue$: any,
+  $scopedStyleIdPrefix$: string | null = null,
+  $isSvg$: boolean = false
 ): SetAttributeOperation =>
-  new SetAttributeOperation(target, attrName, attrValue, scopedStyleIdPrefix, isSvg);
+  new SetAttributeOperation(target, $attrName$, $attrValue$, $scopedStyleIdPrefix$, $isSvg$);

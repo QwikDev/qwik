@@ -190,16 +190,12 @@ import { TextVNode } from '../shared/vnode/text-vnode';
 import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { addVNodeOperation } from '../shared/vnode/vnode-dirty';
 import {
+  DomOp,
   createDeleteOperation,
   createInsertOrMoveOperation,
   createRemoveAllChildrenOperation,
   createSetAttributeOperation,
   createSetTextOperation,
-  DeleteOperation,
-  InsertOrMoveOperation,
-  RemoveAllChildrenOperation,
-  SetAttributeOperation,
-  SetTextOperation,
 } from '../shared/vnode/types/dom-vnode-operation';
 import { isCursor } from '../shared/cursor/cursor';
 import type { EventHandler } from '../shared/jsx/types/jsx-qwik-attributes';
@@ -976,25 +972,25 @@ export const vnode_journalToString = (journal: VNodeJournal): string => {
   while (idx < length) {
     const op = journal[idx++];
 
-    if (op instanceof SetTextOperation) {
+    if (op.$op$ === DomOp.SetText) {
       stringify('SetText');
       stringify('  ', op.text);
       stringify('   -->', op.target);
-    } else if (op instanceof SetAttributeOperation) {
+    } else if (op.$op$ === DomOp.SetAttribute) {
       stringify('SetAttribute');
-      stringify('  ', op.attrName);
-      stringify('   key', op.attrName);
-      stringify('   val', op.attrValue);
-    } else if (op instanceof DeleteOperation) {
+      stringify('  ', op.$attrName$);
+      stringify('   key', op.$attrName$);
+      stringify('   val', op.$attrValue$);
+    } else if (op.$op$ === DomOp.Delete) {
       stringify('Delete');
       stringify('   -->', op.target);
-    } else if (op instanceof RemoveAllChildrenOperation) {
+    } else if (op.$op$ === DomOp.RemoveAllChildren) {
       stringify('RemoveAllChildren');
       stringify('   -->', op.target);
-    } else if (op instanceof InsertOrMoveOperation) {
+    } else if (op.$op$ === DomOp.InsertOrMove) {
       stringify('InsertOrMove');
       const parent = op.parent;
-      const insertBefore = op.beforeTarget;
+      const insertBefore = op.$beforeTarget$;
       stringify('  ', parent);
       stringify('   -->', op.target);
       if (insertBefore) {
@@ -1928,80 +1924,64 @@ export function vnode_toString(
   do {
     if (vnode_isTextVNode(vnode)) {
       strings.push(qwikDebugToString(vnode_getText(vnode)));
-    } else if (vnode_isVirtualVNode(vnode)) {
-      const idx = vnode.flags >>> VNodeFlagsIndex.shift;
-      const attrs: string[] = ['[' + String(idx) + ']'];
-      if (vnode.dirty) {
-        attrs.push(` dirty:${vnode.dirty}`);
-      }
-      if (container) {
-        const attrKeys = vnode_getAttrKeys(container, vnode);
-        for (let i = 0; i < attrKeys.length; i++) {
-          const key = attrKeys[i];
-          if (key !== DEBUG_TYPE && key !== debugStyleScopeIdPrefixAttr) {
-            const value = vnode_getProp(vnode!, key, null);
-            attrs.push(' ' + key + '=' + qwikDebugToString(value));
-          }
-        }
-        if (vnode.slotParent) {
-          attrs.push(' slotParent=(C)');
-        }
-      }
-      const name =
-        (colorize ? NAME_COL_PREFIX : '') +
-        (VirtualTypeName[vnode_getProp<string>(vnode, DEBUG_TYPE, null) || VirtualType.Virtual] ||
-          VirtualTypeName[VirtualType.Virtual]) +
-        (colorize ? NAME_COL_SUFFIX : '');
-      strings.push('<' + name + attrs.join('') + '>');
-      const child = vnode_getFirstChild(vnode);
-      child &&
-        strings.push(
-          '  ' + vnode_toString.call(child, depth - 1, offset + '  ', true, true, colorize)
-        );
-      strings.push('</' + name + '>');
-    } else if (vnode_isElementVNode(vnode)) {
-      const tag = vnode_getElementName(vnode);
+    } else if (vnode_isVirtualVNode(vnode) || vnode_isElementVNode(vnode)) {
+      const virtual = vnode_isVirtualVNode(vnode);
+      const element = vnode as ElementVNode;
+      const name = virtual
+        ? (colorize ? NAME_COL_PREFIX : '') +
+          (VirtualTypeName[vnode_getProp<string>(vnode, DEBUG_TYPE, null) || VirtualType.Virtual] ||
+            VirtualTypeName[VirtualType.Virtual]) +
+          (colorize ? NAME_COL_SUFFIX : '')
+        : vnode_getElementName(element);
       const attrs: string[] = [];
-      if (isCursor(vnode)) {
+      if (virtual) {
+        attrs.push('[' + (vnode.flags >>> VNodeFlagsIndex.shift) + ']');
+      } else if (isCursor(vnode)) {
         attrs.push(' cursor');
       }
       if (vnode.dirty) {
-        attrs.push(` dirty:${vnode.dirty}`);
+        attrs.push(' dirty:' + vnode.dirty);
       }
-      if (vnode.dirtyChildren) {
-        attrs.push(` dirtyChildren[${vnode.dirtyChildren.length}]`);
+      if (!virtual && vnode.dirtyChildren) {
+        attrs.push(' dirtyChildren[' + vnode.dirtyChildren.length + ']');
       }
       const keys = container ? vnode_getAttrKeys(container, vnode) : [];
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
-        const value = vnode_getProp(vnode!, key, null);
-        attrs.push(' ' + key + '=' + qwikDebugToString(value));
-      }
-      const node = vnode_getNode(vnode) as HTMLElement;
-      if (node) {
-        const vnodeData = (fastOwnerDocument(node) as QDocument).qVNodeData?.get(node);
-        if (vnodeData) {
-          attrs.push(' q:vnodeData=' + qwikDebugToString(vnodeData));
+        if (!virtual || (key !== DEBUG_TYPE && key !== debugStyleScopeIdPrefixAttr)) {
+          attrs.push(' ' + key + '=' + qwikDebugToString(vnode_getProp(vnode, key, null)));
         }
       }
-      const domAttrs = node.attributes;
-      for (let i = 0; i < domAttrs.length; i++) {
-        const attr = domAttrs[i];
-        if (keys.indexOf(attr.name) === -1) {
-          attrs.push(' ' + attr.name + (attr.value ? '=' + qwikDebugToString(attr.value) : ''));
+      if (virtual) {
+        if (container && vnode.slotParent) {
+          attrs.push(' slotParent=(C)');
+        }
+      } else {
+        const node = element.node;
+        const data = (fastOwnerDocument(node) as QDocument).qVNodeData?.get(node);
+        if (data) {
+          attrs.push(' q:vnodeData=' + qwikDebugToString(data));
+        }
+        const domAttrs = node.attributes;
+        for (let i = 0; i < domAttrs.length; i++) {
+          const attr = domAttrs[i];
+          if (!keys.includes(attr.name)) {
+            attrs.push(' ' + attr.name + (attr.value ? '=' + qwikDebugToString(attr.value) : ''));
+          }
         }
       }
-      strings.push('<' + tag + attrs.join('') + '>');
-      if (vnode_isMaterialized(vnode) || materialize) {
+      strings.push('<' + name + attrs.join('') + '>');
+      if (virtual || vnode_isMaterialized(vnode) || materialize) {
         const child = vnode_getFirstChild(vnode);
-        child &&
+        if (child) {
           strings.push(
             '  ' + vnode_toString.call(child, depth - 1, offset + '  ', true, true, colorize)
           );
+        }
       } else {
         strings.push('  <!-- not materialized --!>');
       }
-      strings.push('</' + tag + '>');
+      strings.push('</' + name + '>');
     }
     vnode = (siblings && vnode.nextSibling) || null;
   } while (vnode);

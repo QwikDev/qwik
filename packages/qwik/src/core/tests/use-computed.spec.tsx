@@ -1797,6 +1797,18 @@ describe.each([
         return { document, container };
       };
 
+      it('THEN the value and the new prop render', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        await waitForDrain(container);
+        expect(document.querySelector('p')!.textContent).toBe('7 new');
+      });
+
       it('GIVEN a `useVisibleTask$` that is due THEN it runs once', async () => {
         const { container } = await changePropDuringWait(
           component$(({ id, label }) => {

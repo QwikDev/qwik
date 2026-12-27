@@ -103,7 +103,11 @@ export function mergeCursors(
 
   // delete from global cursors queue
   removeCursorFromQueue(oldCursor, container);
+  const oldJournal = oldCursorData.journal;
   mergeCursorData(newCursorData, oldCursorData);
+  if (oldJournal && oldJournal !== newCursorData.journal) {
+    oldJournal.$mergedInto$ = newCursorData.journal ||= [];
+  }
   blockEarlyCommit(newCursorData, oldCursor);
 }
 

@@ -322,8 +322,17 @@ test.describe('nav', () => {
         page,
       }) => {
         await page.goto('/qwikrouter-test/scroll-restoration/document-handler/');
+        await waitForQwikloader(page);
         await page.locator('#block').click();
         await expect(page.locator('#blocking')).toBeVisible();
+        // Without a router listener, the blocker alone would keep the URL.
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => !!(window as any)._qRouterSPA || !!(window as any)._qRouterInitAnchors
+            )
+          )
+          .toBe(true);
 
         await page.locator('#blocked-hash').click();
         await page.waitForTimeout(100);

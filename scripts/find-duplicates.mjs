@@ -80,11 +80,11 @@ function stagedChanges() {
     if (file && isReadable(file) && sha !== newSha && !/^0+$/.test(sha)) {
       before.push({ file, sha });
     }
-    if (diff[i].startsWith('+++ b/')) {
+    if (diff[i].startsWith('+++ ')) {
       lines = new Set();
-      const file = diff[i].slice('+++ b/'.length).replace(/\t$/, '');
-      if (isReadable(file)) {
-        changes.set(file, lines);
+      const name = diff[i].slice('+++ b/'.length).replace(/\t$/, '');
+      if (isReadable(name)) {
+        changes.set(name, lines);
       }
     }
     let line = Number(diff[i].match(/^@@ -\S+ \+(\d+)/)?.[1]);

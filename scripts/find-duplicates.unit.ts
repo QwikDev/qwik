@@ -271,6 +271,20 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         }
       );
 
+      test.skipIf(process.platform === 'win32')(
+        'WHEN a commit changes a number in the copy, and adds a file with a quote in its name THEN there is no output',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+
+          const result = await repo.commit({
+            'b.ts': getSum.replace('> 10', '> 12'),
+            'c".ts': getInitials.repeat(2),
+          });
+
+          expect(result).toEqual(passedInSilence);
+        }
+      );
+
       test.concurrent(
         'WHEN a commit moves the copy from `b.ts` to `c.ts` THEN there is no output',
         async ({ createRepo }) => {

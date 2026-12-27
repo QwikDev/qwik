@@ -1,3 +1,5 @@
+// `oxc-parser` tells where each function and test starts and ends, so that we can compare them.
+// Regular expressions can't do that reliably.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

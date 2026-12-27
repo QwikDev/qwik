@@ -1330,6 +1330,43 @@ test.describe('no answer', () => {
   });
 });
 
+test.describe('a search form', () => {
+  const searchFromHome = async (page: Page) => {
+    await openPage(page);
+    await page.goto(base + 'search/');
+    await waitForQwikloader(page);
+  };
+
+  test('Back returns to the search page after a search redirects to a product', async ({
+    page,
+  }) => {
+    await searchFromHome(page);
+    await page.getByLabel('Product').fill('lamp');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.locator('#server-checks-product')).toBeVisible();
+    await expect(page).toHaveURL(base + 'product/');
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(base + 'search/');
+    await expect(page.locator('#server-checks-search')).toBeVisible();
+  });
+
+  test('Back skips the search page when reloading it redirects to a product', async ({ page }) => {
+    await searchFromHome(page);
+    await page
+      .context()
+      .addCookies([{ name: 'server-checks-only-lamp', value: '1', url: 'http://localhost:3301' }]);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(page.locator('#server-checks-product')).toBeVisible();
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+  });
+});
+
 test.describe('the page that stays', () => {
   test('Back skips a pending sign-in page replaced by a click on Item 1', async ({ page }) => {
     await openPage(page);

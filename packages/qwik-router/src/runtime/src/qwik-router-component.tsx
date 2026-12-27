@@ -651,8 +651,16 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           return;
         }
 
-        const route: RouteStateInternal = pending
-          ? { ...pending.target.route, dest: url, forceReload: false, replaceState: true }
+        const from = pending?.target.route;
+        const route: RouteStateInternal = from
+          ? {
+              ...from,
+              dest: url,
+              forceReload: false,
+              // A form has no history entry yet, so its redirect must not take the visible page's.
+              replaceState:
+                from.replaceState || popstate || isSamePath(from.dest, router.current.url),
+            }
           : { type, dest: url, forceReload, replaceState, scroll };
         const target = { route, controller };
         if (pending) {

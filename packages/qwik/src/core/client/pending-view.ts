@@ -63,7 +63,8 @@ export class PendingView {
   $toRemove$ = new Set<VNode>();
   $values$ = new Map<SignalImpl, unknown>();
   declare $triggered$?: Set<SignalImpl>;
-  $stores$ = new Map<StoreTarget, Map<string, unknown> | any[]>();
+  /** Shallow copies of the stores that the view changed. */
+  $stores$ = new Map<StoreTarget, StoreTarget>();
   $computations$ = new Map<ComputedSignalImpl<any, any>, PendingComputation<any>>();
   $overrides$ = new Map<object, object>();
   // Each property and each computed channel has its own subscriber set.
@@ -85,8 +86,8 @@ export class PendingView {
     this.$overrides$.set(target, values);
     const handler = getStoreHandler(target);
     if (handler) {
-      const changes = handler.$stage$(this, target, values);
-      return Array.isArray(changes) ? changes : target;
+      const copy = handler.$stage$(this, target, values);
+      return Array.isArray(copy) ? copy : target;
     }
     const signal = target as SignalImpl;
     this.$write$(signal, values.value);
@@ -239,8 +240,8 @@ export class PendingView {
       }
       signal.$pendingView$ = undefined;
     }
-    for (const [store, changes] of this.$stores$) {
-      getStoreHandler(store)!.$finish$(store, changes, shown);
+    for (const [store, copy] of this.$stores$) {
+      getStoreHandler(store)!.$finish$(store, copy, shown);
     }
     for (const [signal, record] of this.$computations$) {
       signal.$adopt$(record, !root);
@@ -263,32 +264,36 @@ export class PendingView {
 }
 
 const loadCode = (
-  container: Container,
-  effects: Effects,
+  source: object,
   seen: Set<Consumer>,
-  code: Promise<unknown>[]
+  code: Promise<unknown>[],
+  container?: Container
 ) => {
+  const producer = source instanceof SignalImpl ? source : getStoreHandler(source);
+  const effects = producer?.$effects$;
   if (!effects) {
     return;
   }
-  for (const { consumer } of effects) {
-    if (seen.has(consumer)) {
-      continue;
-    }
-    seen.add(consumer);
-    let qrl: QRLInternal | null | undefined;
-    if (isTask(consumer)) {
-      qrl = consumer.$qrl$;
-    } else if (consumer instanceof ComputedSignalImpl) {
-      qrl = consumer.$computeQrl$;
-    } else if (vnode_isVNode(consumer)) {
-      qrl = vnode_getProp(consumer, OnRenderProp, container.$getObjectById$);
-    }
-    if (qrl && !qrl.resolved) {
-      code.push(qrl.resolve(container));
-    }
-    if (consumer instanceof SignalImpl) {
-      loadCode(container, consumer.$effects$, seen, code);
+  const owner = container ?? producer.$container$!;
+  // A store keeps one set of readers per property.
+  for (const readers of new Set(effects instanceof Map ? effects.values() : [effects])) {
+    for (const { consumer } of readers) {
+      if (seen.has(consumer)) {
+        continue;
+      }
+      seen.add(consumer);
+      let qrl: QRLInternal | null | undefined;
+      if (isTask(consumer)) {
+        qrl = consumer.$qrl$;
+      } else if (consumer instanceof ComputedSignalImpl) {
+        qrl = consumer.$computeQrl$;
+      } else if (vnode_isVNode(consumer)) {
+        qrl = vnode_getProp(consumer, OnRenderProp, owner.$getObjectById$);
+      }
+      if (qrl && !qrl.resolved) {
+        code.push(qrl.resolve(owner));
+      }
+      loadCode(consumer, seen, code, owner);
     }
   }
 };
@@ -303,17 +308,7 @@ export const _loadReaders = (...sources: object[]): Promise<unknown> => {
   const code: Promise<unknown>[] = [];
   // shortcut: includes readers of the page that goes away, skip them if they slow the next one
   for (let i = 0; i < sources.length; i++) {
-    const source = sources[i];
-    if (source instanceof SignalImpl) {
-      loadCode(source.$container$!, source.$effects$, seen, code);
-      continue;
-    }
-    const store = getStoreHandler(source);
-    if (store?.$effects$) {
-      for (const effects of store.$effects$.values()) {
-        loadCode(store.$container$!, effects, seen, code);
-      }
-    }
+    loadCode(sources[i], seen, code);
   }
   return Promise.allSettled(code);
 };

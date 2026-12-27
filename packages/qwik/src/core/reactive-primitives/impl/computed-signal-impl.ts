@@ -85,7 +85,6 @@ export class Job<T> implements ComputeCtx<T> {
   $computationSettled$: boolean = false;
   $cleanupRequested$: boolean = false;
   $canWrite$: boolean = true;
-  declare $record$?: PendingComputation<T>;
   declare $cleanups$: Parameters<ComputeCtx<T>['cleanup']>[0][] | undefined;
   declare $abortController$: AbortController | undefined;
   declare info: unknown;
@@ -93,21 +92,21 @@ export class Job<T> implements ComputeCtx<T> {
 
   constructor(
     public $signal$: ComputedSignalImpl<T, any>,
-    info: unknown,
-    $infoVersion$: number | undefined
+    /** Where the job writes: the signal, or its private computation in the pending view. */
+    public $state$: Computation<T>
   ) {
-    if (info !== undefined) {
-      this.info = info;
-      this.$infoVersion$ = $infoVersion$;
+    if ($state$.$info$ !== undefined) {
+      this.info = $state$.$info$;
+      this.$infoVersion$ = $state$.$infoVersion$;
     }
   }
 
   track: Tracker = (obj: any, prop?: any) => {
     const signal = this.$signal$;
-    if (signal.$disposed$ || this.$record$?.$disposed$) {
+    if (signal.$disposed$ || this.$state$.$disposed$) {
       throw qError(QError.computedSignalDisposed);
     }
-    return trackFn(signal, signal.$container$, undefined, this.$record$?.$subscriber$)(obj, prop);
+    return trackFn(signal, signal.$container$, undefined, this.$state$.$subscriber$)(obj, prop);
   };
 
   get abortSignal(): AbortSignal {
@@ -127,7 +126,7 @@ export class Job<T> implements ComputeCtx<T> {
   }
 
   get previous(): T | undefined {
-    const val = (this.$record$ ?? this.$signal$).$untrackedValue$;
+    const val = this.$state$.$untrackedValue$;
     if (val !== NEEDS_COMPUTATION) {
       return val;
     }
@@ -186,6 +185,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   declare $computationTimeoutId$: ReturnType<typeof setTimeout> | undefined;
   declare $info$: unknown | undefined;
   declare $infoVersion$: number | undefined;
+  // Only a pending computation has these.
+  declare $subscriber$?: undefined;
+  declare $deps$?: undefined;
 
   constructor(
     container: Container | null,
@@ -253,11 +255,11 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     this.$infoVersion$ = record.$infoVersion$;
     this.$computationTimeoutId$ = record.$computationTimeoutId$;
     if (this.$current$) {
-      this.$current$.$record$ = undefined;
+      this.$current$.$state$ = this;
     }
     if (this.$jobs$) {
       for (let i = 0; i < this.$jobs$.length; i++) {
-        this.$jobs$[i].$record$ = undefined;
+        this.$jobs$[i].$state$ = this;
       }
     }
     if (previous !== this.$untrackedValue$ && this.$untrackedValue$ !== NEEDS_COMPUTATION) {
@@ -675,11 +677,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       prevJob.$abortController$?.abort();
       this.$runCleanupCallbacks$(prevJob);
     }
-    const running = new Job<T>(this, state.$info$, state.$infoVersion$);
-    if (state instanceof PendingComputation) {
-      running.$record$ = state;
-    }
-    state.$current$ = running;
+    const running = (state.$current$ = new Job<T>(this, state));
 
     let result: T | Promise<T>;
     try {
@@ -720,7 +718,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * instead; after the first await they must use the explicit track() too.
    */
   $invokeComputeFn$(fn: Function, job: Job<T>): T | Promise<T> {
-    if (this.$disposed$ || job.$record$?.$disposed$) {
+    const state = job.$state$;
+    if (this.$disposed$ || state.$disposed$) {
       throw qError(QError.computedSignalDisposed);
     }
     const computeFn = fn as (job: Job<T>) => T;
@@ -733,8 +732,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       return invokeApply(iCtx, computeFn, [job]);
     }
     const container = (this.$container$ ||= tryGetInvokeContext()?.$container$ || null);
-    const subscriber = job.$record$?.$subscriber$ ?? getSubscriber(this, EffectProperty.VNODE);
-    job.$record$?.$deps$.clear();
+    const subscriber = state.$subscriber$ ?? getSubscriber(this, EffectProperty.VNODE);
+    state.$deps$?.clear();
     if (container) {
       clearEffectSubscription(container, subscriber);
     }
@@ -779,12 +778,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     DEBUG && log('Starting new async computation');
 
     // We put the actual computation in a separate method so we can easily retain the promise
-    const infoVersion = state.$infoVersion$;
-    const running = new Job<T>(this, state.$info$, infoVersion);
-    if (state instanceof PendingComputation) {
-      running.$record$ = state;
-    }
-    state.$current$ = running;
+    const running = (state.$current$ = new Job<T>(this, state));
     if (state.$jobs$) {
       state.$jobs$.push(running);
     }
@@ -807,21 +801,21 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     if (!fn) {
       // QRL resolution is async — we have to publish loading=true before awaiting so
       // subscribers know the value isn't ready yet.
-      this.$pending$(true, running.$record$ ?? this);
+      this.$pending$(true, running.$state$);
       try {
         fn = await this.$computeQrl$.resolve();
       } catch (err) {
         running.$computationSettled$ = true;
         running.$promise$ = null;
-        if (running === (running.$record$ ?? this).$current$) {
-          this.$pending$(false, running.$record$ ?? this);
+        if (running === running.$state$.$current$) {
+          this.$pending$(false, running.$state$);
         }
         this.$container$?.handleError(err, null);
         return;
       }
       if (
         this.$disposed$ ||
-        running.$record$?.$disposed$ ||
+        running.$state$.$disposed$ ||
         running.$abortController$?.signal.aborted
       ) {
         DEBUG && log('Computation aborted before it started');
@@ -832,7 +826,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
 
     if (!first && this.$timeoutMs$) {
-      (running.$record$ ?? this).$computationTimeoutId$ = setTimeout(() => {
+      running.$state$.$computationTimeoutId$ = setTimeout(() => {
         const error = new Error(`timeout ${this.$timeoutMs$}ms`);
         this.$setError$(running, error);
         running.$abortController$?.abort(error);
@@ -842,7 +836,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     try {
       const valuePromise = retryOnPromise(() => {
         if (!first) {
-          return running.$signal$.$invokeComputeFn$(fn as Function, running);
+          return this.$invokeComputeFn$(fn as Function, running);
         }
         const initial = first;
         first = undefined;
@@ -850,7 +844,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       });
       let value: T;
       if (isPromise(valuePromise)) {
-        this.$pending$(true, running.$record$ ?? this);
+        this.$pending$(true, running.$state$);
         value = await valuePromise;
       } else {
         value = valuePromise;
@@ -860,23 +854,23 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       running.$promise$ = null;
 
       if (running.$canWrite$) {
-        const jobs = (running.$record$ ?? this).$jobs$;
+        const jobs = running.$state$.$jobs$;
         if (jobs) {
           for (let i = jobs.indexOf(running); i > 0; i--) {
             jobs[i - 1].$canWrite$ = false;
           }
         }
         DEBUG && log('Promise resolved', value);
-        this.$publish$(value, running.$record$ ?? this);
+        this.$publish$(value, running.$state$);
       }
     } catch (err) {
       running.$computationSettled$ = true;
       running.$promise$ = null;
       DEBUG && log('Error caught in promise.catch', err);
-      running.$signal$.$setError$(running, err);
+      this.$setError$(running, err);
     }
 
-    const owner = running.$record$ ?? this;
+    const owner = running.$state$;
     if (running === owner.$current$ && !owner.$disposed$) {
       clearTimeout(owner.$computationTimeoutId$);
       if (running.$infoVersion$ === owner.$infoVersion$) {
@@ -901,7 +895,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * AbortErrors.
    */
   $setError$(job: Job<T>, error: unknown): void {
-    const state = job.$record$ ?? this;
+    const state = job.$state$;
     if (job !== state.$current$ || !job.$canWrite$) {
       return;
     }
@@ -1003,7 +997,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       job.$promise$ = null;
       DEBUG && log('cleanup finished', job);
       // Now trigger compute
-      const state = job.$record$ ?? this;
+      const state = job.$state$;
       const jobs = state.$jobs$;
       if (jobs) {
         const idx = jobs.indexOf(job);

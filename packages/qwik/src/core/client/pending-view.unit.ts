@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { _loadReaders, _openView } from '../internal';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
-import { createStore, getOrCreateStore, getStoreHandler } from '../reactive-primitives/impl/store';
+import {
+  createStore,
+  forceStoreEffects,
+  getOrCreateStore,
+  getStoreHandler,
+  unwrapStore,
+} from '../reactive-primitives/impl/store';
 import {
   EffectProperty,
   EffectSubscription,
@@ -348,6 +354,53 @@ it('keeps writes to an unregistered store shared during navigation', () => {
     owner
   );
   expect(store).toEqual({ count: 1 });
+});
+
+describe('the fields of a store once the next page is shown', () => {
+  const openWithCopy = (state: Record<string, unknown>, onClose = () => {}) => {
+    const owner = { $storeProxyMap$: new WeakMap() } as Container;
+    const store = getOrCreateStore(state, StoreFlags.NONE, owner);
+    const view = _openView(owner, onClose);
+    view.split(store, { url: '/b' });
+    return { store, view };
+  };
+
+  it('uses the value of the next page even if both pages started with it', () => {
+    const { store, view } = openWithCopy({ url: '/b', visits: 1 });
+    store.url = '/a';
+    view.show();
+    expect(store).toEqual({ url: '/b', visits: 1 });
+  });
+
+  it('keeps a write made while the next page is shown', () => {
+    const { store, view } = openWithCopy({ url: '/a', visits: 1 }, () => (store.visits = 2));
+    view.show();
+    expect(store).toEqual({ url: '/b', visits: 2 });
+  });
+
+  it('deletes a key named like a built-in one', () => {
+    const { store, view } = openWithCopy({ url: '/a', constructor: 'Lada' });
+    view.run(() => delete (store as { constructor?: unknown }).constructor);
+    view.show();
+    expect(Object.keys(store)).toEqual(['url']);
+  });
+
+  it('keeps a key removed with forceStoreEffects removed', () => {
+    const { store, view } = openWithCopy({ url: '/a', visits: 1 });
+    delete unwrapStore(store).visits;
+    forceStoreEffects(store, 'visits');
+    view.show();
+    expect(Object.keys(store)).toEqual(['url']);
+  });
+
+  it('keeps and shares a change made with forceStoreEffects', () => {
+    const { store, view } = openWithCopy({ url: '/a', visits: 1 });
+    unwrapStore(store).visits = 2;
+    forceStoreEffects(store, 'visits');
+    expect(view.run(() => store.visits)).toBe(2);
+    view.show();
+    expect(store).toEqual({ url: '/b', visits: 2 });
+  });
 });
 
 describe('_loadReaders', () => {

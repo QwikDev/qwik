@@ -47,6 +47,11 @@ export const getStoreTarget = <T extends StoreTarget>(value: T): T | null => {
 export const forceStoreEffects = (value: StoreTarget, prop: keyof StoreTarget): void => {
   const handler = getStoreHandler(value);
   if (handler) {
+    const view = handler.$pendingView$;
+    if (view) {
+      const target = getStoreTarget(value)!;
+      handler.$write$(view, target, prop as string, target[prop], !(prop in target));
+    }
     handler.force(prop);
   }
 };
@@ -107,31 +112,9 @@ export const getOrCreateStore = <T extends object>(
   return obj;
 };
 
-const DELETED = Symbol();
-
-function applyStoreChanges(store: StoreTarget, changes: Map<string, unknown>) {
-  for (const [key, value] of changes) {
-    if (value === DELETED) {
-      delete store[key];
-    } else {
-      store[key] = value;
-    }
-  }
-}
-
 /** @internal */
 export function readStore<T>(value: T): T {
-  const changes = activeView()?.$stores$.get(value as StoreTarget);
-  if (!changes) {
-    return unwrapStore(value);
-  }
-  if (Array.isArray(changes)) {
-    return changes as T;
-  }
-  const target = getStoreTarget(value as StoreTarget)!;
-  const copy = Object.setPrototypeOf({ ...target }, Object.getPrototypeOf(target));
-  applyStoreChanges(copy, changes);
-  return copy as T;
+  return (activeView()?.$stores$.get(value as StoreTarget) as T) ?? unwrapStore(value);
 }
 
 const mutators = [
@@ -155,7 +138,7 @@ for (let i = 0; i < mutators.length; i++) {
     if (!view || activeView() === view || handler.$mutating$) {
       return method.apply(this, args);
     }
-    const copy = view.$stores$.get(this);
+    const copy = view.$stores$.get(this)!;
     // Each array resolves indices against its own length.
     handler.$mutating$ = true;
     try {
@@ -177,6 +160,8 @@ function combineEffects(direct: Set<EffectSubscription>, all: Set<EffectSubscrip
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   declare $pendingView$?: PendingView;
   declare $mutating$?: boolean;
+  /** Fields to publish once the pending view is shown. */
+  declare $changed$?: Set<string>;
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
 
   constructor(
@@ -188,39 +173,45 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     return '[Store]';
   }
 
+  /** Gives the pending view its own shallow copy, with `values` in it. */
   $stage$(view: PendingView, store: StoreTarget, values: StoreTarget) {
     const target = getStoreTarget(store)!;
+    const copy: StoreTarget = Array.isArray(target)
+      ? target.slice()
+      : Object.create(Object.getPrototypeOf(target), Object.getOwnPropertyDescriptors(target));
     this.$pendingView$ = view;
-    if (Array.isArray(target)) {
-      const items = Object.assign(target.slice(), values);
-      view.$stores$.set(store, items);
-      return items;
-    }
-    const changes = new Map<string, unknown>();
-    view.$stores$.set(store, changes);
+    this.$changed$ = new Set();
+    view.$stores$.set(store, copy);
     for (const key in values) {
-      changes.set(key, values[key]);
-      if (target[key] !== values[key] || !(key in target)) {
-        this.force(key, true);
-      }
+      this.$assign$(copy, key, values[key]);
     }
-    return changes;
+    return copy;
   }
 
-  $finish$(store: StoreTarget, changes: Map<string, unknown> | any[], shown: boolean) {
+  private $assign$(copy: StoreTarget, prop: string, value: unknown) {
+    this.$changed$!.add(prop);
+    if (!(prop in copy) || copy[prop] !== value) {
+      copy[prop] = value;
+      this.force(prop, true);
+    }
+  }
+
+  $finish$(store: StoreTarget, copy: StoreTarget, shown: boolean) {
     if (shown) {
-      if (Array.isArray(changes)) {
-        store.length = changes.length;
-        for (const key in getStoreTarget(store)!) {
-          if (!(key in changes)) {
-            delete store[key];
-          }
+      if (Array.isArray(copy)) {
+        store.length = copy.length;
+        // Moving items changes them all.
+        this.$changed$ = new Set(Object.keys({ ...getStoreTarget(store), ...copy }));
+      }
+      for (const key of this.$changed$!) {
+        if (Object.hasOwn(copy, key)) {
+          store[key] = copy[key];
+        } else {
+          delete store[key];
         }
-        Object.assign(store, changes);
-      } else {
-        applyStoreChanges(store, changes);
       }
     }
+    this.$changed$ = undefined;
     this.$pendingView$ = undefined;
   }
 
@@ -238,11 +229,15 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     }
   }
 
-  private $changes$(target: StoreTarget) {
+  /** The object that the current view reads. */
+  private $current$(target: StoreTarget): StoreTarget {
     const view = this.$pendingView$;
-    if (view && activeView() === view) {
-      return view.$stores$.get(view.$container$.$storeProxyMap$.get(target)!);
-    }
+    return (
+      (view &&
+        activeView() === view &&
+        view.$stores$.get(view.$container$.$storeProxyMap$.get(target)!)) ||
+      target
+    );
   }
 
   get(target: StoreTarget, prop: string | symbol, receiver: StoreTarget) {
@@ -257,16 +252,8 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
       return target[prop];
     }
     const view = this.$pendingView$;
-    const changes = this.$changes$(target);
     const ctx = tryGetInvokeContext();
-    let value = Array.isArray(changes)
-      ? (changes as StoreTarget)[prop]
-      : changes?.has(prop)
-        ? changes.get(prop)
-        : target[prop];
-    if (value === DELETED) {
-      value = undefined;
-    }
+    const value = this.$current$(target)[prop];
     if (ctx) {
       if (this.$container$ === null) {
         if (!ctx.$container$) {
@@ -311,13 +298,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     return value;
   }
 
-  private $write$(
-    view: PendingView,
-    target: StoreTarget,
-    prop: string,
-    value: any,
-    remove?: boolean
-  ) {
+  $write$(view: PendingView, target: StoreTarget, prop: string, value: any, remove?: boolean) {
     if (this.$mutating$ || view.$committing$) {
       return false;
     }
@@ -329,34 +310,13 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     if (!pending && Object.hasOwn(view.$overrides$.get(store) ?? {}, prop)) {
       return false;
     }
-    const changes = view.$stores$.get(store) ?? this.$stage$(view, store, {});
-    if (Array.isArray(changes)) {
-      const changed = remove
-        ? prop in changes
-        : !(prop in changes) || (changes as StoreTarget)[prop] !== value;
-      if (remove) {
-        delete (changes as StoreTarget)[prop];
-      } else {
-        (changes as StoreTarget)[prop] = value;
-      }
-      if (changed) {
-        this.force(prop, true);
-      }
-    } else {
-      const previous = changes.has(prop)
-        ? changes.get(prop)
-        : prop in target
-          ? target[prop]
-          : DELETED;
-      const next = remove
-        ? DELETED
-        : this.$flags$ & StoreFlags.RECURSIVE
-          ? unwrapStore(value)
-          : value;
-      changes.set(prop, next);
-      if (previous !== next) {
-        this.force(prop, true);
-      }
+    const copy = view.$stores$.get(store) ?? this.$stage$(view, store, {});
+    if (!remove) {
+      this.$assign$(copy, prop, this.$flags$ & StoreFlags.RECURSIVE ? unwrapStore(value) : value);
+    } else if (prop in copy) {
+      delete copy[prop];
+      this.$changed$!.add(prop);
+      this.force(prop, true);
     }
     return pending;
   }
@@ -403,15 +363,8 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     }
     if (typeof prop === 'string') {
       this.$subscribe$(target, prop);
-      const changes = this.$changes$(target);
-      if (Array.isArray(changes)) {
-        return prop in changes;
-      }
-      if (changes?.has(prop)) {
-        return changes.get(prop) !== DELETED;
-      }
     }
-    return Object.prototype.hasOwnProperty.call(target, prop);
+    return Object.hasOwn(this.$current$(target), prop);
   }
 
   private $subscribe$(target: StoreTarget, prop: string | symbol, ctx = tryGetInvokeContext()) {
@@ -428,19 +381,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
 
   ownKeys(target: StoreTarget): ArrayLike<string | symbol> {
     this.$subscribe$(target, STORE_ALL_PROPS);
-    const changes = this.$changes$(target);
-    if (!changes || Array.isArray(changes)) {
-      return Reflect.ownKeys(changes ?? target);
-    }
-    const keys = new Set(Reflect.ownKeys(target));
-    for (const [key, value] of changes) {
-      if (value === DELETED) {
-        keys.delete(key);
-      } else {
-        keys.add(key);
-      }
-    }
-    return [...keys];
+    return Reflect.ownKeys(this.$current$(target));
   }
 
   // Avoid a second descriptor lookup on nested proxies.
@@ -449,17 +390,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
   }
 
   private $descriptor$(target: StoreTarget, prop: string | symbol) {
-    const changes = this.$changes$(target);
-    if (Array.isArray(changes)) {
-      return Reflect.getOwnPropertyDescriptor(changes, prop);
-    }
-    if (typeof prop === 'string' && changes?.has(prop)) {
-      const value = changes.get(prop);
-      return value === DELETED
-        ? undefined
-        : { value, configurable: true, enumerable: true, writable: true };
-    }
-    return Reflect.getOwnPropertyDescriptor(target, prop);
+    return Reflect.getOwnPropertyDescriptor(this.$current$(target), prop);
   }
 }
 brandClass(StoreHandler, Brand.StoreHandler);
@@ -479,13 +410,15 @@ export function addStoreEffect(
   }
   const view = (store as StoreHandler).$pendingView$ ?? activeView();
   if (view && effectSubscription.consumer.$observe$) {
-    const changes = view.$stores$.get(view.$container$.$storeProxyMap$.get(target)!);
+    const copy = view.$stores$.get(view.$container$.$storeProxyMap$.get(target)!);
     effectSubscription.consumer.$observe$(
       view,
       effectSubscription,
       effects,
-      !!changes &&
-        (Array.isArray(changes) || prop === STORE_ALL_PROPS || changes.has(prop as string))
+      !!copy &&
+        (Array.isArray(copy) ||
+          prop === STORE_ALL_PROPS ||
+          (store as StoreHandler).$changed$!.has(prop as string))
     );
   }
   if (qTest ? isServerPlatform() : isServer) {

@@ -191,6 +191,8 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     //
     // (undocumented)
     $current$: Job<T> | null | undefined;
+    // (undocumented)
+    $deps$?: undefined;
     $destroy$(): Promise<void>;
     // (undocumented)
     $discard$(record: PendingComputation<T>): void;
@@ -236,6 +238,8 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $settleComputation$(running: Job<T>, first?: Promise<T>): Promise<void>;
     // (undocumented)
     $shouldAdopt$(record: PendingComputation<T>, shown: boolean): boolean;
+    // (undocumented)
+    $subscriber$?: undefined;
     // (undocumented)
     $timeoutMs$: number | undefined;
     // (undocumented)
@@ -997,8 +1001,7 @@ export class _PendingView {
     $share$(record: PendingComputation<any>): void;
     // Warning: (ae-forgotten-export) The symbol "Effects" needs to be exported by the entry point index.d.ts
     $splitReaders$(effects: Effects): boolean;
-    // (undocumented)
-    $stores$: Map<StoreTarget, any[] | Map<string, unknown>>;
+    $stores$: Map<StoreTarget, StoreTarget>;
     $toRemove$: Set<_VNode>;
     // (undocumented)
     $triggered$?: Set<_SignalImpl>;

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import {
   chmod,
   mkdir,
@@ -7,11 +8,12 @@ import {
   readdir,
   realpath,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, test as baseTest } from 'vitest';
 
 const SCRIPT = 'scripts/find-duplicates.mjs';
@@ -162,6 +164,17 @@ const getInitials = `export function getInitials(fullName: string) {
 const getCount = `export const getCount = (items: unknown[]) => items.length;
 `;
 
+const newsletter = `import { component$, useSignal } from '@qwik.dev/core';
+
+export const Newsletter = component$(() => {
+  const isSent = useSignal(false);
+  if (isSent.value) {
+    return <p>Thank you!</p>;
+  }
+  return <input type="email" name="email" onChange$={() => (isSent.value = true)} />;
+});
+`;
+
 const totalTest = (title: string, quantity: number) => `
 test('${title}', () => {
   const items = [
@@ -224,6 +237,36 @@ describe('GIVEN a repo with the pre-commit hook', () => {
       }
     );
 
+    test.concurrent(
+      'GIVEN a cache from an older version of the check WHEN a commit adds a copy of `getTotal()` with other names in it in `b.ts` THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const parser = pathToFileURL(createRequire(import.meta.url).resolve('oxc-parser')).href;
+        const olderScript = (await readFile(scriptPath, 'utf8'))
+          .replace("import('oxc-parser')", `import('${parser}')`)
+          .replace('MIN_BLOCK_TOKENS = 25', 'MIN_BLOCK_TOKENS = 2500');
+        const repo = await createRepo({ 'a.ts': getTotal, 'older.mjs': olderScript });
+        await repo.run('node', ['older.mjs']);
+
+        const result = await repo.commit({ 'b.ts': getSumOfRows });
+
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'WHEN I run `pnpm find.duplicates` twice THEN the second run reads the cache of the first',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+        const cache = join(repo.root, 'node_modules/.cache/find-duplicates/index');
+        await repo.run('node', [scriptPath]);
+        const { mtimeMs } = await stat(cache);
+
+        await repo.run('node', [scriptPath]);
+
+        expect((await stat(cache)).mtimeMs).toBe(mtimeMs);
+      }
+    );
+
     for (const [change, files] of [
       ['adds a function that does something else', { 'b.ts': getInitials }],
       ['adds a one-line function', { 'b.ts': getCount }],
@@ -235,6 +278,7 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         'adds a comment in `getTotal()`',
         { 'a.ts': getTotal.replace('  let total', '  // In euros.\n  let total') },
       ],
+      ['adds a copy of `getTotal()` in the build output', { 'dist/b.ts': getSum }],
       ['moves `getTotal()` from `a.ts` to `b.ts`', { 'a.ts': getCount, 'b.ts': getTotal }],
     ] satisfies [string, Files][]) {
       test.concurrent(`WHEN a commit ${change} THEN there is no output`, async ({ createRepo }) => {
@@ -280,6 +324,17 @@ describe('GIVEN a repo with the pre-commit hook', () => {
             'b.ts': getSum.replace('> 10', '> 12'),
             'c".ts': getInitials.repeat(2),
           });
+
+          expect(result).toEqual(passedInSilence);
+        }
+      );
+
+      test.concurrent(
+        'WHEN a commit changes a number in the copy THEN there is no output',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+
+          const result = await repo.commit({ 'b.ts': getSum.replace('> 10', '> 12') });
 
           expect(result).toEqual(passedInSilence);
         }
@@ -519,6 +574,18 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       }
     );
   });
+
+  test.concurrent(
+    'GIVEN a component in `a.tsx` WHEN a commit adds a copy with other names in it in `b.tsx` THEN the output gives the file and line of both components',
+    async ({ createRepo }) => {
+      const repo = await createRepo({ 'a.tsx': newsletter });
+
+      const copy = newsletter.replace('Newsletter', 'Invite').replaceAll('isSent', 'isDone');
+      const result = await repo.commit({ 'b.tsx': `\n${copy}` });
+
+      expect(result).toEqual(passedWithReport('Invite\\(\\)  b.tsx:4', 'a.tsx:3'));
+    }
+  );
 
   describe('GIVEN a test in `a.unit.ts`', () => {
     const aTest = totalTest('adds up the prices', 4);

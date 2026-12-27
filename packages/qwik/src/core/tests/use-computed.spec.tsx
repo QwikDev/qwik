@@ -1902,6 +1902,22 @@ describe.each([
         expect(document.querySelector('p')!.textContent).toBe('7 new');
       });
 
+      it('GIVEN content with `onQVisible$` that shows after the wait THEN qwikloader is told to look for it', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            const data = useComputed$(() => waiting.load());
+            if (id.value === 1) {
+              return <p>nothing</p>;
+            }
+            const text = `${data.value} ${label}`;
+            return <section onQVisible$={() => {}}>{text}</section>;
+          })
+        );
+        await waitForDrain(container);
+        expect(document.querySelector('section')!.textContent).toBe('7 new');
+        expect((document.defaultView as any)._qwikEv).toContain('e:qvisible');
+      });
+
       it('GIVEN a `useVisibleTask$` that is due THEN it runs once', async () => {
         const { container } = await changePropDuringWait(
           component$(({ id, label }) => {

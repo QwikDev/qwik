@@ -26,6 +26,9 @@ const pendingQwikLoaderEvents = /*#__PURE__*/ registerSingleton(
 );
 
 export function queueQwikLoaderEvent(cursorData: CursorData, eventName: string): void {
+  while (cursorData.$mergedInto$) {
+    cursorData = cursorData.$mergedInto$;
+  }
   let loaderEvents = pendingQwikLoaderEvents.get(cursorData);
   if (!loaderEvents) {
     pendingQwikLoaderEvents.set(cursorData, (loaderEvents = []));
@@ -72,6 +75,8 @@ export interface CursorData {
   priority: number;
   promise: Promise<void> | null;
   boundaries: CursorBoundary[] | null;
+  /** The cursor that commits what a render still queues here. */
+  $mergedInto$?: CursorData;
 }
 
 /**
@@ -105,6 +110,7 @@ export function mergeCursors(
   removeCursorFromQueue(oldCursor, container);
   const oldJournal = oldCursorData.journal;
   mergeCursorData(newCursorData, oldCursorData);
+  oldCursorData.$mergedInto$ = newCursorData;
   if (oldJournal && oldJournal !== newCursorData.journal) {
     oldJournal.$mergedInto$ = newCursorData.journal ||= [];
   }

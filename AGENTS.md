@@ -115,6 +115,7 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 If any of those fail, fix and push your changes.
 
 Open the PR and write its description with the `qwik-pull-request` skill.
+After every push to an open PR, load that skill again and update the description, tests included.
 
 ## Rules
 

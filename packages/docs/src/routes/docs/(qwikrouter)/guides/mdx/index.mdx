@@ -374,5 +374,5 @@ export const ReadingProgress = component$(() => {
 
 - This functionality only works with `.mdx` files, not with `.tsx` or other file types
 - Headings must have unique content to generate unique IDs
-- The heading data is available only on the client-side after hydration
+- The heading data is available during SSR and on the client
 - Consider using `useVisibleTask$` if you need to interact with the heading elements in the DOM

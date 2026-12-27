@@ -3,7 +3,7 @@
  *
  * Their text is written by anyone, so the model gets no tools: it only returns labels as JSON, and
  * this script checks them against allowlists before applying them. The triage workflow runs it with
- * a Qwik Triage app token (Issues write, Pull requests read) as GH_TOKEN, and ANTHROPIC_API_KEY.
+ * a Qwik Triage app token (Issues write, Pull requests write) as GH_TOKEN, and ANTHROPIC_API_KEY.
  *
  * Usage: node scripts/triage.ts [--prs] [--number <n>] [--dry-run] [--limit <n>]
  */
@@ -35,7 +35,7 @@ const AREAS = [
 const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 const NO_PRIORITY = '-label:P1 -label:P2 -label:P3 -label:P4';
 const REPRO_LINK =
-  /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
+  /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new|([\w-]+\.)?qwik\.dev\/(playground|examples)\/[^\s#]*#)/i;
 const REPRO_REQUEST_DAYS = 14;
 const REPRO_GUIDE = 'https://stackoverflow.com/help/minimal-reproducible-example';
 const MAX_TEXT_CHARS = 20_000;

@@ -36,10 +36,10 @@ import {
   type RequestEventInternal,
 } from './request-event-core';
 import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
-import { jsonRequestWrapper } from './handlers/json-request-wrapper';
+import { jsonRequestWrapper, resolveLoaderPagePathname } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
 import { routeResolveHandler } from './handlers/route-resolve-handler';
-import { IsQLoader, QLoaderId } from './request-path';
+import { IsQLoader, IsQRoute, QLoaderId } from './request-path';
 import { isStaticPath } from './static-paths';
 import type { ErrorCodes, RequestEvent, RequestEventBase, RequestHandler } from './types';
 import { QACTION_KEY, QFN_KEY } from '../../runtime/src/constants';
@@ -83,6 +83,21 @@ function createResolveRequestHandlers() {
       requestHandlers.push(serverErrorMiddleware(route, renderHandler));
     }
 
+    if (!isPageRoute) {
+      const notFoundLoaderHandler = loaderHandler([]);
+      const loaderJsonWrapper = jsonRequestWrapper();
+      requestHandlers.push(
+        // A loader request whose page path header names an endpoint is never the client's.
+        (requestEv) =>
+          resolveLoaderPagePathname(requestEv.request, requestEv.url.pathname)
+            ? notFoundLoaderHandler(requestEv)
+            : undefined,
+        // Layout loaders can live at an endpoint's path, e.g. when `/` redirects.
+        (requestEv) =>
+          requestEv.sharedMap.has(IsQLoader) ? loaderJsonWrapper(requestEv) : undefined
+      );
+    }
+
     if (serverPlugins) {
       _resolveRequestHandlers(
         routeLoaders,
@@ -104,10 +119,16 @@ function createResolveRequestHandlers() {
       routeActions,
       requestHandlers,
       routeModules,
-      isPageRoute,
+      // An endpoint route also collects its layouts' loaders.
+      true,
       method,
-      isPageRoute
+      isPageRoute ? 'page' : 'endpoint'
     );
+
+    if (!isPageRoute) {
+      // After middleware, so its rewrites and guards apply.
+      requestHandlers.push(routeResolveHandler(true), loaderHandler(routeLoaders, route));
+    }
     const routeName = route.$routeName$;
     if (
       checkOrigin &&
@@ -149,13 +170,18 @@ function createResolveRequestHandlers() {
     routeModules: RouteModule[],
     collectActions: boolean,
     method: string,
-    guardPageHandlersForLoader = false
+    lastModule?: 'page' | 'endpoint'
   ) {
     for (let i = 0; i < routeModules.length; i++) {
       const routeModule = routeModules[i];
-      const moduleHandlers = getModuleRequestHandlers(routeModule, method);
+      const isLast = i === routeModules.length - 1;
+      const moduleHandlers = getModuleRequestHandlers(
+        routeModule,
+        method,
+        lastModule === 'endpoint' && isLast
+      );
       // In a page route, the last route module is the exact page/index module.
-      const shouldGuardPageHandlers = guardPageHandlersForLoader && i === routeModules.length - 1;
+      const shouldGuardPageHandlers = lastModule === 'page' && isLast;
       requestHandlers.push(
         ...(shouldGuardPageHandlers
           ? moduleHandlers.map((handler) => guardPageHandlerForLoader(routeModule, handler))
@@ -176,7 +202,11 @@ function createResolveRequestHandlers() {
     }
   }
 
-  function getModuleRequestHandlers(routeModule: RouteModule, method: string): RequestHandler[] {
+  function getModuleRequestHandlers(
+    routeModule: RouteModule,
+    method: string,
+    skipRouteAndLoaderRequests = false
+  ): RequestHandler[] {
     const handlers: RequestHandler[] = [];
     addRequestHandlers(handlers, routeModule.onRequest);
 
@@ -212,8 +242,20 @@ function createResolveRequestHandlers() {
       }
     }
 
-    addRequestHandlers(handlers, methodReqHandler);
-
+    if (!skipRouteAndLoaderRequests) {
+      addRequestHandlers(handlers, methodReqHandler);
+      return handlers;
+    }
+    // Route and loader requests must not run an endpoint, e.g. a GET /logout/ on hover.
+    const methodHandlers: RequestHandler[] = [];
+    addRequestHandlers(methodHandlers, methodReqHandler);
+    for (const handler of methodHandlers) {
+      handlers.push((requestEv) =>
+        requestEv.sharedMap.has(IsQRoute) || requestEv.sharedMap.has(IsQLoader)
+          ? undefined
+          : handler(requestEv)
+      );
+    }
     return handlers;
   }
 

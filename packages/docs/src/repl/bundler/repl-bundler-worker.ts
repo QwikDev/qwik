@@ -11,6 +11,7 @@ import * as pathe from 'pathe';
 import type { PkgUrls, ReplInputOptions, ReplModuleOutput, ReplResult } from '../types';
 import { replCss, replMinify, replResolver, replWorkerQrlChunks } from './rolldown-plugins';
 import { QWIK_PKG_NAME_V1 } from '../repl-constants';
+import { cacheTransforms } from './transform-cache';
 
 // Worker message types
 interface MessageBase {
@@ -212,6 +213,7 @@ async function loadOptimizer(rustOptimizer: boolean) {
 
     qwikOptimizerModule = await import(/* @vite-ignore */ optimizerDeps['/dist/index.mjs']);
   }
+  qwikOptimizerModule = cacheTransforms(qwikOptimizerModule!);
 
   // A worker has no import map, so shim the entry's bare imports.
   const optimizerEntryUrl = qwikDeps['/dist/optimizer.mjs'];

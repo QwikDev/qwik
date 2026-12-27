@@ -107,7 +107,7 @@ export default component$(() => {
 
 Under the hood, the `<Form/>` component uses a native HTML `<form>` element, so it will work without JavaScript.
 
-When JavaScript is enabled, `<Form action={action}>` intercepts the submission and calls the action in SPA mode. Set `reloadDocument` to use a native submission with a full page reload instead.
+When JavaScript is enabled, `<Form action={action}>` intercepts the submission and calls the action in SPA mode. Set `reloadDocument` to use a native submission instead, which is an MPA navigation: the browser loads a new HTML document.
 
 <Note>After an action completes, Qwik Router refreshes invalidated [route loaders](/docs/route-loader/). The action's `invalidate` option controls which loaders are refreshed.</Note>
 

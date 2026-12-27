@@ -1,25 +1,10 @@
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import {
-  $,
-  component$,
-  Fragment as Component,
-  inlinedQrl,
-  useSignal,
-  type QRL,
-} from '@qwik.dev/core';
+import { $, component$, Fragment as Component, useSignal } from '@qwik.dev/core';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
-
-const delayQrl = <T extends Function>(qrl: QRL<T>): QRL<T> => {
-  return inlinedQrl(
-    Promise.resolve((qrl as any).resolve()),
-    'd_' + (qrl as any).$symbol$,
-    (qrl as any).$captures$ as any
-  ) as any;
-};
 
 const settlesWithin = (promise: Promise<unknown>, ms = 50) =>
   Promise.race([
@@ -351,6 +336,57 @@ describe.each([
     (globalThis as any).logs = undefined;
   });
 
+  it('a document event attribute is written once: a component rendering again keeps its new handler and leaves the attribute as the loader left it', async () => {
+    (globalThis as any).logs = [];
+    const Cmp = component$(() => {
+      const count = useSignal(0);
+      const n = count.value;
+      return (
+        <button
+          data-n={n}
+          onClick$={() => count.value++}
+          document:onCustom$={() => {
+            (globalThis as any).logs.push(n);
+          }}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    const button = document.querySelector('button')!;
+    await trigger(document.body, 'button', 'click');
+    await trigger(document.body, null, 'd:custom');
+    expect((globalThis as any).logs).toEqual([1]);
+
+    // The loader removes the attributes of events it scans for, like qinit.
+    button.removeAttribute('q-d:custom');
+    await trigger(document.body, 'button', 'click');
+
+    expect(button.getAttribute('data-n')).toBe('2');
+    expect(button.hasAttribute('q-d:custom')).toBe(false);
+    (globalThis as any).logs = undefined;
+  });
+
+  it('a document event handler added on a later render gets its attribute, so the loader finds it', async () => {
+    const Cmp = component$(() => {
+      const count = useSignal(0);
+      return (
+        <button
+          onClick$={() => count.value++}
+          document:onCustom$={count.value ? [$(() => {})] : []}
+        ></button>
+      );
+    });
+
+    const { document } = await render(<Cmp />, { debug });
+    const button = document.querySelector('button')!;
+    // The loader removes the attributes of events it scans for, like qinit.
+    button.removeAttribute('q-d:custom');
+    await trigger(document.body, 'button', 'click');
+
+    expect(button.hasAttribute('q-d:custom')).toBe(true);
+  });
+
   it('a lifecycle event has no target, as the loader never dispatches it: a qvisible gives null', async () => {
     (globalThis as any).logs = [];
     const Cmp = component$(() => {
@@ -387,7 +423,7 @@ describe.each([
     expect(await settlesWithin(trigger(document.body, '#no-handler', 'click'))).toBe('settled');
   });
 
-  it("a deferred handler keeps event order: a click's second handler runs after an earlier click's pending handler", async () => {
+  it('a second button runs both click handlers while the first button is still pending', async () => {
     (globalThis as any).logs = [];
     holdPendingClick();
     const Cmp = component$(() => {
@@ -403,7 +439,9 @@ describe.each([
           <button
             id="deferred"
             onClick$={[
-              $(async () => {}),
+              $(async () => {
+                (globalThis as any).logs.push('first');
+              }),
               $(() => {
                 (globalThis as any).logs.push('deferred');
               }),
@@ -417,69 +455,93 @@ describe.each([
     const pending = trigger(document.body, '#pending', 'click');
     const deferred = trigger(document.body, '#deferred', 'click');
 
-    expect(await settlesWithin(deferred)).toBe('still pending');
-    expect((globalThis as any).logs).toEqual([]);
+    expect(await settlesWithin(deferred)).toBe('settled');
+    expect((globalThis as any).logs).toEqual(['first', 'deferred']);
 
     (globalThis as any).releasePendingClick();
-    await Promise.all([pending, deferred]);
-    expect((globalThis as any).logs).toEqual(['pending', 'deferred']);
+    await pending;
+    expect((globalThis as any).logs).toEqual(['first', 'deferred', 'pending']);
     (globalThis as any).logs = undefined;
+  });
+
+  it('awaits handlers in the same onClick$ array in order', async () => {
+    holdPendingClick();
+    const Cmp = component$(() => (
+      <div
+        onClick$={(_, parent) => {
+          parent.setAttribute('seen', 'true');
+        }}
+      >
+        <button
+          onClick$={[
+            $(() => (globalThis as any).pendingClick),
+            $((_, button) => {
+              button.textContent = 'done';
+            }),
+          ]}
+        />
+      </div>
+    ));
+
+    const { document } = await render(<Cmp />, { debug });
+    const button = document.querySelector('button')!;
+    const click = trigger(document.body, button, 'click');
+    await expect.poll(() => button.parentElement!.getAttribute('seen')).toBe('true');
+    expect(await settlesWithin(click)).toBe('still pending');
+    expect(button.textContent).toBe('');
+
+    (globalThis as any).releasePendingClick();
+    await click;
+    expect(button.textContent).toBe('done');
   });
 });
 
-// delayed handlers can be only for ssr
-it('preserves mouseleave and mouseover execution order when delayed qrls resolve out of order', async () => {
-  (globalThis as any).logs = [];
-  (globalThis as any).leavePromise = new Promise<void>((resolve) => {
-    (globalThis as any).resolveLeave = resolve;
-  });
-  (globalThis as any).overPromise = new Promise<void>((resolve) => {
-    (globalThis as any).resolveOver = resolve;
-  });
-
-  const leaveQrl = delayQrl(
-    $(async () => {
-      await (globalThis as any).leavePromise;
-      (globalThis as any).logs.push('red mouse out');
-    })
-  );
-  const overQrl = delayQrl(
-    $(async () => {
-      await (globalThis as any).overPromise;
-      (globalThis as any).logs.push('blue mouse in');
-    })
-  );
-
-  const Cmp = component$(() => {
-    return (
-      <div>
-        <div onMouseLeave$={leaveQrl}></div>
-        <div onMouseOver$={overQrl}></div>
-      </div>
-    );
-  });
+it('runs both synchronous child click handlers before the parent reads their result', async () => {
+  const Cmp = component$(() => (
+    <div
+      onClick$={(event, parent) => {
+        parent.setAttribute('seen', (event.target as Element).textContent!);
+      }}
+    >
+      <button
+        onClick$={[
+          $((_, button) => {
+            button.textContent = 'first';
+          }),
+          $((_, button) => {
+            button.textContent += ' second';
+          }),
+        ]}
+      />
+    </div>
+  ));
 
   const { document } = await ssrRenderToDom(<Cmp />, { debug });
-  const divs = document.querySelectorAll('div');
-  const red = divs[1]!;
-  const blue = divs[2]!;
+  expect(document.querySelector('button')!.getAttribute('q-e:click')?.split('|')).toHaveLength(2);
+  await trigger(document.body, 'button', 'click');
+  expect(document.querySelector('div')!.getAttribute('seen')).toBe('first second');
+});
 
-  const leave = trigger(document.body, red, 'mouseleave', {}, { waitForIdle: false });
-  const over = trigger(document.body, blue, 'mouseover', {}, { waitForIdle: false });
+it('runs microtasks scheduled by a chunk handler before starting the next chunk handler', async () => {
+  const Cmp = component$(() => (
+    <button
+      onClick$={[
+        $((_, button) => {
+          queueMicrotask(() => {
+            button.textContent = 'ready';
+          });
+        }),
+        $((_, button) => {
+          button.setAttribute('seen', button.textContent!);
+        }),
+      ]}
+    />
+  ));
 
-  (globalThis as any).resolveOver();
-  await Promise.resolve();
-  expect((globalThis as any).logs).toEqual([]);
-
-  (globalThis as any).resolveLeave();
-  await Promise.all([leave, over]);
-  expect((globalThis as any).logs).toEqual(['red mouse out', 'blue mouse in']);
-
-  (globalThis as any).logs = undefined;
-  (globalThis as any).leavePromise = undefined;
-  (globalThis as any).overPromise = undefined;
-  (globalThis as any).resolveLeave = undefined;
-  (globalThis as any).resolveOver = undefined;
+  const { document } = await ssrRenderToDom(<Cmp />, { debug });
+  const button = document.querySelector('button')!;
+  await trigger(document.body, button, 'click');
+  expect(button.getAttribute('seen')).toBe('ready');
 });
 
 describe('domRender: events', () => {

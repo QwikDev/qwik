@@ -7,7 +7,7 @@ if (typeof document !== 'undefined') {
     if (!popup) {
       popup = document.createElement('div');
       popup.id = 'qwik-inspector-info-popup';
-      popup['aria-hidden'] = 'true';
+      popup.setAttribute('aria-hidden', 'true');
       document.body.appendChild(popup);
     }
     popup.textContent = `Click-to-Source: ${hotKeys.join(' + ')}`;

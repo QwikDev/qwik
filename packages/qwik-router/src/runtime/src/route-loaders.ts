@@ -36,7 +36,7 @@ import {
   ServerError,
   throwIfControlFlowSignal,
 } from '../../middleware/request-handler/server-error';
-import { ensureSlash } from '../../utils/pathname';
+import { ensureSlash, toFetchPath } from '../../utils/pathname';
 import { DEFAULT_LOADERS_SERIALIZATION_STRATEGY } from './constants';
 import { RouteLoaderCtxContext, RouteStateContext } from './contexts';
 import { REFRESH_HEAD } from './navigation-state';
@@ -293,7 +293,7 @@ export const fetchRouteLoaderData = async (
   const pageUrl = opts?.pageUrl;
   const search = pageUrl?.search ?? '';
   // TODO allowList search params + compat flag that allows search params
-  const url = `${pathBase}${getLoaderName(loaderId, manifestHash)}${search}`;
+  const url = `${toFetchPath(pathBase)}${getLoaderName(loaderId, manifestHash)}${search}`;
 
   const headers: Record<string, string> = {};
   if (pageUrl && pageUrl.pathname !== pathBase) {

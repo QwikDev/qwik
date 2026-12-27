@@ -168,7 +168,7 @@ test.describe('cold SPA navigation', () => {
     expect(withNewPageChunks).toHaveLength(1);
   });
 
-  test("a Link click requests the new page's chunks at the highest priority, not as speculative preloads", async ({
+  test("a Link click requests the new page's chunks as prioritized preloads, not as speculative preloads", async ({
     page,
   }) => {
     await recordPreloadHints(page);
@@ -458,7 +458,7 @@ test.describe('navigation to a page that links on to a third page', () => {
     expect(segmentsNotFromThePage(fetched, CHAIN_B.pageSources)).toEqual([]);
   });
 
-  test("C's chunks are only preloaded once B shows, and never at the highest priority", async ({
+  test("C's chunks are only preloaded once B shows, and never as prioritized preloads", async ({
     page,
   }) => {
     await recordWhetherBShowsAtEachPreload(page);
@@ -1004,7 +1004,7 @@ test.describe("a second Link click while the first page's chunks are ongoing", (
     expect(roundTrips).toHaveLength(1);
   });
 
-  test("the second page's chunks are requested at the highest priority", async ({ page }) => {
+  test("the second page's chunks are requested as prioritized preloads", async ({ page }) => {
     await recordPreloadHints(page);
     const { gate, ongoing } = await clickTheSmallLinkWhileTheTreePageLoads(page);
     await releaseEverything(page, gate, ongoing);
@@ -1120,7 +1120,7 @@ test.describe("a Link click while another Link's prefetch is ongoing", () => {
     return { ...started, roundTrips };
   };
 
-  test("the clicked page's chunks are requested at the highest priority", async ({ page }) => {
+  test("the clicked page's chunks are requested as prioritized preloads", async ({ page }) => {
     await recordPreloadHints(page);
     const { gate, ongoing } = await clickTheSmallLinkWhileTheTreePagePrefetches(page);
     await releaseEverything(page, gate, ongoing);

@@ -280,7 +280,7 @@ When using lazy-loaded data, wrap the reader in `<Pending>` to show a placeholde
 
 By default a loader **blocks SSR**: the server awaits it before rendering, so a `throw redirect()` or `throw error()` short-circuits the HTTP response. When several loaders block, the first one to error, in route order, decides the error, however the last one to set the status, in chronological order, decides the status.
 
-A streamed loader runs in the background instead. The server starts it but does not wait: rendering begins immediately, and reading `.value` suspends only that read until the loader resolves. This starts SSR sooner.
+A **streamed loader** runs in the background instead. The server starts it but does not wait: rendering begins immediately, and reading `.value` suspends only that read until the loader resolves. This starts SSR sooner.
 
 Streamed loaders are experimental. Add `experimental: ['streamedLoaders']` to your `qwikVite` plugin options, and every loader streams by default. Set `blocking: true` on a loader that needs to control the request:
 

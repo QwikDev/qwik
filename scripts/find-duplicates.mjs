@@ -774,10 +774,31 @@ function printMatches(title, matches, maxShown) {
   }
 }
 
+function isTurnedOff() {
+  try {
+    return gitLines('config', '--type=bool', '--default=true', SETTING)[0] === 'false';
+  } catch {
+    console.error(`The git setting ${SETTING} must be true or false.`);
+    return false;
+  }
+}
+
+async function isRunByAgent(isOff) {
+  try {
+    return (await import('std-env')).isAgent;
+  } catch (error) {
+    if (isOff) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 async function main([target]) {
   const isCommit = target === '--staged';
-  const isPerson = isCommit && !(await import('std-env')).isAgent;
-  if (isPerson && gitLines('config', '--type=bool', '--default=true', SETTING)[0] === 'false') {
+  const isOff = isCommit && isTurnedOff();
+  const isPerson = isCommit && !(await isRunByAgent(isOff));
+  if (isOff && isPerson) {
     return;
   }
   const mergeHead = git(['rev-parse', '--git-path', 'MERGE_HEAD']).toString().trim();

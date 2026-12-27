@@ -299,6 +299,19 @@ describe('GIVEN a repo with the pre-commit hook', () => {
       }
     );
 
+    test.concurrent(
+      'GIVEN I set `qwik.findDuplicates` to `never` WHEN I commit a copy of `getTotal()` in `b.ts` THEN the output says which values work, and gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+        await repo.git('config', 'qwik.findDuplicates', 'never');
+
+        const result = await repo.commit({ 'b.ts': getSum });
+
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+        expect(result.output).toContain('qwik.findDuplicates must be true or false');
+      }
+    );
+
     describe('GIVEN I turned the check off', () => {
       const turnOff = ['config', 'qwik.findDuplicates', 'false'];
 
@@ -306,6 +319,18 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         'WHEN I commit a copy of `getTotal()` in `b.ts` THEN there is no output',
         async ({ createRepo }) => {
           const repo = await createRepo({ 'a.ts': getTotal });
+          await repo.git(...turnOff);
+
+          expect(await repo.commit({ 'b.ts': getSum })).toEqual(passedInSilence);
+        }
+      );
+
+      test.concurrent(
+        'WHEN I commit a copy of `getTotal()` in `b.ts` before `pnpm install` THEN there is no output',
+        async ({ createRepo }) => {
+          const check = 'node_modules/check.mjs';
+          const script = await readFile(scriptPath, 'utf8');
+          const repo = await createRepo({ 'a.ts': getTotal, [check]: script }, check);
           await repo.git(...turnOff);
 
           expect(await repo.commit({ 'b.ts': getSum })).toEqual(passedInSilence);

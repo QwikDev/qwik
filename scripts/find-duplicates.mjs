@@ -31,7 +31,7 @@ const MAX_CHANGED_FILES = 300;
 const MAX_SHOWN = 20;
 
 const CODE_TOKEN =
-  /\n|^import\b[^;]*;|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|=>|[!=]==?|&&|\|\||\?\?|\?\.|\.{3}|\d[\w.]*|[\p{L}\p{N}$_]+|[^\s\w]/gmu;
+  /\n|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|=>|[!=]==?|&&|\|\||\?\?|\?\.|\.{3}|\d[\w.]*|[\p{L}\p{N}$_]+|[^\s\w]/gu;
 const PROSE_TOKEN = /\n|[\p{L}\p{N}$_.@/-]+/gu;
 const SHARED_WORDS = new Set(
   'if else for while do return switch case break continue throw try catch finally new await async yield typeof instanceof in of delete void null undefined true false this super class extends function const let var push map filter some every find join split length get set has slice'.split(
@@ -134,8 +134,6 @@ function tokenize(text, pattern) {
   for (const { 0: token, index } of text.matchAll(pattern)) {
     if (token === '\n') {
       line++;
-    } else if (/^import\b.*\s/.test(token)) {
-      line += token.split('\n').length - 1;
     } else {
       tokens.texts.push(token);
       tokens.starts.push(index);
@@ -190,9 +188,12 @@ const shapeOf = (token) => {
 async function readCode(file, sha, text) {
   const { parseSync, Visitor } = await import('oxc-parser');
   const { program, comments } = parseSync(file, text);
+  const imports = program.body.filter(({ type }) => type === 'ImportDeclaration');
   let code = '';
-  for (const { start, end } of comments) {
-    code += text.slice(code.length, start) + text.slice(start, end).replace(/[^\n]/g, ' ');
+  for (const { start, end } of [...comments, ...imports].sort((a, b) => a.start - b.start)) {
+    if (start >= code.length) {
+      code += text.slice(code.length, start) + text.slice(start, end).replace(/[^\n]/g, ' ');
+    }
   }
   code += text.slice(code.length);
   const tokens = tokenize(code, CODE_TOKEN);

@@ -404,17 +404,24 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       }
     );
 
-    test.concurrent(
-      'WHEN a commit adds a copy of `getTotal()` below a template string that holds `/*` THEN the output gives the file and line of both functions',
-      async ({ createRepo }) => {
-        const repo = await createRepo({ 'a.ts': getTotal });
+    for (const [held, template] of [
+      ['`/*`', '`${root}/*.ts`'],
+      ['an `import`', "`\nimport { root } from 'root'\n`"],
+    ]) {
+      test.concurrent(
+        `WHEN a commit adds a copy of \`getTotal()\` below a template string that holds ${held} THEN the output gives the file and line of both functions`,
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal });
 
-        const glob = 'export const glob = (root: string) => `${root}/*.ts`;\n';
-        const result = await repo.commit({ 'b.ts': `${glob}${getSum}/* The end. */\n` });
+          const copy = getSum.slice(getSum.indexOf('\n'));
+          const code = `export const text = (root: string) =>\n${template}\n${copy}/* The end. */\n`;
+          const result = await repo.commit({ 'b.ts': code });
 
-        expect(result).toEqual(passedWithReport('b.ts:4', 'a.ts:3'));
-      }
-    );
+          const line = code.split('\n').findIndex((text) => text.includes('getSum')) + 1;
+          expect(result).toEqual(passedWithReport(`b.ts:${line}`, 'a.ts:3'));
+        }
+      );
+    }
 
     test.concurrent(
       'WHEN a commit changes more than 300 files THEN the output says that the check did not run',

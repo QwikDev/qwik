@@ -60,6 +60,7 @@ import {
   unwrapStore,
   type _ComputedSignalInternal,
   type _PendingView,
+  type _SignalInternal,
   type ClientContainer,
   type ValueOrPromise,
 } from '@qwik.dev/core/internal';
@@ -367,7 +368,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
     menu: env.loadedRoute.$menu$,
   });
 
-  const contentInternal = useSignal<ContentStateInternal>(noSerialize(contentModulesForInit));
+  const contentInternal = useSignal<ContentStateInternal>(
+    noSerialize(contentModulesForInit)
+  ) as _SignalInternal<ContentStateInternal>;
 
   const httpStatus = useSignal(getServerHttpStatus(env.loadedRoute.$notFound$, env.response));
 
@@ -475,7 +478,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       if ((path as unknown) === RUN_PENDING_ACTION) {
         // The form belongs to the visible page.
         router.next?.view.cancel();
-        const action = actionState.untrackedValue;
+        const action = untrack(actionState);
         return action && runAction(router.current, action);
       }
       return prepareNavigation(path, opt).finished;
@@ -836,7 +839,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       router.guard?.controller.abort();
       const navCount = internalState.navCount;
       const isCurrent = () =>
-        navCount === internalState.navCount && action === actionState.untrackedValue;
+        navCount === internalState.navCount && action === untrack(actionState);
       let result;
       try {
         // The server's modules are not serialized.
@@ -1263,7 +1266,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           }
           router.pending = undefined;
           // A form submitted during settling owns the navigation indicator.
-          if (!actionState.untrackedValue) {
+          if (!untrack(actionState)) {
             routeLocation.isNavigating = false;
           }
           nav.resolveFinished();

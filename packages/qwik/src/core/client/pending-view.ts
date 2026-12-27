@@ -63,6 +63,7 @@ export class PendingView {
   /** Siblings that stay interactive until the new view is shown. */
   $toRemove$ = new Set<VNode>();
   $values$ = new Map<SignalImpl, unknown>();
+  declare $triggered$?: Set<SignalImpl>;
   $stores$ = new Map<StoreTarget, Map<string, unknown> | any[]>();
   $computations$ = new Map<ComputedSignalImpl<any, any>, PendingComputation<any>>();
   $overrides$ = new Map<object, object>();
@@ -248,6 +249,13 @@ export class PendingView {
     for (const [signal] of this.$computations$) {
       signal.$pendingView$ = undefined;
     }
+    // Pending readers already received these notifications.
+    if (shown && this.$triggered$) {
+      for (const signal of this.$triggered$) {
+        scheduleEffects(container, signal, signal.$effects$, false, this);
+      }
+    }
+    this.$triggered$ = undefined;
     this.$computations$.clear();
     this.$overrides$.clear();
     this.$stores$.clear();

@@ -20,6 +20,7 @@ import {
   _verifySerializable,
   SerializerSymbol,
   type _AsyncSignalImpl,
+  type _ComputedSignalInternal,
   type _Container,
   type _PendingView,
   type SerializationStrategy,
@@ -405,7 +406,7 @@ async function fetchLoaderRequest(
 function valueAfterRedirect(signal: ComputedSignal<unknown>) {
   // Reading the stored value distinguishes undefined from missing data.
   try {
-    return signal.untrackedValue;
+    return untrack(signal);
   } catch {
     throw new Error('Route loader redirect completed without data.');
   }
@@ -537,7 +538,7 @@ const createRouteLoaderSignal = (
         lastFetch.e &&
         lastFetch.e === normalizeETag(response.eTag || '')
       ) {
-        current.untrackedValue = response.d;
+        (current as _ComputedSignalInternal<unknown>).untrackedValue = response.d;
       }
       lastFetch.e = undefined;
       const { goto } = routeLoaderCtx;

@@ -1,12 +1,12 @@
 import { vnode_getProp, vnode_setProp } from '../client/vnode-utils';
-import type { Signal } from '../reactive-primitives/signal.public';
+import type { SignalInternal } from '../reactive-primitives/signal.public';
 import type { CursorData } from '../shared/cursor/cursor-props';
 import { QCursorBoundary } from '../shared/utils/markers';
 import type { VNode } from '../shared/vnode/vnode';
 import { useSignal } from './use-signal';
 
 /** @internal */
-export type CursorBoundary = Signal<number>;
+export type CursorBoundary = SignalInternal<number>;
 
 /** @internal */
 export const useCursorBoundary = (): CursorBoundary => {
@@ -15,7 +15,7 @@ export const useCursorBoundary = (): CursorBoundary => {
       'useCursorBoundary is experimental and must be enabled with `experimental: ["pendingBoundary"]` in the `qwikVite` plugin.'
     );
   }
-  return useSignal(0);
+  return useSignal(0) as CursorBoundary;
 };
 
 export function addCursorBoundary(cursorData: CursorData, vNode: VNode): void {

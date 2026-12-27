@@ -15,6 +15,7 @@ import {
   _openView,
   _usePendingOutlet,
   type _PendingView,
+  type _SignalInternal,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -41,11 +42,12 @@ const resetGate = () => {
 /** Does what the router does once it has the code and the data of the next page. */
 const openPage = (page: Signal<PageName>, next: PageName) => {
   const container = _getContextContainer()!;
-  const previous = page.untrackedValue;
+  const internal = page as _SignalInternal<PageName>;
+  const previous = internal.untrackedValue;
   view = _openView(container, (shown) => {
     closed.push(shown);
     if (!shown) {
-      page.untrackedValue = previous;
+      internal.untrackedValue = previous;
     }
   });
   page.value = next;

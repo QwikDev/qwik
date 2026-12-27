@@ -10,7 +10,7 @@ import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
 import { activeView, tryGetInvokeContext } from '../../use/use-core';
 import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
-import type { Signal } from '../signal.public';
+import type { SignalInternal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
 import { isServerPlatform } from '../../shared/platform/platform';
@@ -21,7 +21,7 @@ const DEBUG = false;
 const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToString));
 
 /** @internal */
-export class SignalImpl<T = any> implements Signal<T> {
+export class SignalImpl<T = any> implements SignalInternal<T> {
   declare $pendingView$?: PendingView;
   declare $hostElement$?: HostElement;
   $untrackedValue$: T;
@@ -42,11 +42,15 @@ export class SignalImpl<T = any> implements Signal<T> {
    * remained the same object
    */
   trigger() {
-    scheduleEffects(this.$container$, this, this.$effects$);
+    const view = activeView();
+    if (view && this.$effects$) {
+      (view.$triggered$ ??= new Set()).add(this);
+    }
+    scheduleEffects(this.$container$, this, this.$effects$, !!view);
   }
   /** @deprecated Use `trigger()` instead */
   force() {
-    scheduleEffects(this.$container$, this, this.$effects$);
+    this.trigger();
   }
 
   protected $readValue$(): T {

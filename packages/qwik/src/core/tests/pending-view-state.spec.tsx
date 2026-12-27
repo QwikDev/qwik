@@ -18,6 +18,7 @@ import {
   type _ComputedSignalImpl,
   type _PendingView,
   type _SignalImpl,
+  type _SignalInternal,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -81,7 +82,7 @@ const openPage = (state: State, page: string) => {
   view = _openView(_getContextContainer()!, (shown) => {
     runs.push(shown ? 'shown ' + url : 'cancelled ' + url);
     if (!shown) {
-      state.page.untrackedValue = 'a';
+      (state.page as _SignalInternal<string>).untrackedValue = 'a';
     }
   });
   view.split(state.location, { url });
@@ -427,6 +428,18 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
       request.open('data2');
       await app.shows('layout-status', 'ready');
       await app.drain();
+    });
+
+    it('updates the pending heading when B triggers its own title', async () => {
+      const app = await startB(({ title, heading }) => {
+        title.value.text = 'changed';
+        title.trigger();
+        reads.updatedHeading = heading.value;
+      });
+      expect(reads.updatedHeading).toBe('CHANGED');
+      expect(held.heading.value).toBe('DATA10');
+      await finishB(app);
+      expect(held.heading.value).toBe('CHANGED');
     });
 
     it('updates a computed first read by B before B writes its input', async () => {

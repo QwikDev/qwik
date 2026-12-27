@@ -4,6 +4,7 @@ import {
   _openView,
   _retryOnPromise,
   type _AsyncSignalImpl,
+  type _ComputedSignalInternal,
   type SerializationStrategy,
 } from '@qwik.dev/core/internal';
 import { _serialize } from '@qwik.dev/core/internal/serializer';
@@ -384,7 +385,7 @@ describe('route loader execution', () => {
     const lazy = createLoader('lazy', async () => 'lazy');
     lazy.__blockSSR = false;
     const { prepare, commit, loaderSignals } = setup('/7/', lazy);
-    const signal = loaderSignals.get('lazy')!;
+    const signal = loaderSignals.get('lazy') as _ComputedSignalInternal<unknown>;
     const read = vi.spyOn(signal, 'untrackedValue', 'get').mockReturnValue(undefined);
     vi.spyOn(signal, 'invalidate').mockImplementation(() => {});
     commit(prepare('?next'));
@@ -397,7 +398,7 @@ describe('route loader execution', () => {
       const list = createLoader('list', async () => value, 'always');
       list.__blockSSR = false;
       const { loaderSignals, prepare } = setup('/list/?sort=old', list);
-      const current = loaderSignals.get('list')!;
+      const current = loaderSignals.get('list') as _ComputedSignalInternal<unknown>;
       current.value = value;
       const read = vi.spyOn(current, 'untrackedValue', 'get');
       const plan = prepare('?sort=new');

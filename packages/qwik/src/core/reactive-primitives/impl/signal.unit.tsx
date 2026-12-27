@@ -1,4 +1,5 @@
-import { $, _wrapProp, isBrowser } from '@qwik.dev/core';
+import { $, _wrapProp, isBrowser, untrack } from '@qwik.dev/core';
+import { _openView } from '@qwik.dev/core/internal';
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { getDomContainer } from '../../client/dom-container';
@@ -41,6 +42,7 @@ describe('signal types', () => {
   it('Signal<T>', () => () => {
     const signal = createSignal(1);
     expectTypeOf(signal).toEqualTypeOf<Signal<number>>();
+    expectTypeOf(signal).not.toHaveProperty('untrackedValue');
   });
   it('ComputedSignal<T>', () => () => {
     const signal = createComputed$(() => 1);
@@ -116,7 +118,7 @@ describe('signal types', () => {
     expectTypeOf(signal.pending).toEqualTypeOf<boolean>();
     expectTypeOf(signal).not.toHaveProperty('loading');
     expectTypeOf(signal.error).toEqualTypeOf<Error | undefined>();
-    expectTypeOf(signal.untrackedValue).toEqualTypeOf<number>();
+    expectTypeOf(signal).not.toHaveProperty('untrackedValue');
     expectTypeOf(signal.abort()).toEqualTypeOf<void>();
     expectTypeOf(signal.invalidate()).toEqualTypeOf<void>();
     expectTypeOf(signal.invalidate('info')).toEqualTypeOf<void>();
@@ -188,13 +190,13 @@ describe('signal', () => {
                 )
               );
             if (!log.length) {
-              expect(signal.untrackedValue).toEqual(12);
+              expect(untrack(signal)).toEqual(12);
             }
             log.push(signal.value); // causes subscription
           });
           expect(log).toEqual([12]);
-          a.value = a.untrackedValue + 1;
-          b.value = b.untrackedValue + 10;
+          a.value = untrack(a) + 1;
+          b.value = untrack(b) + 10;
           // effects must run async
           expect(log).toEqual([12]);
         });
@@ -236,13 +238,37 @@ describe('signal', () => {
           })
         );
         expect(log).toEqual([true]);
-        a.value = !a.untrackedValue;
-        b.value = !b.untrackedValue;
+        a.value = !untrack(a);
+        b.value = !untrack(b);
 
         await waitPromise;
         expect(log).toEqual([true, false]);
       });
     });
+
+    it.each(['trigger', 'force'] as const)(
+      'defers %s for visible readers until show',
+      async (method) => {
+        await withContainer(async () => {
+          const signal = createComputed$(() => 1);
+          effect$(() => log.push(signal.value));
+          const notify = () => signal[method]();
+          const cancelled = _openView(container, () => {});
+          cancelled.run(notify);
+          cancelled.cancel();
+          await flushSignals();
+          expect(log).toEqual([1]);
+
+          const shown = _openView(container, () => {});
+          shown.run(notify);
+          await flushSignals();
+          expect(log).toEqual([1]);
+          shown.show();
+          await flushSignals();
+          expect(log).toEqual([1, 1]);
+        });
+      }
+    );
 
     it('trigger', async () => {
       await withContainer(async () => {

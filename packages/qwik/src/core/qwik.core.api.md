@@ -269,7 +269,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
 }
 
 // @internal
-export interface _ComputedSignalInternal<T> extends ComputedSignal<T> {
+export interface _ComputedSignalInternal<T> extends ComputedSignal<T>, _SignalInternal<T> {
     // @deprecated (undocumented)
     loading: boolean;
     untrackedError: Error | undefined;
@@ -998,6 +998,8 @@ export class _PendingView {
     $stores$: Map<StoreTarget, any[] | Map<string, unknown>>;
     $toRemove$: Set<_VNode>;
     // (undocumented)
+    $triggered$?: Set<_SignalImpl>;
+    // (undocumented)
     $values$: Map<_SignalImpl<any>, unknown>;
     // (undocumented)
     $versions$: WeakMap<Set<_EffectSubscription>, number>;
@@ -1503,12 +1505,11 @@ export interface ShowProps<WHEN = unknown, THEN extends JSXOutput = JSXOutput, E
 // @public
 export interface Signal<T = any> {
     trigger(): void;
-    untrackedValue: T;
     value: T;
 }
 
 // @internal (undocumented)
-export class _SignalImpl<T = any> implements Signal<T> {
+export class _SignalImpl<T = any> implements _SignalInternal<T> {
     // (undocumented)
     $container$: _Container | null;
     $effects$: undefined | Set<_EffectSubscription>;
@@ -1542,6 +1543,11 @@ export class _SignalImpl<T = any> implements Signal<T> {
     set value(value: T);
     // (undocumented)
     valueOf(): void;
+}
+
+// @internal (undocumented)
+export interface _SignalInternal<T> extends Signal<T> {
+    untrackedValue: T;
 }
 
 // @public (undocumented)

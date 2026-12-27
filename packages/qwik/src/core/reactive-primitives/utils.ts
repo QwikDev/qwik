@@ -1,3 +1,4 @@
+import type { PendingView } from '../client/pending-view';
 import type { ClientContainer } from '../client/types';
 import { qTest } from '../shared/utils/qdev';
 import { assertDefined } from '../shared/error/assert';
@@ -118,12 +119,13 @@ export const scheduleEffects = (
   container: Container | null,
   signal: SignalImpl | StoreTarget,
   effects: Set<EffectSubscription> | undefined,
-  pending = false
+  pending = false,
+  committing?: PendingView
 ) => {
   if (!effects) {
     return;
   }
-  const local = signal.$pendingView$;
+  const local = committing ?? signal.$pendingView$;
   const view = local ?? (container as ClientContainer | null)?.$pendingView$;
   const scope = pending ? true : local ? false : undefined;
   if (view && scope !== false) {

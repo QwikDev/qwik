@@ -135,7 +135,10 @@ export {
 } from './shared/singletons';
 export { _rsc } from './use/use-resource';
 export type { AsyncSignalImpl as _AsyncSignalImpl } from './reactive-primitives/impl/async-signal-impl';
-export type { ComputedSignalInternal as _ComputedSignalInternal } from './reactive-primitives/signal.public';
+export type {
+  ComputedSignalInternal as _ComputedSignalInternal,
+  SignalInternal as _SignalInternal,
+} from './reactive-primitives/signal.public';
 export { _injectAsyncSignalValue } from './reactive-primitives/impl/async-signal-impl';
 export {
   EffectProperty as _EffectProperty,

@@ -31,13 +31,17 @@ export type ReadonlySignal<T = unknown> = Readonly<Signal<T>>;
 export interface Signal<T = any> {
   /** Reading from this subscribes to updates; writing to this triggers updates. */
   value: T;
-  /** Reading from this does not subscribe to updates; writing to this does not trigger updates. */
-  untrackedValue: T;
   /**
    * Use this to trigger running subscribers, for example when the value mutated but remained the
    * same object.
    */
   trigger(): void;
+}
+
+/** @internal */
+export interface SignalInternal<T> extends Signal<T> {
+  /** Reads without tracking and writes without notifying subscribers. */
+  untrackedValue: T;
 }
 
 /**
@@ -86,7 +90,7 @@ export interface ComputedSignal<T> extends Signal<T> {
  *
  * @internal
  */
-export interface ComputedSignalInternal<T> extends ComputedSignal<T> {
+export interface ComputedSignalInternal<T> extends ComputedSignal<T>, SignalInternal<T> {
   /**
    * Lets you read the pending state without subscribing to `.pending` updates. It also triggers
    * lazy computation of the signal.

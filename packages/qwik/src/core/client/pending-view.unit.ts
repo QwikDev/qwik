@@ -58,6 +58,24 @@ it('reads each page’s computed error with and without tracking', () => {
   ]);
 });
 
+it('recomputes only pending readers when the next page triggers a signal', () => {
+  const owner = {} as Container;
+  const signal = new SignalImpl(owner, { count: 0 });
+  const count = createComputed$(() => signal.value.count, { container: owner });
+  expect(count.value).toBe(0);
+  const view = _openView(owner, () => {});
+  view.run(() => {
+    signal.value.count++;
+    signal.trigger();
+    expect(count.value).toBe(1);
+  });
+  expect(count.value).toBe(0);
+  view.cancel();
+  expect(count.value).toBe(0);
+  signal.trigger();
+  expect(count.value).toBe(1);
+});
+
 it('restores the visible computation when a pending read throws', () => {
   const owner = {} as Container;
   const signal = createComputed$(({ info }) => info ?? 'A', { container: owner });

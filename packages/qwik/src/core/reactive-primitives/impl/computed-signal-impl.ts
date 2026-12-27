@@ -261,7 +261,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       }
     }
     if (previous !== this.$untrackedValue$ && this.$untrackedValue$ !== NEEDS_COMPUTATION) {
-      this.trigger();
+      scheduleEffects(this.$container$, this, this.$effects$);
     }
     if (!!pending !== !!this.$untrackedPending$) {
       scheduleEffects(this.$container$, this, this.$loadingEffects$);

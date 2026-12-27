@@ -68,7 +68,7 @@ function stagedChanges() {
   const changes = new Map();
   const before = [];
   const diff = gitLines(
-    ...'diff --cached --raw --patch --unified=1 --no-abbrev --no-renames --no-color --no-ext-diff'.split(
+    ...'diff --cached --raw --patch --unified=1 --no-abbrev --find-renames --no-color --no-ext-diff'.split(
       ' '
     ),
     '--src-prefix=a/',
@@ -76,9 +76,9 @@ function stagedChanges() {
   );
   let lines = new Set();
   for (let i = 0; i < diff.length; i++) {
-    const old = diff[i].match(/^:\d+ \d+ (\w+) \w+ \w\t(.*)$/);
-    if (old && isReadable(old[2]) && !/^0+$/.test(old[1])) {
-      before.push({ file: old[2], sha: old[1] });
+    const [, sha, newSha, file] = diff[i].match(/^:\d+ \d+ (\w+) (\w+) \w+\t([^\t]+)/) ?? [];
+    if (file && isReadable(file) && sha !== newSha && !/^0+$/.test(sha)) {
+      before.push({ file, sha });
     }
     if (diff[i].startsWith('+++ b/')) {
       lines = new Set();
@@ -746,7 +746,9 @@ async function main([target]) {
     return;
   }
   const staged = isCommit
-    ? gitLines('diff', '--cached', '--name-only', '--no-renames').filter(isReadable)
+    ? gitLines('diff', '--cached', '--name-only', '--no-renames', '--diff-filter=d').filter(
+        isReadable
+      )
     : [];
   if (staged.length > MAX_CHANGED_FILES) {
     console.log(`Did not look for duplicates: the commit changes ${staged.length} files.`);

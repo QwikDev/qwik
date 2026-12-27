@@ -280,6 +280,30 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         }
       );
 
+      test.concurrent(
+        'WHEN a commit renames `b.ts` to `c.ts`, and changes a number in the copy THEN there is no output',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+          await repo.git('mv', 'b.ts', 'c.ts');
+
+          const result = await repo.commit({ 'c.ts': getSum.replace('> 10', '> 12') });
+
+          expect(result).toEqual(passedInSilence);
+        }
+      );
+
+      test.concurrent(
+        'WHEN a commit renames `b.ts` to `c.ts`, and adds another copy in `d.ts` THEN the output gives the file and line of both functions',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+          await repo.git('mv', 'b.ts', 'c.ts');
+
+          expect(await repo.commit({ 'd.ts': getSum })).toEqual(
+            passedWithReport('d.ts:3', 'c.ts:3')
+          );
+        }
+      );
+
       for (const [place, argument] of [
         ['the folder of `b.ts`', 'folder'],
         ['the whole repo, `.`', '.'],

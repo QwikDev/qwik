@@ -106,6 +106,11 @@ export const getOrCreateStore = <T extends object>(
   return obj;
 };
 
+// Preserve V8's inlining budget for store writes.
+function combineEffects(direct: Set<EffectSubscription>, all: Set<EffectSubscription>) {
+  return new Set([...direct, ...all]);
+}
+
 export class StoreHandler implements ProxyHandler<StoreTarget> {
   $effects$: undefined | Map<string | symbol, Set<EffectSubscription>> = undefined;
 
@@ -126,7 +131,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
       scheduleEffects(
         this.$container$,
         this,
-        direct && all ? new Set([...direct, ...all]) : direct || all
+        direct && all ? combineEffects(direct, all) : direct || all
       );
     }
   }

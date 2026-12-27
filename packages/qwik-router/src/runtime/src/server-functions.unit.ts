@@ -18,6 +18,7 @@ import {
   readServerFunctionResponse,
   routeAction$,
   server$,
+  validator$,
 } from './server-functions';
 import type { RequestEventBase, ValidatorErrorType } from './types';
 
@@ -112,6 +113,41 @@ describe('types', () => {
 
     expectTypeOf(useAction).not.toBeAny();
   });
+
+  test("a loader's `validation` option types the validator's failure: the same type as a validator passed as an argument", () =>
+    () => {
+      const secretValidator = validator$((ev) =>
+        ev.query.get('secret') === '123'
+          ? { success: true }
+          : { success: false, error: { validationFailReason: 'Secret not found' } }
+      );
+      const useArgument = routeLoader$(() => ({ pet: 'guinea pig' }), secretValidator);
+      const useOption = routeLoader$(() => ({ pet: 'guinea pig' }), {
+        validation: [secretValidator],
+      });
+
+      expectTypeOf(useOption).toEqualTypeOf(useArgument);
+      expectTypeOf(useOption().value.validationFailReason).toEqualTypeOf<string | undefined>();
+    });
+
+  test("a loader's `validation` option keeps a nullable result: `.value` can still be `null`", () =>
+    () => {
+      const secretValidator = validator$((ev) =>
+        ev.query.get('secret') === '123'
+          ? { success: true }
+          : { success: false, error: { validationFailReason: 'Secret not found' } }
+      );
+      const useNullable = routeLoader$(() => null, { validation: [secretValidator] });
+
+      expectTypeOf(useNullable().value).extract<null>().toEqualTypeOf<null>();
+    });
+
+  test("a loader's empty `validation` list adds no failure type: `.value.pet` stays a `string`", () =>
+    () => {
+      const useEmpty = routeLoader$(() => ({ pet: 'guinea pig' }), { validation: [] });
+
+      expectTypeOf(useEmpty().value.pet).toEqualTypeOf<string>();
+    });
 
   test('easy zod type', () => () => {
     const zodSchema = z.object({

@@ -9,6 +9,7 @@ export const useResumeLoader = routeLoader$(
   {
     serializationStrategy: 'never',
     eTag: ({ url }) => (url.searchParams.has('changed') ? String(Math.random()) : 'same'),
+    blocking: true,
   }
 );
 

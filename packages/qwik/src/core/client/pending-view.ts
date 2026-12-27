@@ -13,7 +13,7 @@ import {
 } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getStoreHandler } from '../reactive-primitives/impl/store';
-import type { StoreTarget, EffectSubscription } from '../reactive-primitives/types';
+import type { Consumer, EffectSubscription, StoreTarget } from '../reactive-primitives/types';
 import { addCursor, type Cursor } from '../shared/cursor/cursor';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import { blockEarlyCommit, getCursorData } from '../shared/cursor/cursor-props';
@@ -263,11 +263,15 @@ export class PendingView {
   }
 }
 
-const preloadCode = (container: Container, effects: Effects) => {
+const preloadCode = (container: Container, effects: Effects, seen: Set<Consumer>) => {
   if (!effects) {
     return;
   }
   for (const { consumer } of effects) {
+    if (seen.has(consumer)) {
+      continue;
+    }
+    seen.add(consumer);
     let qrl: QRLInternal | null | undefined;
     if (isTask(consumer)) {
       qrl = consumer.$qrl$;
@@ -280,7 +284,7 @@ const preloadCode = (container: Container, effects: Effects) => {
       requestPreload(qrl.$chunk$, 1);
     }
     if (consumer instanceof SignalImpl) {
-      preloadCode(container, consumer.$effects$);
+      preloadCode(container, consumer.$effects$, seen);
     }
   }
 };
@@ -291,14 +295,15 @@ const preloadCode = (container: Container, effects: Effects) => {
  * @internal
  */
 export const _preloadReaders = (source: object) => {
+  const seen = new Set<Consumer>();
   // shortcut: includes readers of the page that goes away, skip them if they slow the next one
   if (source instanceof SignalImpl) {
-    return preloadCode(source.$container$!, source.$effects$);
+    return preloadCode(source.$container$!, source.$effects$, seen);
   }
   const store = getStoreHandler(source);
   if (store?.$effects$) {
     for (const effects of store.$effects$.values()) {
-      preloadCode(store.$container$!, effects);
+      preloadCode(store.$container$!, effects, seen);
     }
   }
 };

@@ -385,6 +385,28 @@ describe('_preloadReaders', () => {
     ]);
   });
 
+  it('preloads a shared computed and its readers once across store fields', () => {
+    const location = createStore(container, { url: '/a', params: {} }, StoreFlags.NONE);
+    const url = new ComputedSignalImpl(container, qrl('url.js'));
+    const params = new ComputedSignalImpl(container, qrl('params.js'));
+    const shared = new ComputedSignalImpl(container, qrl('shared.js'));
+    shared.$effects$ = readers(component('heading.js'));
+    url.$effects$ = readers(shared);
+    params.$effects$ = readers(shared);
+    getStoreHandler(location)!.$effects$ = new Map([
+      ['url', readers(url)],
+      ['params', readers(params)],
+    ]);
+
+    _preloadReaders(location);
+    expect(requested).toEqual([
+      ['url.js', 1],
+      ['shared.js', 1],
+      ['heading.js', 1],
+      ['params.js', 1],
+    ]);
+  });
+
   it('requests nothing for a reader without code: an element whose text changes', () => {
     const location = createStore(container, { url: '/a' }, StoreFlags.NONE);
     getStoreHandler(location)!.$effects$ = new Map([['url', readers(vnode_newVirtual())]]);

@@ -132,9 +132,8 @@ export const scheduleEffects = (
   }
   if (toDispatch) {
     isDev && assertDefined(container, 'Container must be defined.');
-    const isRunningOnBrowser = qTest ? !isServerPlatform() : isBrowser;
     for (let i = 0; i < toDispatch.length; i++) {
-      dispatchEffect(container!, signal, toDispatch[i], isRunningOnBrowser);
+      dispatchEffect(container!, signal, toDispatch[i]);
     }
   }
   if (toPull) {
@@ -145,8 +144,7 @@ export const scheduleEffects = (
 const dispatchEffect = (
   container: Container,
   signal: SignalImpl | StoreTarget,
-  effectSubscription: EffectSubscription,
-  isRunningOnBrowser: boolean
+  effectSubscription: EffectSubscription
 ) => {
   const consumer = effectSubscription.consumer as EffectConsumer;
   const property = effectSubscription.property;
@@ -157,7 +155,7 @@ const dispatchEffect = (
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
   } else if (property === EffectProperty.VNODE) {
-    if (isRunningOnBrowser) {
+    if (qTest ? !isServerPlatform() : isBrowser) {
       setNodeDiffPayload(consumer as VNode, signal as Signal);
       markVNodeDirty(container, consumer, ChoreBits.NODE_DIFF);
     }
@@ -170,7 +168,7 @@ const dispatchEffect = (
         scopedStyleIdPrefix: data.$scopedStyleIdPrefix$,
         value: signal as SignalImpl,
       };
-      if (isRunningOnBrowser) {
+      if (qTest ? !isServerPlatform() : isBrowser) {
         setNodePropData(consumer as VNode, property, payload);
       } else {
         const node = consumer as ISsrNode;

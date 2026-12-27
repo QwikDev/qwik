@@ -1,9 +1,35 @@
-import { Fragment as Component, Fragment, Slot, component$, useSignal } from '@qwik.dev/core';
-import { domRender, ssrRenderToDom } from '@qwik.dev/core/testing';
+import {
+  Fragment as Component,
+  Fragment,
+  Slot,
+  component$,
+  useComputed$,
+  useSignal,
+  type Signal,
+} from '@qwik.dev/core';
+import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
+import { delay } from '../shared/utils/promises';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
+
+const loading = {
+  finish: {} as Record<string, () => void>,
+  load: (tab: string) =>
+    new Promise<string>((resolve) => (loading.finish[tab] = () => resolve(`content of ${tab}`))),
+};
+
+const PromiseTabs = component$<{ tab: Signal<string> }>(({ tab }) => {
+  const content = tab.value ? loading.load(tab.value) : 'no tab';
+  return <p>{content}</p>;
+});
+
+const ComputedTabs = component$<{ tab: Signal<string> }>(({ tab }) => {
+  const loaded = useComputed$(() => loading.load(tab.value));
+  const content = tab.value ? loaded.value : 'no tab';
+  return <p>{content}</p>;
+});
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -112,4 +138,58 @@ describe.each([
     expect(document.querySelectorAll('header')).toHaveLength(1);
     expect(document.querySelectorAll('footer')).toHaveLength(1);
   });
+
+  describe.each([
+    ['a promise', PromiseTabs],
+    ['an async `useComputed$`', ComputedTabs],
+  ] as const)(
+    "GIVEN a panel with a status, 'open' or 'closed', and two tabs that each render %s WHEN the user opens tab 'A', then closes the panel before 'A' loads",
+    (_content, Tabs) => {
+      const closePanelDuringLoad = async () => {
+        const Status = component$<{ open: Signal<boolean> }>(({ open }) => (
+          <i>{open.value ? 'open' : 'closed'}</i>
+        ));
+        const Page = component$(() => {
+          const open = useSignal(true);
+          const tab = useSignal('');
+          const hidden = !open.value;
+          return (
+            <main>
+              <button id="open-a" onClick$={() => (tab.value = 'A')} />
+              <button id="open-b" onClick$={() => (tab.value = 'B')} />
+              <button
+                id="close"
+                onClick$={() => {
+                  open.value = false;
+                  tab.value = '';
+                }}
+              />
+              <section hidden={hidden}>
+                <Status open={open} />
+                <Tabs tab={tab} />
+              </section>
+            </main>
+          );
+        });
+        const { document, container } = await render(<Page />, { debug });
+        const click = async (selector: string) => {
+          await trigger(document.body, selector, 'click', undefined, { waitForIdle: false });
+          await delay(10);
+        };
+        await click('#open-a');
+        await click('#close');
+        return { document, container, click };
+      };
+
+      it("WHEN the user opens tab 'B', and 'A' loads first THEN 'B' renders once it loads", async () => {
+        const { document, container, click } = await closePanelDuringLoad();
+        await click('#open-b');
+        loading.finish.A();
+        await delay(10);
+        loading.finish.B();
+        await waitForDrain(container);
+        expect(document.querySelector('p')!.textContent).toBe('content of B');
+      });
+    }
+  );
 });

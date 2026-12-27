@@ -87,6 +87,7 @@ const test = baseTest.extend<{ createRepo: typeof createRepo }>({
 });
 
 const passedInSilence = { passed: true, output: '' };
+const foundNothing = { passed: true, output: 'Found no duplicates.' };
 const passedWithReport = (copy: string, original: string) => ({
   passed: true,
   output: expect.stringMatching(new RegExp(`${copy}\\n.*\\b${original}(\\n|$)`)),
@@ -245,9 +246,23 @@ describe('GIVEN a repo with the pre-commit hook', () => {
           .replace("import('oxc-parser')", `import('${parser}')`)
           .replace('MIN_BLOCK_TOKENS = 25', 'MIN_BLOCK_TOKENS = 2500');
         const repo = await createRepo({ 'a.ts': getTotal, 'older.mjs': olderScript });
-        await repo.run('node', ['older.mjs']);
+        expect(await repo.run('node', ['older.mjs'])).toEqual(foundNothing);
 
         const result = await repo.commit({ 'b.ts': getSumOfRows });
+
+        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'GIVEN a check that ran before `pnpm install` WHEN I install, and a commit adds a copy of `getTotal()` in `b.ts` THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const script = await readFile(scriptPath, 'utf8');
+        const repo = await createRepo({ 'a.ts': getTotal, 'node_modules/check.mjs': script });
+        const { output } = await repo.run('node', ['node_modules/check.mjs']);
+        expect(output.match(/Could not look for duplicates/g)).toHaveLength(1);
+
+        const result = await repo.commit({ 'b.ts': getSum });
 
         expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
       }
@@ -258,10 +273,10 @@ describe('GIVEN a repo with the pre-commit hook', () => {
       async ({ createRepo }) => {
         const repo = await createRepo({ 'a.ts': getTotal });
         const cache = join(repo.root, 'node_modules/.cache/find-duplicates/index');
-        await repo.run('node', [scriptPath]);
+        expect(await repo.run('node', [scriptPath])).toEqual(foundNothing);
         const { mtimeMs } = await stat(cache);
 
-        await repo.run('node', [scriptPath]);
+        expect(await repo.run('node', [scriptPath])).toEqual(foundNothing);
 
         expect((await stat(cache)).mtimeMs).toBe(mtimeMs);
       }

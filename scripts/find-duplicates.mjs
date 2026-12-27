@@ -177,8 +177,7 @@ const shapeOf = (token) => {
   return /^['"]/.test(token) ? 'string' : /^\d/.test(token) ? 'number' : 'name';
 };
 
-async function readCode(file, sha, text) {
-  const { parseSync, Visitor } = await import('oxc-parser');
+function readCode({ parseSync, Visitor }, file, sha, text) {
   const { program, comments } = parseSync(file, text);
   const imports = program.body.filter(({ type }) => type === 'ImportDeclaration');
   let code = '';
@@ -413,13 +412,14 @@ function addTexts(entries) {
 async function readRecords(files, before) {
   const cached = loadCache();
   const missing = [...files, ...before].filter((entry) => !cached.has(recordKey(entry)));
+  const parser = missing.length ? await import('oxc-parser') : undefined;
   if (missing.length) {
     addTexts(missing);
   }
   for (const { file, sha, text, ...entry } of missing) {
     let read = { blocks: [], tokens: { texts: [], lines: [] } };
     try {
-      read = CODE.test(file) ? await readCode(file, sha, text) : readProse(file, text);
+      read = CODE.test(file) ? readCode(parser, file, sha, text) : readProse(file, text);
     } catch (error) {
       console.error(`Could not look for duplicates in ${file}: ${error.message}`);
     }

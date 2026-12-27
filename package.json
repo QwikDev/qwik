@@ -169,6 +169,7 @@
     "simple-git-hooks": "2.13.1",
     "snoop": "1.0.4",
     "source-map": "0.7.6",
+    "std-env": "4.3.0",
     "svgo": "4.1.0",
     "syncpack": "13.0.4",
     "terser": "5.46.0",

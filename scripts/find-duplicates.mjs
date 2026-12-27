@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
+const SETTING = 'qwik.findDuplicates';
 const CACHE_DIR = 'node_modules/.cache/find-duplicates';
 const CACHE_FILE = `${CACHE_DIR}/index`;
 
@@ -753,6 +754,10 @@ function printMatches(title, matches, maxShown) {
 
 async function main([target]) {
   const isCommit = target === '--staged';
+  const isPerson = isCommit && !(await import('std-env')).isAgent;
+  if (isPerson && gitLines('config', '--type=bool', '--default=true', SETTING)[0] === 'false') {
+    return;
+  }
   const mergeHead = git(['rev-parse', '--git-path', 'MERGE_HEAD']).toString().trim();
   if (isCommit && existsSync(mergeHead)) {
     return;
@@ -800,7 +805,11 @@ async function main([target]) {
   printMatches('These rules may say the same thing:', hints, maxShown);
   const isFound = duplicates.length + hints.length > 0;
   if (isCommit && isFound) {
-    console.log('Reuse it, and amend your commit. If both should stay, say why.\n');
+    console.log('Reuse it, and amend your commit. If both should stay, say why.');
+    if (isPerson) {
+      console.log(`To turn this off for your own commits: git config ${SETTING} false`);
+    }
+    console.log();
   }
   if (!isCommit && !isFound) {
     console.log('Found no duplicates.');

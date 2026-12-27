@@ -26,8 +26,10 @@ const hook = packageJson['simple-git-hooks']['pre-commit'].replace(
   ''
 );
 
+const GIT_OR_AGENT =
+  /^(GIT_|AI_AGENT|AUGMENT|CLAUDE|CODEX|COPILOT|CURSOR|EDITOR|GEMINI|GOOSE|JUNIE|OPENCODE|REPL_ID|TERM_PROGRAM)/;
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_OR_AGENT.test(name))),
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_NAME: 'Test',
@@ -40,10 +42,11 @@ type Files = Record<string, string>;
 
 async function createRepo(files: Files, hookScript = scriptPath) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'find-duplicates-')));
+  const repoEnv: NodeJS.ProcessEnv = { ...env };
 
   const run = (command: string, args: string[]) =>
     new Promise<{ passed: boolean; output: string }>((resolve) => {
-      execFile(command, args, { cwd: root, env }, (error, stdout, stderr) =>
+      execFile(command, args, { cwd: root, env: repoEnv }, (error, stdout, stderr) =>
         resolve({ passed: !error, output: (stdout + stderr).trim() })
       );
     });
@@ -69,7 +72,7 @@ async function createRepo(files: Files, hookScript = scriptPath) {
   });
   await chmod(join(root, '.git/hooks/pre-commit'), 0o755);
 
-  return { root, run, git, write, commit };
+  return { root, env: repoEnv, run, git, write, commit };
 }
 
 const test = baseTest.extend<{ createRepo: typeof createRepo }>({
@@ -267,6 +270,75 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
       }
     );
+
+    test.concurrent(
+      'WHEN I commit a copy of `getTotal()` in `b.ts` THEN the output says how to turn the check off',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+
+        const { output } = await repo.commit({ 'b.ts': getSum });
+
+        expect(output).toContain('git config qwik.findDuplicates false');
+      }
+    );
+
+    test.concurrent(
+      'WHEN an agent commits a copy of `getTotal()` in `b.ts` THEN the output does not say how to turn the check off',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+        repo.env.CLAUDECODE = '1';
+
+        const { output } = await repo.commit({ 'b.ts': getSum });
+
+        expect(output).toContain('Reuse it');
+        expect(output).not.toContain('git config');
+      }
+    );
+
+    describe('GIVEN I turned the check off', () => {
+      const turnOff = ['config', 'qwik.findDuplicates', 'false'];
+
+      test.concurrent(
+        'WHEN I commit a copy of `getTotal()` in `b.ts` THEN there is no output',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal });
+          await repo.git(...turnOff);
+
+          expect(await repo.commit({ 'b.ts': getSum })).toEqual(passedInSilence);
+        }
+      );
+
+      for (const [agent, variable] of [
+        ['Claude Code', 'CLAUDECODE'],
+        ['Codex', 'CODEX_THREAD_ID'],
+        ['Cursor', 'CURSOR_AGENT'],
+      ]) {
+        test.concurrent(
+          `WHEN ${agent} commits a copy of \`getTotal()\` in \`b.ts\` THEN the output gives the file and line of both functions`,
+          async ({ createRepo }) => {
+            const repo = await createRepo({ 'a.ts': getTotal });
+            await repo.git(...turnOff);
+            repo.env[variable] = '1';
+
+            const result = await repo.commit({ 'b.ts': getSum });
+
+            expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+          }
+        );
+      }
+
+      test.concurrent(
+        'WHEN I run `pnpm find.duplicates` THEN the output gives the file and line of both functions',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+          await repo.git(...turnOff);
+
+          const result = await repo.run('node', [scriptPath]);
+
+          expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+        }
+      );
+    });
 
     test.concurrent(
       'WHEN I run `pnpm find.duplicates` twice THEN the second run reads the cache of the first',

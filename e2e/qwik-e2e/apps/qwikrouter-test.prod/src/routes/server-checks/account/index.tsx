@@ -16,7 +16,7 @@ export const useRole = routeLoader$(
     }
     return role;
   },
-  { id: 'account-role', cacheControl: { noStore: true } }
+  { id: 'account-role', cacheControl: { noStore: true }, blocking: true }
 );
 
 export default component$(() => {

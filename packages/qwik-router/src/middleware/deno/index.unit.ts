@@ -19,6 +19,7 @@ import { createQwikRouter } from './index';
 describe('createQwikRouter().staticFile', () => {
   afterEach(() => {
     staticPaths.delete('/docs/hello.txt');
+    staticPaths.delete('/docs/q-route.json');
     vi.unstubAllGlobals();
   });
 
@@ -32,5 +33,24 @@ describe('createQwikRouter().staticFile', () => {
     await staticFile(new Request('http://localhost/docs/hello.txt'));
 
     expect(open).toHaveBeenCalledWith(join('/dist', 'hello.txt'), { read: true });
+  });
+
+  it.each([
+    ['/docs/hello.txt', 'max-age=31536000, immutable'],
+    ['/docs/q-route.json', 'no-cache'],
+  ])('serves %s with Cache-Control: %s', async (pathname, cacheControl) => {
+    vi.stubGlobal('Deno', {
+      env: { get: () => undefined },
+      open: async () => ({ readable: new Blob(['{}']).stream() }),
+    });
+    staticPaths.add(pathname);
+    const { staticFile } = createQwikRouter({
+      render: vi.fn(),
+      static: { root: '/dist', cacheControl: 'max-age=31536000, immutable' },
+    });
+
+    const response = await staticFile(new Request('http://localhost' + pathname));
+
+    expect(response!.headers.get('Cache-Control')).toBe(cacheControl);
   });
 });

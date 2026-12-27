@@ -23,7 +23,7 @@ export const useOrder = routeLoader$(
     }
     return { id };
   },
-  { id: 'server-checks-order', search: [] }
+  { id: 'server-checks-order', search: [], blocking: true }
 );
 
 const OrderId = component$(() => {

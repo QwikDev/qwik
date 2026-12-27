@@ -48,7 +48,11 @@ export function fetchRouteData(url: URL, manifestHash: string | undefined, signa
     }).then(
       (response) =>
         response.ok
-          ? response.json().catch((e) => (e?.name === 'SyntaxError' ? 'reload' : { e }))
+          ? response.json().then(
+              // The server marks an endpoint with `e`: it has no page to render.
+              (answer) => (answer?.e ? 'reload' : answer),
+              (e) => (e?.name === 'SyntaxError' ? 'reload' : { e })
+            )
           : 'reload',
       (e) => ({ e })
     );
@@ -169,7 +173,7 @@ export const prefetchLoaderData = (
       !loaderPath ||
       prefetches.has(loader) ||
       loader.__cacheControl === 'immutable' ||
-      (!currentUrl && !loader.__blockSSR && isNoStoreLoader(loader.__id)) ||
+      (!currentUrl && !loader.__blocking && isNoStoreLoader(loader.__id)) ||
       (currentUrl && hasSameListedSearch(currentUrl, url, loader.__search))
     ) {
       continue;
@@ -197,7 +201,7 @@ export const prefetchLoaderData = (
       }
     };
     prefetch.then(release, release);
-    if (loader.__blockSSR) {
+    if (loader.__blocking) {
       preloadTarget(url, prefetch);
     }
   }

@@ -138,7 +138,7 @@ test.describe('a route check', () => {
     expect(requests).toEqual([item + 'q-route.json', item]);
   });
 
-  test("shows the app's 404 page without reloading when no route matches", async ({ page }) => {
+  test("loads the server's 404 page when no route matches, and Back returns", async ({ page }) => {
     await openPage(page, prodBase);
     await page.evaluate(() => ((window as any).__kept = true));
 
@@ -146,7 +146,10 @@ test.describe('a route check', () => {
 
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(page).toHaveURL(prodBase + 'nope/');
-    expect(await page.evaluate(() => (window as any).__kept)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__kept)).toBeUndefined();
+
+    await page.goBack();
+    await expect(page.getByRole('link', { name: 'Missing page' })).toBeVisible();
   });
 
   test('ignores a late login redirect from Settings after opening Item 1', async ({ page }) => {
@@ -272,6 +275,30 @@ test.describe('a route check', () => {
 
     expect((await (await loaded).json()).params).toEqual({ org: 'builder.io', user: 'oss' });
     await expect(page).toHaveURL(endpoint);
+
+    await page.goBack();
+    await expect(page.locator('#server-checks-endpoint-link')).toBeVisible();
+  });
+
+  test('keeps the page usable at its own URL when a linked endpoint answers without a page, as a download does', async ({
+    page,
+  }) => {
+    const endpoint = '/qwikrouter-test/api/builder.io/oss.json/';
+    await openPage(page);
+    let requests = 0;
+    await page.route('**' + endpoint, (route) => {
+      requests++;
+      return route.fulfill({ status: 204 });
+    });
+
+    for (const click of [1, 2]) {
+      await page.locator('#server-checks-endpoint-link').click();
+      await expect.poll(() => requests).toBe(click);
+      await expect(page).toHaveURL(base);
+    }
+
+    await page.locator('#server-checks-item-link').click();
+    await expect(page.locator('#server-checks-item')).toHaveText('Item 1');
   });
 
   test('asks this site alone: Forward to a history entry whose path is //evil.test/ sends the route check to this site, not to evil.test', async ({
@@ -528,6 +555,25 @@ test.describe('a blocking loader', () => {
     await expect(page.locator('.error-status')).toHaveText('403');
     await expect(page.locator('.error-message')).toHaveText('Private order');
     await expect(page).toHaveURL(path + '#details');
+  });
+
+  test('opens Details and loads the order again after a refresh got no answer', async ({
+    page,
+  }) => {
+    await openPage(page, base + 'order/7/');
+    const loader = loaderRequests('server-checks-order');
+    await page.route(loader, (route) => route.abort(), { times: 1 });
+    const failed = page.waitForEvent('requestfailed');
+    await page.getByRole('button', { name: 'Refresh order' }).click();
+    await failed;
+
+    const loaded = page.waitForResponse(loader);
+    await page.getByRole('link', { name: 'Details' }).click();
+    await loaded;
+
+    await expect(page).toHaveURL(base + 'order/7/?view=details');
+    await expect(page.locator('#server-checks-order-id')).toHaveText('7');
+    await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
   });
 
   test('keeps home visible until the product and its title can appear together', async ({
@@ -1312,6 +1358,43 @@ test.describe('no answer', () => {
   });
 });
 
+test.describe('a search form', () => {
+  const searchFromHome = async (page: Page) => {
+    await openPage(page);
+    await page.goto(base + 'search/');
+    await waitForQwikloader(page);
+  };
+
+  test('Back returns to the search page after a search redirects to a product', async ({
+    page,
+  }) => {
+    await searchFromHome(page);
+    await page.getByLabel('Product').fill('lamp');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.locator('#server-checks-product')).toBeVisible();
+    await expect(page).toHaveURL(base + 'product/');
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(base + 'search/');
+    await expect(page.locator('#server-checks-search')).toBeVisible();
+  });
+
+  test('Back skips the search page when reloading it redirects to a product', async ({ page }) => {
+    await searchFromHome(page);
+    await page
+      .context()
+      .addCookies([{ name: 'server-checks-only-lamp', value: '1', url: 'http://localhost:3301' }]);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(page.locator('#server-checks-product')).toBeVisible();
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(base);
+    await expect(page.locator('#server-checks-home')).toBeVisible();
+  });
+});
+
 test.describe('the page that stays', () => {
   test('Back skips a pending sign-in page replaced by a click on Item 1', async ({ page }) => {
     await openPage(page);
@@ -1407,6 +1490,24 @@ test.describe('the page that stays', () => {
     expect(new URL((await request).url()).pathname).toContain(base + 'streamed/q-loader-');
     await expect(page.locator('#server-checks-streamed')).toHaveText('Streamed value');
     await expect(page.locator('#server-checks-navigating')).toHaveText('idle');
+  });
+
+  test("a form is posted and the page reloads when the page's code is gone", async ({ page }) => {
+    await openPage(page);
+    await page.route(routeCodeOf('server-checks'), (route) => route.fulfill({ status: 404 }), {
+      times: 1,
+    });
+    const posted = page.waitForResponse((response) => response.url().includes('qaction='));
+    const reloaded = page.waitForRequest(
+      (request) => request.isNavigationRequest() && request.url().endsWith(base)
+    );
+
+    await page.locator('#server-checks-save').click();
+
+    expect((await posted).status()).toBe(200);
+    await reloaded;
+    await page.locator('#server-checks-save').click();
+    await expect(page.locator('#server-checks-saved')).toHaveText('saved');
   });
 
   test('keeps its forms working while a streamed loader is read outside <Pending>', async ({

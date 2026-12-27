@@ -54,7 +54,6 @@ export const useList = routeLoader$(
     id: 'redirect-list',
     search: ['sort', 'kind'],
     serializationStrategy: 'always',
-    blockSSR: false,
   }
 );
 

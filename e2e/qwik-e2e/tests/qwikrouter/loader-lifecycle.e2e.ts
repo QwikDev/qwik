@@ -1151,6 +1151,149 @@ test.describe('loader lifecycle', () => {
       expect(requests).toHaveLength(1);
     });
 
+    test('nav() opens another page right after a page that did not answer', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+
+      await page.evaluate(async (base) => {
+        const nav = (window as any).__navigateLoaderTest;
+        await nav(base + '43/');
+        await nav(base + '42/');
+      }, base);
+
+      await expect(page).toHaveURL(base + '42/');
+      await expect(page).toHaveTitle('child 42 - Qwik');
+      await page.goBack();
+      await expect(page).toHaveURL(base);
+    });
+
+    test('nav() settles when a newer nav() cancels its step back', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+      await page.evaluate((base) => {
+        // Firefox drops the step back when another page is pushed before it ends.
+        history.back = history.go = () => ((window as any).__steppedBack = true);
+        (window as any).__failedNav = (window as any).__navigateLoaderTest(base + '43/');
+      }, base);
+      await page.waitForFunction(() => (window as any).__steppedBack);
+
+      await page.evaluate((base) => (window as any).__navigateLoaderTest(base + '42/'), base);
+
+      await page.evaluate(() => (window as any).__failedNav);
+      await expect(page).toHaveURL(base + '42/');
+    });
+
+    test('ignores the redirect of a form when a newer page still renders and another link fails', async ({
+      page,
+    }) => {
+      const rendering = '/qwikrouter-test/server-checks/render/next/';
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const redirects: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes(base + '42/')) {
+          redirects.push(request.url());
+        }
+      });
+      const form = await holdLoader(page, '**/*qaction=*');
+      await page.getByLabel('Action value').fill('redirect');
+      await page.locator('#loader-refresh-action').click();
+      await form.requested;
+      await page.evaluate((url) => {
+        const w = window as any;
+        w.__holdRender = () => new Promise<void>((resolve) => (w.__release = resolve));
+        w.__navigateLoaderTest(url);
+      }, rendering);
+      await page.waitForFunction(() => (window as any).__release);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+      await page.evaluate((url) => (window as any).__navigateLoaderTest(url), base + '43/');
+
+      form.release();
+      await form.finished;
+      await expect(page.locator('#loader-action-status')).toHaveText('idle');
+      await page.evaluate(() => (window as any).__release());
+
+      await expect(page.locator('#next-page')).toBeVisible();
+      await expect(page).toHaveURL(rendering);
+      expect(redirects).toEqual([]);
+    });
+
+    test('Back skips a page that redirected on nav() before it showed', async ({ page }) => {
+      const rendering = '/qwikrouter-test/server-checks/render/next/';
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.evaluate((url) => {
+        const w = window as any;
+        w.__holdRender = () => new Promise<void>((resolve) => (w.__release = resolve));
+        w.__navigateLoaderTest(url);
+      }, rendering);
+      await page.waitForFunction(() => (window as any).__release);
+      await page.route(routeCheckOf(rendering), (route) =>
+        route.fulfill({ json: { r: base + '42/' } })
+      );
+
+      await page.evaluate(() => (window as any).__navigateLoaderTest());
+
+      await expect(page).toHaveURL(base + '42/');
+      await expect(page).toHaveTitle('child 42 - Qwik');
+      await page.goBack();
+      await expect(page).toHaveURL(base);
+    });
+
+    for (const first of ['link', 'form'] as const) {
+      test(`finishes a form after a link clicked meanwhile fails, with the ${first} answered first`, async ({
+        page,
+      }) => {
+        await waitForQwikloader(page);
+        const token = await page.locator('#shared-loader-token').innerText();
+        const head = page.locator('meta[name="lifecycle-token"]');
+        const headToken = (await head.getAttribute('content'))!;
+        await page.evaluate(() => {
+          // Let the form's answer arrive before the step back ends.
+          const go = history.go.bind(history);
+          history.go = (delta) => {
+            (window as any).__steppedBack = false;
+            setTimeout(() => go(delta), 500);
+          };
+          history.back = () => history.go(-1);
+          window.addEventListener('popstate', () => ((window as any).__steppedBack = true));
+        });
+        const submitAndFailLink = async (value: string) => {
+          const form = await holdLoader(page, '**/*qaction=*');
+          const check = new Promise<Route>((resolve) =>
+            page.route(routeCheckOf(base + '43/'), resolve, { times: 1 })
+          );
+          await page.getByLabel('Action value').fill(value);
+          await page.locator('#loader-refresh-action').click();
+          await form.requested;
+          await page.locator('#navigate-next-dynamic').click();
+          const link = await check;
+          if (first === 'form') {
+            form.release();
+            await expect(page.locator('#loader-action-status')).toHaveText('idle');
+          }
+          await link.abort();
+          await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+          form.release();
+          await form.finished;
+          await page.waitForFunction(() => (window as any).__steppedBack);
+        };
+
+        await submitAndFailLink('saved');
+        await expect(page.locator('#loader-action-value')).toHaveText('saved');
+        await expect(page.locator('#shared-loader-token')).not.toHaveText(token);
+        await expect(head).not.toHaveAttribute('content', headToken);
+        await expect(page).toHaveURL(base);
+
+        await page.unroute('**/*qaction=*');
+        await submitAndFailLink('redirect');
+        await expect(page).toHaveURL(base + '42/');
+        await expect(page).toHaveTitle('child 42 - Qwik');
+      });
+    }
+
     test('refreshes the shared loader for the visible page when Back fails', async ({ page }) => {
       await waitForQwikloader(page);
       const original = await snapshot(page);

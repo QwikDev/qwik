@@ -203,6 +203,24 @@ test.describe('while the next page waits for a task', () => {
     await expect(page.locator('#current-page')).toHaveText(base);
   });
 
+  test('shows the next page at its URL when a link clicked meanwhile starts a download', async ({
+    page,
+  }) => {
+    const item = '/qwikrouter-test/server-checks/item/1/';
+    const release = await holdRender(page);
+    await page.route(routeCheckOf(item), (route) => route.fulfill({ json: { p: item, e: 1 } }));
+    await page.route('**' + item, (route) => route.fulfill({ status: 204 }));
+    const download = page.waitForRequest('**' + item);
+    await page.getByRole('link', { name: 'Item 1' }).click();
+    await download;
+    await expect(page).toHaveURL(next);
+    await release();
+    await expect(page.locator('#next-page')).toHaveText(next + ' double 0');
+    await expect(page).toHaveURL(next);
+    await page.goBack();
+    await expect(page.locator('#current-page')).toHaveText(base);
+  });
+
   test('cancels the render with a link to the visible page', async ({ page }) => {
     const release = await holdRender(page);
     const status = page.locator('#server-checks-navigating');

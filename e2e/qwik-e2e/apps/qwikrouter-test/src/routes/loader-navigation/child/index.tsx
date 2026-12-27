@@ -3,6 +3,7 @@ import { Link, routeLoader$, usePreventNavigate$, type DocumentHead } from '@qwi
 
 export const useChildData = routeLoader$(() => ({ hello: 'static child' }), {
   id: 'navigation-static-child',
+  blocking: true,
 });
 
 export default component$(() => {

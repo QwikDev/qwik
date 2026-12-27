@@ -58,9 +58,27 @@ Every PR gets, under Description:
   risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
   when none is left;
 - the tests that cover it, as a tree per test file in the format of the Plan section of the
-  `qwik-plan` skill.
+  `qwik-plan` skill, folded as described under Test Trees.
 
 The problem space, the current state and the solutions weighed live in the issue, not in the PR.
+
+## Test Trees
+
+On GitHub, a test tree folds like code in an editor: each test file and `describe` block opens and
+closes, and a bar marks each level's indent. Write the trees in the `qwik-plan` format, code fences
+included, into a file, then turn them into that HTML:
+
+```bash
+node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md
+```
+
+Paste what it prints under Description, with a blank line before and after it. Don't write the HTML
+by hand.
+
+GitHub caps a description, and each comment, at 65,536 characters. When the description would pass
+60,000, post the trees as the PR's first comment instead, and link that comment from the
+Description. Each time the description changes, edit that comment rather than posting a new one.
+Split trees that pass 60,000 characters on their own across several comments, by test file.
 
 ## Assignee And Priority
 

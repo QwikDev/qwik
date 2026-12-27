@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { isRouteCheck, waitForQwikloader } from '../e2e-helpers';
 
 const pretty = '/qwikrouter-test/rewrite-spa/pretty/';
@@ -158,5 +158,85 @@ test.describe('rewrite to a different route', () => {
     held.release();
     await expect.poll(() => page.evaluate(() => (window as any).__submitOutcome)).toBe('resolved');
     await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+  });
+});
+
+test.describe('endpoint routes', () => {
+  // Both tests read one run counter.
+  test.describe.configure({ mode: 'serial' });
+  const endpoint = '/qwikrouter-test/endpoint-runs/';
+  const counts = async (request: APIRequestContext) =>
+    (await (await request.get(endpoint)).json()) as { requests: number; runs: number };
+
+  test('q-route.json tells the client to load an endpoint, without running it', async ({
+    request,
+  }) => {
+    const before = await counts(request);
+    const response = await request.get(`${endpoint}q-route.json`);
+    expect(await response.json()).toEqual({ p: endpoint, e: 1 });
+    // Only the request that reads the counters ran it.
+    expect(await counts(request)).toEqual({
+      requests: before.requests + 1,
+      runs: before.runs + 1,
+    });
+  });
+
+  test('clicking a link to an endpoint loads it in the browser, and Back returns', async ({
+    page,
+  }) => {
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.locator('[data-test-link="rewrite-spa-endpoint"]').click();
+
+    await expect(page).toHaveURL(new RegExp(`${endpoint}$`));
+    await expect(page.locator('body')).toContainText('"runs"');
+
+    await page.goBack();
+    await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+  });
+
+  test("an endpoint's own middleware rewrites to a page when the browser loads it", async ({
+    page,
+    request,
+  }) => {
+    const rewriting = '/qwikrouter-test/endpoint-rewrite/';
+    const answer = await (await request.get(`${rewriting}q-route.json`)).json();
+    expect(answer).toEqual({ p: rewriting, e: 1 });
+
+    await page.goto('/qwikrouter-test/rewrite-spa/');
+    await page.locator('[data-test-link="rewrite-spa-endpoint-rewrite"]').click();
+
+    await expect(page.locator('#rewrite-spa-target')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${rewriting}$`));
+    await expect(page.locator('#rewrite-spa-original')).toHaveText(rewriting);
+    await expect(page.locator('#rewrite-spa-served')).toHaveText(target);
+  });
+
+  test('a loader request for an endpoint runs its middleware, not its onGet', async ({
+    request,
+  }) => {
+    const before = await counts(request);
+    const response = await request.get(`${endpoint}q-loader-abc.dev.json`);
+    expect(response.status()).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Loader not found' });
+    // The route can be picked from this header, so caches must key on it.
+    expect(response.headers()['vary']).toContain('X-Qwik-fullpath');
+    expect(await counts(request)).toEqual({
+      requests: before.requests + 2,
+      runs: before.runs + 1,
+    });
+  });
+
+  test('a loader request whose full path names an endpoint runs none of its handlers', async ({
+    request,
+  }) => {
+    const before = await counts(request);
+    const response = await request.get('/qwikrouter-test/q-loader-abc.dev.json', {
+      headers: { 'X-Qwik-fullpath': endpoint },
+    });
+    expect(response.status()).toBe(404);
+    expect(await counts(request)).toEqual({
+      requests: before.requests + 1,
+      runs: before.runs + 1,
+    });
   });
 });

@@ -9,38 +9,54 @@ export const useCmp1 = routeLoader$(
   },
   {
     id: 'cmp-1',
+    blocking: true,
   }
 );
 
-export const useCmp2 = routeLoader$(() => {
-  return {
-    message: 'loader-cmp2',
-  };
-});
+export const useCmp2 = routeLoader$(
+  () => {
+    return {
+      message: 'loader-cmp2',
+    };
+  },
+  { blocking: true }
+);
 
-export const useCmp3 = routeLoader$(() => {
-  return {
-    message: 'loader-cmp3',
-  };
-});
+export const useCmp3 = routeLoader$(
+  () => {
+    return {
+      message: 'loader-cmp3',
+    };
+  },
+  { blocking: true }
+);
 
-export const useCmp4 = routeLoader$(() => {
-  return {
-    message: 'loader-cmp4',
-  };
-});
+export const useCmp4 = routeLoader$(
+  () => {
+    return {
+      message: 'loader-cmp4',
+    };
+  },
+  { blocking: true }
+);
 
-export const useCmp5 = routeLoader$(() => {
-  return {
-    message: 'loader-cmp5',
-  };
-});
+export const useCmp5 = routeLoader$(
+  () => {
+    return {
+      message: 'loader-cmp5',
+    };
+  },
+  { blocking: true }
+);
 
-export const useCmp6 = routeLoader$(() => {
-  return {
-    message: 'loader-cmp5',
-  };
-});
+export const useCmp6 = routeLoader$(
+  () => {
+    return {
+      message: 'loader-cmp5',
+    };
+  },
+  { blocking: true }
+);
 
 export const Cmp = component$(() => {
   const date = useCmp1();

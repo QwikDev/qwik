@@ -16,7 +16,7 @@ import { extname, join } from 'node:path';
 import { MIME_TYPES } from '../request-handler/mime-types';
 import { limitRequestBody } from '../request-handler/request-body-limit';
 import { normalizeRequestUrl } from '../shared/url';
-import { getStaticFilePath } from '../shared/static-file';
+import { getStaticCacheControl, getStaticFilePath } from '../shared/static-file';
 
 /** @public */
 export interface QwikRouterBunMiddleware {
@@ -150,7 +150,8 @@ export function createQwikRouter(opts: QwikRouterBunOptions): QwikRouterBunMiddl
           status: 200,
           headers: {
             'content-type': MIME_TYPES[ext] || 'text/plain; charset=utf-8',
-            'Cache-Control': opts.static?.cacheControl || 'max-age=3600',
+            'Cache-Control':
+              getStaticCacheControl(staticFilePath, opts.static?.cacheControl) || 'max-age=3600',
           },
         });
       }

@@ -12,7 +12,7 @@ import {
 import { MIME_TYPES } from '../request-handler/mime-types';
 import { limitRequestBody } from '../request-handler/request-body-limit';
 import { normalizeRequestUrl } from '../shared/url';
-import { getStaticFilePath } from '../shared/static-file';
+import { getStaticCacheControl, getStaticFilePath } from '../shared/static-file';
 // @ts-ignore
 import { extname, fromFileUrl, join } from 'https://deno.land/std/path/mod.ts';
 import { isDev } from '@qwik.dev/core/build';
@@ -143,7 +143,8 @@ export function createQwikRouter(opts: QwikRouterDenoOptions): QwikRouterDenoMid
           status: 200,
           headers: {
             'content-type': MIME_TYPES[ext] || 'text/plain; charset=utf-8',
-            'Cache-Control': opts.static?.cacheControl || 'max-age=3600',
+            'Cache-Control':
+              getStaticCacheControl(staticFilePath, opts.static?.cacheControl) || 'max-age=3600',
           },
         });
       }

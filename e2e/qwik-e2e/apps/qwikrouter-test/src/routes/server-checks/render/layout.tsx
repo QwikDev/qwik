@@ -11,12 +11,12 @@ import { routeLoader$, useLocation } from '@qwik.dev/router';
 
 export const usePage = routeLoader$(({ url }) => url.pathname, {
   id: 'server-checks-render',
+  blocking: true,
   search: [],
 });
 
 export const useStreamedPage = routeLoader$(({ url }) => url.pathname, {
   id: 'server-checks-render-streamed',
-  blockSSR: false,
   search: [],
 });
 

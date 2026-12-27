@@ -1,11 +1,13 @@
 import { component$, Pending, useSignal } from '@qwik.dev/core';
 import { Link, routeLoader$, type DocumentHead } from '@qwik.dev/router';
 
-export const useProduct = routeLoader$(() => ({ name: 'Lamp' }), { id: 'server-checks-product' });
+export const useProduct = routeLoader$(() => ({ name: 'Lamp' }), {
+  id: 'server-checks-product',
+  blocking: true,
+});
 
 export const useRecommendations = routeLoader$(() => 'Shade', {
   id: 'server-checks-recommendations',
-  blockSSR: false,
 });
 
 const ProductName = component$(() => {

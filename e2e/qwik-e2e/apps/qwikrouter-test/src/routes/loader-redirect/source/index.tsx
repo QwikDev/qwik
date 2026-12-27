@@ -1,12 +1,15 @@
 import { component$ } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 
-export const useSourceData = routeLoader$(({ url, redirect }) => {
-  if (url.searchParams.has('redirect')) {
-    throw redirect(302, '/qwikrouter-test/loader-redirect/target/?done=true');
-  }
-  return 'source-data';
-});
+export const useSourceData = routeLoader$(
+  ({ url, redirect }) => {
+    if (url.searchParams.has('redirect')) {
+      throw redirect(302, '/qwikrouter-test/loader-redirect/target/?done=true');
+    }
+    return 'source-data';
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const data = useSourceData();

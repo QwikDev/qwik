@@ -275,7 +275,18 @@ function executeComponentFunction(
  * Gets node prop data from a vNode.
  *
  * @param vNode - The vNode to get node prop data from
- * @returns Array of NodeProp, or null if none
+ * @returns Map of NodeProp, or undefined if none
+ */
+export function getNodePropData(vNode: VNode): Map<string, NodeProp> | undefined {
+  return vNode.props?.[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | undefined;
+}
+
+/**
+ * Sets node prop data for a vNode.
+ *
+ * @param vNode - The vNode to set node prop data for
+ * @param property - The property to set node prop data for
+ * @param nodeProp - The node prop data to set
  */
 export function setNodePropData(vNode: VNode, property: string, nodeProp: NodeProp): void {
   const props = (vNode.props ||= {}) as Props;
@@ -323,7 +334,7 @@ export function executeNodeProps(vNode: VNode, journal: VNodeJournal): void {
     return;
   }
 
-  const allPropData = vNode.props?.[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | undefined;
+  const allPropData = getNodePropData(vNode);
   if (!allPropData || allPropData.size === 0) {
     return;
   }

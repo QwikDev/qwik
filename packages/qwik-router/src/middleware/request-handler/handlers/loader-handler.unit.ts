@@ -64,7 +64,7 @@ describe('loaderHandler', () => {
           throw requestEv.redirect(302, '/login/');
         },
       },
-      __blockSSR: true,
+      __blocking: true,
     };
 
     await loaderHandler([loader as any])(requestEv as any);
@@ -285,7 +285,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
       const secretLoader = {
         __id: 'loader-id',
@@ -297,7 +297,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
 
       await expect(

@@ -3,6 +3,7 @@ import { Link, routeLoader$, usePreventNavigate$, type DocumentHead } from '@qwi
 
 export const useParentData = routeLoader$(() => ({ hello: 'parent', token: crypto.randomUUID() }), {
   id: 'navigation-parent',
+  blocking: true,
 });
 
 export default component$(() => {

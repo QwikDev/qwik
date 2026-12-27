@@ -327,7 +327,7 @@ describe('SSG worker output files', () => {
     const usePending = Object.assign(
       vi.fn(),
       createLoader('pending', () => new Promise(() => {}), { cacheControl: 'immutable' }),
-      { __blockSSR: false }
+      { __blocking: false }
     );
     await renderRoute(sys, createRender(), { default: () => null, useData, usePending });
 

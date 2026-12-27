@@ -26,8 +26,13 @@ import {
   useVisibleTask$,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
-import { describe, expect, it } from 'vitest';
-import type { ComputedSignal, ReadonlySignal } from '../reactive-primitives/signal.public';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type {
+  ComputedSignal,
+  ReadonlySignal,
+  Signal as SignalType,
+} from '../reactive-primitives/signal.public';
+import type { Component as ComponentType } from '../shared/component.public';
 import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
@@ -38,6 +43,18 @@ import { useCatchStore } from '../use/use-catch-store';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
+
+const waiting = {
+  finish: () => {},
+  finishTask: () => {},
+  load: async () => {
+    await new Promise<void>((resolve) => (waiting.finish = resolve));
+    return 7;
+  },
+  runs: 0,
+  log: [] as string[],
+  id: null as SignalImpl<number> | null,
+};
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -1606,108 +1623,218 @@ describe.each([
       expect(submit().disabled).toBe(false);
     }
   );
-});
 
-it('unsubscribes a component that retried after reading a pending value', async () => {
-  const count = createSignal(1);
-  const Child = component$(() => {
-    const data = useComputed$(async () => 7);
-    const value = data.value + count.value;
-    return <p id="result">{value}</p>;
-  });
-  const Parent = component$(() => {
-    const show = useSignal(true);
-    return (
-      <main>
-        <button id="remove" onClick$={() => (show.value = false)}>
-          Remove
-        </button>
-        {show.value && <Child />}
-      </main>
-    );
-  });
-  const { document } = await domRender(<Parent />);
-  expect(document.getElementById('result')?.textContent).toBe('8');
-  expect((count as SignalImpl<number>).$effects$?.size).toBe(1);
-  await trigger(document.body, '#remove', 'click');
-  expect(document.getElementById('result')).toBeNull();
-  expect((count as SignalImpl<number>).$effects$?.size).toBe(0);
-});
+  describe('GIVEN a component that waits for an async `useComputed$`', () => {
+    beforeEach(() => Object.assign(waiting, { finish: () => {}, runs: 0, id: null, log: [] }));
 
-it('does not run a component again when it was removed while waiting for a value', async () => {
-  const id = createSignal(1);
-  const test = ((globalThis as any).removedWhileWaiting = { runs: 0, release: () => {} });
-  const Child = component$(() => {
-    const data = useComputed$(async () => {
-      await new Promise<void>((resolve) => {
-        (globalThis as any).removedWhileWaiting.release = resolve;
+    const Value = component$<{ value: number }>((props) => <p>{props.value}</p>);
+    const readers = {
+      'component body': component$<{ id: SignalType<number> }>(({ id }) => {
+        waiting.runs++;
+        const data = useComputed$(() => waiting.load());
+        const value = id.value > 1 ? data.value + id.value : 0;
+        return <p>{value}</p>;
+      }),
+      'JSX expression': component$<{ id: SignalType<number> }>(({ id }) => {
+        const data = useComputed$(() => waiting.load());
+        return <p>{id.value > 1 ? data.value + id.value : 0}</p>;
+      }),
+      'component prop': component$<{ id: SignalType<number> }>(({ id }) => {
+        const data = useComputed$(() => waiting.load());
+        return <Value value={id.value > 1 ? data.value + id.value : 0} />;
+      }),
+    };
+    const Card = component$<{ show: SignalType<boolean> }>(({ show }) => (
+      <section>{show.value && <Slot />}</section>
+    ));
+
+    const renderPage = async (reader: keyof typeof readers, inSlot = false) => {
+      const Reader = readers[reader];
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const show = useSignal(true);
+        return (
+          <main>
+            <button
+              id="next"
+              onClick$={() => {
+                waiting.id = id as SignalImpl<number>;
+                id.value++;
+              }}
+            />
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            {inSlot ? (
+              <Card show={show}>
+                <Reader id={id} />
+              </Card>
+            ) : (
+              show.value && <Reader id={id} />
+            )}
+          </main>
+        );
       });
-      return 7;
-    });
-    (globalThis as any).removedWhileWaiting.runs++;
-    const value = id.value > 1 ? data.value : 0;
-    return <p id="result">{value}</p>;
-  });
-  const Parent = component$(() => {
-    const show = useSignal(true);
-    return (
-      <main>
-        <button id="remove" onClick$={() => (show.value = false)}>
-          Remove
-        </button>
-        {show.value && <Child />}
-      </main>
+      const { document, container } = await render(<Page />, { debug });
+      return {
+        text: () => document.querySelector('main')!.textContent,
+        click: async (selector: string) => {
+          await trigger(document.body, selector, 'click', undefined, { waitForIdle: false });
+          await delay(10);
+        },
+        finish: async () => {
+          waiting.finish();
+          await delay(10);
+          await waitForDrain(container);
+        },
+      };
+    };
+
+    describe.each(Object.keys(readers) as (keyof typeof readers)[])(
+      'WHEN its %s waits',
+      (reader) => {
+        it('WHEN the component goes away THEN no signal keeps a subscriber', async () => {
+          const { click, finish, text } = await renderPage(reader);
+          await click('#next');
+          await click('#toggle');
+          expect(text()).toBe('');
+          await finish();
+          expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+        });
+
+        it('WHEN the wait ends, then the component goes away THEN no signal keeps a subscriber', async () => {
+          const { click, finish, text } = await renderPage(reader);
+          await click('#next');
+          await finish();
+          expect(text()).toBe('9');
+          await click('#toggle');
+          expect(text()).toBe('');
+          expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+        });
+
+        it('GIVEN the component is in a `<Slot>` WHEN the `<Slot>` is hidden, then shown after the wait THEN the value renders, and still updates', async () => {
+          const { click, finish, text } = await renderPage(reader, true);
+          await click('#next');
+          await click('#toggle');
+          expect(text()).toBe('');
+          await finish();
+          await click('#toggle');
+          expect(text()).toBe('9');
+          await click('#next');
+          expect(text()).toBe('10');
+        });
+      }
     );
-  });
-  const { document, container } = await domRender(<Parent />);
-  id.value = 2;
-  await delay(10);
-  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
-  await delay(10);
-  expect(document.getElementById('result')).toBeNull();
-  const { runs } = test;
 
-  test.release();
-  await delay(10);
-  await waitForDrain(container);
-  expect(test.runs).toBe(runs);
-  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
-  delete (globalThis as any).removedWhileWaiting;
-});
+    it('WHEN the component goes away while it waits THEN it does not run again', async () => {
+      const { click, finish } = await renderPage('component body');
+      await click('#next');
+      await click('#toggle');
+      const { runs } = waiting;
+      await finish();
+      expect(waiting.runs).toBe(runs);
+    });
 
-it('leaves no subscriber behind when an expression goes away while it waits for a value', async () => {
-  const id = createSignal(1);
-  const wait = ((globalThis as any).expressionWait = { release: () => {} });
-  const Child = component$(() => {
-    const data = useComputed$(async () => {
-      await new Promise<void>((resolve) => {
-        (globalThis as any).expressionWait.release = resolve;
+    it('GIVEN a signal that the component reads only before the wait WHEN that signal changes after it THEN the component does not run again', async () => {
+      const Reader = component$<{ id: SignalType<number>; before: SignalType<number> }>(
+        ({ id, before }) => {
+          const data = useComputed$(() => waiting.load());
+          waiting.runs++;
+          if (id.value === 1) {
+            return <p>0</p>;
+          }
+          const extra = waiting.log.includes('loaded') ? 0 : before.value;
+          const value = data.value + extra;
+          return <p>{value}</p>;
+        }
+      );
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const before = useSignal(1);
+        return (
+          <main>
+            <button id="next" onClick$={() => id.value++} />
+            <button id="before" onClick$={() => before.value++} />
+            <Reader id={id} before={before} />
+          </main>
+        );
       });
-      return 7;
+      const { document, container } = await render(<Page />, { debug });
+      await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      waiting.log.push('loaded');
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('7');
+      const { runs } = waiting;
+      await trigger(document.body, '#before', 'click');
+      expect(waiting.runs).toBe(runs);
     });
-    return <p id="result">{id.value > 1 ? data.value : 0}</p>;
-  });
-  const Parent = component$(() => {
-    const show = useSignal(true);
-    return (
-      <main>
-        <button id="remove" onClick$={() => (show.value = false)}>
-          Remove
-        </button>
-        {show.value && <Child />}
-      </main>
-    );
-  });
-  const { document, container } = await domRender(<Parent />);
-  id.value = 2;
-  await delay(10);
-  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
-  await delay(10);
-  expect(document.getElementById('result')).toBeNull();
 
-  wait.release();
-  await delay(10);
-  await waitForDrain(container);
-  expect((id as SignalImpl<number>).$effects$?.size).toBe(0);
-  delete (globalThis as any).expressionWait;
+    describe('WHEN its parent changes a prop that it has not read yet, while it waits', () => {
+      const changePropDuringWait = async (
+        Child: ComponentType<{ id: SignalType<number>; label: string }>
+      ) => {
+        const Parent = component$(() => {
+          const id = useSignal(1);
+          const label = useSignal('old');
+          const current = label.value;
+          return (
+            <main>
+              <button id="next" onClick$={() => id.value++} />
+              <button id="label" onClick$={() => (label.value = 'new')} />
+              <Child id={id} label={current} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<Parent />, { debug });
+        await trigger(document.body, 'p', 'qvisible');
+        await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+        await delay(10);
+        await trigger(document.body, '#label', 'click', undefined, { waitForIdle: false });
+        await delay(10);
+        waiting.finish();
+        await delay(10);
+        return { document, container };
+      };
+
+      it('GIVEN a `useVisibleTask$` that is due THEN it runs once', async () => {
+        const { container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            useVisibleTask$(({ track }) => {
+              waiting.log.push(`visible ${track(id)}`);
+            });
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        await waitForDrain(container);
+        expect(waiting.log).toEqual(['visible 1', 'visible 2']);
+      });
+
+      it('GIVEN a `useTask$` with `deferUpdates: false` that still runs THEN the render ends after it', async () => {
+        const { container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            useTask$(
+              async ({ track }) => {
+                if (track(id) > 1) {
+                  await new Promise<void>((resolve) => (waiting.finishTask = resolve));
+                  waiting.log.push('task');
+                }
+              },
+              { deferUpdates: false }
+            );
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        const rendered = waitForDrain(container).then(() => waiting.log.push('rendered'));
+        await delay(10);
+        waiting.finishTask();
+        await rendered;
+        expect(waiting.log).toEqual(['task', 'rendered']);
+      });
+    });
+  });
 });

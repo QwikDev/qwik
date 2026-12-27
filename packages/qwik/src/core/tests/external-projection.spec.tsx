@@ -1,5 +1,5 @@
-import { $, component$, useTask$ } from '@qwik.dev/core';
-import { domRender } from '@qwik.dev/core/testing';
+import { $, component$, useSignal, useTask$ } from '@qwik.dev/core';
+import { domRender, trigger } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
   _addProjection,
@@ -56,8 +56,16 @@ describe('external-projection (CSR)', () => {
     expect(targetEl.innerHTML).toContain('hello from projection');
   });
 
-  it('should render into the target element when an element follows the parent component', async () => {
-    const childQrl = $(() => <span>projected</span>);
+  it('GIVEN an element after the parent component WHEN the projected content gets a new element THEN all of it renders in the target element', async () => {
+    const childQrl = $(() => {
+      const more = useSignal(false);
+      return (
+        <>
+          <button onClick$={() => (more.value = true)}>projected</button>
+          {more.value && <b>more</b>}
+        </>
+      );
+    });
     const Parent = component$(() => <i>parent content</i>);
 
     const { document, container } = await domRender(
@@ -83,6 +91,8 @@ describe('external-projection (CSR)', () => {
     await waitForDrain(container);
 
     expect(targetEl.textContent).toBe('projected');
+    await trigger(targetEl, 'button', 'click');
+    expect(targetEl.textContent).toBe('projectedmore');
     expect(main.textContent).toBe('parent contentafter');
   });
 

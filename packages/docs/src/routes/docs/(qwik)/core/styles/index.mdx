@@ -258,7 +258,7 @@ This will render a css selector of `.list.⚡️8vzca0-0 > *:nth-child(3)`, allo
 
 A lazy-loadable reference to component's styles.
 
-Component styles allow Qwik to lazy load the style information for the component only when needed, which avoids double loading during SSR hydration.
+Component styles allow Qwik to lazy load the style information for the component only when needed, so the browser does not load the styles again when SSR already put them in the HTML.
 
 ```tsx
 import { useStyles$, component$ } from '@qwik.dev/core';

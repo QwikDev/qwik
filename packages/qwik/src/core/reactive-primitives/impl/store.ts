@@ -108,6 +108,32 @@ export const getOrCreateStore = <T extends object>(
 };
 
 const DELETED = Symbol();
+
+function applyStoreChanges(store: StoreTarget, changes: Map<string, unknown>) {
+  for (const [key, value] of changes) {
+    if (value === DELETED) {
+      delete store[key];
+    } else {
+      store[key] = value;
+    }
+  }
+}
+
+/** @internal */
+export function readStore<T>(value: T): T {
+  const changes = activeView()?.$stores$.get(value as StoreTarget);
+  if (!changes) {
+    return unwrapStore(value);
+  }
+  if (Array.isArray(changes)) {
+    return changes as T;
+  }
+  const target = getStoreTarget(value as StoreTarget)!;
+  const copy = Object.setPrototypeOf({ ...target }, Object.getPrototypeOf(target));
+  applyStoreChanges(copy, changes);
+  return copy as T;
+}
+
 const mutators = [
   'push',
   'pop',
@@ -192,13 +218,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
         }
         Object.assign(store, changes);
       } else {
-        for (const [key, value] of changes) {
-          if (value === DELETED) {
-            delete store[key];
-          } else {
-            store[key] = value;
-          }
-        }
+        applyStoreChanges(store, changes);
       }
     }
     this.$pendingView$ = undefined;

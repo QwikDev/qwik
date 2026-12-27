@@ -1,4 +1,4 @@
-import { createComputed$ } from '@qwik.dev/core';
+import { createComputed$, untrack } from '@qwik.dev/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { _openView, _preloadReaders } from '../internal';
 import { setPreloader } from '../preloader/bridge';
@@ -216,6 +216,32 @@ it('tracks both branches of a shared computed until the new page wins', () => {
   expect(calls).toEqual([1, 2, 3, 4]);
 });
 
+it.each(['cancel', 'show'] as const)(
+  'untrack reads each page’s store before and after %s',
+  (end) => {
+    const owner = { $storeProxyMap$: new WeakMap() } as Container;
+    const raw: Record<string, string> = { url: '/a', old: 'A', shared: 'initial' };
+    const store = getOrCreateStore(raw, StoreFlags.NONE, owner);
+    const view = _openView(owner, () => {});
+    view.split(store, { url: '/b' });
+    view.run(() => {
+      delete store.old;
+      store.extra = 'B';
+    });
+    store.shared = 'updated';
+
+    const visible = { url: '/a', old: 'A', shared: 'updated' };
+    const pending = { url: '/b', extra: 'B', shared: 'updated' };
+    expect(view.run(() => untrack(store))).toStrictEqual(pending);
+    expect(untrack(store)).toBe(raw);
+    expect(raw).toStrictEqual(visible);
+
+    view[end]();
+    expect(untrack(store)).toBe(raw);
+    expect(raw).toStrictEqual(end === 'show' ? pending : visible);
+  }
+);
+
 describe('mutating an array while the next page has its own copy', () => {
   const setup = () => {
     const owner = { $storeProxyMap$: new WeakMap() } as Container;
@@ -225,6 +251,14 @@ describe('mutating an array while the next page has its own copy', () => {
     copy.push(2);
     return { items, copy, view };
   };
+
+  it('returns the pending array from untrack only on the next page', () => {
+    const { items, copy, view } = setup();
+    expect(view.run(() => untrack(items))).toBe(copy);
+    expect(untrack(items)).toEqual([3, 1]);
+    view.show();
+    expect(untrack(items)).toEqual([3, 1, 2]);
+  });
 
   it('keeps array methods stable and uses the receiver at call time', () => {
     const { items, copy, view } = setup();

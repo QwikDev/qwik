@@ -63,7 +63,7 @@ async function createRepo(files: Files, hookScript = scriptPath) {
   await git('add', '--all');
   await git('commit', '--quiet', '--message', 'start');
   await write({
-    '.git/hooks/pre-commit': `#!/bin/sh\n${hook.replaceAll(SCRIPT, hookScript.replaceAll('\\', '/'))}\n`,
+    '.git/hooks/pre-commit': `#!/bin/sh\n${hook.replaceAll(SCRIPT, `'${hookScript.replaceAll('\\', '/')}'`)}\n`,
   });
   await chmod(join(root, '.git/hooks/pre-commit'), 0o755);
 

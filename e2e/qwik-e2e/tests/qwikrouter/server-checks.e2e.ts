@@ -1494,8 +1494,14 @@ test.describe('the page that stays', () => {
 
   test("a form is posted and the page reloads when the page's code is gone", async ({ page }) => {
     await openPage(page);
-    await page.route(routeCodeOf('server-checks'), (route) => route.fulfill({ status: 404 }), {
-      times: 1,
+    let missing = true;
+    // With `times: 1`, Firefox can drop the reload while Playwright removes the route.
+    await page.route(routeCodeOf('server-checks'), (route) => {
+      if (!missing) {
+        return route.continue();
+      }
+      missing = false;
+      return route.fulfill({ status: 404 });
     });
     const posted = page.waitForResponse((response) => response.url().includes('qaction='));
     const reloaded = page.waitForRequest(

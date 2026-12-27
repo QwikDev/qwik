@@ -119,8 +119,16 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
   }
 
   force(prop: keyof StoreTarget): void {
-    const target = getStoreTarget(this)!;
-    scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
+    const effects = this.$effects$;
+    if (effects) {
+      const direct = effects.get(prop);
+      const all = effects.get(STORE_ALL_PROPS);
+      scheduleEffects(
+        this.$container$,
+        this,
+        direct && all ? new Set([...direct, ...all]) : direct || all
+      );
+    }
   }
 
   get(target: StoreTarget, prop: string | symbol) {
@@ -180,7 +188,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     const newValue = this.$flags$ & StoreFlags.RECURSIVE ? unwrapStore(value) : value;
     if (!(prop in target) || newValue !== target[prop]) {
       target[prop] = newValue;
-      scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
+      this.force(prop);
     }
     return true;
   }
@@ -192,7 +200,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     if (!Array.isArray(target)) {
       // If the target is an array, we don't need to trigger effects.
       // Changing the length property will trigger effects.
-      scheduleEffects(this.$container$, this, getEffects(target, prop, this.$effects$));
+      this.force(prop);
     }
     return true;
   }
@@ -258,26 +266,4 @@ export function addStoreEffect(
         '  '
       )
     );
-}
-
-function getEffects<T extends Record<string | symbol, any>>(
-  target: T,
-  prop: string | symbol,
-  storeEffects: Map<string | symbol, Set<EffectSubscription>> | undefined
-) {
-  if (!storeEffects) {
-    return;
-  }
-  if (!Array.isArray(target)) {
-    const direct = storeEffects.get(prop);
-    const all = storeEffects.get(STORE_ALL_PROPS);
-    return all ? new Set([...(direct || []), ...all]) : direct;
-  }
-  const effectsToTrigger = new Set<EffectSubscription>();
-  for (const effects of storeEffects.values()) {
-    for (const effect of effects) {
-      effectsToTrigger.add(effect);
-    }
-  }
-  return effectsToTrigger;
 }

@@ -15,11 +15,11 @@ import { ElementVNode } from '../shared/vnode/element-vnode';
 import { TextVNode } from '../shared/vnode/text-vnode';
 import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import {
-  createDeleteOperation,
-  createInsertOrMoveOperation,
-  createRemoveAllChildrenOperation,
-  createSetAttributeOperation,
-  createSetTextOperation,
+  DeleteOperation,
+  InsertOrMoveOperation,
+  RemoveAllChildrenOperation,
+  SetAttributeOperation,
+  SetTextOperation,
 } from '../shared/vnode/types/dom-vnode-operation';
 import { createDocument } from '../../testing/document';
 
@@ -314,7 +314,7 @@ memoryScenarios.push({
     const document = createDocument();
     const operations = new Array<unknown>(INSTANCE_COUNT);
     for (let i = 0; i < INSTANCE_COUNT; i++) {
-      operations[i] = createDeleteOperation(document.createTextNode(`delete-${i}`));
+      operations[i] = new DeleteOperation(document.createTextNode(`delete-${i}`));
     }
     return operations;
   },
@@ -328,7 +328,7 @@ memoryScenarios.push({
     const document = createDocument();
     const operations = new Array<unknown>(INSTANCE_COUNT);
     for (let i = 0; i < INSTANCE_COUNT; i++) {
-      operations[i] = createSetTextOperation(document.createTextNode(''), `text-${i}`);
+      operations[i] = new SetTextOperation(document.createTextNode(''), `text-${i}`);
     }
     return operations;
   },
@@ -343,7 +343,7 @@ memoryScenarios.push({
     const parent = document.createElement('div');
     const operations = new Array<unknown>(INSTANCE_COUNT);
     for (let i = 0; i < INSTANCE_COUNT; i++) {
-      operations[i] = createInsertOrMoveOperation(document.createElement('span'), parent, null);
+      operations[i] = new InsertOrMoveOperation(document.createElement('span'), parent, null);
     }
     return operations;
   },
@@ -357,7 +357,7 @@ memoryScenarios.push({
     const document = createDocument();
     const operations = new Array<unknown>(INSTANCE_COUNT);
     for (let i = 0; i < INSTANCE_COUNT; i++) {
-      operations[i] = createSetAttributeOperation(
+      operations[i] = new SetAttributeOperation(
         document.createElement('div'),
         'data-id',
         `${i}`,
@@ -377,7 +377,7 @@ memoryScenarios.push({
     const document = createDocument();
     const operations = new Array<unknown>(INSTANCE_COUNT);
     for (let i = 0; i < INSTANCE_COUNT; i++) {
-      operations[i] = createRemoveAllChildrenOperation(document.createElement('div'));
+      operations[i] = new RemoveAllChildrenOperation(document.createElement('div'));
     }
     return operations;
   },

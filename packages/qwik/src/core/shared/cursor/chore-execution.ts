@@ -17,7 +17,7 @@ import type { NodeProp } from '../../reactive-primitives/subscription-data';
 import { isSignal } from '../../reactive-primitives/utils';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import type { ElementVNode } from '../vnode/element-vnode';
-import { createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
+import { SetAttributeOperation } from '../vnode/types/dom-vnode-operation';
 import type { JSXOutput } from '../jsx/types/jsx-node';
 import {
   HOST_SIGNAL,
@@ -304,7 +304,7 @@ function setNodeProp(
   scopedStyleIdPrefix: string | null = null
 ): void {
   journal.push(
-    createSetAttributeOperation(
+    new SetAttributeOperation(
       domVNode.node!,
       property,
       value,

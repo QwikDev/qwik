@@ -56,7 +56,7 @@ import { isArray, type ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { TextVNode } from '../shared/vnode/text-vnode';
-import { createSetAttributeOperation } from '../shared/vnode/types/dom-vnode-operation';
+import { SetAttributeOperation } from '../shared/vnode/types/dom-vnode-operation';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
 import { addVNodeOperation, markVNodeDirty } from '../shared/vnode/vnode-dirty';
@@ -200,7 +200,7 @@ function setAttribute(
   vnode_setProp(vnode, key, originalValue);
   addVNodeOperation(
     journal,
-    createSetAttributeOperation(
+    new SetAttributeOperation(
       vnode.node,
       key,
       value,

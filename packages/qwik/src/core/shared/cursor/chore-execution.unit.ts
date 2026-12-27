@@ -28,7 +28,7 @@ import { executeComponent } from '../component-execution';
 import { isSignal } from '../../reactive-primitives/utils';
 import { invoke, newInvokeContext } from '../../use/use-core';
 import { cleanupDestroyable } from '../../use/utils/destroyable';
-import { DomOp, createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
+import { DomOp } from '../vnode/types/dom-vnode-operation';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import type { QRLInternal } from '../qrl/qrl-class';
 import type { JSXOutput } from '../jsx/types/jsx-node';
@@ -61,16 +61,6 @@ vi.mock('../utils/styles', () => ({
     return String(value);
   }),
 }));
-
-vi.mock('../vnode/types/dom-vnode-operation', async () => {
-  const actual = await vi.importActual<typeof import('../vnode/types/dom-vnode-operation')>(
-    '../vnode/types/dom-vnode-operation'
-  );
-  return {
-    ...actual,
-    createSetAttributeOperation: vi.fn(actual.createSetAttributeOperation),
-  };
-});
 
 vi.mock('../../reactive-primitives/utils', () => ({
   isSignal: vi.fn((value: any) => value && typeof value === 'object' && 'value' in value),
@@ -696,13 +686,14 @@ describe('executeNodeProps', () => {
 
     executeNodeProps(vNode, journal);
 
-    expect(createSetAttributeOperation).toHaveBeenCalledWith(
-      vNode.node,
-      'data-test',
-      'signal-value',
-      null,
-      false
-    );
+    expect(journal[0].$op$).toBe(DomOp.SetAttribute);
+    expect(journal[0]).toEqual({
+      target: vNode.node,
+      $attrName$: 'data-test',
+      $attrValue$: 'signal-value',
+      $scopedStyleIdPrefix$: null,
+      $isSvg$: false,
+    });
   });
 
   it('should handle null attribute values', () => {
@@ -752,13 +743,14 @@ describe('executeNodeProps', () => {
 
     executeNodeProps(vNode, journal);
 
-    expect(createSetAttributeOperation).toHaveBeenCalledWith(
-      vNode.node,
-      'class',
-      'my-class',
-      'scope-123',
-      false
-    );
+    expect(journal[0].$op$).toBe(DomOp.SetAttribute);
+    expect(journal[0]).toEqual({
+      target: vNode.node,
+      $attrName$: 'class',
+      $attrValue$: 'my-class',
+      $scopedStyleIdPrefix$: 'scope-123',
+      $isSvg$: false,
+    });
   });
 });
 

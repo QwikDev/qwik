@@ -960,10 +960,10 @@ const submitAction = async (page: Page) => {
 };
 
 test.describe('form action', () => {
-  test("the action's result shows in 2 round trips", async ({ page }) => {
+  test("the action's result shows in 1 round trip", async ({ page }) => {
     const roundTrips = await submitAction(page);
     await attachRoundTrips('round-trips.txt', roundTrips);
-    expectRoundTrips(roundTrips);
+    expect(roundTrips).toHaveLength(1);
   });
 });
 

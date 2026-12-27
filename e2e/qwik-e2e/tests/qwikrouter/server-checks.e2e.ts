@@ -1418,6 +1418,24 @@ test.describe('the page that stays', () => {
     await expect(page).toHaveURL(base);
   });
 
+  test("a form is posted and the page reloads when the page's code is gone", async ({ page }) => {
+    await openPage(page);
+    await page.route(routeCodeOf('server-checks'), (route) => route.fulfill({ status: 404 }), {
+      times: 1,
+    });
+    const posted = page.waitForResponse((response) => response.url().includes('qaction='));
+    const reloaded = page.waitForRequest(
+      (request) => request.isNavigationRequest() && request.url().endsWith(base)
+    );
+
+    await page.locator('#server-checks-save').click();
+
+    expect((await posted).status()).toBe(200);
+    await reloaded;
+    await page.locator('#server-checks-save').click();
+    await expect(page.locator('#server-checks-saved')).toHaveText('saved');
+  });
+
   test('keeps its forms working while a streamed loader is read outside <Pending>', async ({
     page,
   }) => {

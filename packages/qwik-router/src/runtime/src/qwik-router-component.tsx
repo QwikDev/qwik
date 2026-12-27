@@ -808,12 +808,6 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         navCount === internalState.navCount && action === actionState.untrackedValue;
       let result;
       try {
-        // The server's modules are not serialized.
-        if (!page.route) {
-          const { signal } = (router.actionController ??= new AbortController());
-          page.route = await loadModules(page.rewrittenTo ?? page.url.pathname, signal);
-          signal.throwIfAborted();
-        }
         result = await submitAction(action, page.url);
         // A superseded POST still owes its caller a result.
         action.resolve?.({ status: result.status, result: result.result });
@@ -845,6 +839,22 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
 
         page.response = { status: result.status, action: action.id, actionResult: result.result };
         httpStatus.value = { status: result.status, message: 'OK' };
+        // The server's modules are not serialized.
+        if (!page.route) {
+          const { signal } = (router.actionController ??= new AbortController());
+          try {
+            page.route = await loadModules(page.rewrittenTo ?? page.url.pathname, signal);
+          } catch (error) {
+            if (isCurrent()) {
+              // The server answered the action, so this client's code is outdated.
+              console.error(`Could not load route ${page.url.pathname}, reloading:`, error);
+              location.reload();
+            }
+          }
+          if (!page.route || !isCurrent()) {
+            return;
+          }
+        }
         const loaders = ensureRouteLoaderSignals(
           page.route.$mods$,
           router.loaderSignals,

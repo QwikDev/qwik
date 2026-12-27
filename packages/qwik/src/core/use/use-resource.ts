@@ -1,3 +1,4 @@
+import { isDev } from '@qwik.dev/core/build';
 import type { QRLInternal, ValueOrPromise } from '../../server/qwik-types';
 import { qwikDebugToString } from '../debug';
 import { createStore } from '../reactive-primitives/impl/store';
@@ -14,6 +15,8 @@ import { _capturesObj } from '../shared/qrl/qrl-class';
 import { assertQrl } from '../shared/qrl/qrl-utils';
 import { type QRL } from '../shared/qrl/qrl.public';
 import { isPromise } from '../shared/utils/promises';
+import { tryGetInvokeContext } from './use-core';
+import { PENDING_CONTEXT } from './use-cursor-boundary';
 import { useSequentialScope } from './use-sequential-scope';
 
 const DEBUG = false;
@@ -158,6 +161,14 @@ export const Resource = <T>({
   onPending,
   onRejected,
 }: ResourceProps<T>): JSXOutput => {
+  if (__EXPERIMENTAL__.pendingBoundary && isDev) {
+    const iCtx = tryGetInvokeContext();
+    if (iCtx?.$container$?.resolveContext(iCtx.$hostElement$!, PENDING_CONTEXT)) {
+      throw new Error(
+        '`<Resource>` cannot be used inside `<Pending>`. Load the data with an async `useComputed$` and read its `.value`.'
+      );
+    }
+  }
   if (isPromise<T>(value)) {
     DEBUG && log('value is a promise, awaiting it');
     return value.then(onResolved, onRejected) as unknown as JSXOutput;

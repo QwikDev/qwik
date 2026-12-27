@@ -3,10 +3,13 @@ import type { Signal } from '../reactive-primitives/signal.public';
 import type { CursorData } from '../shared/cursor/cursor-props';
 import { QCursorBoundary, NEAREST_CURSOR_BOUNDARY } from '../shared/utils/markers';
 import type { VNode } from '../shared/vnode/vnode';
+import type { ContextId } from './use-context';
 import { useSignal } from './use-signal';
 
 /** @internal */
 export type CursorBoundary = Signal<number>;
+
+export const PENDING_CONTEXT = { id: 'qk-pending' } as ContextId<boolean>;
 
 /** @internal */
 export const useCursorBoundary = (): CursorBoundary => {

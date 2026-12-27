@@ -1,4 +1,4 @@
-import { isBrowser } from '@qwik.dev/core/build';
+import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { qTest } from '../shared/utils/qdev';
 import type { Signal } from '../reactive-primitives/signal.public';
 import { component$, type Component } from '../shared/component.public';
@@ -23,7 +23,7 @@ import { finalizeAndSwapOutOfOrderSegment } from '../ssr/out-of-order-segment-sw
 import type { SSRContainer, SSROutOfOrderSegment } from '../ssr/ssr-types';
 import { useComputed$ } from '../use/use-computed';
 import { tryGetInvokeContext, untrack } from '../use/use-core';
-import { useCursorBoundary } from '../use/use-cursor-boundary';
+import { PENDING_CONTEXT, useCursorBoundary } from '../use/use-cursor-boundary';
 import { useSignal } from '../use/use-signal';
 import { useTask$ } from '../use/use-task-dollar';
 import { useRevealBoundary, type RevealRegistration } from './reveal';
@@ -74,6 +74,10 @@ export const Pending: Component<PendingProps> = /*#__PURE__*/ component$<Pending
       );
     }
 
+    if (isDev) {
+      const iCtx = tryGetInvokeContext()!;
+      iCtx.$container$!.setContext(iCtx.$hostElement$!, PENDING_CONTEXT, true);
+    }
     const state = useSignal<PendingState>('content');
     const cursorBoundary = useCursorBoundary();
     const revealRegistration = useRevealBoundary(cursorBoundary);

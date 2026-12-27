@@ -1,4 +1,6 @@
 import {
+  $,
+  Catch,
   Fragment as Component,
   Fragment,
   Fragment as InlineComponent,
@@ -662,6 +664,74 @@ export const failToLoadStats = async (): Promise<string> => {
   await delay(50);
   throw new Error('no stats');
 };
+
+describe('GIVEN a `<Resource>` inside a `<Pending>`', () => {
+  const useInstead = 'Load the data with an async `useComputed$`';
+  const Stats = component$(() => {
+    const stats = useResource$(() => '3 visits');
+    return <Resource value={stats} onResolved={(value) => <output>{value}</output>} />;
+  });
+
+  it('WHEN the server renders the page THEN it throws an error that says what to use instead', async () => {
+    const Page = component$(() => {
+      const stats = useResource$(() => '3 visits');
+      return (
+        <Pending>
+          <Resource value={stats} onResolved={(value) => <output>{value}</output>} />
+        </Pending>
+      );
+    });
+
+    await expect(ssrRenderToDom(<Page />)).rejects.toThrow(useInstead);
+  });
+
+  it('WHEN a click adds the `<Resource>` in the browser THEN it throws too', async () => {
+    const Page = component$(() => {
+      const showStats = useSignal(false);
+      return (
+        <main>
+          <button onClick$={() => (showStats.value = true)} />
+          <Pending>{showStats.value && <Stats />}</Pending>
+        </main>
+      );
+    });
+
+    const { container, document } = await ssrRenderToDom(
+      <Catch
+        fallback$={$((error: Error) => (
+          <output>{error.message}</output>
+        ))}
+      >
+        <Page />
+      </Catch>
+    );
+    await trigger(container.element, 'button', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('output')?.textContent).toContain(useInstead);
+  });
+
+  it('GIVEN a child component renders the `<Resource>` THEN it throws too', async () => {
+    await expect(
+      ssrRenderToDom(
+        <Pending>
+          <Stats />
+        </Pending>
+      )
+    ).rejects.toThrow(useInstead);
+  });
+
+  it('GIVEN the `<Pending>` is only next to it THEN the page shows the loaded value', async () => {
+    const { document } = await ssrRenderToDom(
+      <main>
+        <Pending>Ready</Pending>
+        <Stats />
+      </main>
+    );
+
+    expect(document.querySelector('output')?.textContent).toBe('3 visits');
+  });
+});
 
 describe('GIVEN a `useResource$` still loading WHEN the server writes the page state', () => {
   it('GIVEN a button that uses the resource, and a `<Pending>` that is ready first THEN its content shows before the resource loads', async () => {

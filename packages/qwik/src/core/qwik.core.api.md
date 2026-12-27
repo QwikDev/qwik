@@ -871,6 +871,9 @@ export type JSXTagName = keyof HTMLElementTagNameMap | Omit<string, keyof HTMLEl
 // @public
 export type KnownEventNames = LiteralUnion<AllEventKeys, string>;
 
+// @internal
+export const _loadReaders: (...sources: object[]) => Promise<unknown>;
+
 // @internal (undocumented)
 export const _mapApp_findIndx: <T>(array: (T | null)[], key: string, start: number) => number;
 
@@ -1030,9 +1033,6 @@ export const PrefetchServiceWorker: (opts: {
     fetchBundleGraph?: boolean;
     nonce?: string;
 }) => JSXOutput;
-
-// @internal
-export const _preloadReaders: (source: object) => void;
 
 // @internal
 export function _preprocessState(data: unknown[], container: DeserializeContainer, segmentId?: string, startIndex?: number): void;

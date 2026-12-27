@@ -119,30 +119,29 @@ test.describe('while the next page waits for a task', () => {
     await expect(page.locator('#next-page')).toHaveText(next + ' double 2');
   });
 
-  test('shows the next page and the active link of a loaded layout together', async ({ page }) => {
-    // The next page does not wait for layout code, so load it with a first navigation.
-    await page.getByRole('link', { name: 'Next page' }).click();
-    await expect(page.locator('#active-path')).toHaveText(next);
-    await expect(page.locator('#next-streamed')).toHaveText(next);
-    await page.goBack();
-    await expect(page.locator('#active-path')).toHaveText(base);
+  test('shows the next page, its title and the active link together', async ({ page }) => {
+    const title = await page.title();
     const release = await holdRender(page);
     await page.evaluate(() => {
       const w = window as any;
-      w.__frames = [];
+      w.__steps = [];
       const record = () => {
         const shows = document.querySelector('#next-page') ? 'next' : 'visible';
-        w.__frames.push(shows + ' ' + document.querySelector('#active-path')!.textContent);
-        requestAnimationFrame(record);
+        const path = document.querySelector('#active-path')!.textContent;
+        w.__steps.push(`${shows} | ${document.title} | ${path}`);
       };
-      requestAnimationFrame(record);
+      record();
+      new MutationObserver(record).observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
     });
-    await twoFrames(page);
     await release();
     await expect(page.locator('#active-path')).toHaveText(next);
     await twoFrames(page);
-    const frames = await page.evaluate(() => [...new Set((window as any).__frames)]);
-    expect(frames).toEqual(['visible ' + base, 'next ' + next]);
+    const steps = await page.evaluate(() => [...new Set((window as any).__steps)]);
+    expect(steps).toEqual([`visible | ${title} | ${base}`, `next | ${next} - Qwik | ${next}`]);
   });
 
   test('a cancelled page leaves the loader of the visible page as it was', async ({ page }) => {

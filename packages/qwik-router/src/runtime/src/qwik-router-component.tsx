@@ -53,8 +53,8 @@ import {
 import {
   _getContextContainer,
   _getDomContainer,
+  _loadReaders,
   _openView,
-  _preloadReaders,
   _waitOn,
   _waitUntilRendered,
   unwrapStore,
@@ -194,6 +194,7 @@ export type Navigation = NavigationPreparation & {
     route: RouteStateInternal;
   };
   navCount: number;
+  layoutCode?: Promise<unknown>;
   finished: Promise<void>;
   resolveFinished: () => void;
 };
@@ -753,7 +754,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         if (!isSamePath(dest, prevUrl)) {
           prefetchRoute(prevUrl, false, LEFT_PAGE_PRIORITY, manifestHash, true, dest);
           // The layouts that stay show the new location too.
-          _preloadReaders(routeLocation);
+          pending.layoutCode = _loadReaders(routeLocation, documentHead);
         }
       }
 
@@ -1192,7 +1193,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         // A redirecting loader can itself be waiting for preparation.
         nav.resolvePrepared();
         // A cached child can read its loaders immediately.
-        await startLoaders(loaders, updates).catch(() => {});
+        await Promise.all([startLoaders(loaders, updates).catch(() => {}), nav.layoutCode]);
         if (router.next?.view !== view) {
           return;
         }

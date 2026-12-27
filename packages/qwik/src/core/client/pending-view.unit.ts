@@ -1,7 +1,6 @@
 import { createComputed$, untrack } from '@qwik.dev/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { _openView, _preloadReaders } from '../internal';
-import { setPreloader } from '../preloader/bridge';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { _loadReaders, _openView } from '../internal';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { createStore, getOrCreateStore, getStoreHandler } from '../reactive-primitives/impl/store';
@@ -12,6 +11,7 @@ import {
   type Consumer,
 } from '../reactive-primitives/types';
 import { createQRL } from '../shared/qrl/qrl-class';
+import type { QRL } from '../shared/qrl/qrl.public';
 import type { Container } from '../shared/types';
 import { OnRenderProp } from '../shared/utils/markers';
 import type { ComputedFn } from '../use/use-computed';
@@ -23,12 +23,11 @@ const container = { $getObjectById$: () => null } as unknown as Container;
 const qrl = (chunk: string) => createQRL<any>(chunk, 's_' + chunk, null, null, null);
 const readers = (...consumers: Consumer[]) =>
   new Set(consumers.map((consumer) => new EffectSubscription(consumer, EffectProperty.COMPONENT)));
-const component = (chunk: string) => {
+const component = (render: QRL<any>) => {
   const host = vnode_newVirtual();
-  vnode_setProp(host, OnRenderProp, qrl(chunk));
+  vnode_setProp(host, OnRenderProp, render);
   return host;
 };
-const task = (chunk: string) => new Task(TaskFlags.TASK, 0, vnode_newVirtual(), qrl(chunk), null);
 
 it('reads each page’s computed error with and without tracking', () => {
   const owner = {} as Container;
@@ -351,67 +350,83 @@ it('keeps writes to an unregistered store shared during navigation', () => {
   expect(store).toEqual({ count: 1 });
 });
 
-describe('_preloadReaders', () => {
-  let requested: [chunk: unknown, priority: unknown][];
+describe('_loadReaders', () => {
+  let requested: string[];
+  const lazyQrl = (chunk: string, load: () => Promise<any> = async () => ({ run: () => {} })) =>
+    createQRL<any>(
+      chunk,
+      'run',
+      null,
+      () => {
+        requested.push(chunk);
+        return load();
+      },
+      null
+    );
+  const lazyComponent = (chunk: string) => component(lazyQrl(chunk));
+  const lazyTask = (chunk: string) =>
+    new Task(TaskFlags.TASK, 0, vnode_newVirtual(), lazyQrl(chunk), null);
   beforeEach(() => {
     requested = [];
-    setPreloader((chunk, priority) => requested.push([chunk, priority]));
   });
-  afterEach(() => setPreloader(undefined));
 
-  it('requests the code of the components and tasks that read a store', () => {
+  it('loads the code of the components and tasks that read a store', async () => {
     const location = createStore(container, { url: '/a', params: {} }, StoreFlags.NONE);
+    const menu = lazyQrl('menu.js');
     getStoreHandler(location)!.$effects$ = new Map([
-      ['url', readers(component('menu.js'), task('title.js'))],
-      ['params', readers(component('crumbs.js'))],
+      ['url', readers(component(menu), lazyTask('title.js'))],
+      ['params', readers(lazyComponent('crumbs.js'))],
     ]);
-    _preloadReaders(location);
-    expect(requested).toEqual([
-      ['menu.js', 1],
-      ['title.js', 1],
-      ['crumbs.js', 1],
-    ]);
+    await _loadReaders(location);
+    expect(requested).toEqual(['menu.js', 'title.js', 'crumbs.js']);
+    expect(menu.resolved).toBeDefined();
+    await _loadReaders(location);
+    expect(requested).toHaveLength(3);
   });
 
-  it('requests the code behind a computed: loader -> computed -> component', () => {
+  it('loads the code behind a computed: loader -> computed -> component', async () => {
     const loader = new SignalImpl(container, 'data1');
-    const computed = new ComputedSignalImpl(container, qrl('computed.js'));
-    computed.$effects$ = readers(component('heading.js'));
+    const computed = new ComputedSignalImpl(container, lazyQrl('computed.js'));
+    computed.$effects$ = readers(lazyComponent('heading.js'));
     loader.$effects$ = readers(computed);
-    _preloadReaders(loader);
-    expect(requested).toEqual([
-      ['computed.js', 1],
-      ['heading.js', 1],
-    ]);
+    await _loadReaders(loader);
+    expect(requested).toEqual(['computed.js', 'heading.js']);
   });
 
-  it('preloads a shared computed and its readers once across store fields', () => {
+  it('loads a computed and its readers once when several sources share it', async () => {
     const location = createStore(container, { url: '/a', params: {} }, StoreFlags.NONE);
-    const url = new ComputedSignalImpl(container, qrl('url.js'));
-    const params = new ComputedSignalImpl(container, qrl('params.js'));
-    const shared = new ComputedSignalImpl(container, qrl('shared.js'));
-    shared.$effects$ = readers(component('heading.js'));
+    const loader = new SignalImpl(container, 'data1');
+    const url = new ComputedSignalImpl(container, lazyQrl('url.js'));
+    const params = new ComputedSignalImpl(container, lazyQrl('params.js'));
+    const shared = new ComputedSignalImpl(container, lazyQrl('shared.js'));
+    shared.$effects$ = readers(lazyComponent('heading.js'));
     url.$effects$ = readers(shared);
     params.$effects$ = readers(shared);
+    loader.$effects$ = readers(shared);
     getStoreHandler(location)!.$effects$ = new Map([
       ['url', readers(url)],
       ['params', readers(params)],
     ]);
-
-    _preloadReaders(location);
-    expect(requested).toEqual([
-      ['url.js', 1],
-      ['shared.js', 1],
-      ['heading.js', 1],
-      ['params.js', 1],
-    ]);
+    await _loadReaders(location, loader);
+    expect(requested).toEqual(['url.js', 'shared.js', 'heading.js', 'params.js']);
   });
 
-  it('requests nothing for a reader without code: an element whose text changes', () => {
+  it('settles when the code of a reader fails to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const loader = new SignalImpl(container, 'data1');
+    const broken = lazyQrl('broken.js', () => Promise.reject(new Error('offline')));
+    const heading = lazyQrl('heading.js');
+    loader.$effects$ = readers(component(broken), component(heading));
+    await _loadReaders(loader);
+    expect(broken.resolved).toBeFalsy();
+    expect(heading.resolved).toBeDefined();
+    vi.restoreAllMocks();
+  });
+
+  it('loads nothing for a reader without code: an element whose text changes', async () => {
     const location = createStore(container, { url: '/a' }, StoreFlags.NONE);
     getStoreHandler(location)!.$effects$ = new Map([['url', readers(vnode_newVirtual())]]);
-    _preloadReaders(location);
-    _preloadReaders(new SignalImpl(container, 'nobody reads this'));
+    await _loadReaders(location, new SignalImpl(container, 'nobody reads this'));
     expect(requested).toEqual([]);
   });
 });

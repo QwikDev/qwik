@@ -15,7 +15,7 @@ import {
   _getContextContainer,
   _injectAsyncSignalValue,
   _invoke,
-  _preloadReaders,
+  _loadReaders,
   _resolveContextWithoutSequentialScope,
   _verifySerializable,
   SerializerSymbol,
@@ -816,7 +816,7 @@ export function prepareRouteLoaders(
     let request = current.loaders.get(id);
     if (!keep) {
       if (shared && signal) {
-        _preloadReaders(shared);
+        _loadReaders(shared);
       }
       const load =
         signal &&

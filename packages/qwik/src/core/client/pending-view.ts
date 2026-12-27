@@ -18,7 +18,6 @@ import { addCursor, type Cursor } from '../shared/cursor/cursor';
 import { _flushJournal } from '../shared/cursor/cursor-flush';
 import { blockEarlyCommit, getCursorData } from '../shared/cursor/cursor-props';
 import { resumeCursor } from '../shared/cursor/cursor-queue';
-import { requestPreload } from '../preloader/bridge';
 import type { QRLInternal } from '../shared/qrl/qrl-class';
 import type { Container } from '../shared/types';
 import { OnRenderProp, QTargetElement } from '../shared/utils/markers';
@@ -263,7 +262,12 @@ export class PendingView {
   }
 }
 
-const preloadCode = (container: Container, effects: Effects, seen: Set<Consumer>) => {
+const loadCode = (
+  container: Container,
+  effects: Effects,
+  seen: Set<Consumer>,
+  code: Promise<unknown>[]
+) => {
   if (!effects) {
     return;
   }
@@ -280,32 +284,38 @@ const preloadCode = (container: Container, effects: Effects, seen: Set<Consumer>
     } else if (vnode_isVNode(consumer)) {
       qrl = vnode_getProp(consumer, OnRenderProp, container.$getObjectById$);
     }
-    if (qrl?.$chunk$) {
-      requestPreload(qrl.$chunk$, 1);
+    if (qrl && !qrl.resolved) {
+      code.push(qrl.resolve(container));
     }
     if (consumer instanceof SignalImpl) {
-      preloadCode(container, consumer.$effects$, seen);
+      loadCode(container, consumer.$effects$, seen, code);
     }
   }
 };
 
 /**
- * Requests the code that a change of `source` runs, so the change does not wait for it later.
+ * Loads the code that a change of `sources` runs, so the change does not wait for it later.
  *
  * @internal
  */
-export const _preloadReaders = (source: object) => {
+export const _loadReaders = (...sources: object[]): Promise<unknown> => {
   const seen = new Set<Consumer>();
+  const code: Promise<unknown>[] = [];
   // shortcut: includes readers of the page that goes away, skip them if they slow the next one
-  if (source instanceof SignalImpl) {
-    return preloadCode(source.$container$!, source.$effects$, seen);
-  }
-  const store = getStoreHandler(source);
-  if (store?.$effects$) {
-    for (const effects of store.$effects$.values()) {
-      preloadCode(store.$container$!, effects, seen);
+  for (let i = 0; i < sources.length; i++) {
+    const source = sources[i];
+    if (source instanceof SignalImpl) {
+      loadCode(source.$container$!, source.$effects$, seen, code);
+      continue;
+    }
+    const store = getStoreHandler(source);
+    if (store?.$effects$) {
+      for (const effects of store.$effects$.values()) {
+        loadCode(store.$container$!, effects, seen, code);
+      }
     }
   }
+  return Promise.allSettled(code);
 };
 
 /** @internal */

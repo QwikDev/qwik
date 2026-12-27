@@ -120,8 +120,8 @@ export {
   newInvokeContext as _newInvokeContext,
 } from './use/use-core';
 export {
+  _loadReaders,
   _openView,
-  _preloadReaders,
   _usePendingOutlet,
   type PendingView as _PendingView,
 } from './client/pending-view';

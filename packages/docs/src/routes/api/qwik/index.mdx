@@ -9397,11 +9397,11 @@ void
 
 <h2 id="untrack">untrack</h2>
 
-Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped (they return the backing object).
+Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped for the current view.
 
 When you pass a function, you can also pass additional arguments that the function will receive.
 
-Note that stores are not unwrapped recursively.
+Stores are unwrapped shallowly. Pending object changes are returned as a snapshot.
 
 ```typescript
 untrack: <T, A extends any[]>(

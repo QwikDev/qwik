@@ -2,7 +2,7 @@
 // Regular expressions can't do that reliably.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
 const CACHE_DIR = 'node_modules/.cache/find-duplicates';
@@ -385,10 +385,17 @@ function saveCache(records) {
   bytes.set(header, 4);
   const data = new Uint32Array(bytes.buffer, dataStart, length);
   [...records.values()].forEach(({ ints }, i) => data.set(ints, packed[i][1]));
-  mkdirSync(CACHE_DIR, { recursive: true });
   const temporary = `${CACHE_FILE}-${process.pid}`;
-  writeFileSync(temporary, bytes);
-  renameSync(temporary, CACHE_FILE);
+  try {
+    mkdirSync(CACHE_DIR, { recursive: true });
+    writeFileSync(temporary, bytes);
+    renameSync(temporary, CACHE_FILE);
+  } catch (error) {
+    console.error(`Could not save what the duplicate check read: ${error.message}`);
+    if (existsSync(temporary)) {
+      rmSync(temporary);
+    }
+  }
 }
 
 function addTexts(entries) {
@@ -410,7 +417,12 @@ async function readRecords(files, before) {
     addTexts(missing);
   }
   for (const { file, sha, text, ...entry } of missing) {
-    const read = CODE.test(file) ? await readCode(file, sha, text) : readProse(file, text);
+    let read = { blocks: [], tokens: { texts: [], lines: [] } };
+    try {
+      read = CODE.test(file) ? await readCode(file, sha, text) : readProse(file, text);
+    } catch (error) {
+      console.error(`Could not look for duplicates in ${file}: ${error.message}`);
+    }
     cached.set(recordKey({ file, sha, ...entry }), toRecord(read));
   }
   if (missing.length) {
@@ -764,7 +776,12 @@ async function main([target]) {
     changes
       ? changes.has(file) && (line === undefined || changes.get(file).has(line))
       : file.startsWith(folder) || `${file}/` === folder;
-  const [files, oldFiles] = await readRecords(isCommit ? trackedFiles() : filesOnDisk(), before);
+  const readable = isCommit ? trackedFiles() : filesOnDisk();
+  if (!isCommit && !readable.some(({ file }) => isTouched(file))) {
+    console.log(`Found no file to check in ${target}.`);
+    return;
+  }
+  const [files, oldFiles] = await readRecords(readable, before);
 
   const blocks = findSimilarBlocks(files, oldFiles, isTouched);
   const isIn = (list, place) => list.some(({ copy }) => isSamePlace(copy, place));
@@ -781,8 +798,12 @@ async function main([target]) {
     : `Duplicates: ${duplicates.length}`;
   printMatches(title, duplicates, maxShown);
   printMatches('These rules may say the same thing:', hints, maxShown);
-  if (isCommit && duplicates.length + hints.length) {
+  const isFound = duplicates.length + hints.length > 0;
+  if (isCommit && isFound) {
     console.log('Reuse it, and amend your commit. If both should stay, say why.\n');
+  }
+  if (!isCommit && !isFound) {
+    console.log('Found no duplicates.');
   }
 }
 

@@ -438,16 +438,41 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
       }
     );
 
-    test.concurrent(
-      'GIVEN a syntax error in `c.ts` WHEN a commit adds a copy of `getTotal()` in `b.ts` THEN the output gives the file and line of both functions',
-      async ({ createRepo }) => {
-        const repo = await createRepo({ 'a.ts': getTotal, 'c.ts': 'export function (' });
+    for (const [problem, files] of [
+      ['a syntax error in `c.ts`', { 'c.ts': 'export function (' }],
+      [
+        'a sum of 5,000 strings in `c.ts`',
+        { 'c.ts': `export const sum = ${"'a' + ".repeat(5000)}'b';\n` },
+      ],
+      ['a cache folder that nobody can write', { 'node_modules/.cache': '' }],
+    ] satisfies [string, Files][]) {
+      test.concurrent(
+        `GIVEN ${problem} WHEN a commit adds a copy of \`getTotal()\` in \`b.ts\` THEN the output gives the file and line of both functions`,
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, ...files });
 
-        const result = await repo.commit({ 'b.ts': getSum });
+          const result = await repo.commit({ 'b.ts': getSum });
 
-        expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
-      }
-    );
+          expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+        }
+      );
+    }
+
+    for (const [folder, output] of [
+      ['a folder without duplicates', 'Found no duplicates.'],
+      ['a folder that does not exist', 'Found no file to check in other.'],
+    ]) {
+      test.concurrent(
+        `WHEN I run \`pnpm find.duplicates\` on ${folder} THEN the output says so`,
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'folder/a.ts': getTotal });
+
+          const argument = output.includes('other') ? 'other' : 'folder';
+
+          expect(await repo.run('node', [scriptPath, argument])).toEqual({ passed: true, output });
+        }
+      );
+    }
 
     test.concurrent(
       'WHEN a commit adds a file with a syntax error THEN there is no output',

@@ -23,7 +23,7 @@ import {
   trigger,
   waitForDrain,
 } from '@qwik.dev/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
 import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
@@ -33,10 +33,18 @@ import { whenContainerDataReady } from '../client/dom-container';
 const debug = false; //true;
 Error.stackTraceLimit = 100;
 
+const waiting = {
+  finish: () => {},
+  log: [] as string[],
+  id: null as SignalImpl<number> | null,
+};
+
 describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
 ])('$render.name: useTask', ({ render }) => {
+  beforeEach(() => Object.assign(waiting, { finish: () => {}, log: [], id: null }));
+
   it('should execute task', async () => {
     const Counter = component$(() => {
       const count = useSignal('wrong');
@@ -1392,6 +1400,90 @@ describe.each([
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('GIVEN a `useTask$` that runs WHEN its component goes away THEN the next `useTask$` never runs', async () => {
+    const Child = component$(() => {
+      const user = useSignal<string>();
+      useTask$(async () => {
+        await new Promise<void>((resolve) => (waiting.finish = resolve));
+        user.value = 'Ann';
+      });
+      useTask$(() => {
+        waiting.log.push(`next: ${user.value}`);
+      });
+      return <p>{user.value}</p>;
+    });
+    const Tab = component$(() => {
+      const open = useSignal(false);
+      return (
+        <section>
+          <button id="open" onClick$={() => (open.value = true)} />
+          {open.value && <Child />}
+        </section>
+      );
+    });
+    const Page = component$(() => {
+      const show = useSignal(true);
+      return (
+        <main>
+          <button id="leave" onClick$={() => (show.value = false)} />
+          {show.value && <Tab />}
+        </main>
+      );
+    });
+    const { document, container } = await render(<Page />, { debug });
+    await trigger(document.body, '#open', 'click', undefined, { waitForIdle: false });
+    await delay(10);
+    await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+    await delay(10);
+    expect(document.querySelector('section')).toBeFalsy();
+    waiting.finish();
+    await delay(10);
+    await waitForDrain(container);
+    expect(waiting.log).toEqual([]);
+  });
+
+  it('GIVEN a `useTask$` whose async `cleanup()` still runs WHEN its component goes away THEN the task does not run again, and no signal keeps a subscriber', async () => {
+    const Child = component$<{ id: SignalType<number> }>(({ id }) => {
+      useTask$(
+        ({ track, cleanup }) => {
+          track(id);
+          waiting.log.push('run');
+          cleanup(() => new Promise<void>((resolve) => (waiting.finish = resolve)));
+        },
+        { deferUpdates: false }
+      );
+      return <p>child</p>;
+    });
+    const Page = component$(() => {
+      const id = useSignal(1);
+      const show = useSignal(true);
+      return (
+        <main>
+          <button
+            id="next"
+            onClick$={() => {
+              waiting.id = id as SignalImpl<number>;
+              id.value++;
+            }}
+          />
+          <button id="leave" onClick$={() => (show.value = false)} />
+          {show.value && <Child id={id} />}
+        </main>
+      );
+    });
+    const { document, container } = await render(<Page />, { debug });
+    await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+    await delay(10);
+    await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+    await delay(10);
+    const runs = [...waiting.log];
+    waiting.finish();
+    await delay(10);
+    await waitForDrain(container);
+    expect(waiting.log).toEqual(runs);
+    expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
   });
 });
 

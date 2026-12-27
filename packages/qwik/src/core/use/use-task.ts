@@ -1,4 +1,6 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
+import { VNodeFlags } from '../client/types';
+import { vnode_isVNode } from '../client/vnode-utils';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -195,6 +197,9 @@ export const runTask = (
 
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
+    if (vnode_isVNode(host) && host.flags & VNodeFlags.Deleted) {
+      return;
+    }
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
     // during the new run trigger a reschedule.
     task.$flags$ = (task.$flags$ & ~TaskFlags.DIRTY) | TaskFlags.EXECUTED;

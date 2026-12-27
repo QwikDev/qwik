@@ -211,6 +211,19 @@ describe('GIVEN a repo with the pre-commit hook', () => {
       );
     }
 
+    test.concurrent(
+      'WHEN a commit adds a copy of `getTotal()` right below it THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const counts = Array.from({ length: 40 }, (_, i) => `export const n${i + 10} = 1;\n`);
+        const repo = await createRepo({ 'a.ts': [getTotal, ...counts].join('') });
+
+        const copy = getSum.slice(getSum.indexOf('\n'));
+        const result = await repo.commit({ 'a.ts': [getTotal, copy, ...counts].join('') });
+
+        expect(result).toEqual(passedWithReport('a.ts:13', 'a.ts:3'));
+      }
+    );
+
     for (const [change, files] of [
       ['adds a function that does something else', { 'b.ts': getInitials }],
       ['adds a one-line function', { 'b.ts': getCount }],
@@ -245,6 +258,18 @@ describe('GIVEN a repo with the pre-commit hook', () => {
           }
         );
       }
+
+      test.concurrent(
+        'GIVEN the git setting `diff.interHunkContext` WHEN a commit changes two lines of the copy THEN there is no output',
+        async ({ createRepo }) => {
+          const repo = await createRepo({ 'a.ts': getTotal, 'b.ts': getSum });
+          await repo.git('config', 'diff.interHunkContext', '10');
+
+          const changed = getSum.replace('total = 0', 'total = 1').replace('/ 100', '/ 10');
+
+          expect(await repo.commit({ 'b.ts': changed })).toEqual(passedInSilence);
+        }
+      );
 
       test.concurrent(
         'WHEN a commit moves the copy from `b.ts` to `c.ts` THEN there is no output',

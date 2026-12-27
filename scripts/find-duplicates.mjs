@@ -44,8 +44,9 @@ const STOP_WORDS = new Set(
   )
 );
 
+const GIT_CONFIG = ['-c', 'core.quotePath=false', '-c', 'diff.suppressBlankEmpty=false'];
 const git = (args, input) =>
-  execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+  execFileSync('git', [...GIT_CONFIG, ...args], {
     input,
     maxBuffer: 2 ** 30,
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -67,7 +68,7 @@ function stagedChanges() {
   const changes = new Map();
   const before = [];
   const diff = gitLines(
-    ...'diff --cached --raw --patch --unified=0 --no-abbrev --no-renames --no-color --no-ext-diff'.split(
+    ...'diff --cached --raw --patch --unified=1 --no-abbrev --no-renames --no-color --no-ext-diff'.split(
       ' '
     ),
     '--src-prefix=a/',
@@ -86,13 +87,13 @@ function stagedChanges() {
         changes.set(file, lines);
       }
     }
-    const hunk = diff[i].match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
-    if (hunk) {
-      const [removed, from, added] = [hunk[1] ?? 1, hunk[2], hunk[3] ?? 1].map(Number);
-      for (let line = from; line < from + added; line++) {
+    let line = Number(diff[i].match(/^@@ -\S+ \+(\d+)/)?.[1]);
+    while (line >= 0 && /^[ +\-\\]/.test(diff[i + 1] ?? '')) {
+      i++;
+      if (diff[i][0] === '+') {
         lines.add(line);
       }
-      i += removed + added;
+      line += /^[ +]/.test(diff[i]) ? 1 : 0;
     }
   }
   return { changes, before };

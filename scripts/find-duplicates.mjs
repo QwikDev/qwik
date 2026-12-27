@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { relative } from 'node:path';
 
 const CACHE_DIR = 'node_modules/.cache/find-duplicates';
 const CACHE_FILE = `${CACHE_DIR}/index`;
@@ -30,7 +31,7 @@ const MAX_CHANGED_FILES = 300;
 const MAX_SHOWN = 20;
 
 const CODE_TOKEN =
-  /\n|\/\/.*|\/\*[\s\S]*?\*\/|^import\b[^;]*;|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|=>|[!=]==?|&&|\|\||\?\?|\?\.|\.{3}|\d[\w.]*|[\p{L}\p{N}$_]+|[^\s\w]/gmu;
+  /\n|^import\b[^;]*;|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|=>|[!=]==?|&&|\|\||\?\?|\?\.|\.{3}|\d[\w.]*|[\p{L}\p{N}$_]+|[^\s\w]/gmu;
 const PROSE_TOKEN = /\n|[\p{L}\p{N}$_.@/-]+/gu;
 const SHARED_WORDS = new Set(
   'if else for while do return switch case break continue throw try catch finally new await async yield typeof instanceof in of delete void null undefined true false this super class extends function const let var push map filter some every find join split length get set has slice'.split(
@@ -80,7 +81,7 @@ function stagedChanges() {
     }
     if (diff[i].startsWith('+++ b/')) {
       lines = new Set();
-      const file = diff[i].slice('+++ b/'.length);
+      const file = diff[i].slice('+++ b/'.length).replace(/\t$/, '');
       if (isReadable(file)) {
         changes.set(file, lines);
       }
@@ -132,7 +133,7 @@ function tokenize(text, pattern) {
   for (const { 0: token, index } of text.matchAll(pattern)) {
     if (token === '\n') {
       line++;
-    } else if (/^(\/[/*]|import\b.*\s)/.test(token)) {
+    } else if (/^import\b.*\s/.test(token)) {
       line += token.split('\n').length - 1;
     } else {
       tokens.texts.push(token);
@@ -183,7 +184,13 @@ const shapeOf = (token) => {
 
 async function readCode(file, sha, text) {
   const { parseSync, Visitor } = await import('oxc-parser');
-  const tokens = tokenize(text, CODE_TOKEN);
+  const { program, comments } = parseSync(file, text);
+  let code = '';
+  for (const { start, end } of comments) {
+    code += text.slice(code.length, start) + text.slice(start, end).replace(/[^\n]/g, ' ');
+  }
+  code += text.slice(code.length);
+  const tokens = tokenize(code, CODE_TOKEN);
   const blocks = [];
   const tests = [];
   const addBlock = (kind, name, node, body = node) => {
@@ -240,7 +247,7 @@ async function readCode(file, sha, text) {
         addBlock('test', text.slice(title.start + 1, title.end - 1), node, body);
       }
     },
-  }).visit(parseSync(file, text).program);
+  }).visit(program);
 
   const outsideTests = { texts: [], lines: [] };
   let nextTest = 0;
@@ -725,15 +732,19 @@ async function main([target]) {
   if (isCommit && existsSync(mergeHead)) {
     return;
   }
+  const staged = isCommit
+    ? gitLines('diff', '--cached', '--name-only', '--no-renames').filter(isReadable)
+    : [];
+  if (staged.length > MAX_CHANGED_FILES) {
+    console.log(`Did not look for duplicates: the commit changes ${staged.length} files.`);
+    return;
+  }
   const { changes, before } = isCommit ? stagedChanges() : { changes: undefined, before: [] };
   if (changes?.size === 0) {
     return;
   }
-  if (changes?.size > MAX_CHANGED_FILES) {
-    console.log(`Did not look for duplicates: the commit changes ${changes.size} files.`);
-    return;
-  }
-  const folder = target ? `${target.replaceAll('\\', '/').replace(/^\.\/|\/$/g, '')}/` : '';
+  const path = relative('', target ?? '').replaceAll('\\', '/');
+  const folder = path && `${path}/`;
   const isTouched = (file, line) =>
     changes
       ? changes.has(file) && (line === undefined || changes.get(file).has(line))

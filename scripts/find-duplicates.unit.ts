@@ -249,16 +249,21 @@ describe('GIVEN a repo with the pre-commit hook', () => {
         }
       );
 
-      test.concurrent(
-        'WHEN I run `pnpm find.duplicates` on the folder of `b.ts` THEN the output gives the file and line of both functions',
-        async ({ createRepo }) => {
-          const repo = await createRepo({ 'a.ts': getTotal, 'folder/b.ts': getSum });
+      for (const [place, argument] of [
+        ['the folder of `b.ts`', 'folder'],
+        ['the whole repo, `.`', '.'],
+      ]) {
+        test.concurrent(
+          `WHEN I run \`pnpm find.duplicates\` on ${place} THEN the output gives the file and line of both functions`,
+          async ({ createRepo }) => {
+            const repo = await createRepo({ 'a.ts': getTotal, 'folder/b.ts': getSum });
 
-          const result = await repo.run('node', [scriptPath, 'folder']);
+            const result = await repo.run('node', [scriptPath, argument]);
 
-          expect(result).toEqual(passedWithReport('folder/b.ts:3', 'a.ts:3'));
-        }
-      );
+            expect(result).toEqual(passedWithReport('folder/b.ts:3', 'a.ts:3'));
+          }
+        );
+      }
     });
 
     test.concurrent(
@@ -316,6 +321,44 @@ ${getInitials.replace('getInitials', 'getTotal')}`;
         const result = await repo.commit({ 'b.ts': getSum });
 
         expect(result).toEqual(passedWithReport('b.ts:3', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'WHEN a commit adds a copy of `getTotal()` in `b c.ts` THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+
+        const result = await repo.commit({ 'b c.ts': getSum });
+
+        expect(result).toEqual(passedWithReport('b c.ts:3', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'WHEN a commit adds a copy of `getTotal()` below a template string that holds `/*` THEN the output gives the file and line of both functions',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+
+        const glob = 'export const glob = (root: string) => `${root}/*.ts`;\n';
+        const result = await repo.commit({ 'b.ts': `${glob}${getSum}/* The end. */\n` });
+
+        expect(result).toEqual(passedWithReport('b.ts:4', 'a.ts:3'));
+      }
+    );
+
+    test.concurrent(
+      'WHEN a commit changes more than 300 files THEN the output says that the check did not run',
+      async ({ createRepo }) => {
+        const repo = await createRepo({ 'a.ts': getTotal });
+        const files = Object.fromEntries(
+          Array.from({ length: 301 }, (_, i) => [`copies/${i}.ts`, getSum])
+        );
+
+        expect(await repo.commit(files)).toEqual({
+          passed: true,
+          output: 'Did not look for duplicates: the commit changes 301 files.',
+        });
       }
     );
 

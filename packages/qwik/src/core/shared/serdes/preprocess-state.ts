@@ -76,27 +76,41 @@ export function* preprocessStateIterator(
   };
 
   const processRootRef = (index: number) => {
-    const rootRefPath = (data[index + 1] as string).split(' ');
-    const firstRefIndex = parseInt(rootRefPath[0], 10);
+    const path = data[index + 1] as string;
     let object: unknown = data;
     let objectType: TypeIds = TypeIds.RootRef;
     let typeIndex = 0;
     let valueIndex = 0;
     let parent: unknown[] | null = null;
+    let nextIndex = -1;
 
-    for (let i = 0; i < rootRefPath.length; i++) {
+    // Large states hold thousands of paths, so read the digits without splitting.
+    for (let i = 0; i <= path.length; i++) {
+      const charCode = path.charCodeAt(i);
+      if (charCode >= 48 && charCode <= 57) {
+        nextIndex = (nextIndex < 0 ? 0 : nextIndex * 10) + charCode - 48;
+        continue;
+      }
+      const isLast = i === path.length;
+      if (!isLast && charCode !== 32) {
+        throw qError(QError.invalidSerializedPayload, ['RootRef']);
+      }
+      const refIndex = nextIndex;
+      nextIndex = -1;
       if (__EXPERIMENTAL__.pendingBoundary && objectType === TypeIds.Plain) {
         const references = container.$streamingObjectRefs$?.get(object as object);
         if (!references) {
           throw qError(QError.missingStreamingObjectRefs);
         }
-        object = references[parseInt(rootRefPath[i], 10)];
+        if (!Object.hasOwn(references, refIndex)) {
+          throw qError(QError.invalidSerializedPayload, ['RootRef']);
+        }
+        object = references[refIndex];
         parent = null;
         continue;
       }
+      typeIndex = checkedTypeIndex(object, refIndex);
       parent = object as unknown[];
-
-      typeIndex = (i === 0 ? firstRefIndex : parseInt(rootRefPath[i], 10)) * 2;
       valueIndex = typeIndex + 1;
 
       const objectArray = object as unknown[];
@@ -105,8 +119,16 @@ export function* preprocessStateIterator(
 
       if (objectType === TypeIds.RootRef) {
         const rootRef =
-          typeof object === 'string' ? parseInt(object, 10) : (object as unknown as number);
-        const rootRefTypeIndex = rootRef * 2;
+          typeof object === 'string' && /^[0-9]+$/.test(object) ? Number(object) : object;
+        if (typeof rootRef !== 'number') {
+          throw qError(QError.invalidSerializedPayload, ['RootRef']);
+        }
+        const rootRefTypeIndex = checkedTypeIndex(data, rootRef);
+        if (isLast) {
+          // Roots sharing one payload would each restore it again.
+          data[index + 1] = rootRef;
+          return;
+        }
         objectType = data[rootRefTypeIndex] as TypeIds;
         object = data[rootRefTypeIndex + 1] as unknown[];
       }
@@ -128,4 +150,17 @@ export function* preprocessStateIterator(
     }
     yield;
   }
+}
+
+function checkedTypeIndex(array: unknown, position: number): number {
+  if (
+    !Array.isArray(array) ||
+    array.length % 2 !== 0 ||
+    !Number.isInteger(position) ||
+    position < 0 ||
+    position >= array.length / 2
+  ) {
+    throw qError(QError.invalidSerializedPayload, ['RootRef']);
+  }
+  return position * 2;
 }

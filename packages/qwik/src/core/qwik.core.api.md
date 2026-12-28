@@ -406,7 +406,7 @@ export interface CSSProperties extends CSS_2.Properties<string | number>, CSS_2.
 export const _delay: (timeout: number) => Promise<unknown>;
 
 // @internal
-export function _deserialize<T>(rawStateData: string): Promise<T>;
+export function _deserialize<T>(rawStateData: string, isRequestData?: boolean): Promise<T>;
 
 // @public (undocumented)
 export interface DevJSX {

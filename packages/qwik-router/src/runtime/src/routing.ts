@@ -21,6 +21,10 @@ import {
 /** LoadRoute() runs in both client and server. */
 const MODULE_CACHE = /*#__PURE__*/ new WeakMap<any, any>();
 
+/** Encode a URL path segment while keeping characters like `@` and `+` literal. */
+const encodePathSegment = (segment: string) =>
+  encodeURI(segment).replace(/[/?#]/g, (char) => encodeURIComponent(char));
+
 export const loadRoute = async (
   routes: RouteData | undefined,
   cacheModules: boolean | undefined,
@@ -145,7 +149,7 @@ function walkTrieKeys(
       ? `${node._0 ?? ''}${params[node._P] ?? ''}${node._9 ?? ''}`
       : unescapeStaticTrieKey(key, node);
     const segments = key === '_A' ? segment.split('/') : [segment];
-    pathname = ensureSlash(pathname + segments.map(encodeURIComponent).join('/'));
+    pathname = ensureSlash(pathname + segments.map(encodePathSegment).join('/'));
     if (node._P) {
       pathParams = { ...pathParams, [node._P]: params[node._P] ?? '' };
     }
@@ -786,7 +790,7 @@ export function matchRouteTree(
     done = found.done;
     node = found.next;
     if (found.kind === ChildMatchKind.Exact) {
-      canonicalParts.push(encodeURIComponent(found.next._C ?? partLower));
+      canonicalParts.push(encodePathSegment(found.next._C ?? partLower));
     } else {
       canonicalParts.push(
         ...(found.done ? encodedParts.slice(i) : encodedParts.slice(i, i + span))

@@ -1247,6 +1247,49 @@ test('loadRoute — direct navigation uses canonical static casing for loader pa
   });
 });
 
+test('loadRoute — canonical static segments keep URL path characters like @ and + unencoded', async () => {
+  const routes: RouteData = {
+    '@user': { _I: makeLoader(), _R: ['atUser'] },
+    'c++': { _I: makeLoader(), _R: ['cpp'] },
+    '@admin': { _C: '@Admin', _I: makeLoader(), _R: ['atAdmin'] },
+  };
+
+  const atUser = await loadRoute(routes, false, '/@user/');
+  assert.deepEqual(atUser.$loaderPaths$, { atUser: '/@user/' });
+
+  const cpp = await loadRoute(routes, false, '/c++/');
+  assert.deepEqual(cpp.$loaderPaths$, { cpp: '/c++/' });
+
+  const atAdmin = await loadRoute(routes, false, '/@admin/');
+  assert.deepEqual(atAdmin.$loaderPaths$, { atAdmin: '/@Admin/' });
+});
+
+test('loadRoute — rewrite targets keep URL path characters unencoded in loader paths', async () => {
+  const routes: RouteData = {
+    '@user': { _I: makeLoader(), _R: ['atUser'] },
+    'c++': { _I: makeLoader(), _R: ['cpp'] },
+    at: { _G: '/@user' },
+    cpp: { _G: '/c++' },
+    target: {
+      _W: { _P: 'id', _I: makeLoader(), _R: ['targetLoader'] },
+    },
+    dynamic: { _W: { _P: 'id', _G: 'target/_W' } },
+  };
+
+  assert.deepEqual((await loadRoute(routes, false, '/at/')).$loaderPaths$, {
+    atUser: '/@user/',
+  });
+  assert.deepEqual((await loadRoute(routes, false, '/cpp/')).$loaderPaths$, {
+    cpp: '/c++/',
+  });
+  assert.deepEqual((await loadRoute(routes, false, '/dynamic/@user/')).$loaderPaths$, {
+    targetLoader: '/target/@user/',
+  });
+  assert.deepEqual((await loadRoute(routes, false, '/dynamic/c++/')).$loaderPaths$, {
+    targetLoader: '/target/c++/',
+  });
+});
+
 // ─── Menu (_N) trie tests ───────────────────────────────────────────────────────
 
 test('loadRoute — _N menu from ancestor is used for child route', async () => {

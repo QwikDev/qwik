@@ -137,6 +137,19 @@ describe('getRequestHandlerPathname', () => {
     expect(getRequestHandlerPathname(ev, true)).toBe('/products/123/');
   });
 
+  it('uses the full pathname when only the static loader path casing differs', () => {
+    const ev = createMockServerRequestEvent(
+      `http://localhost/API/${getLoaderName('loader-id', 'manifest')}`,
+      {
+        headers: {
+          [FULLPATH_HEADER]: '/api/42/',
+        },
+      }
+    );
+
+    expect(getRequestHandlerPathname(ev)).toBe('/api/42/');
+  });
+
   it('ignores a strict dev route pathname outside the loader path', () => {
     const ev = createMockServerRequestEvent(
       `http://localhost/products/${getLoaderName('loader-id', 'manifest')}`,

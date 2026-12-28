@@ -90,8 +90,8 @@ export function resolveValidInternalFullPathname(
     if (pagePathname === loaderPathname) {
       return undefined;
     }
-    const loaderPrefix = ensureSlash(loaderPathname);
-    return pagePathname.startsWith(loaderPrefix) ? pagePathname : undefined;
+    const loaderPrefix = ensureSlash(loaderPathname).toLowerCase();
+    return pagePathname.toLowerCase().startsWith(loaderPrefix) ? pagePathname : undefined;
   } catch {
     return undefined;
   }

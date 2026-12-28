@@ -67,6 +67,13 @@ describe('request path helpers', () => {
     );
   });
 
+  it('accepts full pathnames whose static loader path differs only by case', () => {
+    expect(resolveValidInternalFullPathname('/API/', '/api/42/')).toBe('/api/42/');
+    expect(resolveValidInternalFullPathname('/api/AnySchema/', '/api/anyschema/42/')).toBe(
+      '/api/anyschema/42/'
+    );
+  });
+
   it('rejects internal full pathnames outside the loader pathname', () => {
     expect(resolveValidInternalFullPathname('/products/123/', '/admin/')).toBeUndefined();
   });

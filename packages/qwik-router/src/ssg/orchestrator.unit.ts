@@ -133,7 +133,7 @@ test('should render mixed-case static routes that start with an underscore using
   assert.deepEqual(result.staticPaths, ['/_Drafts', '/__Drafts']);
 });
 
-test('should match include and exclude rules against lowercase trie paths while rendering canonical casing', async () => {
+test('should match include and exclude rules case-insensitively while rendering canonical casing', async () => {
   const routes: RouteData = {
     api: {
       anyschema: {
@@ -143,25 +143,29 @@ test('should match include and exclude rules against lowercase trie paths while 
     },
   };
 
-  const included = await mainThread(
-    createSystem({
-      routes,
-      include: ['/api/anyschema'],
-      exclude: [],
-      render: async ({ pathname }) => createRenderResult(pathname),
-    })
-  );
-  assert.deepEqual(included.staticPaths, ['/api/AnySchema']);
+  for (const include of ['/api/anyschema', '/api/AnySchema']) {
+    const included = await mainThread(
+      createSystem({
+        routes,
+        include: [include],
+        exclude: [],
+        render: async ({ pathname }) => createRenderResult(pathname),
+      })
+    );
+    assert.deepEqual(included.staticPaths, ['/api/AnySchema'], include);
+  }
 
-  const excluded = await mainThread(
-    createSystem({
-      routes,
-      include: ['/*'],
-      exclude: ['/api/anyschema'],
-      render: async ({ pathname }) => createRenderResult(pathname),
-    })
-  );
-  assert.deepEqual(excluded.staticPaths, []);
+  for (const exclude of ['/api/anyschema', '/api/AnySchema']) {
+    const excluded = await mainThread(
+      createSystem({
+        routes,
+        include: ['/*'],
+        exclude: [exclude],
+        render: async ({ pathname }) => createRenderResult(pathname),
+      })
+    );
+    assert.deepEqual(excluded.staticPaths, [], exclude);
+  }
 });
 
 test('should prerender <dir>/404.html for each _4 / _E boundary', async () => {

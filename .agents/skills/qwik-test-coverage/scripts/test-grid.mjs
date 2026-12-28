@@ -34,7 +34,7 @@ const readPaths = (input) => {
       paths.push([listed[1], ...listed[3].split(listed[2])]);
       continue;
     }
-    const text = line.trim();
+    const text = line.replace(/ \/\/ .*$/, '').trim();
     if (!text || text.startsWith('```') || text.startsWith('-')) {
       continue;
     }

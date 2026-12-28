@@ -26,6 +26,17 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
+  test('GIVEN a tree with `//` comments THEN the list leaves them out', () => {
+    const tree = `cart.e2e.ts // named after the problem
+describe("GIVEN a cart")
+  describe("WHEN the user signs out") // what they do
+    + THEN \`/login/\` renders // a result
+  describe("WHEN the session expires")
+    + THEN \`/login/\` renders`;
+
+    expect(listRepeats(tree)).toBe('`cart.e2e.ts`\n- lines 4, 6: THEN `/login/` renders');
+  });
+
   test('GIVEN tests side by side that start with the same steps THEN it lists the longest start they share', () => {
     const tree = `cart.e2e.ts
 describe("GIVEN a cart")

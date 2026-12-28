@@ -100,6 +100,26 @@ describe("WHEN the user submits the \`<Form>\`")
     );
   });
 
+  test('GIVEN a tree with `//` comments THEN the grid leaves them out', () => {
+    const tree = `
+cart.e2e.ts // named after the problem
+describe("WHEN the user submits the \`<Form>\`") // what they do
+  for (const [moment, currentRoute] of [['is in-flight', "the cart"], ['has answered', '\`/A/\`']]) // each case beside its result
+    describe("WHEN the submit request \${moment}")
+      + WHEN the user presses the browser's Back button THEN \${currentRoute} renders // a result`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | the submit request is in-flight | the submit request has answered |
+| --- | --- | --- |
+| the user presses the browser's Back button | the cart renders | \`/A/\` renders |
+| the user submits the \`<Form>\` again | no test | no test |
+`.trim()
+    );
+  });
+
   test('GIVEN two moments that only differ after a second WHEN THEN each gets its own column', () => {
     const tree = `
 navigation.e2e.ts

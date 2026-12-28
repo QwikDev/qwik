@@ -33,7 +33,7 @@ const flush = () => {
 
 const input = readFileSync(process.argv[2] ?? 0, 'utf8');
 for (const [index, line] of input.split('\n').entries()) {
-  const text = line.trim();
+  const text = line.replace(/ \/\/ .*$/, '').trim();
   if (FILE.test(text)) {
     flush();
     file = text;

@@ -493,7 +493,7 @@ export const formToObj = (formData: FormData): Record<string, any> => {
       // Bracket notation for arrays, notably for multi selects
       if (key.endsWith('[]')) {
         const arrayKey = key.slice(0, -2);
-        if (isDangerousKey(arrayKey)) {
+        if (isDangerousKey(arrayKey) || (Array.isArray(object) && !isArrayIndexKey(arrayKey))) {
           break;
         }
         const existingValue = object[arrayKey];

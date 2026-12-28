@@ -186,6 +186,7 @@
     "vitest": "5.1.0",
     "watchlist": "0.3.1",
     "which-pm-runs": "1.1.0",
+    "yaml": "2.9.1",
     "zod": "3.25.48"
   },
   "engines": {

@@ -2971,6 +2971,15 @@ describe('serializer - internal', () => {
       'Invalid FormData payload'
     );
   });
+  it.each([
+    ['name', '\ud800', 'value'],
+    ['value', 'name', '\ud800'],
+  ])('rejects FormData with a lone surrogate in the %s', async (_part, name, value) => {
+    const entries = [TypeIds.Plain, name, TypeIds.Plain, value];
+    await expect(_deserialize(JSON.stringify([TypeIds.FormData, entries]))).rejects.toThrow(
+      'Invalid FormData payload'
+    );
+  });
   it('restores FormData', async () => {
     const formData = new FormData();
     formData.append('name', 'value');

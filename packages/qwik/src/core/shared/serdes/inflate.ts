@@ -81,6 +81,9 @@ const isSafeObjectKV = (key: unknown, value: unknown): key is string | number =>
   );
 };
 
+const isWellFormedString = (value: unknown): value is string =>
+  typeof value === 'string' && (value as any).isWellFormed?.() !== false;
+
 export const inflate = (
   container: DeserializeContainer,
   target: unknown,
@@ -466,8 +469,8 @@ function* inflateRestoredIterator(
       for (let i = 0; i < d.length; i += 2) {
         const name = d[i];
         const value = d[i + 1];
-        // Anything else is turned into a string by append, at a cost the input does not show.
-        if (typeof name !== 'string' || typeof value !== 'string') {
+        // Append copies anything else, at a cost the input does not show.
+        if (!isWellFormedString(name) || !isWellFormedString(value)) {
           throw new Error('Invalid FormData payload');
         }
         formData.append(name, value);

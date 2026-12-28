@@ -5,6 +5,7 @@ import {
   fixTrailingSlash,
   resolveRequestHandlers,
   streamServerFunctionResult,
+  renderQwikMiddleware,
 } from './resolve-request-handlers-core';
 import { RequestEvHttpStatusMessage, RequestEvSharedActionId } from './request-event-core';
 import { createRequestEvent } from './request-event-core';
@@ -56,6 +57,11 @@ function createMockServerRequestEvent(
 
 const justHiModule = { default: () => 'hi' };
 const mockRoute: LoadedRoute = { $routeName$: '/', $params$: {}, $mods$: [justHiModule] };
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
 function createMockRequestEvent(
   url = 'http://localhost:3000/test',
   trailingSlash = true,
@@ -67,6 +73,65 @@ function createMockRequestEvent(
 }
 
 describe('resolve-request-handler', () => {
+  describe('streamed SSR disconnect', () => {
+    const createStreamingRequest = () => {
+      const abortController = new AbortController();
+      const { readable, writable } = new TransformStream<Uint8Array>();
+      const request = new Request('http://localhost:3000/slow/', {
+        signal: abortController.signal,
+      });
+      const serverRequestEv = {
+        ...createMockServerRequestEvent(),
+        request,
+        getWritableStream: () => writable,
+      };
+      return {
+        abortController,
+        reader: readable.getReader(),
+        requestEv: createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn()),
+      };
+    };
+
+    it('finishes a render when the client disconnects after the first chunk', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('state after disconnect');
+        return { flushes: 2, size: 27, isStatic: false, timing: {} };
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).resolves.toBeUndefined();
+    });
+
+    it('preserves an application error after the client disconnects', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const renderError = new Error('render crashed');
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('ignored after disconnect');
+        throw renderError;
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).rejects.toBe(renderError);
+    });
+  });
+
   describe('getPathname', () => {
     it('should handle pathname with trailing slash', () => {
       globalThis.__NO_TRAILING_SLASH__ = false;
@@ -555,11 +620,11 @@ describe('resolve-request-handler', () => {
     });
   });
 
-  describe('blockSSR loaders middleware', () => {
+  describe('blocking and streamed loaders middleware', () => {
     function makeLoader(
       id: string,
       impl: (...args: any[]) => unknown,
-      { blockSSR = true }: { blockSSR?: boolean } = {}
+      { blocking = true }: { blocking?: boolean } = {}
     ) {
       const loader: any = () => {};
       loader.__brand = 'server_loader';
@@ -568,7 +633,7 @@ describe('resolve-request-handler', () => {
       loader.__validators = undefined;
       loader.__serializationStrategy = 'never';
       loader.__search = undefined;
-      loader.__blockSSR = blockSSR;
+      loader.__blocking = blocking;
       return loader;
     }
 
@@ -606,7 +671,7 @@ describe('resolve-request-handler', () => {
       const background = vi.fn(() => 'b');
       const route = pageRouteWithLoaders(
         makeLoader('a', blocking),
-        makeLoader('b', background, { blockSSR: false })
+        makeLoader('b', background, { blocking: false })
       );
       const requestEv = runPage(route, exitRender());
 
@@ -749,10 +814,10 @@ describe('resolve-request-handler', () => {
       }
     }
 
-    it('does not await blockSSR:false loaders before render', async () => {
+    it('does not await a streamed loader before render', async () => {
       let release!: () => void;
       const gate = new Promise<string>((resolve) => (release = () => resolve('late')));
-      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blockSSR: false }));
+      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blocking: false }));
       const renderHandler = exitRender();
       const requestEv = runPage(route, renderHandler);
 
@@ -763,7 +828,7 @@ describe('resolve-request-handler', () => {
       release();
     });
 
-    it('errors the response when a blockSSR loader errors, before render', async () => {
+    it('errors the response when a blocking loader errors, before render', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('l1', () => {
           throw new ServerError(401, 'boom');
@@ -797,7 +862,7 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('login required');
     });
 
-    it('reports the first blockSSR loader (in route order) that errors', async () => {
+    it('reports the first blocking loader (in route order) that errors', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('first', () => {
           throw new ServerError(401, 'first-error');
@@ -814,14 +879,14 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('first-error');
     });
 
-    it('a failing blockSSR:false loader does not affect the response when unread', async () => {
+    it('a failing streamed loader does not affect the response when unread', async () => {
       const route = pageRouteWithLoaders(
         makeLoader(
           'l1',
           () => {
             throw new ServerError(401, 'boom');
           },
-          { blockSSR: false }
+          { blocking: false }
         )
       );
       const renderHandler = exitRender();
@@ -832,6 +897,32 @@ describe('resolve-request-handler', () => {
       expect(renderHandler).toHaveBeenCalledOnce();
       expect(requestEv.status()).toBe(200);
     });
+
+    it.each([
+      ['json', (ev: any) => ev.json(201, { ok: true })],
+      ['html', (ev: any) => ev.html(201, '<p>ok</p>')],
+      ['text', (ev: any) => ev.text(201, 'ok')],
+      ['send', (ev: any) => ev.send(201, 'ok')],
+      ['getWritableStream', (ev: any) => ev.getWritableStream()],
+      ['exit', (ev: any) => ev.exit()],
+      ['rewrite', (ev: any) => ev.rewrite('/other/')],
+    ])(
+      'a streamed loader cannot answer the page request: its %s() leaves the page at 200',
+      async (_method, call) => {
+        const answer = vi.fn(call);
+        const route = pageRouteWithLoaders(makeLoader('l1', answer, { blocking: false }));
+        const renderHandler = exitRender();
+        const requestEv = runPage(route, renderHandler);
+
+        await requestEv.next();
+        await vi.waitFor(() => expect(answer).toHaveBeenCalled());
+
+        expect(answer.mock.results[0].type).toBe('throw');
+        expect(renderHandler).toHaveBeenCalledOnce();
+        expect(requestEv.status()).toBe(200);
+        expect(requestEv.headersSent).toBe(false);
+      }
+    );
   });
 
   describe('action result resolution', () => {

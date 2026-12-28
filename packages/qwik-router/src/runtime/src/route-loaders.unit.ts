@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SerializationStrategy } from '@qwik.dev/core/internal';
 import {
   abortRouteLoaderNavigation,
@@ -19,6 +19,33 @@ import {
 import { loadRoute } from './routing';
 import { ServerError } from '../../middleware/request-handler/server-error';
 import type { LoaderInternal, RouteModule } from './types';
+
+describe('loader serialization defaults', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('defaults to auto without a configured global', () => {
+    vi.stubGlobal('__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__', undefined);
+    const loader = routeLoaderQrl(createQrl('default-auto')) as LoaderInternal;
+    expect(loader.__serializationStrategy).toBe('auto');
+  });
+
+  it.each(['always', 'never', 'auto'] as const)('preserves a configured %s default', (strategy) => {
+    vi.stubGlobal('__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__', strategy);
+    const loader = routeLoaderQrl(createQrl('configured-strategy')) as LoaderInternal;
+    expect(loader.__serializationStrategy).toBe(strategy);
+  });
+
+  it.each(['always', 'never', 'auto'] as const)(
+    'preserves an explicit loader strategy %s',
+    (strategy) => {
+      vi.stubGlobal('__DEFAULT_LOADERS_SERIALIZATION_STRATEGY__', 'auto');
+      const loader = routeLoaderQrl(createQrl('explicit-strategy'), {
+        serializationStrategy: strategy,
+      }) as LoaderInternal;
+      expect(loader.__serializationStrategy).toBe(strategy);
+    }
+  );
+});
 
 describe('route loader execution', () => {
   it('keeps client state per context without modifying the context', () => {
@@ -212,6 +239,88 @@ describe('route loader execution', () => {
     expect(invalidate).toHaveBeenCalledOnce();
   });
 
+  describe('a search-filtered loader kept across an unlisted search param change', () => {
+    const keptAcrossUnlistedChange = () => {
+      const state: RouteLoaderState = {};
+      const ctx: RouteLoaderCtx = { loaderPaths: { filtered: '/a/' } };
+      const filtered = routeLoaderQrl(createQrl('filtered'), { search: ['keep'] });
+      const signal = ensureRouteLoaderSignal(filtered, state, ctx);
+      const invalidate = vi.spyOn(signal, 'invalidate').mockImplementation(() => {});
+      const mods = [{ filtered } as unknown as RouteModule];
+      const first = new URL('http://test/a/?keep=one&noise=first');
+      const second = new URL('http://test/a/?keep=one&noise=second');
+      prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, first, first, 1);
+      prepareRouteLoaders(mods, state, ctx, { filtered: '/a/' }, second, first, 2);
+      invalidate.mockClear();
+      const prepare = (
+        url: URL,
+        previous: URL,
+        forceIds?: string[],
+        key?: object,
+        forceReload?: boolean
+      ) =>
+        prepareRouteLoaders(
+          mods,
+          state,
+          ctx,
+          { filtered: '/a/' },
+          url,
+          previous,
+          3,
+          forceIds,
+          key,
+          forceReload
+        );
+      return { ctx, signal, invalidate, first, second, prepare };
+    };
+
+    it('refetches on a reload of the current address: nav() at ?noise=second refetches it', () => {
+      const { ctx, signal, invalidate, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(second, second);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+      expect(getClientRouteLoaders(ctx).current.requests.get(signal)).toMatchObject({
+        pageUrl: second.href,
+      });
+    });
+
+    it('refetches after a hash link followed by nav()', () => {
+      const { invalidate, second, prepare } = keptAcrossUnlistedChange();
+      const withHash = new URL(second.href);
+      withHash.hash = '#details';
+
+      // Hash links update the visible URL without preparing loaders.
+      prepare(withHash, withHash);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('refetches after an action on the page, like the other loaders: an action at ?noise=second refetches it', () => {
+      const { invalidate, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(second, second, [], {});
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('stays kept when unlisted search params change back: going back to ?noise=first keeps it', () => {
+      const { invalidate, first, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(first, second);
+
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it('refetches on a forced navigation to another address: <Link reload> to ?noise=first refetches it', () => {
+      const { invalidate, first, second, prepare } = keptAcrossUnlistedChange();
+
+      prepare(first, second, undefined, undefined, true);
+
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    });
+  });
+
   it('refetches a kept loader whose pending fetch was aborted by an interrupting navigation', () => {
     const state: RouteLoaderState = {};
     const ctx: RouteLoaderCtx = { loaderPaths: { filtered: '/a/' } };
@@ -297,10 +406,39 @@ describe('route loader execution', () => {
     expect(loader.__cacheControl).toBe('immutable');
   });
 
-  it('rejects blockSSR: false when the experimental flag is not enabled', () => {
-    expect(() => routeLoaderQrl(createQrl('bg-loader'), { blockSSR: false })).toThrowError(
-      /experimental/
+  it('rejects `blocking: false` when the streamedLoaders flag is off', () => {
+    expect(() => routeLoaderQrl(createQrl('streamed-loader'), { blocking: false })).toThrowError(
+      /experimental: \["streamedLoaders"\]/
     );
+  });
+
+  it('a loader blocks by default when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('default-loader')) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+
+  it('accepts `blocking: true` when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('blocking-loader'), {
+      blocking: true,
+    }) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+});
+
+describe('fetchRouteLoaderData URL', () => {
+  it('stays on the page origin for a path that starts with //: //evil.com/ fetches /evil.com/', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    clearNavFetchCache();
+    try {
+      await fetchRouteLoaderData('abc', '//evil.com/', 'h1');
+      expect(fetchMock.mock.calls[0][0]).toBe('/evil.com/q-loader-abc.h1.json');
+    } finally {
+      clearNavFetchCache();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

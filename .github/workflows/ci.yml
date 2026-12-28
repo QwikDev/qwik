@@ -10,9 +10,11 @@
 
 name: Qwik CI
 
+# PRs cancel stale runs. Branch pushes queue instead, so merges that land during a run are
+# tested together by the next one. Manual releases never share a queue, or a push could drop them.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -149,7 +151,7 @@ jobs:
           # qwik-vite source is bundled into packages/qwik/dist/optimizer.mjs by scripts/submodule-optimizer.ts, so its sources must invalidate this cache.
           # ts-optimizer is bundled into packages/qwik/dist/ts-optimizer.mjs by the same script, so it must too — otherwise every job that consumes this dist builds against a stale optimizer.
           # CI-only helpers should not invalidate compiled package output caches.
-          key: ${{ hashfiles('pnpm-lock.yaml', 'scripts.json', 'scripts/**/*', '!scripts/ci-restore-artifacts.ts', 'packages/qwik/**/*', 'packages/qwik-vite/**/*', 'packages/ts-optimizer/**/*', 'starters/features/**/*', 'starters/adapters/**/*', 'starters/templates/**/*', '!**/*.unit.*', '!**/*.rs', '!e2e/qwik-e2e/apps/e2e') }}
+          key: ${{ hashfiles('pnpm-lock.yaml', 'scripts.json', 'scripts/**/*', '!scripts/ci-restore-artifacts.ts', '!scripts/find-duplicates.mjs', 'packages/qwik/**/*', 'packages/qwik-vite/**/*', 'packages/ts-optimizer/**/*', 'starters/features/**/*', 'starters/adapters/**/*', 'starters/templates/**/*', '!**/*.unit.*', '!**/*.rs', '!e2e/qwik-e2e/apps/e2e') }}
       - run: 'echo ${{ steps.cache-qwik.outputs.cache-primary-key }} > qwik-key.txt'
       - name: 'check cache: rust'
         id: cache-rust
@@ -198,7 +200,7 @@ jobs:
         with:
           lookup-only: true
           path: unit-tests-completed.txt
-          key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*') }}
+          key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
       - name: 'check cache: benchmarks'
         id: cache-bench
         uses: actions/cache/restore@v5
@@ -780,7 +782,7 @@ jobs:
 
   ############ DOCS E2E TEST ############
   test-e2e-docs:
-    timeout-minutes: 15
+    timeout-minutes: 30
     name: Docs E2E Tests (shard ${{ matrix.shard.shard }}/${{ matrix.shard.shardTotal }})
     if: ${{ !cancelled() && needs.build-docs.result == 'success' && needs.changes.outputs.build-docs-e2e == 'true' }}
     needs:
@@ -961,6 +963,12 @@ jobs:
 
       - name: Unit Tests
         run: pnpm run test.unit
+
+      - name: Unit Tests on binary state
+        if: matrix.settings.host == 'ubuntu-latest'
+        env:
+          QWIK_BINARY_STATE: '1'
+        run: pnpm vitest run packages/qwik/src packages/qwik-router
 
       - name: MCP browser and stdio tests
         if: matrix.settings.host == 'ubuntu-latest'

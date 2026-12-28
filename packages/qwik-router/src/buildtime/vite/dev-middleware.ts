@@ -139,8 +139,10 @@ async function preloadQLoaderRouteLoader(
   }
 
   const loaderId = recognized.data.loaderId;
+  // Same header choice as the server, so both pick the same route.
   const headerValue =
-    req.headers[FULLPATH_HEADER.toLowerCase()] ?? req.headers[ROUTE_PATH_HEADER.toLowerCase()];
+    (ctx.opts.strictLoaders ? undefined : req.headers[FULLPATH_HEADER.toLowerCase()]) ??
+    req.headers[ROUTE_PATH_HEADER.toLowerCase()];
   const fullPathHeader = Array.isArray(headerValue) ? headerValue[0] : (headerValue ?? null);
   const loaderPathname = trimRecognizedInternalPathname(requestUrl.pathname, recognized);
   const pathname =

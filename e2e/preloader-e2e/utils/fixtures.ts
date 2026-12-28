@@ -73,6 +73,7 @@ export const SCOPED_STYLES = handWritten('scoped-styles', 'styled');
 export const QRL_PROP = handWritten('qrl-prop', '42');
 export const SYNC = handWritten('sync', 'done');
 export const BARREL = handWritten('barrel', 'alpha 1.0');
+export const STREAMING = handWritten('streaming', '1');
 
 export const DASHBOARD_MODAL: Fixture = {
   id: 'dashboard-modal',
@@ -94,6 +95,20 @@ export const VISIBLE_TASK_RUNS_COMPUTED = overPreloading('visible-task-computed'
 export const VISIBLE_TASK_RUNS_TASK = overPreloading('visible-task-task');
 export const VISIBLE_TASK_RUNS_TASK_CALLING_QRL = overPreloading('visible-task-task-calling-qrl');
 
+export const CONDITIONAL_CHAIN: Fixture = {
+  id: 'conditional-chain',
+  path: '/conditional-chain/',
+  sources: ['src/components/fixtures/conditional-chain/', 'src/routes/conditional-chain/'],
+  expected: '2 items',
+};
+
+export const READ_ONLY_STORE: Fixture = {
+  id: 'read-only-store',
+  path: '/read-only-store/',
+  sources: ['src/components/fixtures/read-only-store/', 'src/routes/read-only-store/'],
+  expected: 'theme: light',
+};
+
 export const IMPORT_CHAIN: Fixture = {
   id: 'harness/import-chain',
   path: '/harness/import-chain/',
@@ -106,6 +121,13 @@ export const VISIBLE_ABOVE: Fixture = {
   path: '/visible/above/',
   sources: ['src/components/fixtures/visible/above.tsx', 'src/routes/visible/above/'],
   expected: '4',
+};
+
+export const PRIORITY: Fixture = {
+  id: 'priority',
+  path: '/priority/',
+  sources: ['src/components/fixtures/priority/page-load.tsx', 'src/routes/priority/'],
+  expected: '1',
 };
 
 export const VISIBLE_BELOW: Fixture = {
@@ -137,33 +159,20 @@ export const CLICKABLE_ON_ALL_AT_ONCE: Fixture[] = [...MATRIX, USER_IMPORT, MODA
   (fixture) => ({ ...fixture, path: '/all-at-once/' })
 );
 
-const NEVER_UPDATES =
-  'never shows its result on main: a sync computed reading an async computed prop stays at 0';
-export const OFF_SCREEN_VISIBLE_TASKS =
-  'needs a round trip on main: off-screen visible task chunks are never preloaded, so the scroll to the fixture fetches them';
 const JSX_ONLY =
   'one round trip on main: the signal is only read in JSX, so the click only needs its handler';
 const COMPUTEDS_WITH_HANDLER =
   'one round trip on main: the computed chunks go out with the click handler';
 const NO_HANDLER_TO_FETCH =
   'one round trip: a scroll has no handler to fetch first, and every visible task chunk goes out at once';
-const TASK_SHIPS_WITH_ITS_COMPONENT =
-  "on main, a task's segment is bundled in its component's chunk, so running the task fetches the component";
-const MIDDLE_LINK_LATE =
-  'over the 2-round-trip cap on main: the middle link of an async computed chain loads a round trip late';
-
-export const NEVER_SHOWS_RESULT: Record<string, string> = {
-  'tree/mixed-computed-chain': NEVER_UPDATES,
-  'tree-context/mixed-computed-chain': NEVER_UPDATES,
-};
+const TASKS_WITH_HANDLER =
+  "one round trip on main: the click handler's chunk also holds the component's tasks";
+const TASKS_FOUND_LEVEL_BY_LEVEL =
+  "over the 2-round-trip cap on main: each component's tasks are only found once the level above has run";
+const RENDER_FOUND_AFTER_TASK =
+  "over the 2-round-trip cap on main: the modal's task loads first, and its render chunk is only found once the task has run";
 
 export type RoundTripsOnMain = { roundTrips: number; reason: string };
-
-export const NOT_READY_WHEN_WARM: Record<string, RoundTripsOnMain> = {
-  'single/visible-task-chain': { roundTrips: 1, reason: OFF_SCREEN_VISIBLE_TASKS },
-  'tree/visible-task-chain': { roundTrips: 1, reason: OFF_SCREEN_VISIBLE_TASKS },
-  'tree-context/visible-task-chain': { roundTrips: 1, reason: OFF_SCREEN_VISIBLE_TASKS },
-};
 
 export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {
   'single/jsx-binding': { roundTrips: 1, reason: JSX_ONLY },
@@ -175,19 +184,20 @@ export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {
   'single/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
   'tree/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
   'tree-context/visible-task-chain': { roundTrips: 1, reason: NO_HANDLER_TO_FETCH },
-  'single/async-computed-chain': { roundTrips: 3, reason: MIDDLE_LINK_LATE },
-  'single/mixed-computed-chain': { roundTrips: 3, reason: MIDDLE_LINK_LATE },
-  'tree/async-computed-chain': { roundTrips: 6, reason: MIDDLE_LINK_LATE },
-  'tree-context/async-computed-chain': { roundTrips: 6, reason: MIDDLE_LINK_LATE },
+  'single/async-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
+  'single/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
+  'tree/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
+  'tree-context/mixed-computed-chain': { roundTrips: 1, reason: COMPUTEDS_WITH_HANDLER },
+  'single/store-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
+  'single/task-chain': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
+  'single/all': { roundTrips: 1, reason: TASKS_WITH_HANDLER },
+  'tree/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  'tree/task-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  'tree-context/store-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  'tree-context/task-chain': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  'tree/all': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  'tree-context/all': { roundTrips: 3, reason: TASKS_FOUND_LEVEL_BY_LEVEL },
+  modal: { roundTrips: 3, reason: RENDER_FOUND_AFTER_TASK },
 };
-
-export const FETCHES_ITS_COMPONENT_ON_MAIN: Record<string, string> = Object.fromEntries(
-  ['single', 'tree', 'tree-context'].flatMap((setup) =>
-    ['store-chain', 'task-chain', 'all'].map((primitive) => [
-      `${setup}/${primitive}`,
-      TASK_SHIPS_WITH_ITS_COMPONENT,
-    ])
-  )
-);
 
 export const NAVIGATION_SOURCES = ['src/components/fixtures/navigation/', 'src/routes/navigation/'];

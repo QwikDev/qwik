@@ -9,7 +9,6 @@ export const enum ChoreBits {
   CHILDREN = 1 << 6,
   CLEANUP = 1 << 7,
   RECONCILE = 1 << 8,
-  ERROR_WRAP = 1 << 9,
   DIRTY_MASK = TASKS |
     NODE_DIFF |
     COMPONENT |
@@ -18,6 +17,5 @@ export const enum ChoreBits {
     COMPUTE |
     CHILDREN |
     CLEANUP |
-    RECONCILE |
-    ERROR_WRAP,
+    RECONCILE,
 }

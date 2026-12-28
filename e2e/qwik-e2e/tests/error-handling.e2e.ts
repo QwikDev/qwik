@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { assertNoBrowserErrors, collectPageErrors, releaseDeferred } from './e2e-helpers';
+import {
+  assertNoBrowserErrors,
+  collectPageErrors,
+  releaseDeferred,
+  waitForQwikloader,
+} from './e2e-helpers';
 
 export const streamingModes = [
   { mode: 'in-order', outOfOrder: false },
@@ -37,6 +42,7 @@ test.describe('Catch + fallback$', () => {
     await expect(page.locator('#catch-content')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#catch-fallback')).toHaveCount(0);
 
+    await waitForQwikloader(page);
     await page.locator('#catch-content-button').click();
     await expect(page.locator('#catch-content-count')).toHaveText('1');
 
@@ -63,6 +69,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
       await expect(page.locator('#catch-content')).toBeHidden();
 
+      await waitForQwikloader(page);
       await page.locator('#catch-fallback-button').click();
       await expect(page.locator('#catch-fallback-count')).toHaveText('1');
     });
@@ -78,6 +85,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-content')).toHaveText('content ok', { timeout: 10000 });
       await expect(page.locator('#catch-fallback')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-client-throw').click();
       await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
 
@@ -96,6 +104,7 @@ test.describe('Catch + fallback$', () => {
     await expect(page.locator('#catch-outer-ok')).toBeVisible();
     await expect(page.locator('#catch-inner')).toHaveCount(0);
 
+    await waitForQwikloader(page);
     await page.locator('#catch-inner-throw').click();
 
     await expect(page.locator('#catch-inner')).toBeVisible({ timeout: 10000 });
@@ -117,6 +126,7 @@ test.describe('Catch + fallback$', () => {
     await expect(page.locator('#catch-outer-msg')).toHaveText(caughtError);
     await expect(page.locator('#catch-inner')).toBeHidden();
 
+    await waitForQwikloader(page);
     await page.locator('#catch-outer-button').click();
     await expect(page.locator('#catch-outer-count')).toHaveText('1');
   });
@@ -135,6 +145,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-outer-msg')).toHaveText(caughtError);
       await expect(page.locator('#catch-content')).toBeHidden();
 
+      await waitForQwikloader(page);
       await page.locator('#catch-outer-button').click();
       await expect(page.locator('#catch-outer-count')).toHaveText('1');
     });
@@ -155,6 +166,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-content')).toHaveText('content ok', { timeout: 10000 });
       await expect(page.locator('[role="alert"]')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-last-resort-throw').click();
 
       const lastResort = page.locator('[role="alert"]');
@@ -184,6 +196,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
       await expect(page.locator('#catch-content')).toBeHidden();
 
+      await waitForQwikloader(page);
       await page.locator('#catch-fallback-button').click();
       await expect(page.locator('#catch-fallback-count')).toHaveText('1');
     });
@@ -205,7 +218,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-skel')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('#catch-footer')).toHaveText('Footer shell', { timeout: 10000 });
       await expect(page.locator('#catch-fallback')).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots)).toBe(true);
+      await waitForQwikloader(page);
       await page.locator('#catch-shell-button').click();
       await expect(page.locator('#catch-shell-count')).toHaveText('1');
       const projection = await page.locator('[q\\:cc]').evaluateHandle((content) => {
@@ -254,6 +267,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-fallback')).toBeVisible();
       await expect(page.locator('#catch-content')).toBeHidden();
 
+      await waitForQwikloader(page);
       await page.locator('#catch-fallback-button').click();
       await expect(page.locator('#catch-fallback-count')).toHaveText('1');
 
@@ -309,10 +323,7 @@ test.describe('Catch + fallback$', () => {
         await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
         await expect(page.locator('#catch-deferred-ok')).toHaveCount(0);
 
-        // WebKit can starve rAF-based waitForFunction while the stream is held.
-        await expect
-          .poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots), { timeout: 30000 })
-          .toBe(true);
+        await waitForQwikloader(page, 30000);
         await expect(page.locator('html')).toHaveAttribute('q:container', 'paused');
 
         await page.locator('#catch-reset').click();
@@ -354,6 +365,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-host-content')).toBeVisible();
       await expect(page.locator('#catch-host-fb')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-host-button').click();
       await expect(page.locator('#catch-host-count')).toHaveText('1');
 
@@ -373,6 +385,7 @@ test.describe('Catch + fallback$', () => {
       await expect(page.locator('#catch-inner-msg')).toHaveText(caughtError);
       await expect(page.locator('#catch-outer')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-outer-throw').click();
 
       await expect(page.locator('#catch-outer')).toBeVisible({ timeout: 10000 });
@@ -392,6 +405,7 @@ test.describe('Catch + fallback$', () => {
 
       expect(await page.evaluate(() => (window as any).__catchDeadTaskClientRuns ?? 0)).toBe(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-inert-trigger').click();
       await expect(page.locator('#catch-inert-val')).toHaveText('1');
 
@@ -412,6 +426,7 @@ test.describe('Catch + fallback$', () => {
         await expect(page.locator('#catch-fallback-msg')).toHaveText('caught: visible boom');
         await expect(page.locator('#catch-content')).toBeHidden();
 
+        await waitForQwikloader(page);
         await page.locator('#catch-fallback-button').click();
         await expect(page.locator('#catch-fallback-count')).toHaveText('1');
 
@@ -464,6 +479,7 @@ test.describe('Catch + fallback$', () => {
           { timeout: 10000 }
         );
 
+        await waitForQwikloader(page);
         await page.locator('#catch-reset').click();
         await expect(page.locator('#catch-fallback-msg')).toHaveText(
           'caught: loader data boom: loader-data-secret',
@@ -489,6 +505,7 @@ test.describe('Catch + fallback$', () => {
           }
         });
 
+        await waitForQwikloader(page);
         await page.locator('#catch-reset').click();
         await expect(page.locator('#catch-content')).toBeVisible({ timeout: 10000 });
         await page.waitForTimeout(300);
@@ -511,6 +528,7 @@ test.describe('qerror (client event channel)', () => {
         timeout: 10000,
       });
 
+      await waitForQwikloader(page);
       await page.locator('#catch-no-boundary-throw').click();
       await expect(page.locator('#catch-no-boundary-touched')).toHaveText('1', { timeout: 10000 });
 
@@ -539,6 +557,7 @@ test.describe('qerror (client event channel)', () => {
       await page.goto(routeUrl('happy'), { waitUntil: 'commit' });
       await expect(page.locator('#catch-content')).toBeVisible({ timeout: 10000 });
 
+      await waitForQwikloader(page);
       await page.locator('#catch-content-throw').click();
 
       // Rejections surface behind the loader's deferred queue; poll the qerror channel itself.
@@ -559,6 +578,87 @@ test.describe('qerror (client event channel)', () => {
       await expect(page.locator('#catch-content-touched')).toHaveText('0');
       expect(pageErrors).toEqual([]);
     });
+
+    test('a failed task chunk (chunk 404) leaves the boundary inert and fires qerror', async ({
+      page,
+    }) => {
+      const pageErrors = collectPageErrors(page);
+
+      await page.addInitScript(() => {
+        (window as any).__catchQErrors = [];
+        document.addEventListener('qerror', (e: any) => {
+          (window as any).__catchQErrors.push({
+            importError: e.detail?.importError ?? null,
+            symbol: e.detail?.symbol,
+          });
+        });
+      });
+
+      const blockedRequests: string[] = [];
+      await page.route(/\/build\/.*VisibleTaskThrower.*useVisibleTask.*\.js/, (route) => {
+        blockedRequests.push(route.request().url());
+        return route.abort();
+      });
+
+      await page.goto(routeUrl('visible-task'), { waitUntil: 'commit' });
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).__catchQErrors.length), { timeout: 10000 })
+        .toBeGreaterThanOrEqual(1);
+      expect(blockedRequests.length).toBeGreaterThan(0);
+
+      const qErrors: { importError: string | null; symbol: string }[] = await page.evaluate(
+        () => (window as any).__catchQErrors
+      );
+      expect(qErrors.filter((qError) => qError.importError !== 'async')).toEqual([]);
+      expect(qErrors[0].symbol).toContain('useVisibleTask');
+
+      await expect(page.locator('#catch-fallback')).toHaveCount(0);
+      await expect(page.locator('[role="alert"]')).toHaveCount(0);
+      await expect(page.locator('#catch-content')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    });
+
+    test.describe('a banner the developer adds with a plain qerror listener', () => {
+      test("shows when a click's chunk fails to download", async ({ page }) => {
+        await page.route(/\/build\/.*ChunkFailedContent.*q_e_click.*\.js/, (route) =>
+          route.abort()
+        );
+        await page.goto(routeUrl('chunk-failed-banner'), { waitUntil: 'commit' });
+        await expect(page.locator('#chunk-failed-visible-task-runs')).toHaveText('1');
+        await expect(page.locator('#chunk-failed-banner')).toBeHidden();
+
+        await waitForQwikloader(page);
+        await page.locator('#chunk-failed-click').click();
+
+        await expect(page.locator('#chunk-failed-banner')).toBeVisible();
+        await expect(page.locator('#chunk-failed-clicks')).toHaveText('0');
+        await expect(page.locator('#catch-fallback')).toHaveCount(0);
+      });
+
+      test("shows when a task's chunk fails to download", async ({ page }) => {
+        await page.route(/\/build\/.*ChunkFailedContent.*useVisibleTask.*\.js/, (route) =>
+          route.abort()
+        );
+        await page.goto(routeUrl('chunk-failed-banner'), { waitUntil: 'commit' });
+
+        await expect(page.locator('#chunk-failed-banner')).toBeVisible();
+        await expect(page.locator('#chunk-failed-visible-task-runs')).toHaveText('0');
+        await expect(page.locator('#catch-content')).toBeVisible();
+        await expect(page.locator('#catch-fallback')).toHaveCount(0);
+      });
+
+      test('stays hidden when an event handler throws', async ({ page }) => {
+        await page.goto(routeUrl('chunk-failed-banner'), { waitUntil: 'commit' });
+        await expect(page.locator('#chunk-failed-visible-task-runs')).toHaveText('1');
+
+        await waitForQwikloader(page);
+        await page.locator('#chunk-failed-throw').click();
+
+        await expect(page.locator('#catch-fallback-msg')).toHaveText('caught: handler boom');
+        await expect(page.locator('#chunk-failed-banner')).toBeHidden();
+      });
+    });
   });
 });
 
@@ -568,6 +668,7 @@ test.describe('onError$', () => {
     await page.goto(routeUrl('onerror'), { waitUntil: 'commit' });
 
     await expect(page.locator('#catch-content')).toHaveText('content ok', { timeout: 10000 });
+    await waitForQwikloader(page);
     await page.locator('#catch-onerror-throw').click();
 
     await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
@@ -584,6 +685,7 @@ test.describe('onError$', () => {
     await page.goto(routeUrl('onerror'), { waitUntil: 'commit' });
 
     await expect(page.locator('#catch-content')).toHaveText('content ok', { timeout: 10000 });
+    await waitForQwikloader(page);
     await page.locator('#catch-onerror-throw').click();
 
     await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
@@ -603,6 +705,7 @@ test.describe('Catch reset', () => {
       await expect(page.locator('[q\\:cc]')).toHaveCount(1);
       await expect(page.locator('[q\\:cf]')).toHaveCount(1);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-reset').click();
 
       await expect(page.locator('#catch-content')).toHaveCount(1, { timeout: 10000 });
@@ -628,6 +731,7 @@ test.describe('Catch reset', () => {
     await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
     expect(await page.evaluate(() => (window as any).__catchRederiveRuns ?? 0)).toBe(0);
 
+    await waitForQwikloader(page);
     await page.locator('#catch-reset').click();
 
     await expect(page.locator('#catch-fallback-msg')).toHaveText('caught: catch always boom', {
@@ -641,6 +745,7 @@ test.describe('Catch reset', () => {
     await page.goto(routeUrl('reset-csr'), { waitUntil: 'commit' });
     await expect(page.locator('#catch-content')).toBeVisible({ timeout: 10000 });
 
+    await waitForQwikloader(page);
     await page.locator('#catch-content-button').click();
     await expect(page.locator('#catch-content-count')).toHaveText('1');
 
@@ -664,6 +769,7 @@ test.describe('Catch reset', () => {
     await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#catch-fallback-msg')).toHaveText(caughtError);
 
+    await waitForQwikloader(page);
     await page.locator('#catch-reset').click();
     await expect(page.locator('#catch-fallback-msg')).toContainText('client boom 1', {
       timeout: 10000,
@@ -682,6 +788,7 @@ test.describe('Catch reset', () => {
     await expect(page.locator('#catch-spa-show')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#catch-fallback')).toHaveCount(0);
 
+    await waitForQwikloader(page);
     await page.locator('#catch-spa-show').click();
     await expect(page.locator('#catch-fallback-msg')).toContainText('client boom 1', {
       timeout: 10000,
@@ -703,6 +810,7 @@ test.describe('Catch reset', () => {
       await expect(page.locator('#catch-outer-ok')).toBeVisible();
       await expect(page.locator('#catch-thrower-client')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-reset').click();
 
       await expect(page.locator('#catch-thrower-client')).toBeAttached({ timeout: 10000 });
@@ -725,6 +833,7 @@ test.describe('Catch reset', () => {
       await expect(page.locator('#catch-inner-reset')).toBeVisible();
       await expect(page.locator('#catch-thrower-client')).toHaveCount(0);
 
+      await waitForQwikloader(page);
       await page.locator('#catch-inner-reset').click();
 
       await expect(page.locator('#catch-thrower-client')).toBeAttached({ timeout: 10000 });
@@ -741,6 +850,7 @@ test.describe('Catch reset', () => {
       await page.goto(routeUrl('reset-wrapped'), { waitUntil: 'commit' });
       await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
 
+      await waitForQwikloader(page);
       await page.locator('#catch-reset').click();
 
       await expect(page.locator('#catch-wrap-recovered')).toBeVisible({ timeout: 10000 });
@@ -753,6 +863,7 @@ test.describe('Catch reset', () => {
       assertNoBrowserErrors(page);
       await page.goto(routeUrl('reset-wrapped-key'), { waitUntil: 'commit' });
       await expect(page.locator('#catch-fallback')).toBeVisible({ timeout: 10000 });
+      await waitForQwikloader(page);
       await page.locator('#catch-reset').click();
       await expect(page.locator('#catch-wrap-recovered')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('#catch-fallback')).toHaveCount(0);
@@ -765,7 +876,7 @@ test.describe('Catch in a production build (qDev=false)', () => {
     const response = await page.goto(routeUrl(route, { app: 'error-handling.prod' }), {
       waitUntil: 'commit',
     });
-    await expect.poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots)).toBe(true);
+    await waitForQwikloader(page);
     return response;
   };
 

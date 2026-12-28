@@ -4,6 +4,9 @@ import type { PathParams } from '../runtime/src/types';
 export const ensureSlash = (pathname: string) =>
   pathname.endsWith('/') ? pathname : pathname + '/';
 
+/** A slash-ended path to fetch on the page's origin; `//host/` would leave it. */
+export const toFetchPath = (pathname: string) => ensureSlash(pathname).replace(/^\/+/, '/');
+
 export function normalizePathname(pathname: string | undefined | null, basePathname: string) {
   if (typeof pathname === 'string') {
     pathname = pathname.trim();
@@ -59,6 +62,10 @@ export function getPathnameForDynamicRoute(
       const paramKey = `[${paramName}]`;
       const restParamKey = `[...${paramName}]`;
       const paramValue = params[paramName];
+      if (paramValue === '') {
+        // An empty rest param segment would otherwise leave `//` behind.
+        pathname = pathname.replace(`/${restParamKey}/`, '/');
+      }
       pathname = pathname.replace(restParamKey, paramValue);
       pathname = pathname.replace(paramKey, paramValue);
     }

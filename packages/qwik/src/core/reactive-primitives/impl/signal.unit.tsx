@@ -3,6 +3,8 @@ import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { getDomContainer } from '../../client/dom-container';
 import { vnode_newVirtual, vnode_setProp } from '../../client/vnode-utils';
+import { JSXNodeImpl } from '../../shared/jsx/jsx-node';
+import { createPropsProxy } from '../../shared/jsx/props-proxy';
 import { implicit$FirstArg } from '../../shared/qrl/implicit_dollar';
 import { inlinedQrl } from '../../shared/qrl/qrl';
 import { type QRLInternal } from '../../shared/qrl/qrl-class';
@@ -425,6 +427,25 @@ describe('signal', () => {
         expect(wrapped).not.toBe(signal);
         const wrapped2 = _wrapProp(wrapped);
         expect(wrapped2).toBe(wrapped);
+      });
+
+      it('wraps a var value prop with one argument, like with the prop name', () => {
+        const props = createPropsProxy(new JSXNodeImpl('div', { value: 1 }, null, null, 0, null));
+        const wrapped = _wrapProp(props);
+        expect(wrapped).toBeInstanceOf(WrappedSignalImpl);
+        expect(wrapped).toHaveProperty('value', 1);
+      });
+
+      it('returns a const or signal value prop as is with one argument', () => {
+        const signal = createSignal(1);
+        const constProps = createPropsProxy(
+          new JSXNodeImpl('div', null, { value: 1 }, null, 0, null)
+        );
+        const signalProps = createPropsProxy(
+          new JSXNodeImpl('div', { value: signal }, null, null, 0, null)
+        );
+        expect(_wrapProp(constProps)).toBe(1);
+        expect(_wrapProp(signalProps)).toBe(signal);
       });
 
       it('retries a hostless pull that first reads a lazy computed', async () => {

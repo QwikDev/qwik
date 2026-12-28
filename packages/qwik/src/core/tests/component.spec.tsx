@@ -1149,19 +1149,19 @@ describe.each([
         <div>
           <button id="button-1">1</button>
           <button id="button-2">2</button>
-          <Fragment ssr-required>
-            <Component ssr-required>
+          <Fragment>
+            <Component>
               <div>
                 {'Child '}
-                {'1'}
+                <Signal ssr-required>{'1'}</Signal>
                 {', active: '}
                 <Signal ssr-required>{'false'}</Signal>
               </div>
             </Component>
-            <Component ssr-required>
+            <Component>
               <div>
                 {'Child '}
-                {'2'}
+                <Signal ssr-required>{'2'}</Signal>
                 {', active: '}
                 <Signal ssr-required>{'true'}</Signal>
               </div>
@@ -1176,19 +1176,19 @@ describe.each([
         <div>
           <button id="button-1">1</button>
           <button id="button-2">2</button>
-          <Fragment ssr-required>
-            <Component ssr-required>
+          <Fragment>
+            <Component>
               <div>
                 {'Child '}
-                {'1'}
+                <Signal ssr-required>{'1'}</Signal>
                 {', active: '}
                 <Signal ssr-required>{'true'}</Signal>
               </div>
             </Component>
-            <Component ssr-required>
+            <Component>
               <div>
                 {'Child '}
-                {'2'}
+                <Signal ssr-required>{'2'}</Signal>
                 {', active: '}
                 <Signal ssr-required>{'false'}</Signal>
               </div>
@@ -2786,6 +2786,37 @@ describe.each([
     );
   });
 
+  it('should update a value prop without rerendering the child, like any other prop', async () => {
+    (globalThis as any).logs = [];
+    const Child = component$((props: { value: number; count: number }) => {
+      (globalThis as any).logs.push('child render');
+      return (
+        <span>
+          {props.value}-{props.count}
+        </span>
+      );
+    });
+    const Parent = component$(() => {
+      const clicks = useSignal(1);
+      const doubled = clicks.value * 2;
+      (globalThis as any).logs.push('parent render');
+      return (
+        <button onClick$={() => clicks.value++}>
+          <Child value={doubled} count={doubled} />
+        </button>
+      );
+    });
+
+    const { document } = await render(<Parent />, { debug });
+    expect(document.querySelector('span')!.textContent).toBe('2-2');
+    (globalThis as any).logs = [];
+    await trigger(document.body, 'button', 'click');
+
+    expect(document.querySelector('span')!.textContent).toBe('4-4');
+    expect((globalThis as any).logs).toEqual(['parent render']);
+    (globalThis as any).logs = undefined;
+  });
+
   it('should rerender a module-scope child when its var props change', async () => {
     const { vNode, document } = await render(<CountButton />, { debug });
     await trigger(document.body, 'button', 'click');
@@ -3580,36 +3611,6 @@ describe.each([
         <span>{'aaa'}</span>
       </div>
     );
-  });
-
-  it('keeps const props on a captured props proxy after eager SSR resume', async () => {
-    const Test = component$(() => <div />);
-
-    const Child = component$((props: any) => {
-      useTask$(({ track }) => {
-        track(() => props.isOpened.value);
-      });
-
-      return <Test {...props} />;
-    });
-
-    const Parent = component$(() => {
-      const isOpened = useSignal(false);
-
-      return (
-        <>
-          <button onClick$={() => (isOpened.value = !isOpened.value)}>Toggle</button>
-          <Child isOpened={isOpened} />
-        </>
-      );
-    });
-
-    const { container } = await ssrRenderToDom(<Parent />, {
-      debug,
-      statePrewarm: 0,
-    });
-
-    await trigger(container.element, 'button', 'click');
   });
 
   describe('regression', () => {

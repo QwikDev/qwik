@@ -37,8 +37,8 @@ export type AsyncSignalOptions<T> = ComputedOptions<T>;
 // @internal (undocumented)
 export const _BIGINT_PAYLOAD_REGEXP: RegExp;
 
-// @internal (undocumented)
-export const _caC: (props: CatchProps) => JSXOutput;
+// @internal
+export const _binaryStateToJson: (rootScript: string | null | undefined, patchScripts?: string[]) => unknown[];
 
 // @internal (undocumented)
 export const _canSerialize: (value: unknown, seen?: WeakSet<any>) => boolean;
@@ -50,9 +50,6 @@ export let _captures: Readonly<unknown[]> | null;
 export const _capturesObj: {
     _: Readonly<unknown[]> | null;
 };
-
-// @internal (undocumented)
-export const _caR: () => void;
 
 // @public
 export const Catch: Component<CatchProps>;
@@ -98,6 +95,7 @@ export interface ClientContainer extends _Container {
     $getForwardRef$(id: number): number | string | undefined;
     // (undocumented)
     $locale$: string;
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
@@ -204,6 +202,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $jobs$: Job<T>[] | undefined;
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
+    $ownerSeq$: unknown[] | number | undefined;
     $pull$(): void;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
@@ -316,11 +315,14 @@ export interface _Container {
 export interface _ContainerElement extends HTMLElement {
     // (undocumented)
     qContainer?: ClientContainer;
+    qDecodedVNodeScripts?: WeakSet<Element>;
     // (undocumented)
     qDestroy?: () => void;
     qSegmentVnodeData?: Map<string, string>;
     qVnodeData?: string;
     qVNodeRefs?: Map<number, Element | _VNode>;
+    qVNodeSourceSlots?: Map<string | Element, number>;
+    qVNodeTableSlots?: number[];
 }
 
 // @public
@@ -450,6 +452,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     // (undocumented)
     $instanceHash$: string;
     // (undocumented)
+    $peekObjectById$(id: number): unknown;
+    // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
     $qFuncs$: Array<(...args: unknown[]) => unknown>;
@@ -501,18 +505,10 @@ export { DomContainer as _DomContainer }
 // @internal (undocumented)
 export const _dumpState: (state: unknown[], color?: boolean, prefix?: string, limit?: number | null) => string;
 
-// Warning: (ae-forgotten-export) The symbol "EachProps" needs to be exported by the entry point index.d.ts
-//
-// @internal (undocumented)
-export const _eaC: (props: EachProps<any>) => JSXNode<unknown>;
-
 // Warning: (ae-forgotten-export) The symbol "EachComponent" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export const Each: EachComponent;
-
-// @internal (undocumented)
-export const _eaT: (input: TaskCtx) => Promise<void>;
 
 // @internal (undocumented)
 export const _EFFECT_BACK_REF: unique symbol;
@@ -677,10 +673,10 @@ export function _hasSlotProps(props: Props | null | undefined): boolean;
 export const _hasStoreEffects: (value: StoreTarget, prop: keyof StoreTarget) => boolean;
 
 // @internal
-export const _hmr: (this: string | undefined, event: CustomEvent<{
+export function _hmr(this: string | undefined, event: CustomEvent<{
     files: string[];
     t: number;
-}>, element: Element) => void | Promise<void>;
+}>, element: Element): void | Promise<void>;
 
 // @internal (undocumented)
 export type _HostElement = _VNode | ISsrNode;
@@ -714,6 +710,9 @@ export const inlinedQrlDEV: <T = any>(symbol: T, symbolName: string, opts: QRLDe
 //
 // @internal
 export function _invoke<FN extends (...args: any[]) => any>(this: unknown, context: InvokeContext | undefined, fn: FN, ...args: Parameters<FN>): ReturnType<FN>;
+
+// @internal
+export const _isBinaryState: (text: string) => boolean;
 
 export { isBrowser }
 
@@ -860,9 +859,6 @@ export const _mapArray_get: <T>(array: (T | null)[], key: string, start: number)
 // @internal (undocumented)
 export const _mapArray_set: <T>(array: (T | null)[], key: string, value: T | null, start: number, allowNullValue?: boolean) => void;
 
-// @internal
-export const _markSignalAsExternallyOwned: (signal: ComputedSignal<unknown>) => void;
-
 // @public @deprecated (undocumented)
 export type NativeAnimationEvent = AnimationEvent;
 
@@ -933,9 +929,6 @@ export interface OnVisibleTaskOptions {
     strategy?: VisibleTaskStrategy;
 }
 
-// @internal (undocumented)
-export const _peC: (props: PendingProps) => JSXNodeInternal<string>[];
-
 // @public (undocumented)
 export const Pending: Component<PendingProps>;
 
@@ -944,9 +937,6 @@ export type PendingProps = {
     fallback$?: QRL<() => JSXOutput>;
     delay?: number;
 };
-
-// @internal (undocumented)
-export const _peT: (input: TaskCtx) => void;
 
 // @alpha @deprecated (undocumented)
 export const PrefetchGraph: (_opts?: {
@@ -990,12 +980,14 @@ export interface _QDocument extends Document {
     qProcessOOOS?: (boundaryId: number, revealNode: Element | null) => void;
     qProcessVNodeDataPatch?: (script: Element | null) => void;
     // (undocumented)
-    qVNodeData: WeakMap<Element, string>;
+    qVNodeData: WeakMap<Element, string | number>;
     qVNodeDataCallbacks?: Array<() => void>;
     qVNodeDataProcessed?: boolean;
     qVNodeDataReady?: boolean;
     qVNodeDataStarted?: boolean;
     qVNodeDataState?: unknown;
+    qVNodeFreeSlots?: number[];
+    qVNodeTables?: unknown[][];
 }
 
 // Warning: (ae-forgotten-export) The symbol "BivariantQrlFn" needs to be exported by the entry point index.d.ts
@@ -1072,6 +1064,16 @@ export interface QwikDOMAttributes extends DOMAttributes<Element> {
 
 // @public @deprecated (undocumented)
 export type QwikDragEvent<T = Element> = NativeDragEvent;
+
+// @public
+export type QwikErrorEvent = CustomEvent<{
+    importError?: 'sync' | 'async' | 'no-symbol';
+    error: unknown;
+    symbol: string;
+    element: Element;
+    reqTime?: number;
+    qBase?: string;
+}>;
 
 // @public @deprecated (undocumented)
 export type QwikFocusEvent<T = Element> = NativeFocusEvent;
@@ -1175,15 +1177,6 @@ export type QwikWheelEvent<T = Element> = NativeWheelEvent;
 // @public @deprecated (undocumented)
 export type ReadonlySignal<T = unknown> = Readonly<Signal<T>>;
 
-// Warning: (ae-forgotten-export) The symbol "InternalServerComponent" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "SSRRevealSlotProps" needs to be exported by the entry point index.d.ts
-//
-// @internal (undocumented)
-export const _reC: (props: RevealProps) => JSXNodeInternal<FunctionComponent<    {
-name?: string;
-children?: JSXChildren;
-}>> | JSXNodeInternal<InternalServerComponent<SSRRevealSlotProps>>;
-
 // @internal (undocumented)
 export const _redactToGeneric: (err: unknown) => Error & {
     digest: string;
@@ -1245,9 +1238,6 @@ export interface RenderSSROptions {
 // @internal (undocumented)
 export const _requestPreload: Preload;
 
-// @internal (undocumented)
-export const _reR: () => boolean;
-
 // @internal
 export function _res(this: string | undefined, _: any, element: Element): void | Promise<void>;
 
@@ -1301,16 +1291,14 @@ export type ResourceReturn<T> = {
 // @internal (undocumented)
 export const _restProps: (props: unknown, omit?: string[], target?: Props) => Props;
 
-// @internal (undocumented)
-export const _reT: (input: TaskCtx) => void;
+// @internal
+export const _resumeRootsQrl: (roots: unknown[]) => QRL<typeof _res>;
 
 // @internal
 export function _retryOnPromise<T>(fn: () => ValueOrPromise<T>, onError?: (e: any) => ValueOrPromise<T>): ValueOrPromise<T>;
 
-// Warning: (ae-incompatible-release-tags) The symbol "Reveal" is marked as @public, but its signature references "_reC" which is marked as @internal
-//
 // @public (undocumented)
-export const Reveal: typeof _reC;
+export const Reveal: Component<RevealProps>;
 
 // @public (undocumented)
 export type RevealOrder = 'parallel' | 'sequential' | 'reverse' | 'together';
@@ -1322,7 +1310,7 @@ export type RevealProps = {
 };
 
 // @internal
-export const _rsc: <T>(arg: ResourceCtx<T>) => Promise<{
+export function _rsc<T>(arg: ResourceCtx<T>): Promise<{
     r: T;
 }>;
 
@@ -1333,7 +1321,7 @@ export function _run(this: string, event: Event, element: Element): ValueOrPromi
 export const _SERIALIZABLE_STATE: unique symbol;
 
 // @public
-export type SerializationStrategy = 'never' | 'always';
+export type SerializationStrategy = 'never' | 'always' | 'auto';
 
 // Warning: (ae-incompatible-release-tags) The symbol "SerializerSignalImpl" is marked as @public, but its signature references "_ComputedSignalImpl" which is marked as @internal
 //
@@ -1416,9 +1404,6 @@ export abstract class _SharedContainer implements _Container {
     trackSignalValue<T>(signal: Signal, subscriber: _HostElement, property: string, data: _SubscriptionData): T;
 }
 
-// @internal (undocumented)
-export const _shC: (props: ShowProps<any>) => JSXNode<unknown>;
-
 // @public (undocumented)
 export const Show: ShowComponent;
 
@@ -1434,9 +1419,6 @@ export interface ShowProps<WHEN = unknown, THEN extends JSXOutput = JSXOutput, E
     // (undocumented)
     when$: QRL<() => WHEN>;
 }
-
-// @internal (undocumented)
-export const _shT: (input: TaskCtx) => ValueOrPromise<void | undefined>;
 
 // @public
 export interface Signal<T = any> {
@@ -2180,6 +2162,8 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $flags$: TaskFlags;
     // (undocumented)
     $index$: number;
+    // (undocumented)
+    $interruptRun$?: () => void;
     // (undocumented)
     $qrl$: _QRLInternal<T>;
     // (undocumented)

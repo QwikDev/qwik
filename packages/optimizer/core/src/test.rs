@@ -89,6 +89,322 @@ fn test_input_fn(input: TestInput) -> Result<TransformOutput, anyhow::Error> {
 }
 
 #[test]
+fn qrl_declared_before_the_statement_creating_it() {
+	let code = r#"
+import { $ } from '@qwik.dev/core';
+export const before = 1;
+export const first = $(() => before);
+export const between = 2;
+export const second = $(() => $(() => between));
+"#;
+	for entry_strategy in [
+		EntryStrategy::Segment,
+		EntryStrategy::Inline,
+		EntryStrategy::Hoist,
+	] {
+		let output = test_input_fn(TestInput {
+			code: code.to_string(),
+			entry_strategy,
+			snapshot: false,
+			..TestInput::default()
+		})
+		.unwrap();
+		let parent = &output
+			.modules
+			.iter()
+			.find(|module| module.segment.is_none())
+			.unwrap()
+			.code;
+		let at = |needle: &str| {
+			parent
+				.find(needle)
+				.unwrap_or_else(|| panic!("{entry_strategy:?}: no `{needle}` in\n{parent}"))
+		};
+		let order = [
+			at("before = 1"),
+			at("const q_first"),
+			at("const first ="),
+			at("between = 2"),
+			at("const q_second"),
+			at("const second ="),
+		];
+		assert!(order.is_sorted(), "{entry_strategy:?}:\n{parent}");
+		for module in &output.modules {
+			for line in module.code.lines() {
+				assert!(
+					!line.starts_with("/*#__PURE__*/ qrl("),
+					"{entry_strategy:?}:\n{}",
+					module.code
+				);
+			}
+		}
+		let declarations = output
+			.modules
+			.iter()
+			.map(|module| module.code.matches("const q_second_1_").count())
+			.sum::<usize>();
+		assert_eq!(
+			declarations, 1,
+			"{entry_strategy:?}: the nested qrl is declared once"
+		);
+	}
+}
+
+fn parent_code(code: &str, entry_strategy: EntryStrategy) -> String {
+	let output = test_input_fn(TestInput {
+		code: code.to_string(),
+		entry_strategy,
+		snapshot: false,
+		..TestInput::default()
+	})
+	.unwrap();
+	output
+		.modules
+		.into_iter()
+		.find(|module| module.segment.is_none())
+		.unwrap()
+		.code
+}
+
+#[test]
+fn preserves_indexed_reads_before_mutating_the_index() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const value = values[index];
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn preserves_captured_reads_before_mutating_the_binding() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader() {
+  let index = 0;
+  return (_) => {
+    const value = index;
+    index++;
+    return value;
+  };
+}
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Inline,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn removes_inlined_declarators_from_mixed_const_statements() {
+	test_input!(TestInput {
+		code: r#"
+export function makeReader(values) {
+  let index = 0;
+  return (_) => {
+    const label = 42, value = values[index];
+    index++;
+    return label + value;
+  };
+}
+"#
+		.to_string(),
+		minify: MinifyMode::None,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn qrl_used_through_a_function_comes_before_code_calling_it() {
+	let code = r#"
+import { $ } from '@qwik.dev/core';
+export const handler = make();
+function make() { return $(() => 1); }
+"#;
+	for entry_strategy in [
+		EntryStrategy::Segment,
+		EntryStrategy::Inline,
+		EntryStrategy::Hoist,
+	] {
+		let parent = parent_code(code, entry_strategy);
+		let declaration = parent.find("const q_").unwrap();
+		assert!(
+			declaration < parent.find("handler = make()").unwrap(),
+			"{entry_strategy:?}:\n{parent}"
+		);
+	}
+}
+
+#[test]
+fn unused_qrl_is_created_after_the_rest_of_the_module() {
+	let parent = parent_code(
+		r#"
+import { $, component$ } from '@qwik.dev/core';
+const greet = $(() => console.log('hi'));
+export const Greeter = component$(() => {
+	greet();
+	return <p>hi</p>;
+});
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.rfind("qrl(").unwrap() > parent.find("export const Greeter").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn user_variables_named_like_qrls_keep_their_order() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+const q_log = console.log('first');
+console.log('second');
+export const x = q_log;
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("'first'").unwrap() < parent.find("'second'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_of_an_exported_function_stays_before_code_that_may_call_it() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { run } from './b';
+run();
+export function make() { return $(() => 1); }
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("const q_").unwrap() < parent.find("run();").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_of_an_anonymous_default_function_stays_before_code_that_may_call_it() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { run } from './b';
+run();
+export default function () { return $(() => 1); }
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("const q_").unwrap() < parent.find("run();").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn invoked_qrl_statement_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+qrl(() => import('./a'), 'a').resolve();
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find(".resolve()").unwrap() < parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_statement_with_side_effects_in_its_arguments_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+import { load } from './load';
+qrl(load(), 'a');
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("load()").unwrap() < parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn unused_qrl_statement_with_pure_arguments_moves_to_the_end() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+(qrl)(() => import('./unused'), 'unused', { file: 'a.tsx', lo: 1, list: [1, 'x'] });
+console.log('after');
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("./unused").unwrap() > parent.find("'after'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
+fn qrl_declaration_that_runs_code_keeps_its_place() {
+	let parent = parent_code(
+		r#"
+import { $, qrl } from '@qwik.dev/core';
+import { load } from './load';
+const a = qrl(load(), 'a');
+const b = qrl(() => import('./b'), 'b').resolve();
+console.log('after');
+export const x = [a, b];
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	let after = parent.find("'after'").unwrap();
+	assert!(parent.find("load()").unwrap() < after, "{parent}");
+	assert!(parent.find(".resolve()").unwrap() < after, "{parent}");
+}
+
+#[test]
+fn user_qrl_function_from_another_module_keeps_its_order() {
+	let parent = parent_code(
+		r#"
+import { $ } from '@qwik.dev/core';
+import { qrl } from './mine';
+const q_a = qrl(console.log('first'));
+console.log('second');
+export const x = q_a;
+export const y = $(() => 1);
+"#,
+		EntryStrategy::Segment,
+	);
+	assert!(
+		parent.find("'first'").unwrap() < parent.find("'second'").unwrap(),
+		"{parent}"
+	);
+}
+
+#[test]
 fn migrated_qrl_pure() {
 	let code = include_str!("fixtures/migrated-qrl-pure.js").to_string();
 	for minify in [MinifyMode::None, MinifyMode::Simplify] {
@@ -179,14 +495,6 @@ fn smart_lifted_event_captures() {
 		})
 		.unwrap();
 	assert!(!lifted.captures);
-	assert!(lifted.entry.is_none());
-	assert_eq!(
-		handlers
-			.iter()
-			.filter(|segment| segment.entry.is_none())
-			.count(),
-		2
-	);
 	let callback = output
 		.modules
 		.iter()
@@ -199,140 +507,61 @@ fn smart_lifted_event_captures() {
 		.filter_map(|module| module.segment.as_ref())
 		.find(|segment| segment.ctx_name == "component$")
 		.unwrap();
-	assert!(render.entry.is_some());
-	assert_eq!(callback.entry, render.entry);
+	assert_eq!(callback.entry.as_deref(), Some("test.tsx_entry_App"));
+	assert_eq!(render.entry.as_deref(), Some("test.tsx_render_App"));
+	assert!(handlers
+		.iter()
+		.all(|segment| segment.entry == callback.entry));
 	let event = output
 		.modules
 		.iter()
 		.filter_map(|module| module.segment.as_ref())
 		.find(|segment| segment.ctx_name == "event$")
 		.unwrap();
-	assert!(event.entry.is_none());
+	assert_eq!(event.entry, callback.entry);
 	snapshot_res!(&result, format!("==INPUT==\n\n{}", code));
 }
 
 #[test]
-fn smart_event_qrl_alias_consumers() {
-	for (event, render, separated) in [
-		("alias", "", true),
-		("(alias)", "", true),
-		("[alias]", "", true),
-		("enabled ? alias : alias", "", true),
-		("() => alias()", "", true),
-		("alias", "alias();", false),
-		("alias", "unknown(alias);", false),
-		(
-			"alias",
-			"const View = alias; const rendered = <View />; consume(rendered);",
-			false,
-		),
-	] {
-		let output = test_input_fn(TestInput {
-			code: format!(
-				r#"
-import {{ $ as defer, component$, useSignal }} from '@qwik.dev/core';
-export const App = component$(() => {{
+fn smart_render_alone() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$, useComputed$, useSignal, useStylesScoped$, useTask$ } from '@qwik.dev/core';
+export const App = component$(() => {
+  useStylesScoped$('.app { color: red }');
   const count = useSignal(0);
-  const click = defer(() => count.value++);
-  const alias = click;
-  {render}
-  return <button onClick$={{{event}}} />;
-}});"#
-			),
-			entry_strategy: EntryStrategy::Smart,
-			transpile_ts: true,
-			transpile_jsx: true,
-			mode: EmitMode::Prod,
-			..TestInput::default()
-		})
-		.unwrap();
-		let callback = output
-			.modules
-			.iter()
-			.filter_map(|module| module.segment.as_ref())
-			.find(|segment| segment.display_name == "test.tsx_App_component_click")
-			.unwrap();
-		assert_eq!(
-			callback.entry.as_ref() == Some(&callback.canonical_filename),
-			separated,
-			"{event} {render}"
-		);
-	}
-}
-
-#[test]
-fn smart_event_qrl_render_consumers() {
-	let code = include_str!("fixtures/smart-event-qrl-render-consumers.tsx").to_string();
-	let result = test_input_fn(TestInput {
-		code: code.clone(),
+  const double = useComputed$(() => count.value * 2);
+  useTask$(({ track }) => console.log(track(count)));
+  return <button onClick$={() => count.value++}>{double.value}</button>;
+});"#
+			.to_string(),
 		entry_strategy: EntryStrategy::Smart,
 		transpile_ts: true,
 		transpile_jsx: true,
 		mode: EmitMode::Prod,
 		..TestInput::default()
-	});
-	let output = result.as_ref().unwrap();
+	})
+	.unwrap();
 	let segments: Vec<_> = output
 		.modules
 		.iter()
 		.filter_map(|module| module.segment.as_ref())
 		.collect();
-	let parent = segments
-		.iter()
-		.find(|segment| segment.ctx_name == "component$")
-		.unwrap();
-	for name in ["View", "getter"] {
-		let segment = segments
-			.iter()
-			.find(|segment| segment.display_name.ends_with(&format!("_{name}")))
-			.unwrap();
-		assert_eq!(segment.entry, parent.entry, "{name}");
-	}
-	snapshot_res!(&result, format!("==INPUT==\n\n{}", code));
-}
-
-#[test]
-fn smart_event_qrl_references() {
-	let code = include_str!("fixtures/smart-event-qrl-references.tsx").to_string();
-	let result = test_input_fn(TestInput {
-		code: code.clone(),
-		entry_strategy: EntryStrategy::Smart,
-		transpile_ts: true,
-		transpile_jsx: true,
-		mode: EmitMode::Prod,
-		..TestInput::default()
-	});
-	let output = result.as_ref().unwrap();
-	for (name, is_event_only) in [
-		("click", true),
-		("wrapped", true),
-		("render", false),
-		("hookRead", false),
-		("mixed", false),
-		("custom", false),
-	] {
-		let segment = output
-			.modules
-			.iter()
-			.filter_map(|module| module.segment.as_ref())
-			.find(|segment| segment.display_name.ends_with(&format!("_{name}")))
-			.unwrap();
-		if is_event_only {
-			assert_eq!(
-				segment.entry.as_ref(),
-				Some(&segment.canonical_filename),
-				"{name}"
-			);
+	assert_eq!(segments.len(), 5);
+	for segment in segments {
+		let is_render = matches!(segment.ctx_name.as_ref(), "component$" | "useStylesScoped$");
+		let entry = if is_render {
+			"test.tsx_render_App"
 		} else {
-			assert_eq!(
-				segment.entry.as_deref(),
-				Some("test.tsx_entry_App"),
-				"{name}"
-			);
-		}
-		assert_eq!(segment.ctx_kind, SegmentKind::Function);
+			"test.tsx_entry_App"
+		};
+		assert_eq!(
+			segment.entry.as_deref(),
+			Some(entry),
+			"{}",
+			segment.ctx_name
+		);
 	}
-	snapshot_res!(&result, format!("==INPUT==\n\n{}", code));
 }
 
 #[test]
@@ -1770,6 +1999,30 @@ export const Works = component$((props) => {
 }
 
 #[test]
+fn only_server_dollar_registers_rpc_symbols() {
+	let output = test_input!(TestInput {
+		code: r#"
+import { server$, serverCokolwiek$ } from './marker';
+export const rpc = server$(() => 'rpc');
+export const internal = serverCokolwiek$(() => 'internal');
+"#
+		.to_string(),
+		entry_strategy: EntryStrategy::Hoist,
+		reg_ctx_name: Some(vec!["server".into()]),
+		transpile_ts: true,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = output
+		.modules
+		.iter()
+		.map(|module| module.code.as_str())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert_eq!(code.matches("_regSymbol(").count(), 1, "{code}");
+}
+
+#[test]
 fn reports_import_used_only_in_stripped_segment() {
 	let output = test_input!(TestInput {
 		code: r#"
@@ -1994,6 +2247,24 @@ import css3 from './style.css';
 export const App = component$(() => {
 	useStyles$(`${css1}${css2}`);
 	useStyles$(css3);
+})
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn example_reexport_imported_styles() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useStyles$ } from '@qwik.dev/core';
+import data from './styles.json' with { type: 'json' };
+
+export const App = component$(() => {
+	useStyles$(data);
 })
 "#
 		.to_string(),
@@ -4419,6 +4690,14 @@ export const Local = component$(() => {
 	snapshot_res!(&res, snapshot_inputs);
 }
 #[test]
+fn removed_entry_strategies_are_rejected() {
+	for name in ["component", "hook"] {
+		let parsed = serde_json::from_str::<EntryStrategy>(&format!("\"{name}\""));
+		assert!(parsed.is_err(), "{name}");
+	}
+}
+
+#[test]
 fn consistent_hashes() {
 	let code = r#"
 import { component$, $ } from '@qwik.dev/core';
@@ -4442,27 +4721,21 @@ export const Greeter = component$(() => {
 	let options = vec![
 		(EmitMode::Test, EntryStrategy::Segment, true),
 		(EmitMode::Test, EntryStrategy::Single, true),
-		(EmitMode::Test, EntryStrategy::Component, true),
 		// (EmitMode::Test, EntryStrategy::Inline, true),
 		(EmitMode::Prod, EntryStrategy::Segment, true),
 		(EmitMode::Prod, EntryStrategy::Single, true),
-		(EmitMode::Prod, EntryStrategy::Component, true),
 		// (EmitMode::Prod, EntryStrategy::Inline, true),
 		(EmitMode::Dev, EntryStrategy::Segment, true),
 		(EmitMode::Dev, EntryStrategy::Single, true),
-		(EmitMode::Dev, EntryStrategy::Component, true),
 		// (EmitMode::Dev, EntryStrategy::Inline, true),
 		(EmitMode::Test, EntryStrategy::Segment, false),
 		(EmitMode::Test, EntryStrategy::Single, false),
-		(EmitMode::Test, EntryStrategy::Component, false),
 		// (EmitMode::Test, EntryStrategy::Inline, false),
 		(EmitMode::Prod, EntryStrategy::Segment, false),
 		(EmitMode::Prod, EntryStrategy::Single, false),
-		(EmitMode::Prod, EntryStrategy::Component, false),
 		// (EmitMode::Prod, EntryStrategy::Inline, false),
 		(EmitMode::Dev, EntryStrategy::Segment, false),
 		(EmitMode::Dev, EntryStrategy::Single, false),
-		(EmitMode::Dev, EntryStrategy::Component, false),
 		// (EmitMode::Dev, EntryStrategy::Inline, false),
 	];
 
@@ -11007,6 +11280,270 @@ export const List = component$((props: { outputs: any[] }) => {
 		.to_string(),
 		transpile_ts: true,
 		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn member_read_keeps_value_across_write() {
+	test_input!(TestInput {
+		code: r#"
+export const make = (data, allocate, needsInflation, pending) => {
+  const restoreRoot = (id) => {
+    const typeIndex = id * 2;
+    const typeId = data[typeIndex];
+    const value = data[typeIndex + 1];
+    if (typeId === 0) {
+      return value;
+    }
+    const target = allocate(typeId, value);
+    data[typeIndex] = 0;
+    data[typeIndex + 1] = target;
+    if (needsInflation(typeId)) {
+      pending.push([target, typeId, value]);
+    }
+    return target;
+  };
+  return restoreRoot;
+};
+"#
+		.to_string(),
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn member_read_through_alias_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readThroughAlias = (data) => {
+	const alias = data;
+	const value = alias[0];
+	data[0] = 1;
+	return value;
+};
+
+export const readThroughDestructuredAlias = (data) => {
+	const { items } = data;
+	const value = items[0];
+	data.items[0] = 1;
+	return value;
+};
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias.title;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["data[0]", "data.items[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+	assert!(code.contains("return props.title;"), "{code}");
+}
+
+#[test]
+fn member_read_in_mixed_const_keeps_value_across_write() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+export const read = (data) => {
+	const first = data[0], zero = 0, second = data[1];
+	data[0] = 1;
+	return [first, zero, second];
+};
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const first = data[0], second = data[1];\n    data[0] = 1;"),
+		"{code}"
+	);
+}
+
+#[test]
+fn member_read_keeps_value_from_mutable_prop() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readDestructuredProp = component$(({ data }) => {
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+
+export const readThroughPropField = component$((props) => {
+	const alias = props;
+	const data = alias.data;
+	const value = data[0];
+	data[0] = 1;
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	for read in ["_rawProps.data[0]", "props.data[0]"] {
+		assert!(
+			code.contains(&format!(
+				"const value = {read};\n    {read} = 1;\n    return value;"
+			)),
+			"{code}"
+		);
+	}
+}
+
+#[test]
+fn member_read_evaluates_dynamic_prop_key_before_next_statement() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readProp = component$((props) => {
+	const alias = props;
+	const value = alias[props.getKey()];
+	props.mark();
+	return value;
+});
+
+export const readStaticKey = component$((props) => {
+	const alias = props;
+	const key = 'title';
+	const value = alias[key];
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("const value = props[props.getKey()];\n    props.mark();\n    return value;"),
+		"{code}"
+	);
+	assert!(code.contains("return props['title'];"), "{code}");
+}
+
+#[test]
+fn mixed_const_keeps_rest_binding_before_its_use() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const readRest = component$((props) => {
+	const { a, ...rest } = props, value = Object.keys(rest);
+	return value;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(
+		code.contains("...rest } = props, value = Object.keys(rest);"),
+		"{code}"
+	);
+}
+
+#[test]
+fn alias_keeps_original_value_when_parameter_is_reassigned() {
+	for write in [
+		"data = [1];",
+		"(data) = [1];",
+		"([data] = [[1]]);",
+		"([(data)] = [[1]]);",
+		"for (data of [[1]]) {}",
+		"for (var data of [[1]]) {}",
+		"var data = [1];",
+		"(() => { data = [1]; })();",
+	] {
+		let output = test_input_fn(TestInput {
+			code: format!(
+				r#"
+export const read = (data) => {{
+	const alias = data;
+	{write}
+	return alias[0];
+}};
+"#
+			),
+			mode: EmitMode::Lib,
+			minify: MinifyMode::None,
+			..TestInput::default()
+		})
+		.unwrap();
+		let code = &output.modules[0].code;
+		assert!(code.contains("const alias = data;"), "{write}:\n{code}");
+		assert!(code.contains("return alias[0];"), "{write}:\n{code}");
+	}
+}
+
+#[test]
+fn props_alias_keeps_original_value_when_parameter_is_reassigned() {
+	let output = test_input_fn(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+
+export const read = component$((props) => {
+	const alias = props;
+	props = { title: 'new' };
+	const title = alias.title;
+	return title;
+});
+"#
+		.to_string(),
+		mode: EmitMode::Lib,
+		minify: MinifyMode::None,
+		..TestInput::default()
+	})
+	.unwrap();
+	let code = &output.modules[0].code;
+	assert!(code.contains("const alias = props;"), "{code}");
+	assert!(code.contains("const title = alias.title;"), "{code}");
+}
+
+#[test]
+fn keeps_return_apart_from_a_folded_constant() {
+	test_input!(TestInput {
+		code: r#"
+import { $ } from '@qwik.dev/core';
+
+export const isReady = $((value) => {
+  if (value === null) return!0;
+  if (value === 0) return-1+2;
+  return!1;
+});
+"#
+		.to_string(),
 		..TestInput::default()
 	});
 }

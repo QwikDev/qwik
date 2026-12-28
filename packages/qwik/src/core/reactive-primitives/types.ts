@@ -106,7 +106,6 @@ export const enum ComputedSignalFlags {
   INVALID = 1,
   /** The next compute must notify even from NEEDS_COMPUTATION */
   SOURCE_CHANGED = 2,
-  PRESERVE_ON_SEQ_CLEANUP = 4,
   /** A transitive source changed: pull sources before deciding to recompute (maybe dirty) */
   CHECK = 128,
   /** Runtime dirty state; never serialized */
@@ -116,9 +115,8 @@ export const enum ComputedSignalFlags {
 export const enum SerializationSignalFlags {
   SERIALIZATION_STRATEGY_NEVER = 8,
   SERIALIZATION_STRATEGY_ALWAYS = 16,
+  SERIALIZATION_STRATEGY_AUTO = SERIALIZATION_STRATEGY_NEVER | SERIALIZATION_STRATEGY_ALWAYS,
   SERIALIZATION_ALL_STRATEGIES = SERIALIZATION_STRATEGY_NEVER | SERIALIZATION_STRATEGY_ALWAYS,
-  // TODO: implement this in the future
-  // SERIALIZATION_STRATEGY_AUTO = SERIALIZATION_STRATEGY_NEVER | SERIALIZATION_STRATEGY_ALWAYS,
 }
 
 export const enum AsyncSignalFlags {

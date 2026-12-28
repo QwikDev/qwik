@@ -53,7 +53,7 @@ _(Optional)_
 
 string
 
-<h2 id="experimentalfeatures-blockssr">blockSSR</h2>
+<h2 id="experimentalfeatures-binarystate">binaryState</h2>
 
 <h2 id="bundlegraphadder">BundleGraphAdder</h2>
 
@@ -74,59 +74,6 @@ export type BundleGraphAdder = (manifest: QwikManifest) => Record<
 [Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik-vite/src/plugins/bundle-graph.ts)
 
 <h2 id="experimentalfeatures-catchboundary">catchBoundary</h2>
-
-<h2 id="componententrystrategy">ComponentEntryStrategy</h2>
-
-```typescript
-export interface ComponentEntryStrategy
-```
-
-<table><thead><tr><th>
-
-Property
-
-</th><th>
-
-Modifiers
-
-</th><th>
-
-Type
-
-</th><th>
-
-Description
-
-</th></tr></thead>
-<tbody><tr><td>
-
-manual?
-
-</td><td>
-
-</td><td>
-
-Record&lt;string, string&gt;
-
-</td><td>
-
-_(Optional)_
-
-</td></tr>
-<tr><td>
-
-type
-
-</td><td>
-
-</td><td>
-
-'component'
-
-</td><td>
-
-</td></tr>
-</tbody></table>
 
 <h2 id="createoptimizer">createOptimizer</h2>
 
@@ -394,13 +341,11 @@ export type EntryStrategy =
   | InlineEntryStrategy
   | HoistEntryStrategy
   | SingleEntryStrategy
-  | HookEntryStrategy
   | SegmentEntryStrategy
-  | ComponentEntryStrategy
   | SmartEntryStrategy;
 ```
 
-**References:** [InlineEntryStrategy](#inlineentrystrategy), [HoistEntryStrategy](#hoistentrystrategy), [SingleEntryStrategy](#singleentrystrategy), [HookEntryStrategy](#hookentrystrategy), [SegmentEntryStrategy](#segmententrystrategy), [ComponentEntryStrategy](#componententrystrategy), [SmartEntryStrategy](#smartentrystrategy)
+**References:** [InlineEntryStrategy](#inlineentrystrategy), [HoistEntryStrategy](#hoistentrystrategy), [SingleEntryStrategy](#singleentrystrategy), [SegmentEntryStrategy](#segmententrystrategy), [SmartEntryStrategy](#smartentrystrategy)
 
 <h2 id="experimentalfeatures">ExperimentalFeatures</h2>
 
@@ -427,15 +372,15 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-blockSSR
+binaryState
 
 </td><td>
 
-`"blockSSR"`
+`"binaryState"`
 
 </td><td>
 
-Enable the `blockSSR: false` route loader option
+Serialize container state as a byte stream instead of JSON
 
 </td></tr>
 <tr><td>
@@ -514,6 +459,19 @@ show
 </td><td>
 
 Enable the Show conditional primitive
+
+</td></tr>
+<tr><td>
+
+streamedLoaders
+
+</td><td>
+
+`"streamedLoaders"`
+
+</td><td>
+
+Stream route loaders by default; `blocking: true` makes one block
 
 </td></tr>
 <tr><td>
@@ -711,63 +669,6 @@ type
 </td><td>
 
 'hoist'
-
-</td><td>
-
-</td></tr>
-</tbody></table>
-
-<h2 id="hookentrystrategy">HookEntryStrategy</h2>
-
-> Warning: This API is now obsolete.
->
-> Use SegmentStrategy instead
-
-```typescript
-export interface HookEntryStrategy
-```
-
-<table><thead><tr><th>
-
-Property
-
-</th><th>
-
-Modifiers
-
-</th><th>
-
-Type
-
-</th><th>
-
-Description
-
-</th></tr></thead>
-<tbody><tr><td>
-
-manual?
-
-</td><td>
-
-</td><td>
-
-Record&lt;string, string&gt;
-
-</td><td>
-
-_(Optional)_
-
-</td></tr>
-<tr><td>
-
-type
-
-</td><td>
-
-</td><td>
-
-'hook'
 
 </td><td>
 
@@ -1563,21 +1464,6 @@ _(Optional)_ Direct imports
 </td></tr>
 <tr><td>
 
-interactivity?
-
-</td><td>
-
-</td><td>
-
-number
-
-</td><td>
-
-_(Optional)_ Interactivity score of the bundle
-
-</td></tr>
-<tr><td>
-
 origins?
 
 </td><td>
@@ -1719,7 +1605,7 @@ bundleGraph?
 
 </td><td>
 
-_(Optional)_ All bundles in a compact graph format with probabilities
+_(Optional)_ All bundles in a compact graph format, with the kind of code each holds
 
 </td></tr>
 <tr><td>
@@ -1764,7 +1650,22 @@ string
 
 </td><td>
 
-_(Optional)_ The Qwik core bundle fileName
+_(Optional)_ The core bundle fileName
+
+</td></tr>
+<tr><td>
+
+eagerBundles?
+
+</td><td>
+
+</td><td>
+
+string[]
+
+</td><td>
+
+_(Optional)_ The bundle fileNames that plugins asked every page to link when its head opens
 
 </td></tr>
 <tr><td>
@@ -2594,6 +2495,21 @@ registerBundleGraphAdder
 </td><td>
 
 </td></tr>
+<tr><td>
+
+registerEagerModules
+
+</td><td>
+
+</td><td>
+
+(isEager: (id: string) =&gt; boolean) =&gt; void
+
+</td><td>
+
+Every page links, when its head opens, the chunks that hold a module `isEager` takes.
+
+</td></tr>
 </tbody></table>
 
 [Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik-vite/src/plugins/vite.ts)
@@ -3051,8 +2967,9 @@ export type ServerQwikManifest = Pick<
   | "bundleGraphAsset"
   | "mapping"
   | "preloader"
-  | "core"
   | "qwikLoader"
+  | "core"
+  | "eagerBundles"
 >;
 ```
 
@@ -3270,6 +3187,8 @@ number
 
 </td></tr>
 </tbody></table>
+
+<h2 id="experimentalfeatures-streamedloaders">streamedLoaders</h2>
 
 <h2 id="symbolmapper">SymbolMapper</h2>
 

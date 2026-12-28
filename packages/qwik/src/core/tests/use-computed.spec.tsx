@@ -1819,6 +1819,48 @@ describe.each([
       expect(waiting.log).toEqual([]);
     });
 
+    it('GIVEN a JSX expression that reads a `useComputed$` with `eagerCleanup`, then waits for two values in turn WHEN the first one arrives THEN the `cleanup()` does not run', async () => {
+      const Product = component$<{ price: ComputedSignal<number> }>(({ price }) => {
+        const first = useComputed$(() => waiting.load());
+        const second = useComputed$(async () => {
+          await new Promise<void>((resolve) => (waiting.finishTask = resolve));
+          return 2;
+        });
+        return <p>{price.value * first.value * second.value}</p>;
+      });
+      const Page = component$(() => {
+        const showsProduct = useSignal(false);
+        const price = useComputed$(
+          async ({ cleanup }) => {
+            cleanup(() => {
+              waiting.log.push('cleanup');
+            });
+            return 5;
+          },
+          { eagerCleanup: true }
+        );
+        return (
+          <main>
+            <button onClick$={() => (showsProduct.value = true)} />
+            {showsProduct.value ? <Product price={price} /> : <i>{price.value}</i>}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      waiting.log = [];
+      await trigger(document.body, 'button', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      waiting.finish();
+      await delay(10);
+      expect(document.querySelector('p')).toBeFalsy();
+      expect(waiting.log).toEqual([]);
+      waiting.finishTask();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('70');
+      expect(waiting.log).toEqual([]);
+    });
+
     it('GIVEN a `useVisibleTask$` and a `useOn()` listener WHEN the user leaves while the component waits THEN no warning says that it has no element', async () => {
       const warn = vi.spyOn(logUtils, 'logWarn').mockImplementation(() => {});
       await openThenLeave(

@@ -8,121 +8,66 @@ description:
 
 # Qwik Test Coverage
 
-Read `.agents/shared-sections.md` in full now: the tree uses its Tests and Behavior to confirm
-sections.
+Load the `qwik-prose` skill now.
 
-Use this skill to decide which tests a change needs, at which level, and how to name and group them.
-
-The result is a tree of titles. Someone who doesn't know the code should read it once and know who
-acts, what they do and when, and what they get.
-
-Think about coverage from scratch, but reuse the structure of the tests that exist. Restructure them
-only when the user asks for it, or when your change makes that structure wrong, such as a `describe`
-that names a function you split or a behavior you remove.
-
-## Steps
-
-Each step has its section below. Finish steps 1 to 7 before you write any test body.
-
-1. **Coverage:** list the states the feature can start in, what the end-user or the developer can
-   do, what can change around them, and when.
-2. **Levels:** pick the level of each case.
-3. **Grouping:** pick the file of each e2e case, then find what the cases share, such as their
-   routes or a request that is in-flight, and what differs between them.
-4. **Grid:** cross these lists, to find the missing cases.
-5. **Tree:** turn the grid into `describe` blocks and test titles.
-6. **Existing tests:** compare the tree with the related tests that exist, and fit it into their
-   structure.
-7. **Read back:** read the whole tree as someone who doesn't know the code.
-8. **Test bodies:** write the fixtures, then the bodies.
-
-## Example
-
-The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
-
-|                                            | the `q-loader` request for `/B/` is in-flight | the component's bundle for `/B/` is in-flight |
-| ------------------------------------------ | --------------------------------------------- | --------------------------------------------- |
-| nothing else                               | `/A/` stays on screen                         | `/A/` stays on screen                         |
-| the user clicks the counter                | it goes up                                    | it goes up (today, it does not)               |
-| the user navigates to `/B/` again          | `/B/` renders after one `q-loader` request    | `/B/` renders after one `q-loader` request    |
-| the user presses the browser's Back button | `/A/` stays on screen                         | `/A/` stays on screen                         |
-| the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
-
-The tree it gives, with the `for` and `describe` lines the test file will have, `+` for a new test
-and `+ ❌` for one that fails on today's code (the shared sections list all the marks):
-
-```
-navigation.e2e.ts
-describe("GIVEN an SPA")
-  describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`")
-    describe("WHEN the user navigates from `/A/` to `/B/`")
-      + THEN `/B/` renders in 1 round trip
-      for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']])
-        describe("WHEN the ${requestOrBundle} for `/B/` is in-flight")
-          + THEN the URL is `/B/`, and `/A/` stays on screen
-          + ❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight)
-          + WHEN the user navigates to `/B/` again THEN `/B/` renders after one `q-loader` request
-          + WHEN the user presses the browser's Back button THEN `/A/` stays on screen
-          + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders
-    for (const api of ['`<Link>`', '`nav()`'])
-      + WHEN the user opens `/A/`, then navigates to `/B/` at once, by ${api} THEN `/B/` renders after one `q-loader` request
-  + GIVEN one route, `/A/`, with a `#section` WHEN the user navigates from `/A/` to `/A/#section` THEN the URL is `/A/#section`, and no request goes out
-describe("GIVEN an MPA")
-  describe("GIVEN two routes: `/A/`; `/B/` WHEN the user navigates from `/A/` to `/B/`, and the HTML document request for `/B/` is in-flight")
-    + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up
-    + GIVEN a third route, `/C/` WHEN the user navigates to `/C/` THEN only `/C/` renders
-  + GIVEN one route, `/A/`, with a `#section` WHEN the user navigates from `/A/` to `/A/#section` THEN the URL is `/A/#section`, and no request goes out
-```
-
-In a unit test, the top `describe` names the function, and GIVEN holds its input. Leave WHEN out
-when the call itself is all that happens:
-
-```
-prefetch-route.unit.ts
-describe("fetchRouteData")
-  describe("WHEN a hover's `q-route.json` request for `/A/` is in-flight")
-    + WHEN a click follows THEN one request answers both
-    + WHEN two clicks follow THEN the second click sends its own request
-  + GIVEN the path `//evil.test/` on `https://site.test` THEN the request goes to `https://site.test//evil.test/q-route.json`
-```
+- **The result is a tree of titles.** Someone who doesn't know the code should read it once and know who
+  acts, what they do and when, and what they get.
+- **Follow the sections below in order,** and finish 1 to 5 before you write any test body.
+- **Restructure existing tests** only when the user asks for it, or when your change makes their structure
+  wrong, such as a `describe` that names a function you split. Do it in a commit of its own, before the
+  change, without touching the test bodies.
 
 ## 1. Coverage
 
-Leave the existing tests closed until step 6.
+The flow the feature was built for is only one of many. To find the others:
 
-The flow the feature was built for is only one of many. Write four lists to find the others:
+1. Write the lists and the grid from scratch, without opening the existing tests.
+2. Read the existing tests.
+3. Redo the lists and the grid with what you missed: the cases these tests cover, and the new ideas they give
+   you.
 
-- **Starting states:** each state the feature can be in before anyone acts. A popover can be closed,
-  or open on page load.
-- **Actions:** what the end-user or the developer can do in each state: the same action again,
-  another one elsewhere, the same one by keyboard, or leaving.
-- **Outside changes:** what can change around them, without them: the network goes offline, their
-  session expires, a second tab or another user changes the same data, a new version is deployed.
-- **Moments:** during each wait that an action starts, then once it's over. A bundle or a request is
-  in-flight, a render or an animation runs: on a slow network or a low-end device, each one lasts
-  long enough to act in.
+### Lists
 
-Keep only the actions and outside changes that can affect this feature. Switching tabs matters for a
-route that refetches when the user comes back, not for a popover. When unsure, keep it.
+```md
+- **Starting states:** X is closed; X is open on page load
+- **Actions:** the user does X; does X again; does Y elsewhere; does X by keyboard; leaves
+- **Outside changes:** the network goes offline; the session expires; another tab changes the same data; a new version is deployed
+- **Moments:** the bundle for X is in-flight; the request for Y is in-flight; X renders; X is done // each wait that an action starts, then once it's over
+```
 
-Cross what is left. After each result, ask what they do next, and stop when they are back in a state
-you covered.
+- **Keep** only the actions and outside changes that can affect this feature. When unsure, keep them.
+- **Think again about what they expect at each moment.** A user who clicks the trigger of an open popover
+  wants to close it. One who clicks it again while its bundle is in-flight saw nothing happen, and still
+  wants it to open.
+- **Typical cases:** read the UX, DX, AX and Performance areas in `.agents/glossary/general.md`.
+- **Serialization, resume, streaming or a loader protocol:** cover both the writer and the reader.
+- **A deprecated API that Qwik still accepts:** cover both that API and the one that replaces it.
 
-The same action can mean something else at another moment, so think again about what they expect. A
-user who clicks the trigger of an open popover wants to close it. One who clicks it again while its
-bundle is in-flight saw nothing happen, and still wants it to open.
+### Grid
 
-- The UX, DX, AX and Performance areas in `.agents/glossary/general.md`, with the user actions and
-  the outside changes under UX, are typical cases to think about.
-- For serialization, resume, streaming or a loader protocol, cover both the writer and the reader.
-- When Qwik still accepts a deprecated API, cover both that API and the one that replaces it.
+Cross the lists: one grid per starting state, one row per action or outside change, one column per moment.
+After each result, ask what they do next, and stop when they are back in a state you covered.
 
-Write one line per case: what is there, what they do and when, what they get.
+```md
+|                          | the request for X is in-flight | the bundle for X is in-flight |
+| ------------------------ | ------------------------------ | ----------------------------- |
+| nothing else             | Y                              | Y                             |
+| the user does X again    | Y                              | Y'                            |
+| the network goes offline | Z                              | Z (today, Z')                 |
+```
+
+### Existing Tests
+
+Read the tests of this feature, and of the ones closest to it. When their titles use GIVEN, WHEN and THEN,
+`test-grid.mjs` prints their grids. Then, in the grid you redo:
+
+- **Mark each cell that a test covers,** and tell the user which test.
+- **For each other cell,** add a test, or tell the user why it can't happen, why it can't differ from another
+  cell, or what you need to know.
 
 ## 2. Levels
 
-Test at the lowest level that can see the behavior. Put unit and spec tests next to the code they
-test, in a file named after it: `route-loaders.unit.ts` for `route-loaders.ts`.
+Test at the lowest level that can see the behavior.
 
 | Level                                                  | Use for                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -131,143 +76,110 @@ test, in a file named after it: `route-loaders.unit.ts` for `route-loaders.ts`.
 | Vitest over HTTP or build output                       | SSR output, headers, SSG files, bundle contents                                  |
 | E2E (`*.e2e.ts`)                                       | real-browser behavior: navigation, history, network timing, chunk loading, focus |
 
-- E2E tests cost the most: CI runs each `e2e/qwik-e2e` test in 6 setups. Run a variant (SPA and MPA,
-  JavaScript on and off) only where its result can differ. To run them, follow the `qwik-e2e`
-  skill.
-- Rust optimizer transforms: use the optimizer's fixtures and snapshots.
-- Performance: check what a test can count, such as round trips, requests or bytes, since a duration
-  depends on the machine. `e2e/preloader-e2e` counts round trips and finds long tasks,
-  `ssg-snapshot.e2e.ts` caps the size of the core, preloader and qwikloader bundles, and
-  `pnpm test.bench` compares core's speed and memory with the saved results.
+- **E2E tests cost the most:** CI runs each `e2e/qwik-e2e` test in 6 setups. Run a variant, such as SPA and
+  MPA, only where its result can differ. To run them, load the `qwik-e2e` skill.
+- **Rust optimizer transforms:** use the optimizer's fixtures and snapshots.
+- **Performance:** check what a test can count, such as round trips, requests or bytes, since a duration
+  depends on the machine.
+  - **Round trips and long tasks:** `e2e/preloader-e2e`.
+  - **Core, preloader and qwikloader sizes:** `ssg-snapshot.e2e.ts`.
+  - **Core's speed and memory:** `pnpm test.bench`.
 
 ## 3. Grouping
 
-- **One e2e file per problem,** named after what the end-user or the developer is trying to do, not
-  after an API, a fix or a PR. A test goes with the problem they would report if it failed. When two
-  fit, it goes beside the tests that share its setup.
-  - Do: `navigation.e2e.ts`, for a `routeLoader$` that redirects: if it fails, the user sees the
-    wrong page
-  - Don't: `loader-redirect.e2e.ts`, which is named after the API
-- **Start with what the tests below share.** A top GIVEN is a fact, and says only what no line
-  below it says: the WHENs tell who acts and when, the THENs tell the results. A file can have
-  several, such as `GIVEN an SPA` and `GIVEN an MPA`. With nothing to say there, start with the
-  routes.
-  - Do: `GIVEN an SPA`, or `GIVEN an SPA, in a production build`
-  - Don't: `GIVEN a user navigating in an SPA, on a slow network`: the WHENs already say that the
-    user navigates, and that a request is in-flight
-- **Below them, extract what repeats.** A GIVEN or WHEN that one test needs goes in its title. One
-  that two tests or more need goes in the lowest `describe` that holds them all. A GIVEN can go at
-  any depth, even under a WHEN, as long as it comes before the WHEN that uses it. Leave a repeat
-  only where moving it up would change another test's result, or the order things happen in.
-  - Do: ``GIVEN three routes: `/A/`; `/B/`; `/C/` `` above the tests, when several of them visit
-    `/C/`
-  - Do: ``GIVEN a counter on `/A/` WHEN …`` in the title of the one test that clicks the counter
-  - Don't: ``GIVEN a third route, `/C/` `` in the title of each test that visits `/C/`
-- **One difference per level:** the children of a `describe` differ by the situation, by who acts,
-  by what they do, by when they do it, or by how a request answers. Pick one.
-- **Loop over cases that take the same steps,** in the tree as in the test file, so each case is a
-  test of its own whose title names it, and you write each `describe` and title once. When the cases
-  end differently, put each result in the loop, beside its case.
-  - Do:
-    ``for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']])``
-    above one block, with
-    ``WHEN the user navigates to `/C/`, then presses the browser's Back button THEN ${currentRoute} renders``
-  - Don't: a block for each case, which repeats the titles of the other
-  - Don't: ``WHEN the user navigates to `/B/` by `<Link>` or `nav()` THEN `/B/` renders``
+- **One e2e file per problem,** named after what the end-user or the developer is trying to do:
+  `navigation.e2e.ts`, not `loader-redirect.e2e.ts`. A test goes with the problem they would report if it
+  failed. When two fit, it goes beside the tests that share its setup.
+- **Extract what repeats** to the lowest `describe` that holds every test that needs it. What one test
+  needs stays in its title. Leave a repeat only where moving it up would change another test's result, or
+  the order things happen in.
+- **One difference per level:** the children of a `describe` differ by the situation, by who acts, by what
+  they do, by when they do it, or by how a request answers. Pick one.
+- **Loop over cases that take the same steps.** When they end differently, put each result in the loop,
+  beside its case.
 - **A `describe` holds two titles or more.** Join a lone one with its block's title.
 
-## 4. Grid
+## 4. Tree
 
-For each starting state, draw one row per action or outside change and one column per moment it
-happens, with the result in each cell. For an empty cell, add the case, or tell the user why it
-can't happen, why it can't differ from another cell, or what you need to know.
+Turn the grid's columns into `describe` blocks and its cells into tests. In an e2e test:
 
-For a dev server feature, a row could be "the developer renames a route file", and the columns
-"before the dev server starts" and "while it runs".
+```
+navigation.e2e.ts
+describe("GIVEN an SPA") // a fact that no line below says; `GIVEN an MPA` would be a second block
+  describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`") // enough to build the page
+    describe("WHEN the user navigates from `/A/` to `/B/`") // what they do
+      + THEN `/B/` renders in 1 round trip // the critical path first, then variants, failures and edge cases
+      for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']]) // each case beside its result
+        describe("WHEN the ${requestOrBundle} for `/B/` is in-flight") // a state that their action leads to
+          + 🤔1 THEN the URL is `/B/`, and `/A/` stays on screen // a doubt: its two parts don't agree
+          + ❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight) // a GIVEN that only this test needs
+          + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders // a result to check midway
+```
 
-## 5. Tree
+In a unit or spec test:
 
-Turn the grid's columns into `describe` blocks and its cells into tests. Columns with the same rows
-share one block, in a loop. Put the critical path first, then its variants, failures and edge cases.
+```
+file.unit.ts // named after the file it tests, and next to it
+describe("functionX")
+  + GIVEN X THEN it returns Y // no WHEN: the call is all that happens
+```
 
-Every title starts with GIVEN, WHEN or THEN, and every test ends with a THEN. Only the top
-`describe` of a unit test may differ: it names the function.
+The marks, in this order, with no space between emojis:
 
-- **GIVEN: what is there before the end-user or the developer acts.** Someone could build the page
-  from the GIVENs above a test. Say how many routes there are, and separate them with semicolons.
-  - Do: ``GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$` ``
-  - Don't: ``GIVEN `/B/`, with one component``: the user starts on `/A/`, and what is the component
-    for?
-- **WHEN: what the end-user or the developer does, or a state it leads to.**
-  - Do: ``WHEN the user navigates from `/A/` to `/B/` ``, then
-    ``WHEN the `q-loader` request for `/B/` is in-flight``
-  - Don't: ``GIVEN `/B/` is loading``: the user's click caused it
-- **THEN: what the reader sees or gets,** in the present tense. When there is a result to check
-  midway, the flow goes on in the same title:
-  ``THEN `/B/` renders; WHEN the user presses the browser's Back button THEN `/A/` renders``.
-- **Each title names what it talks about.** "It" and "its" only stand for something earlier in the
-  same title, and the same action or moment has the same words everywhere.
-  - Do: ``WHEN the `q-loader` request for `/B/` is in-flight``
-  - Don't: ``WHEN its `q-loader` request is in-flight``
-- **Names are capital letters,** in the order they come up: `/A/`, then `/B/`. Use a real name only
-  when it explains itself.
-  - Do: `/A/`, `/login/`, `/order/7/`
-  - Don't: `/to-data/`, `route A`
-- **Words are the reader's:** what the end-user sees and the public API in e2e tests, the code's own
-  names in unit tests. Look each one up in `.agents/glossary/`. Code goes in backticks, on-screen
-  labels in single quotes.
+```
+✓ title // exists, under its real name unless a rename reads clearer
++ title // new
+~ title -> new title // renamed
+~ title // only its body changes
+~ title (moved from X)
+- title // removed
++ ❌ title (today, X) // fails on code that already exists; run it, or tell the user that you only read the code
++ ❌🤔1,3 title // may expect the wrong behavior: 1 and 3 in Behavior to confirm
+```
+
+- **A state that the user's action caused** is a WHEN, never a GIVEN.
+- **A title names what it talks about:** "the `q-loader` request for `/B/`", not "its request". The same
+  action or moment has the same words everywhere.
+- **Names are capital letters,** in the order they come up: `/A/`, then `/B/`. Use a real one only when it
+  explains itself, such as `/login/`.
+- **Words are the reader's:** what the end-user sees and the public API in e2e tests, the code's own names
+  in unit tests. Code goes in backticks, on-screen labels in single quotes.
 - **Keep every detail that changes the result, and no other.** A title may be long.
-  - Do: ``GIVEN two routes: `/A/`; `/B/`, with a blocking `routeLoader$` ``
-  - Don't:
-    ``GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$` ``: a
-    `routeLoader$` is there to be read
+- **"(today, X)"** only says what its own test shows. When several tests fail in the same cases of a loop
+  only, say which cases once, at the end of the `describe` line.
 
-Write the trees and their marks as the Tests section of `.agents/shared-sections.md` says. On GitHub,
-fold them as the Test Trees section of the `qwik-pull-request` skill says.
+When the file already has tests, put each case in the `describe` it fits. When it fits in none, add a block
+next to the closest one, and tell the user if a refactor would make the file clearer.
 
-## 6. Existing Tests
+## 5. Read Back
 
-Now open the related tests that exist, and look at their coverage and their structure.
+Read old and new tests together, and look for what they miss. Add each missing case, or tell the user why it
+needs no test:
 
-- **They already cover a case:** leave it out of your tree, and tell the user which test covers it.
-- **A case fits in one of their `describe` blocks:** add it there.
-- **A case fits in none:** add a block next to the closest one, and tell the user if a refactor
-  would make the file clearer.
-- **You restructure,** for one of the two reasons at the top of this skill: do it in a commit of its
-  own, before the change and the new tests, without touching the test bodies.
-
-## 7. Read Back
-
-Read old and new tests together, and fix what fails in yours:
-
-- Read the `describe` lines alone: do they tell the situation, who does what, and when?
-- Read each test with the lines above it: is it one clear sentence? Does it use what its GIVENs
-  mention, and nothing they leave out?
-- Read each THEN as the end-user or the developer, with what is on screen in front of you: do its
-  parts agree, and is it what they expect? In ``THEN the URL is `/B/`, and `/A/` stays on screen``,
-  the two parts don't. Doubt a result even when the code gives it on purpose, and when the code or its
+- **Your grids:** which test covers each cell?
+- **The grids of the tree:** `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md` prints them,
+  with `no test` where a case may be missing, then the actions that no test acts after. It only knows what the
+  tree names, and leaves nested GIVENs out. A `(+3)` counts the tests nested under a cell: a lower count than
+  in the next column is a gap too.
+- **Each part of the change:** which test fails if you remove it?
+- **Each THEN, as the end-user or the developer,** with what is on screen in front of you: do its parts agree,
+  and is it what they expect? Doubt a result even when the code gives it on purpose, and when the code or its
   tests are your only source. Mark each doubt `🤔1` and list it in Behavior to confirm.
-- Is anything written twice? This lists each GIVEN, WHEN, THEN and loop that repeats under one top
-  `describe`: `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md`. Move it up
-  to a `describe`, or loop over the cases, until each repeat left has a reason: another situation,
-  or a result that differs in every cell of the grid.
-- Does each cell of the grid have a test, or a line for the user about why not? This prints the
-  grids of a tree: `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md`. It
-  writes `no test` where a case may be missing, then lists the actions that no test acts after. It
-  only knows the states, actions and moments that the tree names, and leaves nested GIVENs out:
-  compare it with your four lists by hand. A `(+3)` counts the tests nested under a cell: a lower
-  count than in the next column is a gap too.
 
-## 8. Test Bodies
+Then fix the titles: each test, with the lines above it, is one clear sentence, and
+`node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md` lists what to move up to a
+`describe` or put in a loop.
 
-- Write the fixtures from the GIVENs, small, with only what the titles mention. Files share their
-  setup in fixtures and helpers, never in `describe` blocks: each file must read on its own.
-- Write each body to do what its title says.
-- To act during a wait, hold the request, the bundle or the render until the action is done. A test
-  that slows the network or the CPU instead depends on the speed of the machine.
-- Tag an e2e test `@cross-browser` when its result can differ by browser or OS, such as focus,
-  scrolling or the back/forward cache: `test('WHEN … THEN …', { tag: '@cross-browser' }, …)`.
-- Run `pnpm lint.eslint`, then list the titles the runner sees and read them back again.
+## 6. Test Bodies
+
+- **Fixtures** come from the GIVENs, small, with only what the titles mention. Files share their setup in
+  fixtures and helpers, never in `describe` blocks: each file must read on its own.
+- **A body** does what its title says.
+- **To act during a wait,** hold the request, the bundle or the render until the action is done. Slowing the
+  network or the CPU makes the test depend on the speed of the machine.
+- **`{ tag: '@cross-browser' }`** goes on an e2e test whose result can differ by browser or OS, such as
+  focus, scrolling or the back/forward cache.
+- **Then** run `pnpm lint.eslint`, list the titles the runner sees, and read them back again.
   `test-grid.mjs` reads both lists too:
 
 ```bash

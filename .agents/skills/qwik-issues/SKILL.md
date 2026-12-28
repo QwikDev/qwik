@@ -5,10 +5,10 @@ description: Use when opening, updating or commenting on a QwikDev/qwik issue, i
 
 # Qwik Issues
 
-Read `.agents/shared-sections.md` in full now: it says what goes in an issue.
+Load the `qwik-prose` skill now.
 
-Issues are public. Ask the user first, and act only on their yes, before opening or commenting on
-one for work that is internal to the team (CI, releases, tooling, team process) or sensitive.
+Issues are public. Before you open or comment on one about the team's internal work (CI, releases, tooling,
+process) or something sensitive, ask the user, and act only on their yes.
 
 ## Security Problems
 
@@ -17,75 +17,113 @@ advisory, as `SECURITY.md` says.
 
 ## Reuse First
 
-Look for an issue that already covers the problem
-(`gh issue list --repo QwikDev/qwik --search "<keywords>"`, then `gh issue view <n> --comments`).
-Open a new one only when none does.
+Open a new issue only when none covers the problem:
 
-With an existing issue, read it and its comments against the headings below. For each heading that
-is missing, unclear or outdated there, post one comment with only those sections, each titled
-`### <Heading> (update)`, such as `### Current state (update)`. Don't repeat what the issue already
-says well. If it has no reproduction and you can't reproduce the problem, tell the user: they decide
-whether to ask the reporter again or close the issue.
+```bash
+gh issue list --repo QwikDev/qwik --search "<keywords>"
+gh issue view <n> --comments
+```
+
+When one does, compare it and its comments with the sections of Writing An Issue. Post one comment with only
+those that are missing, unclear or outdated:
+
+```md
+### Current state (update)
+
+When A, `API` / logic X does Y instead of Z.
+```
+
+If it has no reproduction and you can't reproduce the problem, tell the user: they decide whether to ask the
+reporter again or close the issue.
 
 ## Writing An Issue
 
-Open it with `gh issue create`, titled plainly, with these headings:
+Open the issue with `gh issue create`. Its sections are `###` headings. When a plan exists, the plan's Issue
+section fills Problem space and Current state, and its Solutions section fills Solutions and risks.
 
-- `### Problem space`: the general problem, outside this codebase.
-- `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
-  reproduction: a repository, playground or `qwik.new` link, a snippet written as the Code Snippets
-  section says, or the failing test a PR adds when it shows the bug on its own.
-- `### Solutions and risks`: the approaches worth weighing. Group solutions that share their risks
-  under one `####` subsection; a solution with a different approach and different risks gets its
-  own. In each subsection, name each solution in a line, then its risks, if any, after a ⚠️, as the
-  Risks section of `.agents/shared-sections.md` defines them. Always for `P1` and `P2`; for `P3`, only
-  when more than one fix is plausible.
+### Title
 
-When a plan exists, its Issue section fills the first two headings, and its Solutions section the
-third.
+```md
+// The problem, not the solution
+`API` / logic X does Y instead of Z
+```
 
-## Code Snippets
+### Problem space
 
-When a snippet is the only reproduction, a reader can paste it over the default code of the
-[v2 playground](https://next.qwik.dev/playground/) and see the problem. Write the whole file: its
-`import` statements, every component it uses, and the page as the default export. When the problem
-doesn't show on the page, log it to the console.
+```md
+// What they want to do, with nothing about how Qwik works
+End-users/developers do X to get Y. They expect Z.
+```
+
+### Current state
+
+For a bug, end with a reproduction: a snippet, a repository, a playground or `qwik.new` link, or the
+failing test that a PR adds.
+
+- **Nothing to see on the page:** log the problem to the console.
+- **Router problem:** the playground has no Router. Write each file whole, with its path, to paste into
+  a `qwik.new` project.
+- **Optimizer problem:** the smallest input, the output it gives today, and the one it should give.
+
+````md
+When A, `API` / logic X does Y instead of Z.
+
+// The whole file, ready to paste over the playground's default code
 
 ```tsx
-import { component$, useSignal } from '@qwik.dev/core';
+import { component$ } from '@qwik.dev/core';
 
 export default component$(() => {
-  const count = useSignal(0);
-  return <button onClick$={() => count.value++}>Clicked {count.value} times</button>;
+  return <button onClick$={() => minimalReproduction()}>Label</button>;
 });
 ```
 
-The playground has no Router. For a Router problem, write each file whole, with its path, to paste
-into a `qwik.new` project. For an optimizer problem, write the smallest input, then the output it
-gives today and the one it should give.
+In the [v2 playground](https://next.qwik.dev/playground/), click "Label". It shows Y instead of Z.
+````
+
+### Solutions and risks
+
+Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible.
+
+```md
+- **A. Make X do Y.** It fixes Z.
+- **B. Make X' do Y'.** ⚠️ It could break Z'. // only a risk as Risks defines it
+```
 
 ## Labels
 
-Maintainers label the issue following the `qwik-triage` skill, with the PR's priority when it comes
-with a PR.
+Maintainers label the issue as the `qwik-triage` skill says, with the PR's priority when it comes with a PR.
 
 ## Outside Contributors
 
-`gh issue create` can't fill in the bug form, so for an outside contributor, write the body
-with the form's headings, in this order, and title it `[🐞] …`:
+`gh issue create` can't fill in the bug form, so write its headings in the body, in this order:
 
 ```md
+// Title
+[🐞] `API` / logic X does Y instead of Z
+
 ### Area
 
 ### Versions
 
 ### Problem
 
+End-users/developers do X to get Y. They expect Z.
+
 ### Current and expected behavior
+
+When A, `API` / logic X does Y instead of Z.
 
 ### Minimal reproduction
 
+https://github.com/user/repository // or a `qwik.new` playground, with only the code that shows the problem
+
 ### Steps to reproduce
+
+1. Do X.
+2. It shows Y instead of Z.
+
+// Without a link, the snippet goes here, as Current state says
 
 ### Priority you'd give it
 
@@ -94,38 +132,34 @@ with the form's headings, in this order, and title it `[🐞] …`:
 ### Environment
 ```
 
-Under them go the problem space, the current state, a link to a runnable minimal reproduction (a
-repository the user publishes, or a `qwik.new` playground) holding only the code needed to reproduce
-the problem, in full, the steps to see it, and your priority guess. Without a link, put a snippet, as
-the Code Snippets section says, and the steps under "Steps to reproduce".
-
-## Follow-Ups
-
-Offer to file an issue for a related problem or follow-up that the current work leaves out when users
-are likely to hit it, or when the design needs discussion before code.
-
 ## Trackers
 
-A tracker is a parent issue, labelled `tracker`, that lists the issues that are cases of one
-problem, most important first. Maintainers keep trackers by hand: nothing adds to one automatically.
+A tracker is a parent issue that lists the cases of one problem. Maintainers keep it by hand. Open one, or
+change what it lists, only when the user asks.
 
-Open one, or change what it lists, only when the user asks.
+```md
+// Title
+Tracking(X): the problem Y, in plain words
 
-- Title: `Tracking(<what>): <the problem, in plain words>`, such as `Tracking(preloader): …`.
-- Labels: `tracker`, its areas, the priority of its most urgent open issue, and `v2 GA` when an open
-  issue on it carries that label.
-- First paragraph: what it lists, and the rule that decides whether an issue belongs.
-- Then `From most to least important:` and a numbered list, one issue per line: `1. #<n>`. GitHub
-  shows its title and state. Before the reference, write the issue's `v2 GA`, `P1` or `P2` label
-  when it has one: `1. [v2 GA] [P1] #<n>`.
-- A long list may be split into groups under bold names, each numbered from 1.
-- Add each issue as a sub-issue too, unless it already has a parent.
-- Start each listed issue's description with a line of its own: `tracked in #<tracker>`.
+// What it lists, and the rule that decides whether an issue belongs
+Issues where X does Y. An issue belongs here when Z.
 
-An issue goes on a tracker only when it fits that rule. When in doubt, leave it out. A problem with
-no issue gets one first.
+From most to least important:
 
-When an issue you open or triage fits, propose its line and rank to the user, and add it on their
-yes. Keep a closed issue's line, and keep the labels on its line and on the tracker in step with the
-issues'. Delete the line of one that doesn't belong, without renumbering, with its `tracked in`
-line, and note where it went: `#<n> moved to #<m>: <why>`.
+// Each line starts with the issue's `v2 GA`, `P1` or `P2` label, when it has one
+
+1. [v2 GA] [P1] #1234
+2. [P2] #2345
+3. #3456
+```
+
+- **Its labels:** `tracker`, its areas, the priority of its most urgent open issue, and `v2 GA` when an open
+  issue on it has that label. Keep them, and the labels on each line, in step with the issues.
+- **A long list** may be split into groups under bold names, each numbered from 1.
+- **Each listed issue** is also a sub-issue, unless it already has a parent, and its description starts with
+  a line of its own: `tracked in #<tracker>`.
+- **When an issue you open or triage fits the rule,** propose its line and rank to the user, and add it on
+  their yes. When in doubt, leave it out. A problem with no issue gets one first.
+- **When an issue closes,** keep its line.
+- **When an issue doesn't belong,** delete its line without renumbering, and its `tracked in` line. Then
+  note where it went: `#1234 moved to #2345: X`.

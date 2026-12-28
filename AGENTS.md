@@ -152,6 +152,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-e2e`                | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs`               | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-skills-maintenance` | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
+| `qwik-prose`              | Writing any text that people read, from a PR to an error message           |
 | `qwik-plan`               | Planning a change                                                          |
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |

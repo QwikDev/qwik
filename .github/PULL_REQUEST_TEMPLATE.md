@@ -24,7 +24,7 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 ## Summary
 
 <!--
-One sentence each: the issue, the fix, and its impact.
+One sentence each: the issue, the solution, the behaviors to confirm and the risks, if any.
 Give each measured number its own line, with its current value and the PR's.
 -->
 

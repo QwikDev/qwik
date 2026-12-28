@@ -27,7 +27,12 @@ export async function _deserialize<T>(rawStateData: string): Promise<T> {
     return deserializeBinary<T>(rawStateData);
   }
   const stateData = JSON.parse(rawStateData);
-  if (!Array.isArray(stateData) || stateData.length < 2 || typeof stateData[0] !== 'number') {
+  if (
+    !Array.isArray(stateData) ||
+    stateData.length < 2 ||
+    stateData.length % 2 !== 0 ||
+    typeof stateData[0] !== 'number'
+  ) {
     throw new Error('Invalid state data');
   }
 

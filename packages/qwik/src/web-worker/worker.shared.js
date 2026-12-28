@@ -43,7 +43,12 @@ export const createBrowserWorkerPlatform = (qrlBaseUrl) => {
 export const createNodeWorkerPlatform = (qrlBaseUrl) => {
   return createWorkerPlatform(qrlBaseUrl, (moduleUrl) => {
     const baseUrl = new URL(qrlBaseUrl);
-    if (baseUrl.protocol !== 'file:' || moduleUrl.protocol !== 'file:') {
+    // On Windows, resolving a path on another host opens a network connection.
+    if (
+      baseUrl.protocol !== 'file:' ||
+      moduleUrl.protocol !== 'file:' ||
+      moduleUrl.host !== baseUrl.host
+    ) {
       throw new Error('Worker imports must reference build files');
     }
 

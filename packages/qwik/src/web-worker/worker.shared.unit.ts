@@ -104,6 +104,16 @@ describe('worker.shared', () => {
     }
   });
 
+  it('rejects Node worker imports from a network host before touching the path', async () => {
+    const platform = createNodeWorkerPlatform(new URL('./', import.meta.url).href);
+    const chunks = ['file://example.invalid/share/probe.mjs', '//example.invalid/share/probe.mjs'];
+    for (let i = 0; i < chunks.length; i++) {
+      await expect(platform.importSymbol(null, chunks[i], 'hostProbe')).rejects.toThrow(
+        'Worker imports must reference build files'
+      );
+    }
+  });
+
   it('imports ordinary Node worker chunks from the build directory', async () => {
     const platform = createNodeWorkerPlatform(new URL('./', import.meta.url).href);
     const imported = await platform.importSymbol(

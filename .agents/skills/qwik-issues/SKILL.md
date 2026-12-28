@@ -65,17 +65,15 @@ When A, `API` / logic X does Y instead of Z.
 
 ### Reproduction
 
-Always for a bug: the code, then the steps. **Before you post,** follow the steps exactly as written, and tell
-the user if you couldn't.
+Always for a bug, and always code snippets, then steps: never a link to a playground or a repository.
 
+- **Before you post,** follow the steps exactly as written, and tell the user if you couldn't.
 - **One set of files** for every case, when they can share it.
 - **Nothing to see on the page:** log the problem to the console.
 - **Optimizer problem:** the smallest input, the output it gives today, and the one it should give.
-- **The code already exists** in a repository, a `qwik.new` link or a failing test that a PR adds: link it
-  instead of pasting it.
 
 ````md
-Create an app with `pnpm create qwik@rc empty my-app`, put this code in it, then run `pnpm dev`:
+With Qwik `2.0.0`: // the version you followed the steps with
 
 // Each file whole, with its path
 

@@ -391,8 +391,7 @@ function serializeBuildTrie(
   if (lines.length === 0) {
     return '{}';
   }
-  // Only emit _C for nodes that survived pruning, so metadata alone never keeps an empty or
-  // fully excluded node in the trie.
+  // Added after pruning, so `_C` alone never keeps an empty node.
   if (node._C) {
     lines.unshift(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
   }

@@ -5,30 +5,55 @@ description: Use when opening or updating a QwikDev/qwik pull request, writing o
 
 # Qwik Pull Request
 
-Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`) from the top. Rewrite the whole
-description, Summary included, each time the PR changes; never append to it.
+Read `.agents/shared-sections.md` in full now: the description uses its sections.
 
-## Issue First
+## Before You Open It
+
+### Issue First
 
 A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why: reuse the one that
 covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR doesn't need one. When
 the change fixes a security problem, stop and follow the Security Problems section of the
 `qwik-issues` skill.
 
-List every issue the PR fixes at the very top of the description, above the Summary, one per line:
+When the PR fixes a case that the issue doesn't show, add its snippet to the issue.
+
+### Outside Contributors
+
+When the user is an outside contributor and the change would be `P1` or `P2` by the PR lines of
+`.github/priority-labels.md`, warn them before starting the work: the team will likely close or redo
+the PR. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if
+the user still wants it.
+
+## Description
+
+Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`) with these sections, in this order.
+Rewrite the whole description each time the PR changes; never append to it.
 
 ```md
 ## Fixes
 
-- fix #1234
-- fix #2345
+## Summary
+
+## Changes
+
+## 🤔 Behavior to confirm
+
+## ⚠️ Risks
+
+## Tests
+
+## Out of Scope
 ```
 
-Always write `fix`, and repeat it on each line: GitHub closes only the issues that have the keyword
-right before their number. Link related issues with a plain reference (`related to #1234`): a closing
-keyword would close them on merge.
+### Fixes
 
-## Summary
+List every issue the PR fixes, one per line, as `- fix #1234`. Always write `fix`, and repeat it on
+each line: GitHub closes only the issues that have the keyword right before their number. Link
+related issues with a plain reference (`related to #1234`): a closing keyword would close them on
+merge.
+
+### Summary
 
 Three sentences, in this order:
 
@@ -44,11 +69,7 @@ already checks it.
 An example, with made-up numbers:
 
 ```md
-## Fixes
-
-- fix #1234
-
-# Summary
+## Summary
 
 A click whose handler imports a lazy chunk waits for a second round trip before the handler runs.
 The preloader now fetches that chunk together with the handler.
@@ -60,46 +81,16 @@ Such clicks respond one round trip sooner; pages preload a few more kilobytes up
 **Core size:** 32,100 -> 32,150 bytes
 ```
 
-## Description
+### Changes
 
-Every PR gets, under Description:
+Leave it out when the Summary says it all. Otherwise, a nested list:
 
-- a `## ⚠️ Risks` section, as described under Risks; leave it out when the PR has none;
-- the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill
-  says;
-- the tests that cover it, as trees marked as the Marks section of the `qwik-test-coverage` skill
-  says, and folded as described under Test Trees.
+- Group the changes by what they do: fixes and features first, then refactors, then the rest.
+- One line per change: what differs for the end-user or the developer, or, for a refactor, what is
+  simpler.
+- When the commits are easier to review one by one, say so.
 
-The problem space, the current state, the solutions weighed and the code examples live in the issue,
-not in the PR. When the PR fixes a case that the issue doesn't show, add its snippet to the issue.
-
-## Risks
-
-List only what could go wrong without a test failing. When a test can catch a risk, write that test
-instead: break the code on purpose to see the test fail, and the risk is gone. The other solutions
-and their risks stay in the issue. Look for three kinds:
-
-- **Bugs** it could bring.
-- **Performance:** what it makes slower or heavier, even on purpose. Go through the Performance areas
-  in `.agents/glossary/general.md`, and say who pays and when: a round trip on each click, more code
-  on each page, CPU time on each request.
-- **Maintenance:** what gets harder to change.
-
-Then write the list:
-
-- Number them, in three sentences at most each: what could go wrong, for whom, and the code to
-  review. Keep only the ones a reviewer must know.
-- Write them from the code as it is now, not from the issue or the plan, and drop a risk once the
-  code rules it out.
-
-```md
-## ⚠️ Risks
-
-1. **A slow task now holds up the others.** Tasks run one after the other, where they ran together
-   before: review the loop in `src/queue.ts`.
-```
-
-## Test Trees
+### Test Trees
 
 On GitHub, a test tree folds like code in an editor: each test file and `describe` block opens and
 closes, and a bar marks each level's indent. Write the trees with their code fences into a file, then
@@ -109,23 +100,16 @@ turn them into that HTML:
 node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md
 ```
 
-Paste what it prints under Description, with a blank line before and after it. Don't write the HTML
-by hand.
+Paste what it prints under Tests, with a blank line before and after it. Don't write the HTML by
+hand.
 
 GitHub caps a description, and each comment, at 65,536 characters. When the description would pass
-60,000, post the trees as the PR's first comment instead, and link that comment from the
-Description. Each time the description changes, edit that comment rather than posting a new one.
-Split trees that pass 60,000 characters on their own across several comments, by test file.
+60,000, post the trees as the PR's first comment instead, and link that comment from Tests. Each time
+the description changes, edit that comment rather than posting a new one. Split trees that pass
+60,000 characters on their own across several comments, by test file.
 
 ## Assignee And Priority
 
 Maintainers open their PRs with `--assignee @me` and label each PR following the `qwik-triage` skill.
 Each time they update the description, they check the label, and add themselves as assignee
 (`gh pr edit --add-assignee @me`) if nobody is assigned. Outside contributors skip both steps.
-
-## Outside Contributors
-
-When the user is an outside contributor and the change would be `P1` or `P2` by the PR lines of
-`.github/priority-labels.md`, warn them before starting the work: the team will likely close or
-redo the PR. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
-user still wants it.

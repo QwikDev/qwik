@@ -5,6 +5,8 @@ description: Plan a change for my review. Use when I ask for a plan, in a senten
 
 # Qwik Plan
 
+Read `.agents/shared-sections.md` in full now: the plan uses its sections.
+
 Draft in one file from step 1, `.claude/drafts/<topic>.md` in this session's folder, and update that
 file as we go. Each time you change it, link it in the chat, and send it when your tools can send
 files, so I can always open it from there. In the chat, only write what changed and your questions,
@@ -50,40 +52,20 @@ project's words.
 
 1. **Issue**: the problem from the user's or the developer's side, explained from scratch, in two
    sub-sections, **Problem space** and **Current state**, as the Writing An Issue section of the
-   `qwik-issues` skill describes them. A minimal repro code example if applicable.
-2. **Related issues**: other problems that touch this one, each with a line on how, when there are
-   any. When one should be fixed first, ask me; on my yes, start a session to fix it in its own
-   worktree: a fork when it needs this conversation (it gets its own worktree only when this session
-   runs in one), otherwise a fresh session with `use_worktree: true`.
-3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
-   leaves out on purpose.
-4. **🤔 Behavior to confirm**: as the Behavior to confirm section of the `qwik-test-coverage` skill
-   says.
-5. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
-   compared with today's code, numbered `⚠️A1`, `⚠️A2`, of the three kinds in the Risks section of
-   the `qwik-pull-request` skill. When no test can catch a risk, say so and name the code to review.
-   When a solution only works with one answer to a behavior to confirm, give its number. With a
+   `qwik-issues` skill describes them.
+2. **Related issues**: other problems that touch this one, each with a line on how. When one should be
+   fixed first, ask me; on my yes, start a session to fix it in its own worktree: a fork when it needs
+   this conversation (it gets its own worktree only when this session runs in one), otherwise a fresh
+   session with `use_worktree: true`.
+3. **Goal**: one or two sentences on what's true once we're done.
+4. **🤔 Behavior to confirm**
+5. **Solutions**: the approaches worth weighing, lettered A, B, C, each with its ⚠️ Risks nested under
+   it. When a solution only works with one answer to a behavior to confirm, give its number. With a
    comparative analysis, the analysis takes this section's place.
 6. **Target design**: the chosen solution and why. When several real use cases matter, give each a
    short subsection with a code example, comparing the choice with the others.
-7. **Plan**: the steps, with every test of the target design, as the trees from step 4. Each risk of
-   the chosen solution gets at least one test, marked `⚠️B1`. So does another solution's risk that
-   could hit the chosen one too, or that a later change could bring back. With a comparative
-   analysis, each use case the chosen options pass that a test can check, tagged with its ID (D1.2).
-   Approving the plan approves these tests.
-8. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
+7. **Plan**: the steps, then the **Tests** of the target design, as the trees from step 4 of Steps.
+   With a comparative analysis, tag each test of a use case with its ID (D1.2). Approving the plan
+   approves these tests.
+8. **Out of Scope**
 9. **Further exploration**: questions not clear enough to plan yet; they need research first.
-
-Test tree example, with B chosen and one behavior to confirm:
-
-```
-src/queue.unit.ts
-describe('runAll')
-  ✓ runs every task
-  ~ stops when the queue is empty (moved from the top level)
-  + ⚠️B2 WHEN a task queues another while running THEN it runs both
-  describe('GIVEN the tasks [ok, throws, ok]')
-    ~ 🤔1 waits for tasks -> THEN it runs the third task
-    + ⚠️B1 THEN it counts 2 run and 1 failed
-    + ⚠️A1 THEN it returns the second task's error
-```

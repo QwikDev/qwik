@@ -5,9 +5,10 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
 
 # Qwik Skills Maintenance
 
-Use this skill for `AGENTS.md`, `.agents/skills/**`, `.agents/glossary/**`, the AI Assistants
-section of `CONTRIBUTING.md`, and rule-vs-skill questions. Also use it at the end of a code task
-when source inspection proves a loaded skill, reference or glossary entry is stale.
+Use this skill for `AGENTS.md`, `.agents/skills/**`, `.agents/shared-sections.md`,
+`.agents/glossary/**`, the AI Assistants section of `CONTRIBUTING.md`, and rule-vs-skill questions.
+Also use it at the end of a code task when source inspection proves a loaded skill, reference or
+glossary entry is stale.
 
 ## Source Map
 
@@ -15,6 +16,8 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
 - `CLAUDE.md`: the single line `@AGENTS.md`. Keep it that way so both agents read one file.
 - Skills: `.agents/skills/<name>/SKILL.md`, long notes in `references/`. Codex reads this folder;
   `.claude/skills` is a committed symlink to it for Claude Code.
+- Sections that several skills write: `.agents/shared-sections.md`, kept as Shared Sections below
+  says.
 - Shared words: `.agents/glossary/general.md` and `<package>.md`, kept as Glossary below says.
 - Human setup: the AI Assistants section of `CONTRIBUTING.md`.
 
@@ -28,6 +31,9 @@ when source inspection proves a loaded skill, reference or glossary entry is sta
   section and repeats nothing, since a copy goes stale: "as the Test Trees section of the
   `qwik-pull-request` skill says". A test checks that the section exists. A skill never repeats
   `AGENTS.md`, or points back to it: every session has it loaded.
+- Loading a skill reads its `SKILL.md` only, not the files or the skills it names. When an agent needs
+  one, tell it to read that file, and when: "Read `<file>` in full now". When it's only needed in some
+  cases, start with the case: "When the change fixes a security problem, …".
 - Add a lesson to a skill only when it generalizes to future tasks. Keep single-PR specifics (one
   module's protocol, one fix's mechanics) in the code and its tests.
 - Write lessons prescriptively: the invariants to keep, the traps that cause false passes, where
@@ -49,6 +55,14 @@ When an agent uses a skill and current source contradicts it:
 3. Prefer replacing stale details over appending another long lesson.
 4. Keep history-derived guidance behavioral and durable.
 5. Mention the guidance update in the final response so reviewers know why the guidance changed.
+
+## Shared Sections
+
+- A section goes in `.agents/shared-sections.md` once two skills write it, and leaves their own files.
+- When the user says that a point is irrelevant, repeated or in the wrong place, fix the rule that let
+  it in, in the same turn. Prefer making a rule clearer or removing one to adding one.
+- The same goes for the guidance itself: only what changes what an agent does, once, the most
+  important first.
 
 ## Glossary
 

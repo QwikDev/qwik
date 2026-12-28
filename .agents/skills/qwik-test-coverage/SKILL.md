@@ -8,6 +8,9 @@ description:
 
 # Qwik Test Coverage
 
+Read `.agents/shared-sections.md` in full now: the tree uses its Tests and Behavior to confirm
+sections.
+
 Use this skill to decide which tests a change needs, at which level, and how to name and group them.
 
 The result is a tree of titles. Someone who doesn't know the code should read it once and know who
@@ -46,7 +49,7 @@ The grid, for a user who navigates from `/A/` to `/B/` in an SPA:
 | the user navigates to `/C/`                | only `/C/` renders, and Back returns to `/A/` | only `/C/` renders, and Back returns to `/B/` |
 
 The tree it gives, with the `for` and `describe` lines the test file will have, `+` for a new test
-and `+ ❌` for one that fails on today's code (Marks, under step 5, lists them all):
+and `+ ❌` for one that fails on today's code (the shared sections list all the marks):
 
 ```
 navigation.e2e.ts
@@ -129,8 +132,8 @@ test, in a file named after it: `route-loaders.unit.ts` for `route-loaders.ts`.
 | E2E (`*.e2e.ts`)                                       | real-browser behavior: navigation, history, network timing, chunk loading, focus |
 
 - E2E tests cost the most: CI runs each `e2e/qwik-e2e` test in 6 setups. Run a variant (SPA and MPA,
-  JavaScript on and off) only where its result can differ. The `qwik-e2e` skill says how to run
-  them.
+  JavaScript on and off) only where its result can differ. To run them, follow the `qwik-e2e`
+  skill.
 - Rust optimizer transforms: use the optimizer's fixtures and snapshots.
 - Performance: check what a test can count, such as round trips, requests or bytes, since a duration
   depends on the machine. `e2e/preloader-e2e` counts round trips and finds long tasks,
@@ -219,64 +222,8 @@ Every title starts with GIVEN, WHEN or THEN, and every test ends with a THEN. On
     ``GIVEN two routes: `/A/`; `/B/`, with a component that reads a blocking `routeLoader$` ``: a
     `routeLoader$` is there to be read
 
-### Marks
-
-Write one tree per test file, in a code block, and start each test with its mark:
-
-- `✓` for a test that exists, `+` for a new one, `~` for a changed one, `-` for a removed one.
-- Existing tests keep their real names unless a rename reads clearer. Write a changed test as
-  `~ previous name -> new name`, `~ name` when only its body changes, or
-  `~ name (moved from <where it was>)` when it only moves.
-- `❌` comes next, when the code already exists and the test fails on it. End the title with what
-  happens today: `+ ❌ WHEN the user clicks the counter THEN it goes up (today, it does not)`.
-  - That note only says what its own test shows: a failure that no test checks needs a test.
-  - When several tests fail in the same cases of a loop only, say which cases once, at the end of
-    the `describe` line.
-  - Run a case to know that it fails, or tell the user that you only read the code.
-- `🤔1` comes after it, on a test that may expect the wrong behavior: `+ 🤔1 WHEN …`. The number
-  points to Behavior to confirm, below, and the test gives no reason of its own.
-- `⚠️B1` comes last, on a test that covers a risk: `+ ⚠️B1 WHEN …`. The ID points to the plan's
-  Solutions and risks. A PR description leaves it out, since its Risks section lists only what no
-  test covers.
-- Write each emoji once, with no spaces: commas between its numbers, and a dash for a range, as in
-  `+ ❌🤔2⚠️B1,B4 WHEN …` or `+ ⚠️B1-B4 WHEN …`.
-
-On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
-
-### Behavior to confirm
-
-A test can pass and still expect the wrong behavior. List each result you're unsure is right for the
-end-user or the developer in a `## 🤔 Behavior to confirm` section, above the test trees. The user
-settles each one, and reviewers weigh them too, so the section says which results are deliberate.
-
-- Number them, and write each one once, however many tests share it. In five sentences at most: what
-  the end-user or the developer gets, why it may be wrong, the other result, and the
-  **Agent's pick**.
-- When the user chooses that result over the other one, put 👀 before the title, and replace the
-  agent's pick with the **Author's choice** and their reason. A point they discussed but didn't
-  settle gets no 👀.
-- Keep a 👀 point, and the `🤔` on its tests, for as long as the code gives that result. When the
-  user asks to remove one, tell them it stays on purpose, so that reviewers can weigh the question
-  too. Remove it only if they still want to.
-- When the code no longer gives that result, fix the tests, then remove the point and its marks.
-- Keep risks out. To tell them apart, suppose the code does exactly what was planned. If the result
-  could still be wrong for the end-user or the developer, it's a behavior to confirm. If only a
-  mistake in the code could make it wrong, now or in a later change, it's a risk: a test settles it.
-  What gets slower or heavier is a risk too, even when it's planned.
-- Leave the section out when you have no doubt.
-
-```md
-## 🤔 Behavior to confirm
-
-1. 👀 **The URL changes before the screen does.** After the click, the URL is `/B/` while `/A/` is
-   still on screen, for as long as the network takes. The other result is that the URL stays `/A/`
-   until `/B/` renders. **Author's choice:** keep `/B/`, because WebKit can ignore a history entry
-   pushed after the click is over, and Back would then leave `/A/`.
-2. **The current route changes before the screen does.** While only the component's bundle for `/B/`
-   is in-flight, the current route is already `/B/`, though the user still sees `/A/`. The other
-   result is that it stays `/A/` until `/B/` renders. **Agent's pick:** `/A/`, so that the current
-   route is always the one on screen.
-```
+Write the trees and their marks as the Tests section of `.agents/shared-sections.md` says. On GitHub,
+fold them as the Test Trees section of the `qwik-pull-request` skill says.
 
 ## 6. Existing Tests
 

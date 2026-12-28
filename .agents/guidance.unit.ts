@@ -148,6 +148,24 @@ describe('skills', () => {
     expect(pointers.filter(({ section, skill }) => !headings(skill).includes(section))).toEqual([]);
   });
 
+  test('GIVEN a section of `.agents/shared-sections.md` named in the guidance THEN the file has the section', () => {
+    const named = guidanceFiles.flatMap((path) =>
+      [
+        ...read(path)
+          .replace(/\s+/g, ' ')
+          .matchAll(/\b[Tt]he ([A-Z][^.,;:`]*) section of `\.agents\/shared-sections\.md`/g),
+      ].map((match) => match[1])
+    );
+    const sections = [
+      ...read('.agents/shared-sections.md')
+        .replace(/^```[\s\S]*?^```/gm, '')
+        .matchAll(/^## (?:\p{Extended_Pictographic}\ufe0f? )?(.+)$/gmu),
+    ].map((match) => match[1]);
+
+    expect(named).not.toEqual([]);
+    expect(named.filter((section) => !sections.includes(section))).toEqual([]);
+  });
+
   test('GIVEN `scripts/triage.ts` THEN the `qwik-triage` skill it reads has both rule headings', () => {
     expect(read('scripts/triage.ts')).toContain("'.agents/skills/qwik-triage/SKILL.md'");
     const skill = read('.agents/skills/qwik-triage/SKILL.md');

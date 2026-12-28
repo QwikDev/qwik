@@ -5,6 +5,8 @@ description: Use when opening, updating or commenting on a QwikDev/qwik issue, i
 
 # Qwik Issues
 
+Read `.agents/shared-sections.md` in full now: it says what goes in an issue.
+
 Issues are public. Ask the user first, and act only on their yes, before opening or commenting on
 one for work that is internal to the team (CI, releases, tooling, team process) or sensitive.
 
@@ -35,13 +37,12 @@ Open it with `gh issue create`, titled plainly, with these headings:
   section says, or the failing test a PR adds when it shows the bug on its own.
 - `### Solutions and risks`: the approaches worth weighing. Group solutions that share their risks
   under one `####` subsection; a solution with a different approach and different risks gets its
-  own. In each subsection, name each solution in a line, then summarize its important risks after a
-  ⚠️, in two or three plain sentences, never a list: weigh the three kinds in the Risks section of
-  the `qwik-pull-request` skill, and keep only the ones a reviewer must know. Always for `P1` and
-  `P2`; for `P3`, only when more than one fix is plausible.
+  own. In each subsection, name each solution in a line, then its risks, if any, after a ⚠️, as the
+  Risks section of `.agents/shared-sections.md` defines them. Always for `P1` and `P2`; for `P3`, only
+  when more than one fix is plausible.
 
-A plan made with the `qwik-plan` skill already holds these: its Issue section fills the first two
-headings, and its Solutions and risks section, rewritten in the form above, fills the third.
+When a plan exists, its Issue section fills the first two headings, and its Solutions section the
+third.
 
 ## Code Snippets
 

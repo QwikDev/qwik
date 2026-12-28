@@ -138,6 +138,9 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 - Load every skill that matches. A Router bug fix usually needs `qwik-router`,
   `qwik-test-coverage`, `qwik-e2e` when it adds an e2e test, and `qwik-pull-request`
   to open the PR.
+- When a skill names a file in `.agents/` or another skill, open it and read it in full before you go
+  on, once per session. If the skill says when to open it, wait for that moment. If it names one
+  section, read that section.
 - When the task moves into another row's area, such as from the code to its PR, load that skill
   then.
 

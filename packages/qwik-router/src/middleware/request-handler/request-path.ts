@@ -74,6 +74,13 @@ export function trimInternalPathname(pathname: string): string {
   return pathname;
 }
 
+/** Routes match decoded and case-insensitively, so compare paths the same way. */
+const normalizeSegments = (pathname: string) =>
+  pathname
+    .split('/')
+    .map((segment) => encodeURIComponent(decodeURIComponent(segment).toLowerCase()))
+    .join('/');
+
 export function resolveValidInternalFullPathname(
   loaderPathname: string,
   fullPath: string | null
@@ -90,8 +97,12 @@ export function resolveValidInternalFullPathname(
     if (pagePathname === loaderPathname) {
       return undefined;
     }
-    const loaderPrefix = ensureSlash(loaderPathname).toLowerCase();
-    return pagePathname.toLowerCase().startsWith(loaderPrefix) ? pagePathname : undefined;
+    const loaderPrefix = ensureSlash(loaderPathname);
+    // Normalizing is slow, so only do it when the spelling differs.
+    return pagePathname.startsWith(loaderPrefix) ||
+      normalizeSegments(pagePathname).startsWith(normalizeSegments(loaderPrefix))
+      ? pagePathname
+      : undefined;
   } catch {
     return undefined;
   }

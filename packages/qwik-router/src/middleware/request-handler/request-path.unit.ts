@@ -74,8 +74,25 @@ describe('request path helpers', () => {
     );
   });
 
+  it.each([
+    ['/%C5%BB%C3%B3%C5%82%C4%87/', '/%C5%BC%C3%B3%C5%82%C4%87/42/'],
+    ['/@user/', '/%40user/42/'],
+    ['/c++/', '/c%2B%2B/42/'],
+  ])('accepts %s for the same route spelled %s', (loaderPathname, pagePathname) => {
+    expect(resolveValidInternalFullPathname(loaderPathname, pagePathname)).toBe(pagePathname);
+  });
+
   it('rejects internal full pathnames outside the loader pathname', () => {
     expect(resolveValidInternalFullPathname('/products/123/', '/admin/')).toBeUndefined();
+  });
+
+  it.each([
+    ['/api/', '/apiary/42/'],
+    ['/api/', '/api'],
+    ['/a%2Fb/', '/a/b/42/'],
+    ['/API/', '/api/%E0%A4%A/'],
+  ])('rejects loader path %s for page %s', (loaderPathname, pagePathname) => {
+    expect(resolveValidInternalFullPathname(loaderPathname, pagePathname)).toBeUndefined();
   });
 
   it('rejects protocol-relative internal full pathnames', () => {

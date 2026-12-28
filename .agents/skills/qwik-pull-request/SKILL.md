@@ -45,7 +45,8 @@ number. Leave out an issue that the PR only touches: it would close on merge.
 
 ### Summary
 
-One sentence each. Leave out the last two when there are none.
+One sentence each. Leave out 🤔 and ⚠️ when there are none, Core size when core doesn't change, and the
+table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
 ```md
 When A, `API` / logic X does Y because of Z. // the issue
@@ -53,17 +54,24 @@ It now does Y' instead. // the solution
 🤔 When B, it does X'. // the behaviors to confirm
 ⚠️ When C, it could do Z'. // the risks
 
-**Core size:** X -> Y bytes
+**Core size:** X -> Y bytes // `core_json brotli` in CI's `E2E Tests (ts, ubuntu-latest, chromium, …)` logs, on `main` and on the PR
+
+|        | before | after |
+| ------ | ------ | ----- |
+| Case A | X      | Y     |
+
+Measured with `command`.
 ```
 
 ### Changes
 
 Leave it out when the PR makes a single change, which the Summary already says. Otherwise, go through
 the commits: each fix and feature that the reader would notice has its line, even when the Summary
-names it.
+names it. Then read the diff for results that no commit names: they go in Changes or in Behavior to
+confirm.
 
 ```md
-The commits are easier to review one by one.
+The commits are easier to review one by one. // only when there are many
 
 // Fixes and features first, then refactors
 
@@ -77,13 +85,21 @@ The commits are easier to review one by one.
 ### Test Trees
 
 Write the trees as the Tree section of the `qwik-test-coverage` skill says, with their code fences, into a
-file. This turns them into HTML that folds on GitHub:
+file. List only the tests that the PR adds, changes or removes, and keep "(today, X)" only on those marked
+❌. This turns the trees into HTML that folds on GitHub:
 
 ```bash
 node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md
 ```
 
-- **Paste what it prints** under Tests, with a blank line before and after it. Don't write the HTML by hand.
+Paste what it prints under Tests, with a blank line before and after it. Don't write the HTML by hand.
+
+```md
+The new tests fail on `main`, except X. // only when the PR fixes something
+
+[test trees]
+```
+
 - **When the description would pass 60,000 characters,** post the trees as the PR's first comment, and link
   it from Tests. GitHub caps each one at 65,536. Later, edit that comment rather than posting a new one.
 - **When the trees alone pass 60,000,** split them across several comments, by test file.

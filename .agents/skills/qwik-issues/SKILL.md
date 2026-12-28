@@ -60,6 +60,7 @@ End-users/developers do X to get Y. They expect Z.
 For a bug, end with a reproduction: a snippet, a repository, a playground or `qwik.new` link, or the
 failing test that a PR adds.
 
+- **Before you post,** run the snippet exactly as written, and tell the user if you couldn't.
 - **Nothing to see on the page:** log the problem to the console.
 - **Router problem:** the playground has no Router. Write each file whole, with its path, to paste into
   a `qwik.new` project.

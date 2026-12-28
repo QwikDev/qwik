@@ -29,12 +29,15 @@ The flow the feature was built for is only one of many. To find the others:
 ### Lists
 
 ```md
+- **What reaches the change:** `API` X; `API` Y; logic Z
 - **Starting states:** X is closed; X is open on page load
 - **Actions:** the user does X; does X again; does Y elsewhere; does X by keyboard; leaves
 - **Outside changes:** the network goes offline; the session expires; another tab changes the same data; a new version is deployed
 - **Moments:** the bundle for X is in-flight; the request for Y is in-flight; X renders; X is done // each wait that an action starts, then once it's over
 ```
 
+- **What reaches the change** is each API and code path that runs the code to change, even those that the issue
+  doesn't name. In the grid, each one is a starting state.
 - **Keep** only the actions and outside changes that can affect this feature. When unsure, keep them.
 - **Think again about what they expect at each moment.** A user who clicks the trigger of an open popover
   wants to close it. One who clicks it again while its bundle is in-flight saw nothing happen, and still
@@ -59,11 +62,19 @@ After each result, ask what they do next, and stop when they are back in a state
 ### Existing Tests
 
 Read the tests of this feature, and of the ones closest to it. When their titles use GIVEN, WHEN and THEN,
-`test-grid.mjs` prints their grids. Then, in the grid you redo:
+`test-grid.mjs` prints their grids. Then, in the grid you redo, mark each cell:
 
-- **Mark each cell that a test covers,** and tell the user which test.
-- **For each other cell,** add a test, or tell the user why it can't happen, why it can't differ from another
-  cell, or what you need to know.
+```md
+// ✓ an existing test covers it, + a new test does, (1) no test does
+
+|                          | the request for X is in-flight | the bundle for X is in-flight |
+| ------------------------ | ------------------------------ | ----------------------------- |
+| nothing else             | Y ✓                            | Y ✓                           |
+| the user does X again    | Y +                            | (1)                           |
+| the network goes offline | Z +                            | Z (today, Z') +               |
+
+1. X does Y because of Z. // it can't happen, it can't differ from another cell, or what you need to know
+```
 
 ## 2. Levels
 
@@ -112,7 +123,7 @@ describe("GIVEN an SPA") // a fact that no line below says; `GIVEN an MPA` would
       for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']]) // each case beside its result
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight") // a state that their action leads to
           + 🤔1 THEN the URL is `/B/`, and `/A/` stays on screen // a doubt: its two parts don't agree
-          + ❌ GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight) // a GIVEN that only this test needs
+          + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight) // a GIVEN that only this test needs
           + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders // a result to check midway
 ```
 
@@ -133,8 +144,9 @@ The marks, in this order, with no space between emojis:
 ~ title // only its body changes
 ~ title (moved from X)
 - title // removed
-+ ❌ title (today, X) // fails on code that already exists; run it, or tell the user that you only read the code
-+ ❌🤔1,3 title // may expect the wrong behavior: 1 and 3 in Behavior to confirm
++ title (today, X) // fails on code that already exists
++ ❌ title (today, X) // still fails with the PR's code, on purpose
++ 🤔1,3 title // may expect the wrong behavior: 1 and 3 in Behavior to confirm
 ```
 
 - **A state that the user's action caused** is a WHEN, never a GIVEN.
@@ -160,8 +172,25 @@ Before you write any test body, check the tree:
 - **Each THEN, as the end-user or the developer,** with what is on screen in front of you: do its parts agree,
   and is it what they expect? Doubt a result even when the code gives it on purpose, and when the code or its
   tests are your only source. Mark each doubt `🤔1` and list it in Behavior to confirm.
+- **Each new title about code that already exists:** run its steps in a throwaway test that you never commit,
+  and add "(today, X)" when it fails. Reading the code is not enough. Tell the user which ones you couldn't
+  run.
 - **Repeats:** `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md` lists what to move up
   to a `describe` or put in a loop.
+
+When the user only asks for the tests, give them these, in this order:
+
+```md
+## 🤔 Behavior to confirm
+
+## Tests
+
+[test trees]
+
+## Grids
+
+[grids]
+```
 
 ## 5. Test Bodies
 

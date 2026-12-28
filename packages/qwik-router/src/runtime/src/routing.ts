@@ -46,10 +46,9 @@ export const loadRoute = async (
   } = result;
 
   const loaderEndpoints = new Map<string, ReturnType<typeof matchRouteTree>>();
-  const pagePath = ensureSlash(pathname);
   for (const hash in loaderPathsByHash) {
     const loaderPath = loaderPathsByHash[hash];
-    if (loaderPath === pagePath) {
+    if (loaderPath === canonicalPathname) {
       continue;
     }
     let endpoint = loaderEndpoints.get(loaderPath);

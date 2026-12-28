@@ -34,7 +34,7 @@ Give each measured number its own line, with its current value and the PR's.
 # Description
 
 <!--
-* The risks of the change, and the tests that cover it
+* The tests that cover the change, and the risks that no test covers
 * Code examples go in the issue, not here
 -->
 

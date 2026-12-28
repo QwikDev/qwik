@@ -236,10 +236,10 @@ Write one tree per test file, in a code block, and start each test with its mark
 - `🤔1` comes after it, on a test that may expect the wrong behavior: `+ 🤔1 WHEN …`. The number
   points to Behavior to confirm, below, and the test gives no reason of its own.
 - `⚠️B1` comes last, on a test that covers a risk: `+ ⚠️B1 WHEN …`. The ID points to the plan's
-  Solutions and risks. A PR description uses the number from its own Risks section instead:
-  `+ ⚠️2 WHEN …`.
+  Solutions and risks. A PR description leaves it out, since its Risks section lists only what no
+  test covers.
 - Write each emoji once, with no spaces: commas between its numbers, and a dash for a range, as in
-  `+ ❌🤔2⚠️1,4 WHEN …` or `+ ⚠️1-4 WHEN …`.
+  `+ ❌🤔2⚠️B1,B4 WHEN …` or `+ ⚠️B1-B4 WHEN …`.
 
 On GitHub, fold the trees as the Test Trees section of the `qwik-pull-request` skill says.
 

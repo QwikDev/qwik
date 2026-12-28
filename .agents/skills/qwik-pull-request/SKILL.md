@@ -75,8 +75,9 @@ not in the PR. When the PR fixes a case that the issue doesn't show, add its sni
 
 ## Risks
 
-List the risks of the solution the PR ships. The other solutions and their risks stay in the issue.
-Look for three kinds:
+List only what could go wrong without a test failing. When a test can catch a risk, write that test
+instead: break the code on purpose to see the test fail, and the risk is gone. The other solutions
+and their risks stay in the issue. Look for three kinds:
 
 - **Bugs** it could bring.
 - **Performance:** what it makes slower or heavier, even on purpose. Go through the Performance areas
@@ -86,10 +87,8 @@ Look for three kinds:
 
 Then write the list:
 
-- Number them, in three sentences at most each: what could go wrong, and for whom. Keep only the ones
-  a reviewer must know.
-- Put the risks that no test covers first, and name the code to review for each. Mark the tests that
-  cover the others with `⚠️2`.
+- Number them, in three sentences at most each: what could go wrong, for whom, and the code to
+  review. Keep only the ones a reviewer must know.
 - Write them from the code as it is now, not from the issue or the plan, and drop a risk once the
   code rules it out.
 
@@ -97,8 +96,7 @@ Then write the list:
 ## ⚠️ Risks
 
 1. **A slow task now holds up the others.** Tasks run one after the other, where they ran together
-   before. No test covers it: review the loop in `src/queue.ts`.
-2. **A task queued by another could never run.** The loop could end before it sees the new task.
+   before: review the loop in `src/queue.ts`.
 ```
 
 ## Test Trees

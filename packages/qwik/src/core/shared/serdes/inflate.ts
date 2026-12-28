@@ -391,6 +391,10 @@ function* inflateRestoredIterator(
       }
 
       asyncSignal.$flags$ = (d[5] as number) ?? 0;
+      if (container.$isRequestData$) {
+        asyncSignal.$disposed$ = true;
+        asyncSignal.$flags$ &= ~ComputedSignalFlags.DIRTY_FLAGS;
+      }
 
       if (asyncSignal.$flags$ & AsyncSignalFlags.CLIENT_ONLY) {
         // If it's client only, it was serialized because it pretended to be loading
@@ -437,10 +441,14 @@ function* inflateRestoredIterator(
        * the resolve promise. To prevent that we load it now and qrls wait for the loading to
        * finish.
        */
-      const p = computed.$computeQrl$.resolve(container as any).catch(() => {
-        // ignore preload errors
-      });
-      loadingHolder.p = loadingHolder.p.finally(() => p);
+      if (container.$isRequestData$) {
+        computed.$disposed$ = true;
+      } else {
+        const p = computed.$computeQrl$.resolve(container as any).catch(() => {
+          // ignore preload errors
+        });
+        loadingHolder.p = loadingHolder.p.finally(() => p);
+      }
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }

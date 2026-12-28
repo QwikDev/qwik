@@ -23,8 +23,8 @@ Load the `qwik-prose` skill now.
 3. **Offer a comparative analysis** when the design holds several separate choices, or one that needs
    careful trade-offs. On my yes, read
    [references/comparative-analysis.md](references/comparative-analysis.md) in full and follow it.
-4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, all but the
-   test bodies. Ask me about the behaviors to confirm now, since my answer can rule out a solution.
+4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, but stop
+   before Test Bodies. Ask me about the behaviors to confirm now, since my answer can rule out a solution.
 5. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which replaces the draft,
    then call ExitPlanMode. In tools without plan mode, finish the plan in the draft file.
 

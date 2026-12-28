@@ -12,7 +12,7 @@ Load the `qwik-prose` skill now.
 
 - **The result is a tree of titles.** Someone who doesn't know the code should read it once and know who
   acts, what they do and when, and what they get.
-- **Follow the sections below in order,** and finish 1 to 5 before you write any test body.
+- **Follow the sections below in order,** and finish 1 to 4 before you write any test body.
 - **Restructure existing tests** only when the user asks for it, or when your change makes their structure
   wrong, such as a `describe` that names a function you split. Do it in a commit of its own, before the
   change, without touching the test bodies.
@@ -151,26 +151,19 @@ The marks, in this order, with no space between emojis:
 When the file already has tests, put each case in the `describe` it fits. When it fits in none, add a block
 next to the closest one, and tell the user if a refactor would make the file clearer.
 
-## 5. Read Back
+Before you write any test body, check the tree:
 
-Read old and new tests together, and look for what they miss. Add each missing case, or tell the user why it
-needs no test:
-
-- **Your grids:** which test covers each cell?
-- **The grids of the tree:** `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md` prints them,
+- **Missing cases:** `node .agents/skills/qwik-test-coverage/scripts/test-grid.mjs trees.md` prints its grids,
   with `no test` where a case may be missing, then the actions that no test acts after. It only knows what the
-  tree names, and leaves nested GIVENs out. A `(+3)` counts the tests nested under a cell: a lower count than
-  in the next column is a gap too.
-- **Each part of the change:** which test fails if you remove it?
+  tree names, and leaves nested GIVENs out: compare them with yours. A `(+3)` counts the tests nested under a
+  cell: a lower count than in the next column is a gap too.
 - **Each THEN, as the end-user or the developer,** with what is on screen in front of you: do its parts agree,
   and is it what they expect? Doubt a result even when the code gives it on purpose, and when the code or its
   tests are your only source. Mark each doubt `🤔1` and list it in Behavior to confirm.
+- **Repeats:** `node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md` lists what to move up
+  to a `describe` or put in a loop.
 
-Then fix the titles: each test, with the lines above it, is one clear sentence, and
-`node .agents/skills/qwik-test-coverage/scripts/test-repeats.mjs trees.md` lists what to move up to a
-`describe` or put in a loop.
-
-## 6. Test Bodies
+## 5. Test Bodies
 
 - **Fixtures** come from the GIVENs, small, with only what the titles mention. Files share their setup in
   fixtures and helpers, never in `describe` blocks: each file must read on its own.
@@ -179,8 +172,18 @@ Then fix the titles: each test, with the lines above it, is one clear sentence, 
   network or the CPU makes the test depend on the speed of the machine.
 - **`{ tag: '@cross-browser' }`** goes on an e2e test whose result can differ by browser or OS, such as
   focus, scrolling or the back/forward cache.
-- **Then** run `pnpm lint.eslint`, list the titles the runner sees, and read them back again.
-  `test-grid.mjs` reads both lists too:
+
+## 6. Review
+
+With the code and the tests written, look for what they miss. Add each missing test, or tell the user why it
+needs none:
+
+- **Each cell of the grid:** which test covers it?
+- **Each part of the change:** which test fails if you remove it?
+- **Each test:** does its body check what its title says?
+- **What you learned while coding:** does it add a state, an action or a moment to the grid?
+
+Then run `pnpm lint.eslint`, and list the titles the runner sees. `test-grid.mjs` reads both lists too:
 
 ```bash
 pnpm vitest list --no-static-parse <file>

@@ -10,9 +10,8 @@ Load the `qwik-prose` skill now.
 - **Draft in one file** from step 1, `.claude/drafts/<topic>.md` in this session's folder. Each time it
   changes, link it in the chat, and send it when your tools can send files. In the chat, only write what
   changed and your questions.
-- **Never commit** the draft, the plan, `.claude/poc/` or `.claude/other-libs/`.
+- **Never commit** the draft, `.claude/poc/` or `.claude/other-libs/`.
 - **Don't edit project files** until I approve the plan, apart from POCs.
-- **On feedback,** edit the plan in place and list what changed at the top.
 - **In a forked session,** start a fresh plan.
 
 ## Steps
@@ -25,8 +24,7 @@ Load the `qwik-prose` skill now.
    [references/comparative-analysis.md](references/comparative-analysis.md) in full and follow it.
 4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, but stop
    before Test Bodies. Ask me about the behaviors to confirm now, since my answer can rule out a solution.
-5. **Write the plan.** Enter plan mode, write the whole plan to its plan file, which replaces the draft,
-   then call ExitPlanMode. In tools without plan mode, finish the plan in the draft file.
+5. **Write the plan.** Finish it in the draft file, then ask me to approve it. Don't use plan mode.
 
 ## Research
 

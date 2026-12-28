@@ -68,16 +68,16 @@ When A, `API` / logic X does Y instead of Z.
 Always for a bug, and always code snippets, then steps: never a link to a playground or a repository.
 
 - **Before you post,** follow the steps exactly as written, and tell the user if you couldn't.
-- **One set of files** for every case, when they can share it.
+- **The fewest files and packages:** a core problem fits in one file that imports only `@qwik.dev/core`, and
+  runs in the v2 playground. Only a Router problem needs routes.
+- **The same code** for every case, when they can share it.
 - **Nothing to see on the page:** log the problem to the console.
 - **Optimizer problem:** the smallest input, the output it gives today, and the one it should give.
 
 ````md
 With Qwik `2.0.0`: // the version you followed the steps with
 
-// Each file whole, with its path
-
-`src/routes/index.tsx`
+// The whole file. With several files, write its path above each one
 
 ```tsx
 import { component$ } from '@qwik.dev/core';
@@ -89,8 +89,7 @@ export default component$(() => {
 
 ### Case A // a heading per case, only when there are several
 
-1. Open `/`.
-2. Click "Label".
+1. Click "Label".
 
 It shows Y instead of Z.
 ````

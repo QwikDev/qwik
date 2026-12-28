@@ -11559,6 +11559,8 @@ export const make = (x, y) => $((a = x, { b } = { b: y }) => a + b);
 export const makeFn = (x) => $(function (a = x) { return this.base + a; });
 
 export const makeLazy = (x) => $((get = () => x) => get);
+
+export const makeKey = (key, fallback) => $((source, { [key]: value = fallback } = source) => value);
 "#
 		.to_string(),
 		..TestInput::default()

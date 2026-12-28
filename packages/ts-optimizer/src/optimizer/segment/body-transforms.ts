@@ -539,7 +539,7 @@ export function injectCapturesUnpacking(bodyText: string, captureNames: string[]
     return bodyText;
   }
 
-  const unpackParts = captureNames.map((name, i) => `${name} = _capturesObj._[${i}]`);
+  const unpackParts = captureNames.map(captureRead);
   // `let` matches the Rust optimizer's `read_captures` output.
   const unpackLine = `let ${unpackParts.join(', ')};`;
 
@@ -548,51 +548,74 @@ export function injectCapturesUnpacking(bodyText: string, captureNames: string[]
     return bodyText;
   }
 
-  if (paramsReadCaptures(session, captureNames)) {
-    wrapFunctionReadingCaptures(session, unpackLine);
-  } else {
-    insertFunctionBodyPrologue(session, session.fn, unpackLine);
+  for (const param of session.fn.params) {
+    readCapturesInDefaults(session, param, captureNames);
   }
+  insertFunctionBodyPrologue(session, session.fn, unpackLine);
   return session.toSource();
 }
 
-/** Whether `injectCapturesUnpacking` wraps this function instead of adding a body prologue. */
-export function functionParamsReadCaptures(bodyText: string, captureNames: string[]): boolean {
-  if (captureNames.length === 0) {
-    return false;
-  }
-  const session = createFunctionTransformSession(bodyText);
-  return session ? paramsReadCaptures(session, captureNames) : false;
+function captureRead(name: string, index: number): string {
+  return `${name} = _capturesObj._[${index}]`;
 }
 
-/** Whether a param default or computed key reads a capture, which runs before the body. */
-function paramsReadCaptures(session: FunctionTransformSession, captureNames: string[]): boolean {
-  const { params } = session.fn;
-  if (params.length === 0) {
-    return false;
+/**
+ * A parameter default or computed key runs before the body, so it reads its captures itself, in the
+ * same wrapper `insertLoopWDecls` puts around a default that needs QRL bindings.
+ */
+function readCapturesInDefaults(
+  session: FunctionTransformSession,
+  pattern: AstNode | null | undefined,
+  captureNames: string[]
+): void {
+  switch (pattern?.type) {
+    case 'AssignmentPattern':
+      readCapturesInDefaults(session, pattern.left, captureNames);
+      readCapturesInDefault(session, pattern.right, captureNames);
+      break;
+    case 'ObjectPattern':
+      for (const prop of pattern.properties) {
+        if (prop.type === 'RestElement') {
+          readCapturesInDefaults(session, prop.argument, captureNames);
+          continue;
+        }
+        if (prop.computed) {
+          readCapturesInDefault(session, prop.key, captureNames);
+        }
+        readCapturesInDefaults(session, prop.value, captureNames);
+      }
+      break;
+    case 'ArrayPattern':
+      for (const element of pattern.elements) {
+        readCapturesInDefaults(session, element, captureNames);
+      }
+      break;
+    case 'RestElement':
+      readCapturesInDefaults(session, pattern.argument, captureNames);
+      break;
+    case 'TSParameterProperty':
+      readCapturesInDefaults(session, pattern.parameter, captureNames);
+      break;
   }
-  const paramsText = session.wrappedSource.slice(params[0]!.start, params[params.length - 1]!.end);
-  const paramsSession = createFunctionTransformSession(`(${paramsText}) => {}`);
-  if (!paramsSession) {
-    return false;
-  }
-  const undeclared = new Set(getUndeclaredIdentifiersInFunction(paramsSession.fn));
-  return captureNames.some((name) => undeclared.has(name));
 }
 
-/** Reads the captures in a wrapper so the params can see them, like Rust does. */
-function wrapFunctionReadingCaptures(session: FunctionTransformSession, unpackLine: string): void {
-  const { fn } = session;
-  const fnText = session.wrappedSource.slice(fn.start, fn.end);
-  let args = 'args';
-  for (let i = 1; wholeIdentifierPattern(args).test(fnText); i++) {
-    args = `args${i}`;
+function readCapturesInDefault(
+  session: FunctionTransformSession,
+  expression: AstNode,
+  captureNames: string[]
+): void {
+  const text = session.wrappedSource.slice(expression.start, expression.end);
+  const reader = createFunctionTransformSession(`() => (${text})`);
+  if (!reader) {
+    return;
   }
-  const wrapped =
-    fn.type === 'FunctionExpression'
-      ? `function(...${args}) {\n${unpackLine}\nreturn (${fnText}).apply(this, ${args});\n}`
-      : `(...${args}) => {\n${unpackLine}\nreturn (${fnText})(...${args});\n}`;
-  session.edits.overwrite(fn.start, fn.end, wrapped);
+  const read = new Set(getUndeclaredIdentifiersInFunction(reader.fn));
+  const reads = captureNames.flatMap((name, i) => (read.has(name) ? [captureRead(name, i)] : []));
+  if (reads.length === 0) {
+    return;
+  }
+  session.edits.appendRight(expression.start, `(() => { let ${reads.join(', ')}; return `);
+  session.edits.appendLeft(expression.end, '; })()');
 }
 
 export function insertImportBeforeSeparator(parts: string[], importStmt: string): void {

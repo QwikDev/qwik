@@ -2,7 +2,7 @@ use crate::collector::{
 	collect_from_pat, new_ident_from_id, GlobalCollect, Id, IdentCollector, Import, ImportKind,
 };
 use crate::parse::PathData;
-use crate::transform::create_synthetic_named_import;
+use crate::transform::{create_synthetic_named_import, wrap_default_with_bindings};
 use crate::words::*;
 
 use anyhow::Error;
@@ -1321,15 +1321,46 @@ pub fn transform_function_expr(
 	captures_obj: &Id,
 	scoped_idents: &[Id],
 ) -> ast::Expr {
-	if params_read_captures(&expr, scoped_idents) {
-		return wrap_function_reading_captures(expr, captures_obj, scoped_idents);
-	}
+	let mut defaults = DefaultCaptureBindings {
+		captures_obj,
+		scoped_idents,
+	};
 	match expr {
-		ast::Expr::Arrow(node) => {
+		ast::Expr::Arrow(mut node) => {
+			node.params = node.params.fold_with(&mut defaults);
 			ast::Expr::Arrow(transform_arrow_fn(node, captures_obj, scoped_idents))
 		}
-		ast::Expr::Fn(node) => ast::Expr::Fn(transform_fn(node, captures_obj, scoped_idents)),
+		ast::Expr::Fn(mut node) => {
+			node.function.params = node.function.params.fold_with(&mut defaults);
+			ast::Expr::Fn(transform_fn(node, captures_obj, scoped_idents))
+		}
 		_ => expr,
+	}
+}
+
+/// A parameter default or computed key runs before the body, so it reads its captures itself.
+struct DefaultCaptureBindings<'a> {
+	captures_obj: &'a Id,
+	scoped_idents: &'a [Id],
+}
+
+impl Fold for DefaultCaptureBindings<'_> {
+	fn fold_expr(&mut self, node: ast::Expr) -> ast::Expr {
+		let mut collector = IdentCollector::new();
+		node.visit_with(&mut collector);
+		let captures: Vec<_> = self
+			.scoped_idents
+			.iter()
+			.enumerate()
+			.filter(|(_, id)| collector.local_idents.contains(id))
+			.collect();
+		if captures.is_empty() {
+			return node;
+		}
+		*wrap_default_with_bindings(
+			vec![read_captures(self.captures_obj, captures)],
+			Box::new(node),
+		)
 	}
 }
 
@@ -1341,7 +1372,10 @@ fn transform_arrow_fn(
 	match arrow.body {
 		box ast::BlockStmtOrExpr::BlockStmt(mut block) => {
 			let mut stmts = Vec::with_capacity(1 + block.stmts.len());
-			stmts.push(read_captures(captures_obj, scoped_idents));
+			stmts.push(read_captures(
+				captures_obj,
+				scoped_idents.iter().enumerate(),
+			));
 			stmts.append(&mut block.stmts);
 			ast::ArrowExpr {
 				body: Box::new(ast::BlockStmtOrExpr::BlockStmt(ast::BlockStmt {
@@ -1355,7 +1389,10 @@ fn transform_arrow_fn(
 		box ast::BlockStmtOrExpr::Expr(expr) => {
 			let mut stmts = Vec::with_capacity(2);
 			if !scoped_idents.is_empty() {
-				stmts.push(read_captures(captures_obj, scoped_idents));
+				stmts.push(read_captures(
+					captures_obj,
+					scoped_idents.iter().enumerate(),
+				));
 			}
 			stmts.push(create_return_stmt(expr));
 			ast::ArrowExpr {
@@ -1379,7 +1416,10 @@ fn transform_fn(node: ast::FnExpr, captures_obj: &Id, scoped_idents: &[Id]) -> a
 			.map_or(0, |body| body.stmts.len()),
 	);
 	if !scoped_idents.is_empty() {
-		stmts.push(read_captures(captures_obj, scoped_idents));
+		stmts.push(read_captures(
+			captures_obj,
+			scoped_idents.iter().enumerate(),
+		));
 	}
 	if let Some(mut body) = node.function.body {
 		stmts.append(&mut body.stmts);
@@ -1397,115 +1437,6 @@ fn transform_fn(node: ast::FnExpr, captures_obj: &Id, scoped_idents: &[Id]) -> a
 	}
 }
 
-/// Whether a param default or computed key reads a capture, which runs before the body.
-fn params_read_captures(expr: &ast::Expr, scoped_idents: &[Id]) -> bool {
-	if scoped_idents.is_empty() {
-		return false;
-	}
-	let mut collector = IdentCollector::new();
-	match expr {
-		ast::Expr::Arrow(arrow) => arrow.params.visit_with(&mut collector),
-		ast::Expr::Fn(node) => node.function.params.visit_with(&mut collector),
-		_ => return false,
-	}
-	collector
-		.get_words()
-		.iter()
-		.any(|id| scoped_idents.contains(id))
-}
-
-/// Reads the captures in a wrapper so the params can see them, keeping `this` for functions.
-fn wrap_function_reading_captures(
-	expr: ast::Expr,
-	captures_obj: &Id,
-	scoped_idents: &[Id],
-) -> ast::Expr {
-	let args = private_ident!("args");
-	let rest_args = ast::Pat::Rest(ast::RestPat {
-		span: DUMMY_SP,
-		dot3_token: DUMMY_SP,
-		arg: Box::new(ast::Pat::Ident(ast::BindingIdent::from(args.clone()))),
-		type_ann: None,
-	});
-	let is_fn = matches!(expr, ast::Expr::Fn(_));
-	let inner = Box::new(ast::Expr::Paren(ast::ParenExpr {
-		span: DUMMY_SP,
-		expr: Box::new(expr),
-	}));
-	let call = if is_fn {
-		ast::CallExpr {
-			span: DUMMY_SP,
-			ctxt: Default::default(),
-			callee: ast::Callee::Expr(Box::new(ast::Expr::Member(ast::MemberExpr {
-				span: DUMMY_SP,
-				obj: inner,
-				prop: ast::MemberProp::Ident(ast::IdentName::new("apply".into(), DUMMY_SP)),
-			}))),
-			args: vec![
-				ast::ExprOrSpread {
-					spread: None,
-					expr: Box::new(ast::Expr::This(ast::ThisExpr { span: DUMMY_SP })),
-				},
-				ast::ExprOrSpread {
-					spread: None,
-					expr: Box::new(ast::Expr::Ident(args)),
-				},
-			],
-			type_args: None,
-		}
-	} else {
-		ast::CallExpr {
-			span: DUMMY_SP,
-			ctxt: Default::default(),
-			callee: ast::Callee::Expr(inner),
-			args: vec![ast::ExprOrSpread {
-				spread: Some(DUMMY_SP),
-				expr: Box::new(ast::Expr::Ident(args)),
-			}],
-			type_args: None,
-		}
-	};
-	let body = ast::BlockStmt {
-		span: DUMMY_SP,
-		ctxt: Default::default(),
-		stmts: vec![
-			read_captures(captures_obj, scoped_idents),
-			create_return_stmt(Box::new(ast::Expr::Call(call))),
-		],
-	};
-	if is_fn {
-		ast::Expr::Fn(ast::FnExpr {
-			ident: None,
-			function: Box::new(ast::Function {
-				params: vec![ast::Param {
-					span: DUMMY_SP,
-					decorators: vec![],
-					pat: rest_args,
-				}],
-				decorators: vec![],
-				span: DUMMY_SP,
-				ctxt: Default::default(),
-				body: Some(body),
-				is_generator: false,
-				is_async: false,
-				type_params: None,
-				return_type: None,
-			}),
-		})
-	} else {
-		ast::Expr::Arrow(ast::ArrowExpr {
-			span: DUMMY_SP,
-			ctxt: Default::default(),
-			params: vec![rest_args],
-			body: Box::new(ast::BlockStmtOrExpr::BlockStmt(body)),
-			is_async: false,
-			is_generator: false,
-			type_params: None,
-			return_type: None,
-		})
-	}
-}
-
 pub const fn create_return_stmt(expr: Box<ast::Expr>) -> ast::Stmt {
 	ast::Stmt::Return(ast::ReturnStmt {
 		arg: Some(expr),
@@ -1513,15 +1444,17 @@ pub const fn create_return_stmt(expr: Box<ast::Expr>) -> ast::Stmt {
 	})
 }
 
-fn read_captures(captures_obj: &Id, scoped_idents: &[Id]) -> ast::Stmt {
+fn read_captures<'a>(
+	captures_obj: &Id,
+	captures: impl IntoIterator<Item = (usize, &'a Id)>,
+) -> ast::Stmt {
 	ast::Stmt::Decl(ast::Decl::Var(Box::new(ast::VarDecl {
 		span: DUMMY_SP,
 		ctxt: Default::default(),
 		declare: false,
 		kind: ast::VarDeclKind::Let,
-		decls: scoped_idents
-			.iter()
-			.enumerate()
+		decls: captures
+			.into_iter()
 			.map(|(index, id)| ast::VarDeclarator {
 				definite: false,
 				span: DUMMY_SP,

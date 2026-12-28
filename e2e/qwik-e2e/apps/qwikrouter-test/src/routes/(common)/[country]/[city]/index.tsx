@@ -1,15 +1,18 @@
 import { component$ } from '@qwik.dev/core';
 import { type DocumentHead, Link, routeLoader$, useLocation } from '@qwik.dev/router';
 
-export const useWeatherLoader = routeLoader$(({ params, query }) => {
-  return {
-    city: params.city,
-    country: params.country,
-    temperature: 30,
-    unit: query.get('unit') || 'C',
-    forecast: query.get('forecast') || '10day',
-  };
-});
+export const useWeatherLoader = routeLoader$(
+  ({ params, query }) => {
+    return {
+      city: params.city,
+      country: params.country,
+      temperature: 30,
+      unit: query.get('unit') || 'C',
+      forecast: query.get('forecast') || '10day',
+    };
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const loc = useLocation();

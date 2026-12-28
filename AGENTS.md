@@ -188,6 +188,9 @@ When a change affects published packages, add a changeset under `.changeset/`.
 #### Sanity
 
 - Remember to keep your code DRY.
+- Each commit lists the code, tests and rules it repeats. Read that list before you push, so push in
+  a separate command. Reuse what it names and amend the commit, or tell the user why both should
+  stay.
 - Do not leave debug logging or temporary names in the final diff.
 - Only add comments for crucial information that is not self-explanatory. Keep your comments constrained to 1 short sentence (10-ish words) maximum. Focus on explaning the why/issue rather than implementation details.
 - Write one changeset per patch/minor/major change. Keep the changeset message constrained to 1 short sentence or 2 maximum, focused on the bug fix, feature or breaking changes. Don't explain the internals or implementation details.

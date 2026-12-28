@@ -35,7 +35,7 @@ const AREAS = [
 const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 const NO_PRIORITY = '-label:P1 -label:P2 -label:P3 -label:P4';
 const REPRO_LINK =
-  /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new)/i;
+  /https?:\/\/(github\.com\/(?!qwikdev\/)[^/\s]+\/[^/\s]+|stackblitz\.com\/|(www\.)?qwik\.new|([\w-]+\.)?qwik\.dev\/(playground|examples)\/[^\s#]*#)/i;
 const REPRO_REQUEST_DAYS = 14;
 const REPRO_GUIDE = 'https://stackoverflow.com/help/minimal-reproducible-example';
 const MAX_TEXT_CHARS = 20_000;

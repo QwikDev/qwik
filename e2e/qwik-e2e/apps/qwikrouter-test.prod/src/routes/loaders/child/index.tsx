@@ -2,7 +2,10 @@ import { $, component$ } from '@qwik.dev/core';
 import { routeLoaderQrl } from '@qwik.dev/router';
 import { useDynamicSession } from '../../plugin@dynamic-session';
 
-export const useQrlLoader = routeLoaderQrl($(() => 'qrl loader'));
+export const useQrlLoader = routeLoaderQrl(
+  $(() => 'qrl loader'),
+  { blocking: true }
+);
 
 export default component$(() => {
   const qrlLoader = useQrlLoader();

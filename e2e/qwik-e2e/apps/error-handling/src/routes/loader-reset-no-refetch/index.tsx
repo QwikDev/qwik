@@ -2,7 +2,9 @@ import { component$, Catch, isServer } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 import { resetFallback } from '../../components/catch/catch';
 
-export const useLoaderResetData = routeLoader$(() => ({ message: 'loader-reset-data' }));
+export const useLoaderResetData = routeLoader$(() => ({ message: 'loader-reset-data' }), {
+  blocking: true,
+});
 
 const LoaderResetChild = component$(() => {
   const data = useLoaderResetData();

@@ -406,10 +406,39 @@ describe('route loader execution', () => {
     expect(loader.__cacheControl).toBe('immutable');
   });
 
-  it('rejects blockSSR: false when the experimental flag is not enabled', () => {
-    expect(() => routeLoaderQrl(createQrl('bg-loader'), { blockSSR: false })).toThrowError(
-      /experimental/
+  it('rejects `blocking: false` when the streamedLoaders flag is off', () => {
+    expect(() => routeLoaderQrl(createQrl('streamed-loader'), { blocking: false })).toThrowError(
+      /experimental: \["streamedLoaders"\]/
     );
+  });
+
+  it('a loader blocks by default when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('default-loader')) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+
+  it('accepts `blocking: true` when the streamedLoaders flag is off', () => {
+    const loader = routeLoaderQrl(createQrl('blocking-loader'), {
+      blocking: true,
+    }) as LoaderInternal;
+
+    expect(loader.__blocking).toBe(true);
+  });
+});
+
+describe('fetchRouteLoaderData URL', () => {
+  it('stays on the page origin for a path that starts with //: //evil.com/ fetches /evil.com/', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    clearNavFetchCache();
+    try {
+      await fetchRouteLoaderData('abc', '//evil.com/', 'h1');
+      expect(fetchMock.mock.calls[0][0]).toBe('/evil.com/q-loader-abc.h1.json');
+    } finally {
+      clearNavFetchCache();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

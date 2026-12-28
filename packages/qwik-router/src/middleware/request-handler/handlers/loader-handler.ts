@@ -48,6 +48,8 @@ export function loaderHandler(
     const loader = resolveRouteLoaderByHash(routeLoaders, loaderId);
 
     if (!loader) {
+      // An endpoint skips the JSON wrapper that sets this, yet its route came from the header.
+      addVaryHeader(requestEv, FULLPATH_HEADER);
       requestEv.json(404, { error: 'Loader not found' });
       return;
     }
@@ -158,7 +160,7 @@ async function runRouteGuards(
   requestEv: RequestEventInternal
 ) {
   for (const loader of routeLoaders) {
-    if (loader !== targetLoader && loader.__blockSSR) {
+    if (loader !== targetLoader && loader.__blocking) {
       await loadRouteLoader(loader, requestEv);
     }
   }

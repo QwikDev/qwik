@@ -3,6 +3,7 @@ import { Link, routeLoader$, type DocumentHead } from '@qwik.dev/router';
 
 export const useParentData = routeLoader$(() => ({ hello: 'parent', token: crypto.randomUUID() }), {
   id: 'navigation-parent',
+  blocking: true,
 });
 
 export default component$(() => {

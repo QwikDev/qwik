@@ -15,6 +15,15 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 -->
 
+## Fixes
+
+- fix #
+
+<!--
+One line per issue, each with `fix` before its number.
+Delete this section when the PR fixes no issue.
+-->
+
 # Summary
 
 <!--
@@ -26,7 +35,7 @@ Give each measured number its own line, with its current value and the PR's.
 
 <!--
 * The risks of the change, and the tests that cover it
-* Link the issues it fixes with `fixes #1234`. Code examples go in the issue, not here
+* Code examples go in the issue, not here
 -->
 
 # Checklist

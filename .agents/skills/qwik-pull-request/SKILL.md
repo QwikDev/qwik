@@ -5,8 +5,8 @@ description: Use when opening or updating a QwikDev/qwik pull request, writing o
 
 # Qwik Pull Request
 
-Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`), starting with its Summary.
-Rewrite the whole description, Summary included, each time the PR changes; never append to it.
+Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`) from the top. Rewrite the whole
+description, Summary included, each time the PR changes; never append to it.
 
 ## Issue First
 
@@ -15,15 +15,24 @@ covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR do
 the change fixes a security problem, stop and follow the Security Problems section of the
 `qwik-issues` skill.
 
-Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
-(`related to #1234`): a closing keyword would close them on merge.
+List every issue the PR fixes at the very top of the description, above the Summary, one per line:
+
+```md
+## Fixes
+
+- fix #1234
+- fix #2345
+```
+
+Always write `fix`, and repeat it on each line: GitHub closes only the issues that have the keyword
+right before their number. Link related issues with a plain reference (`related to #1234`): a closing
+keyword would close them on merge.
 
 ## Summary
 
 Three sentences, in this order:
 
-1. The issue: `Fixes #1234:` and, in a few words, what goes wrong or is missing. A `P4` PR with no
-   issue says what's wrong in plain words.
+1. The issue: in a few plain words, what goes wrong or is missing.
 2. The fix: what the PR changes, in plain words.
 3. The impact: who notices the change, and how.
 
@@ -35,6 +44,10 @@ already checks it.
 An example, with made-up numbers:
 
 ```md
+## Fixes
+
+- fix #1234
+
 # Summary
 
 A click whose handler imports a lazy chunk waits for a second round trip before the handler runs.

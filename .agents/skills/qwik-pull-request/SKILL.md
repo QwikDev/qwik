@@ -27,9 +27,6 @@ Three sentences, in this order:
 2. The fix: what the PR changes, in plain words.
 3. The impact: who notices the change, and how.
 
-Add a code snippet only when it shows the change better than words, such as the code users or agents
-write before and after (DX/AX).
-
 Numbers come only from measurements made for this PR. Pick the ones the team already follows, and
 give each its own line, with its current value and the PR's:
 `**Core size:** <current> -> <PR's> bytes`. Add the command that gives it, unless a test in the repo
@@ -54,15 +51,14 @@ Such clicks respond one round trip sooner; pages preload a few more kilobytes up
 
 Every PR gets, under Description:
 
-- a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
-  input, and the output or behavior before and after;
 - a `## ⚠️ Risks` section, as described under Risks; leave it out when the PR has none;
 - the behaviors to confirm, as the Behavior to confirm section of the `qwik-test-coverage` skill
   says;
 - the tests that cover it, as trees marked as the Marks section of the `qwik-test-coverage` skill
   says, and folded as described under Test Trees.
 
-The problem space, the current state and the solutions weighed live in the issue, not in the PR.
+The problem space, the current state, the solutions weighed and the code examples live in the issue,
+not in the PR. When the PR fixes a case that the issue doesn't show, add its snippet to the issue.
 
 ## Risks
 

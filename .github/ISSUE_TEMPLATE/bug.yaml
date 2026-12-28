@@ -59,7 +59,7 @@ body:
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. It helps us most. If you can't make one, put the code and steps in "Steps to reproduce".
+      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. It helps us most. If you can't make one, put the code, with its imports, and the steps in "Steps to reproduce".
       placeholder: Reproduction URL
     validations:
       required: false

@@ -31,8 +31,8 @@ Open it with `gh issue create`, titled plainly, with these headings:
 
 - `### Problem space`: the general problem, outside this codebase.
 - `### Current state`: how the code handles it today and where it fails. For a bug, a minimal
-  reproduction: a repository or `qwik.new` link, or the failing test a PR adds when it shows the bug
-  on its own.
+  reproduction: a repository, playground or `qwik.new` link, a snippet written as the Code Snippets
+  section says, or the failing test a PR adds when it shows the bug on its own.
 - `### Solutions and risks`: the approaches worth weighing. Group solutions that share their risks
   under one `####` subsection; a solution with a different approach and different risks gets its
   own. In each subsection, name each solution in a line, then summarize its important risks after a
@@ -42,6 +42,26 @@ Open it with `gh issue create`, titled plainly, with these headings:
 
 A plan made with the `qwik-plan` skill already holds these: its Issue section fills the first two
 headings, and its Solutions and risks section, rewritten in the form above, fills the third.
+
+## Code Snippets
+
+When a snippet is the only reproduction, a reader can paste it over the default code of the
+[v2 playground](https://next.qwik.dev/playground/) and see the problem. Write the whole file: its
+`import` statements, every component it uses, and the page as the default export. When the problem
+doesn't show on the page, log it to the console.
+
+```tsx
+import { component$, useSignal } from '@qwik.dev/core';
+
+export default component$(() => {
+  const count = useSignal(0);
+  return <button onClick$={() => count.value++}>Clicked {count.value} times</button>;
+});
+```
+
+The playground has no Router. For a Router problem, write each file whole, with its path, to paste
+into a `qwik.new` project. For an optimizer problem, write the smallest input, then the output it
+gives today and the one it should give.
 
 ## Labels
 
@@ -75,8 +95,8 @@ with the form's headings, in this order, and title it `[🐞] …`:
 
 Under them go the problem space, the current state, a link to a runnable minimal reproduction (a
 repository the user publishes, or a `qwik.new` playground) holding only the code needed to reproduce
-the problem, in full, the steps to see it, and your priority guess. Without a link, put the full code
-and steps under "Steps to reproduce".
+the problem, in full, the steps to see it, and your priority guess. Without a link, put a snippet, as
+the Code Snippets section says, and the steps under "Steps to reproduce".
 
 ## Follow-Ups
 

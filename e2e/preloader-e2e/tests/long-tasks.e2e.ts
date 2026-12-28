@@ -91,9 +91,13 @@ test.describe('long-task detector', () => {
     expect(longTasksFromThePreloaderIn([task(62, 20), preloaderCall(47, 5)])).toEqual([]);
   });
 
-  test('still counts a task whose preloader work alone reaches 50 ms', () => {
-    const flagged = longTasksFromThePreloaderIn([task(70, 70), preloaderCall(55, 55)]);
-    expect(flagged.map((longTask) => longTask.preloaderMs)).toEqual([55]);
+  test('counts a task whose preloader work alone reaches 25 ms: 30 ms of preloader work in a 70 ms task is counted', () => {
+    const flagged = longTasksFromThePreloaderIn([task(70, 70), preloaderCall(30, 30)]);
+    expect(flagged.map((longTask) => longTask.preloaderMs)).toEqual([30]);
+  });
+
+  test('leaves out a long task the preloader only adds to: 4 ms of preloader work in a 51 ms task is not counted', () => {
+    expect(longTasksFromThePreloaderIn([task(51, 51), preloaderCall(4, 4)])).toEqual([]);
   });
 });
 

@@ -4,21 +4,27 @@ import { useImportedAlwaysLoader, useImportedNeverLoader } from './imported-load
 
 export { useImportedAlwaysLoader, useImportedNeverLoader } from './imported-loaders';
 
-export const useTestLoader = routeLoader$(() => {
-  return { test: 'some test value', abcd: 'should not serialize this' };
-});
+export const useTestLoader = routeLoader$(
+  () => {
+    return { test: 'some test value', abcd: 'should not serialize this' };
+  },
+  { blocking: true }
+);
 
 export const useTestLoaderEager = routeLoader$(
   () => {
     return { foo: 'some eager test value', bar: 'should serialize this' };
   },
-  { serializationStrategy: 'always' }
+  { serializationStrategy: 'always', blocking: true }
 );
 
-export const useNestedLoader = routeLoader$(async (requestEv) => {
-  const testData = await requestEv.resolveValue(useTestLoader);
-  return { test: testData.test + ' nested', abcd: testData.abcd + ' nested' };
-});
+export const useNestedLoader = routeLoader$(
+  async (requestEv) => {
+    const testData = await requestEv.resolveValue(useTestLoader);
+    return { test: testData.test + ' nested', abcd: testData.abcd + ' nested' };
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const testSignal = useTestLoader();

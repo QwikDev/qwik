@@ -1,12 +1,7 @@
 import { expect, test } from '@playwright/test';
-import {
-  NEVER_SHOWS_RESULT,
-  ROUND_TRIPS_ON_MAIN,
-  type Fixture,
-  type RoundTripsOnMain,
-} from './fixtures';
-import { formatRoundTrips, releaseAll, waitForNetworkIdle, type RoundTrip } from './gate';
-import { coldClick, expectResult, fixtureRoot, openFixture } from './scenarios';
+import { ROUND_TRIPS_ON_MAIN, type Fixture, type RoundTripsOnMain } from './fixtures';
+import { formatRoundTrips, type RoundTrip } from './gate';
+import { coldClick } from './scenarios';
 
 export const ROUND_TRIPS_PER_CLICK = 2;
 
@@ -28,22 +23,7 @@ const describeRoundTrips = (count: number) => {
   return `${count} ${noun}${overTheCap}`;
 };
 
-const defineNeverShowsResultTest = (fixture: Fixture, reason: string) => {
-  test(`${fixture.id}: a cold click shows the result`, async ({ page }) => {
-    const opened = await openFixture(page, fixture, 'cold');
-    await fixtureRoot(page, fixture).locator('[data-testid=trigger]').click();
-    await waitForNetworkIdle(page, () => releaseAll(opened.gate));
-    test.fail(true, reason);
-    await expectResult(page, fixture);
-  });
-};
-
 export const defineColdClickTest = (fixture: Fixture) => {
-  const neverShowsResult = NEVER_SHOWS_RESULT[fixture.id];
-  if (neverShowsResult) {
-    defineNeverShowsResultTest(fixture, neverShowsResult);
-    return;
-  }
   const onMain = ROUND_TRIPS_ON_MAIN[fixture.id];
   const pinned = describeRoundTrips(onMain?.roundTrips ?? ROUND_TRIPS_PER_CLICK);
   test(`${fixture.id}: a cold click shows the result in ${pinned}`, async ({ page }) => {

@@ -10,6 +10,28 @@ test.describe('loaders', () => {
     test.use({ javaScriptEnabled: true });
     tests();
 
+    test('nav() refreshes a retained loader after a hash link', async ({ page }) => {
+      const token = page.locator('#search-cache-token');
+      // Link keeps this attribute until its navigation settles.
+      const navigating = page.locator('[data-navigating]');
+      await page.goto('/qwikrouter-test/loaders/search-cache/alpha/?keep=one&noise=first');
+      await page.waitForFunction(() => !!(window as any)._qwikEv?.roots);
+      const firstToken = await token.innerText();
+
+      await page.locator('#link-search-cache-alpha-second').click();
+      await expect(page).toHaveURL(/noise=second$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#link-search-cache-hash').click();
+      await expect(page).toHaveURL(/noise=second#details$/);
+      await expect(navigating).toHaveCount(0);
+      await expect(token).toHaveText(firstToken);
+
+      await page.locator('#search-cache-refresh').click();
+      await expect(token).not.toHaveText(firstToken);
+    });
+
     for (const child of [
       { link: 'static', path: 'child', title: 'static child' },
       { link: 'dynamic', path: '42', title: 'child 42' },
@@ -498,13 +520,26 @@ test.describe('loaders', () => {
       await expect(body).toContainText('server-error-data');
     });
 
-    test('a blockSSR:false loader is isolated from the page response', async ({ page }) => {
+    test("a loader streams by default: an unmarked loader's error leaves the page at 200", async ({
+      page,
+    }) => {
       const response = await page.goto('/qwikrouter-test/loaders/non-blocking/');
 
       // Neither the unread error() nor the read fail() leaks its status onto the page response.
       expect(response?.status()).toEqual(200);
       await expect(page.locator('#non-blocking-rendered')).toBeVisible();
       await expect(page.locator('#non-blocking-fail')).toHaveText('background-fail');
+    });
+
+    test('`blocking: true` makes a loader block: its redirect answers the page request', async ({
+      page,
+    }) => {
+      const response = await page.request.get('/qwikrouter-test/loaders/blocking-redirect/', {
+        maxRedirects: 0,
+      });
+
+      expect(response.status()).toEqual(302);
+      expect(response.headers().location).toEqual('/qwikrouter-test/loaders/non-blocking/');
     });
 
     test('should serialize small loaders by default and preserve serializationStrategy: always', async ({

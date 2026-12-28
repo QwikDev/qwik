@@ -44,7 +44,7 @@ const holdsCoreBindHandler = (file: string) =>
   );
 
 const NEEDS_THE_BRANCH_AHEAD =
-  'on main, a render chunk asked at the highest priority brings every chunk its code can make, both sides of each condition included';
+  'on main, a render chunk asked as a prioritized preload brings every chunk its code can make, both sides of each condition included';
 
 const componentChunksFetchedAtPageLoad = async (page: Page, fixture: Fixture) => {
   const requests: string[] = [];
@@ -148,10 +148,6 @@ test.describe('over-preloading', () => {
     }) => {
       expect(Object.keys(getManifest().bundles).filter(holdsCoreBindHandler)).not.toEqual([]);
       const fetched = await chunksFetchedByClick(page, CONDITIONAL_CHAIN);
-      test.fail(
-        true,
-        "on main, the first click's chunks bring core's bind:value and bind:checked handlers, which this page never uses"
-      );
       expect(fetched.map(bundleFile).filter(holdsCoreBindHandler)).toEqual([]);
     });
   });

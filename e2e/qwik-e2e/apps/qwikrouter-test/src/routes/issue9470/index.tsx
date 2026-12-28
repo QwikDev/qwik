@@ -1,19 +1,22 @@
 import { component$ } from '@qwik.dev/core';
 import { Form, routeLoader$, useLocation } from '@qwik.dev/router';
 
-export const useReports = routeLoader$(({ url }) => {
-  const reports = [
-    { title: 'Release checklist', status: 'open' },
-    { title: 'Archived release notes', status: 'closed' },
-  ];
-  const q = url.searchParams.get('q') ?? '';
-  const scope = url.searchParams.get('scope') ?? '';
-  return reports.filter(
-    (report) =>
-      report.title.toLowerCase().includes(q.toLowerCase()) &&
-      (scope === '' || report.status === scope)
-  );
-});
+export const useReports = routeLoader$(
+  ({ url }) => {
+    const reports = [
+      { title: 'Release checklist', status: 'open' },
+      { title: 'Archived release notes', status: 'closed' },
+    ];
+    const q = url.searchParams.get('q') ?? '';
+    const scope = url.searchParams.get('scope') ?? '';
+    return reports.filter(
+      (report) =>
+        report.title.toLowerCase().includes(q.toLowerCase()) &&
+        (scope === '' || report.status === scope)
+    );
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const location = useLocation();

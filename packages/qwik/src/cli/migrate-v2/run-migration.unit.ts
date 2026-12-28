@@ -184,6 +184,22 @@ describe('runV2Migration', () => {
     );
   });
 
+  test('lists the changes that need attention when the install fails, e.g. after a postinstall error', async () => {
+    project = createTmpProject({
+      'package.json': V1_PACKAGE_JSON,
+      'src/app.css': `.⭐️abc { color: red }`,
+    });
+    vi.mocked(updateDependencies).mockRejectedValueOnce(
+      new Error('Failed to install dependencies')
+    );
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    vi.mocked(log.warn).mockClear();
+    await expect(migrate()).rejects.toThrow('Failed to install dependencies');
+    expect(vi.mocked(log.warn).mock.calls[0][0]).toContain(
+      'src/app.css: scoped style classes use the `⚡️` prefix'
+    );
+  });
+
   test('keeps the jsx-runtime subpath and jsxs', async () => {
     project = createTmpProject({
       'package.json': V1_PACKAGE_JSON,

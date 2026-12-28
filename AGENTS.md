@@ -114,7 +114,8 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
-Write the PR description with the `qwik-plan` skill.
+Open the PR and write its description with the `qwik-pull-request` skill.
+After every push to an open PR, load that skill again and update the description, tests included.
 
 ## Rules
 
@@ -147,8 +148,11 @@ Load the relevant skill before non-trivial work in that area:
 | `qwik-e2e-verification`      | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs-development`      | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-guidance-maintenance`  | Editing `AGENTS.md`, `.agents/skills/**`, or stale skill/reference content |
-| `qwik-plan`                  | Planning a change, or writing a PR description                             |
+| `qwik-plan`                  | Planning a change                                                          |
+| `qwik-issues`                | Opening, updating or commenting on an issue or a tracker                   |
+| `qwik-pull-request`          | Opening a PR, or writing or updating its description                       |
 | `qwik-security-review`       | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-triage`                | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 
@@ -184,6 +188,9 @@ When a change affects published packages, add a changeset under `.changeset/`.
 #### Sanity
 
 - Remember to keep your code DRY.
+- Each commit lists the code, tests and rules it repeats. Read that list before you push, so push in
+  a separate command. Reuse what it names and amend the commit, or tell the user why both should
+  stay.
 - Do not leave debug logging or temporary names in the final diff.
 - Only add comments for crucial information that is not self-explanatory. Keep your comments constrained to 1 short sentence (10-ish words) maximum. Focus on explaning the why/issue rather than implementation details.
 - Write one changeset per patch/minor/major change. Keep the changeset message constrained to 1 short sentence or 2 maximum, focused on the bug fix, feature or breaking changes. Don't explain the internals or implementation details.
@@ -266,6 +273,13 @@ verification, such as formatting, generated-output checks, or docs build checks.
 If dependencies, missing generated artifacts, or local environment constraints prevent a pre-fix
 test run, write the focused test first, record the blocker, and run the test as soon as the blocker
 is resolved.
+
+### Outside Contributors
+
+When the user has no write access to QwikDev/qwik and the change would be `P1` or `P2` (see
+`.github/priority-labels.md`), warn them before starting: the team will likely close or redo such a
+PR. Offer an issue with a minimal reproduction instead, as the `qwik-issues` skill describes.
+A security problem never goes in a public issue or PR: report it privately, as `SECURITY.md` says.
 
 ### Boundaries
 

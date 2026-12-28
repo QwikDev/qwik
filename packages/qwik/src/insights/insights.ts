@@ -48,7 +48,7 @@ export interface InsightSymbol {
 
   /**
    * Was this symbol as a result of user interaction. User interactions represent roots for
-   * clouters.
+   * clusters.
    */
   interaction: boolean;
 }

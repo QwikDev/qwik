@@ -96,13 +96,15 @@ If the client cannot find `node`, set `command` to the absolute path of your Nod
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| `get_project_info` | `{}` | Installed versions, script names, documentation match and optional dev URL |
-| `list_routes` | `{}` | `routerInstalled` and Router's routes, source files, parameters, layouts |
+| `get_project_info` | `{}` | Installed versions, script names, documentation match and running dev servers |
+| `list_routes` | `{ devUrl? }` | `routerInstalled` and Router's routes, source files, parameters, layouts |
 | `get_dev_errors` | `{ url? }` | Vite errors observed by the selected page, with source locations |
 | `inspect_page` | `{ url?, selector?, includeHtml?, includeSignalValues?, includeSerializedState?, includeSerializedVNodeTree?, offset? }` | Component tree, hooks, optional HTML, signal values, parsed state and VNode tree |
-| `search_docs` | `{ query, limit? }` | Ranked documentation page IDs, titles, snippets and snapshot version |
-| `get_doc` | `{ id }` | Full Markdown page, source URL and snapshot version |
+| `search_docs` | `{ query, limit? }` | Ranked page or section IDs, titles, snippets and snapshot version |
+| `get_doc` | `{ id }` | Markdown page or one section, source URL and snapshot version |
 | `get_best_practices` | `{}` | Short Qwik coding guide and its bundled version |
+| `search_api` | `{ query, limit? }` | Ranked API report declarations, with signatures, import paths and `supported` |
+| `get_api` | `{ name }` | Every declaration of one exported name, with import paths and `supported` |
 
 `includeHtml` and `includeSignalValues` default to `false`. `selector` scopes the HTML fragment; component metadata still describes the page. HTML is current DOM, marked `source: "live-dom"`, limited to 64 KiB of UTF-8, with `truncated` indicating an incomplete fragment. It is not the original SSR response.
 
@@ -112,30 +114,38 @@ Each text result also includes `nextOffset`. If `truncated` is `true`, call `ins
 
 Hook metadata is collected by the shared DevTools instrumentation as components execute and their document-ready tasks run. Components that have not executed in the browser may appear in the tree without hook metadata. Snapshot entries are grouped by component source, so repeated instances share that metadata.
 
-With several pages connected, provide the exact page URL. Duplicate tabs with the same URL must be closed until one remains. Missing pages, invalid selectors, missing runtime and disconnected servers return tool errors. Vite errors clear after successful HMR; this is not a project-wide typecheck or build report.
+With several dev servers running in one project, `get_project_info` lists them in `devServers`, and `list_routes` takes `devUrl` to choose one (a URL with the same origin as one listed in `devServers`); without it, it refuses rather than guess and names the servers to choose from. The page tools need no `devUrl`: each call goes to the server whose connected pages include its `url`. With several pages connected, across all servers, provide the exact page URL. Duplicate tabs with the same URL must be closed until one remains. Missing pages, invalid selectors, missing runtime and disconnected servers return tool errors. Vite errors clear after successful HMR; this is not a project-wide typecheck or build report.
 
 ## Offline documentation
 
-`get_best_practices`, `search_docs` and `get_doc` work without Vite, an open browser or network access. The short guide and documentation snapshot are bundled with the MCP package and carry its version. The snapshot is generated from all Qwik documentation and API pages during the MCP build. MCP uses the same complete manifest as `llms.txt`; new documentation pages are discovered automatically during the build. It describes that release, which may differ from the Qwik version installed in your application.
+`get_best_practices`, `search_docs`, `get_doc`, `search_api` and `get_api` work without Vite, an open browser or network access. The short guide, documentation snapshot and API snapshot are bundled with the MCP package and carry its version. The documentation snapshot is generated from all Qwik documentation and API pages during the MCP build. MCP uses the same complete manifest as `llms.txt`; new documentation pages are discovered automatically during the build. It describes that release, which may differ from the Qwik version installed in your application.
 
-The MCP server also sends workflow instructions during initialization: read the guide for Qwik code, search for specific topics, then fetch the full page. The instructions describe which live tools require Vite and a connected browser.
+The MCP server also sends workflow instructions during initialization: read the guide for Qwik code, look up exact signatures with the API tools, search the documentation for specific topics, then fetch the full page. Before porting Qwik v1 code, read the upgrade guide, `/docs/upgrade/`. The instructions describe which live tools require Vite and a connected browser.
 
-`get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false` and `devUrl` is absent until Vite starts. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
+`get_project_info` reads installed Qwik packages and project script names even when Vite is stopped. It returns `documentation.version` and `documentation.matchesProject`, which compares the bundled documentation version with the installed Qwik core version exactly. `devServerRunning` is `false`, `devServers` is empty and `devUrl` is absent until Vite starts; `devUrl` appears only while exactly one dev server runs. `routerVersion` reports the installed Router package; use `list_routes` to see whether the Router plugin is active.
 
-Search first, then use a returned page ID to read the full document:
+Search first, then use a returned ID to read the page or section:
 
 ```json
 { "query": "useSignal", "limit": 5 }
 ```
 
 ```json
-{ "id": "/docs/core/state/" }
+{ "id": "/docs/core/state/#usesignal" }
 ```
 
-Search matches words in page titles, descriptions and Markdown content, with title matches ranked first. `limit` defaults to 5 and accepts 1–20. An unknown page ID returns a tool error.
+Search matches words in page titles, descriptions and Markdown content. Title and description matches rank first, then pages that use the query words most often, with extra weight for words in `##` headings. Each result points at its best-matching section, and `snippet` comes from that section. When that section starts at a heading and the ID fits `get_doc`'s 200-character input, `id` and `url` end with that anchor; otherwise they name the page, whose full text contains the snippet. `get_doc` with a section ID returns the heading and its content up to the next heading of the same or higher level; an ID without `#` returns the whole page. `limit` defaults to 5 and accepts 1 to 20. An unknown page ID or section anchor returns a tool error.
+
+## API lookup
+
+`search_api` and `get_api` read the declarations an app can import from the API Extractor reports of `@qwik.dev/core`, `@qwik.dev/router` and their subpaths, such as `@qwik.dev/core/optimizer`; CI fails when a report drifts from the source types. They leave out `@internal` declarations and names no published types export. Each declaration carries its signature, `importPath`, the module the published types export it from, and `supported`. A name the published `@qwik.dev/core` types leave out imports from `@qwik.dev/core/internal`; like every `/internal` path, it compiles but is outside the stable API. `supported` is `false` for those and for declarations tagged `@deprecated`, such as the v1 alias `QwikCityProvider`. `get_api` returns one entry per overload and per API report entry point that declares the name, each with its full signature and one `importPath`. Subpaths that alias another, such as `@qwik.dev/router/ssg` for `@qwik.dev/router/static`, are not listed separately.
+
+Search matches words in names, report names and signatures. Exact names rank first, matching case first, then supported declarations, so for the query `provider`, `QwikRouterProvider` ranks above its deprecated alias, then names that contain more query words, and shorter names. A server type that `@qwik.dev/core/testing` repeats ranks below the original. Each result's `text` stops at a line end within 600 characters and then has `truncated: true`; `get_api` returns the whole declaration. `limit` defaults to 10 and accepts 1 to 50. An unknown name returns a tool error.
+
+Some signatures end at a type the reports leave out, such as the `LoaderConstructor` that `routeLoader$` returns; search the documentation for those.
 
 ## Local access
 
-The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. Stale files from terminated processes are ignored.
+The plugin runs only during development. Its internal endpoint accepts loopback connections with a random session token and rejects browser origins. Discovery files live in `node_modules/.cache/qwik-mcp`, have owner-only permissions on Unix, and are removed when the server closes. The MCP server ignores stale files from terminated processes. It checks that the process ID each file names is running, so it usually cannot find a dev server in a container when the MCP server runs outside that container. Page tools only see pages whose HMR connection comes from a loopback address. Other pages are ignored, and both the Vite log and the page tools' "No connected page" error name the addresses they connect from, for up to 20 addresses per dev server. A tunnel or reverse proxy on the same machine forwards connections from loopback, so page tools also see the pages its remote visitors open. Those pages can answer page tool calls with any content and receive the calls' arguments.
 
-Use a standalone HTTP Vite server with HMR enabled. HTTPS and middleware mode are currently unsupported. The CLI sends only MCP protocol messages to stdout. Tools inspect the running app and do not edit files, install packages or start builds. Returned HTML, hook metadata and signal values are application content and may contain private information.
+Use a standalone Vite server with HMR enabled, over HTTP or HTTPS; the internal endpoint listens on its own plain-HTTP loopback port. In middleware mode or with HMR off, as under Vitest, the plugin stays off and logs one info line. The CLI sends only MCP protocol messages to stdout. Tools inspect the running app and do not edit files, install packages or start builds. Returned HTML, hook metadata and signal values are application content and may contain private information.

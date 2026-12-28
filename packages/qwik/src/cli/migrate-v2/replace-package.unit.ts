@@ -93,6 +93,46 @@ describe('replacePackage', () => {
     expect(project.read('src/a.ts')).toBe(`import '@builderXio/qwik';`);
   });
 
+  test('keeps the Qwik 1 names in the package.json settings of the dependency tree, e.g. an override of @builder.io/qwik', () => {
+    const tree = {
+      overrides: { '@builder.io/qwik': '1.12.0' },
+      resolutions: { '**/@builder.io/qwik': '1.12.0' },
+      pnpm: {
+        overrides: { '@builder.io/qwik': '1.12.0' },
+        patchedDependencies: { '@builder.io/qwik@1.12.0': 'patches/qwik.patch' },
+      },
+    };
+    project = createTmpProject({
+      'package.json': JSON.stringify({
+        description: 'Built with @builder.io/qwik',
+        dependencies: { '@builder.io/qwik': '1.12.0' },
+        ...tree,
+      }),
+    });
+    replacePackage('@builder.io/qwik', '@qwik.dev/core');
+    expect(JSON.parse(project.read('package.json'))).toEqual({
+      description: 'Built with @qwik.dev/core',
+      dependencies: { '@qwik.dev/core': '1.12.0' },
+      ...tree,
+    });
+  });
+
+  test('keeps the Qwik 1 names in pnpm-workspace.yaml settings but renames catalog entries, e.g. an override next to a catalog', () => {
+    const workspace = (name: string) =>
+      [
+        'packages:',
+        "  - 'apps/*'",
+        'catalog:',
+        `  '${name}': ^1.12.0`,
+        'overrides:',
+        "  '@builder.io/qwik': 1.12.0",
+        '',
+      ].join('\n');
+    project = createTmpProject({ 'pnpm-workspace.yaml': workspace('@builder.io/qwik') });
+    replacePackage('@builder.io/qwik', '@qwik.dev/core');
+    expect(project.read('pnpm-workspace.yaml')).toBe(workspace('@qwik.dev/core'));
+  });
+
   test('skipDependencies only replaces mentions', () => {
     project = createTmpProject({
       'package.json': JSON.stringify({ dependencies: { '@qwik-city-plan': '1.0.0' } }),

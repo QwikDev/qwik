@@ -1,9 +1,9 @@
 import { createInPageBridge } from '../../devtools/kit/src/client-bridge';
-import { locateElement, readPage } from './page';
+import { createPageId, locateElement, readPage } from './page';
 import type { InspectInput, LocateInput } from './protocol';
 
 const hot = import.meta.hot!;
-const pageId = crypto.randomUUID();
+const pageId = createPageId();
 const bridge = createInPageBridge({ isBrowser: true });
 let errors: { message: string; file?: string; line?: number; column?: number }[] = [];
 const register = () => hot.send('qwik:mcp:page', { pageId, url: location.href });

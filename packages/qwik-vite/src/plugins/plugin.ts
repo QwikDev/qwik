@@ -102,8 +102,8 @@ export enum ExperimentalFeatures {
   noSPA = 'noSPA',
   /** Enable the ability to use the Qwik Insights vite plugin and `<Insights/>` component */
   insights = 'insights',
-  /** Enable the `blockSSR: false` route loader option */
-  blockSSR = 'blockSSR',
+  /** Stream route loaders by default; `blocking: true` makes one block */
+  streamedLoaders = 'streamedLoaders',
   /** Serialize container state as a byte stream instead of JSON */
   binaryState = 'binaryState',
 }
@@ -1479,10 +1479,12 @@ export const isDev = ${JSON.stringify(isDev)};
         },
         {
           includeDependenciesRecursively: false,
+          debugName: 'qwik-segments',
           name: getGroupName,
         },
         {
           ...QWIK_OWNED_GROUP,
+          debugName: 'qwik-core',
           name: (id, ctx) => {
             const code = CORE_SEGMENT_MODULE.test(id) && ctx.getModuleInfo(id)?.code;
             return CORE_MODULE.test(id) || (code && isReExportSegment(code)) ? 'qwik-core' : null;

@@ -8,9 +8,12 @@ export const onRequest: RequestHandler = ({ url, redirect }) => {
   }
 };
 
-export const useSourceData = routeLoader$(() => {
-  return 'source-data';
-});
+export const useSourceData = routeLoader$(
+  () => {
+    return 'source-data';
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const data = useSourceData();

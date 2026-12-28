@@ -114,10 +114,10 @@ AI might be impressive at building 3D animations with threejs, but it can't magi
 
 With out-of-order streaming now available in Qwik, you can wrap your components in `<Pending fallback$={() => ...}>` boundaries and the server stops waiting for them. Instead, it sends the rest of the page right away, with a fallback where the slow part goes, and streams the real content later in the same response. A small inline script swaps it in, and the boundary resumes like the rest of the page. You can now show your skeleton fallbacks while the data is loading for the first time.
 
-`<Pending>`, `<Catch>` and `blockSSR: false` are experimental. Turn them on in `vite.config.ts`:
+`<Pending>`, `<Catch>` and streamed loaders are experimental. Turn them on in `vite.config.ts`:
 
 ```ts
-qwikVite({ experimental: ['pendingBoundary', 'catchBoundary', 'blockSSR'] })
+qwikVite({ experimental: ['pendingBoundary', 'catchBoundary', 'streamedLoaders'] })
 ```
 
 An async state can show up in two ways. A fallback replaces part of the page when there is nothing to show yet. An inline state sits next to content that is already on screen. Here is a search box that uses both:
@@ -209,7 +209,7 @@ export const useCategories = routeLoader$(
 
 `cacheControl` sets the `Cache-Control` header of the loader's response, so a navigation can read the data from the browser cache without a request. `eTag` lets the server answer `304 Not Modified` without running the loader. An `'immutable'` loader is only fetched when a component reads it, stays cached until the next deploy, and becomes a static JSON file when you build a static site. And since `<Link>` prefetches a route's data on hover by default, the data is often on its way before the user clicks.
 
-With `routeLoader$(..., { blockSSR: false })`, the first page load works the same way. The server starts streaming before the loader finishes, and the `Pending` region that reads its signal streams in later.
+With `streamedLoaders` on, the first page load works the same way. The server starts streaming before a loader finishes, and the `Pending` region that reads its signal streams in later. A loader that must redirect or set the page's status takes `{ blocking: true }`.
 
 ## And a lot more
 

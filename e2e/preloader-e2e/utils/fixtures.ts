@@ -176,8 +176,6 @@ const TASKS_WITH_HANDLER =
 const TASK_CHAIN_WITH_HANDLER =
   "one round trip on main: every component's task chunks go out with the click handler";
 
-export const NEVER_SHOWS_RESULT: Record<string, string> = {};
-
 export type RoundTripsOnMain = { roundTrips: number; reason: string };
 
 export const ROUND_TRIPS_ON_MAIN: Record<string, RoundTripsOnMain> = {

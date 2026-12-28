@@ -49,4 +49,4 @@ When no entry covers a concept, choose its word by these rules, then add the ent
 - **One concept, one word.** When a word has several meanings, write the precise one instead, and
   add the vague one to ❌.
 
-The Glossary section of the `qwik-maintenance` skill says when and how to change these files.
+The Glossary section of the `qwik-skills-maintenance` skill says when and how to change these files.

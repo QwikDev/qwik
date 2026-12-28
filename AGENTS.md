@@ -2,7 +2,7 @@
 
 > Canonical source for repo-wide AI coding agent rules. For contributor setup, see
 > [CONTRIBUTING.md](./CONTRIBUTING.md). For package-specific workflows, load the relevant
-> `.agents/skills/*/SKILL.md` file. To change any of them, load the `qwik-maintenance` skill.
+> `.agents/skills/*/SKILL.md` file. To change any of them, load the `qwik-skills-maintenance` skill.
 
 ## Project Snapshot
 
@@ -124,7 +124,7 @@ Follow that bias:
   it before finishing the task unless the user explicitly restricted the scope.
 - When a change adds, renames or removes a public API, or the user or a review corrects a word,
   update `.agents/glossary/` in the same turn, without being asked.
-- For both, load the `qwik-maintenance` skill: it says where a lesson goes and how to write it.
+- For both, load the `qwik-skills-maintenance` skill: it says where a lesson goes and how to write it.
 
 ### Skill Selection
 
@@ -141,20 +141,20 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 - When the task moves into another row's area, such as from the code to its PR, load that skill
   then.
 
-| Skill                  | Use when                                                                   |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `qwik-core`            | Editing/reviewing `packages/qwik/**` core runtime code                     |
-| `qwik-router`          | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
-| `qwik-optimizer`       | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
-| `qwik-e2e`             | Creating, debugging, or running Playwright e2e suites                      |
-| `qwik-docs`            | Writing/editing docs content, docs site routes, or docs LLM outputs        |
-| `qwik-maintenance`     | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
-| `qwik-plan`            | Planning a change                                                          |
-| `qwik-test-coverage`   | Planning, naming, grouping or reviewing tests, or picking their level      |
-| `qwik-issues`          | Opening, updating or commenting on an issue or a tracker                   |
-| `qwik-pull-request`    | Opening a PR, or writing or updating its description                       |
-| `qwik-security-review` | A change touches a trigger listed under Security And Supply Chain          |
-| `qwik-triage`          | Labeling an issue or PR as a maintainer: type, areas, priority             |
+| Skill                     | Use when                                                                   |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `qwik-core`               | Editing/reviewing `packages/qwik/**` core runtime code                     |
+| `qwik-router`             | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
+| `qwik-optimizer`          | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
+| `qwik-e2e`                | Creating, debugging, or running Playwright e2e suites                      |
+| `qwik-docs`               | Writing/editing docs content, docs site routes, or docs LLM outputs        |
+| `qwik-skills-maintenance` | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
+| `qwik-plan`               | Planning a change                                                          |
+| `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
+| `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
+| `qwik-pull-request`       | Opening a PR, or writing or updating its description                       |
+| `qwik-security-review`    | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
 

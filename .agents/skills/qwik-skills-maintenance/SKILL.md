@@ -1,9 +1,9 @@
 ---
-name: qwik-maintenance
+name: qwik-skills-maintenance
 description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .agents/skills, .agents/glossary), adding or changing rules, skills or glossary words, when the user or a review corrects a word in a test name, plan, PR or issue, keeping AI guidance from going stale, or updating assistant setup docs.
 ---
 
-# Qwik Maintenance
+# Qwik Skills Maintenance
 
 Use this skill for `AGENTS.md`, `.agents/skills/**`, `.agents/glossary/**`, the AI Assistants
 section of `CONTRIBUTING.md`, and rule-vs-skill questions. Also use it at the end of a code task

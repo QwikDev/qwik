@@ -148,7 +148,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | ------------------------- | -------------------------------------------------------------------------- |
 | `qwik-core`               | Editing/reviewing `packages/qwik/**` core runtime code                     |
 | `qwik-router`             | Editing/reviewing router runtime, buildtime, middleware, adapters, or SSG  |
-| `qwik-optimizer`          | Editing/reviewing Rust optimizer, WASM, NAPI, or optimizer-facing behavior |
+| `qwik-optimizer`          | Editing/reviewing either optimizer, WASM, NAPI, or optimizer-facing output |
 | `qwik-e2e`                | Creating, debugging, or running Playwright e2e suites                      |
 | `qwik-docs`               | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-skills-maintenance` | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |

@@ -200,7 +200,6 @@ jobs:
         with:
           lookup-only: true
           path: unit-tests-completed.txt
-          # Unit tests also cover the skill headers.
           key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*', '.agents/skills/**/SKILL.md', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
       - name: 'check cache: benchmarks'
         id: cache-bench

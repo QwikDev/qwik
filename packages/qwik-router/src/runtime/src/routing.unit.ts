@@ -1247,6 +1247,27 @@ test('loadRoute — direct navigation uses canonical static casing for loader pa
   });
 });
 
+test('loadRoute — an index inside a group uses canonical static casing for loader paths', async () => {
+  const routes: RouteData = {
+    foo: { _C: 'Foo', _M: [{ _I: makeLoader(), _R: ['groupLoader'] }] },
+  };
+
+  const result = await loadRoute(routes, false, '/FOO/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$loaderPaths$, { groupLoader: '/Foo/' });
+});
+
+test('loadRoute — an empty rest param uses canonical static casing for loader paths', async () => {
+  const routes: RouteData = {
+    docs: { _C: 'Docs', _A: { _P: 'path', _I: makeLoader(), _R: ['restLoader'] } },
+  };
+
+  const result = await loadRoute(routes, false, '/DOCS/');
+  assert.isFalse(result.$notFound$);
+  assert.deepEqual(result.$params$, { path: '' });
+  assert.deepEqual(result.$loaderPaths$, { restLoader: '/Docs/' });
+});
+
 test('loadRoute — canonical static segments keep URL path characters like @ and + unencoded', async () => {
   const routes: RouteData = {
     '@user': { _I: makeLoader(), _R: ['atUser'] },

@@ -12,8 +12,8 @@ Load the `qwik-prose` skill now.
 ### Issue First
 
 - **A maintainer's `P1`, `P2` or `P3` PR** starts from an issue that holds the why. Load the `qwik-issues`
-  skill to reuse one or open one. When the PR fixes a case that the issue doesn't show, add its snippet to
-  the issue.
+  skill to reuse one or open one. When the PR fixes a case that the issue doesn't show, add it to the
+  issue's Reproduction.
 - **A `P4` PR** doesn't need one.
 - **When you find another problem along the way,** add it as a comment on the PR's issue. If it's
   unrelated, file an issue of its own.

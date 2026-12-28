@@ -28,7 +28,7 @@ When one does, compare it and its comments with the sections of Writing An Issue
 those that are missing, unclear or outdated:
 
 ```md
-### Current state (update)
+## Current state (update)
 
 When A, `API` / logic X does Y instead of Z.
 ```
@@ -38,8 +38,8 @@ reporter again or close the issue.
 
 ## Writing An Issue
 
-Open the issue with `gh issue create`. Its sections are `###` headings. When a plan exists, the plan's Issue
-section fills Problem space and Current state, and its Solutions section fills Solutions and risks.
+Open the issue with `gh issue create`. Its sections are `##` headings. When a plan exists, copy them from
+its Issue and Solutions sections.
 
 ### Title
 
@@ -57,19 +57,29 @@ End-users/developers do X to get Y. They expect Z.
 
 ### Current state
 
-For a bug, end with a reproduction: a snippet, a repository, a playground or `qwik.new` link, or the
-failing test that a PR adds.
+A short description, with no code.
 
-- **Before you post,** run the snippet exactly as written, and tell the user if you couldn't.
+```md
+When A, `API` / logic X does Y instead of Z.
+```
+
+### Reproduction
+
+Always for a bug: the code, then the steps. **Before you post,** follow the steps exactly as written, and tell
+the user if you couldn't.
+
+- **One set of files** for every case, when they can share it.
 - **Nothing to see on the page:** log the problem to the console.
-- **Router problem:** the playground has no Router. Write each file whole, with its path, to paste into
-  a `qwik.new` project.
 - **Optimizer problem:** the smallest input, the output it gives today, and the one it should give.
+- **The code already exists** in a repository, a `qwik.new` link or a failing test that a PR adds: link it
+  instead of pasting it.
 
 ````md
-When A, `API` / logic X does Y instead of Z.
+Create an app with `pnpm create qwik@rc empty my-app`, put this code in it, then run `pnpm dev`:
 
-// The whole file, ready to paste over the playground's default code
+// Each file whole, with its path
+
+`src/routes/index.tsx`
 
 ```tsx
 import { component$ } from '@qwik.dev/core';
@@ -79,7 +89,12 @@ export default component$(() => {
 });
 ```
 
-In the [v2 playground](https://next.qwik.dev/playground/), click "Label". It shows Y instead of Z.
+### Case A // a heading per case, only when there are several
+
+1. Open `/`.
+2. Click "Label".
+
+It shows Y instead of Z.
 ````
 
 ### Solutions and risks
@@ -124,7 +139,7 @@ https://github.com/user/repository // or a `qwik.new` playground, with only the 
 1. Do X.
 2. It shows Y instead of Z.
 
-// Without a link, the snippet goes here, as Current state says
+// Without a link, the code goes here too, as Reproduction says
 
 ### Priority you'd give it
 

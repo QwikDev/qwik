@@ -47,7 +47,7 @@ Further Exploration.
 
 ### Issue
 
-Problem space and Current state, as in the Writing An Issue section of the `qwik-issues` skill.
+Problem space, Current state and Reproduction, as in the Writing An Issue section of the `qwik-issues` skill.
 
 ### Related Issues
 

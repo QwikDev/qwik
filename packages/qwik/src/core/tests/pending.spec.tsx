@@ -1143,7 +1143,7 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       const { document, stateScript } = await renderPage(<Bio />);
 
       expect(document.querySelectorAll('img')).toHaveLength(0);
-      expect(stateScript.textContent).toContain('<img src');
+      expect(stateScript.textContent).toMatch(/(<|\\u003c)img src/);
       expect(document.querySelector('p')?.textContent).toBe('Ready');
     });
   });

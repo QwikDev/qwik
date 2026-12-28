@@ -2,12 +2,14 @@ import type { SerializationStrategy } from '@qwik.dev/core/internal';
 
 /**
  * Build-time route trie node. Mirrors the runtime RouteData shape with the same key conventions
- * (`_W`, `_A`, lowercase static) plus the build-only `_files` metadata.
+ * (`_W`, `_A`, lowercase static) plus the build-only `_C` and `_files` metadata.
  *
- * During the filesystem walk, `_files` is populated. During codegen, `_L`, `_I`, `_G`, `_B`, `_4`,
- * `_E` are emitted as JS expressions.
+ * During the filesystem walk, `_files` and `_C` are populated. During codegen, `_L`, `_I`, `_C`,
+ * `_G`, `_B`, `_4`, `_E` are emitted as JS expressions.
  */
 export interface BuildTrieNode {
+  /** Original spelling of a static segment whose trie key is lowercased */
+  _C?: string;
   /** Parameter name (for `_W` and `_A` nodes) */
   _P?: string;
   /** Prefix for infix params (e.g. `pre` for `pre[slug]post`) — only on `_W` nodes */

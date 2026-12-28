@@ -1994,7 +1994,7 @@ describe('shared-serialization', () => {
       preloaderGlobal.qPreloadQueue = undefined;
     });
 
-    it("asks for the task's chunk at the highest priority", async () => {
+    it("asks for the task's chunk as a prioritized preload", async () => {
       const objs = await serialize(createTask(lazyQrl('s_task')));
 
       await restoreInBrowser(objs);

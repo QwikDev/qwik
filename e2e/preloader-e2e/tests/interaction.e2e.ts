@@ -28,7 +28,7 @@ import {
   USER_IMPORT,
 } from '../utils/fixtures';
 import {
-  chunksHintedAtHighestPriority,
+  chunksHintedAsPrioritized,
   recordPreloadHints,
   releaseAll,
   resultIsDone,
@@ -163,10 +163,10 @@ test.describe('tasks in several components', () => {
     expect(secondRoundTrip).toBe(firstRoundTrip);
   });
 
-  test('opening the page asks for no task chunk at the highest priority', async ({ page }) => {
+  test('opening the page sends no task chunk as a prioritized preload', async ({ page }) => {
     await recordPreloadHints(page);
     await openFixture(page, TASKS_IN_PARENT_AND_CHILD, 'cold');
-    const taskChunks = (await chunksHintedAtHighestPriority(page)).filter((chunk) =>
+    const taskChunks = (await chunksHintedAsPrioritized(page)).filter((chunk) =>
       ['parent-child/index.tsx', 'parent-child/child.tsx'].some((file) =>
         chunkHoldsTaskFrom(`${ORIGIN}/build/${chunk}`, `${TASKS_DIR}${file}`)
       )

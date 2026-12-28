@@ -98,10 +98,10 @@ test.describe('visible task below the fold', () => {
     const speculative = new Set(
       (await preloaderLinks(page)).filter((link) => link.speculative).map((link) => link.href)
     );
-    const fetchedAtHighestPriority = requests.filter(
+    const fetchedAsPrioritized = requests.filter(
       (url) => chunkComesFrom(url, [VISIBLE_BELOW_SOURCE]) && !speculative.has(url)
     );
-    expect(fetchedAtHighestPriority).toEqual([]);
+    expect(fetchedAsPrioritized).toEqual([]);
     await releaseAll(opened.gate);
   });
 

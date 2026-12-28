@@ -1,9 +1,12 @@
 import { component$, type Signal } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
 
-export const useTestLoader = routeLoader$(async () => {
-  return { test: 'test' };
-});
+export const useTestLoader = routeLoader$(
+  async () => {
+    return { test: 'test' };
+  },
+  { blocking: true }
+);
 
 export default component$(() => {
   const testSignal = useTestLoader();

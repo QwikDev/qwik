@@ -92,7 +92,7 @@ test.describe('gate: cold click setup', () => {
     await releaseAll(gate);
   });
 
-  test('a click still preloads its chunks at the highest priority', async ({ page }) => {
+  test("a click's chunks still go out as prioritized preloads", async ({ page }) => {
     await recordSpeculativePreloads(page);
     const gate = await createGate(page);
     await openCold(page, gate, SINGLE_TASK_CHAIN.path);

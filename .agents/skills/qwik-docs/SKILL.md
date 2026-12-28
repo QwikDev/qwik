@@ -1,6 +1,6 @@
 ---
 name: qwik-docs
-description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests, and whenever text describes how Qwik starts on the client: it resumes, it never hydrates.
+description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests, and whenever text describes how Qwik starts on the client, since it resumes and never hydrates.
 ---
 
 # Qwik Docs Development

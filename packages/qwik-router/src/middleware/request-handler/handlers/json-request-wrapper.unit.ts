@@ -18,6 +18,15 @@ describe('jsonRequestWrapper', () => {
     expect(requestEv.next).toHaveBeenCalledOnce();
   });
 
+  it('rewrites loader requests when only the static loader path casing differs', async () => {
+    const requestEv = createLoaderRequestEvent('/API/', '/api/42/');
+
+    await jsonRequestWrapper()(requestEv as any);
+
+    expect(requestEv.url.pathname).toBe('/api/42/');
+    expect(requestEv.next).toHaveBeenCalledOnce();
+  });
+
   it('rewrites loader requests using the dev X-Qwik-route-path header', async () => {
     const requestEv = createLoaderRequestEvent(
       '/products/123/',

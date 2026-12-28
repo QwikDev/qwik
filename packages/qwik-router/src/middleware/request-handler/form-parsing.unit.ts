@@ -209,6 +209,52 @@ describe('formToObj', () => {
   });
 
   describe('Array parsing', () => {
+    it.each(['10000', '4294967294', '-1', '01', '1e2', 'length', 'hello'])(
+      'ignores bracket key %s on existing arrays',
+      (key) => {
+        const fd = new FormData();
+        fd.append('items[]', 'apple');
+        fd.append(`items.${key}[]`, 'ignored');
+        fd.append('group.items[]', 'banana');
+        fd.append(`group.items.${key}[]`, 'ignored');
+        fd.append('safe', 'ok');
+
+        const obj = formToObj(fd);
+
+        expect(obj.items.length).toBe(1);
+        expect(Object.prototype.hasOwnProperty.call(obj.items, key)).toBe(key === 'length');
+        expect(obj.items).toEqual(['apple']);
+        expect(obj.group.items.length).toBe(1);
+        expect(Object.prototype.hasOwnProperty.call(obj.group.items, key)).toBe(key === 'length');
+        expect(obj.group.items).toEqual(['banana']);
+        expect(obj.safe).toBe('ok');
+      }
+    );
+
+    it.each([1, 9999])('supports bracket arrays at valid array index %s', (index) => {
+      const fd = new FormData();
+      fd.append('items[]', 'apple');
+      fd.append(`items.${index}[]`, 'banana');
+      fd.append(`items.${index}[]`, 'cherry');
+
+      const obj = formToObj(fd);
+
+      expect(Array.isArray(obj.items)).toBe(true);
+      expect(obj.items.length).toBe(index + 1);
+      expect(obj.items[0]).toBe('apple');
+      expect(obj.items[index]).toEqual(['banana', 'cherry']);
+    });
+
+    it('preserves numeric object keys with bracket syntax', () => {
+      const fd = new FormData();
+      fd.append('items.4294967294[]', 'apple');
+
+      const obj = formToObj(fd);
+
+      expect(Array.isArray(obj.items)).toBe(false);
+      expect(obj.items['4294967294']).toEqual(['apple']);
+    });
+
     it('creates arrays only for canonical non-negative integer keys', () => {
       const fd = new FormData();
       fd.append('items.0', 'apple');

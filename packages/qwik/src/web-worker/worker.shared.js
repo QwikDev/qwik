@@ -6,7 +6,7 @@ const getSymbolHash = (symbolName) => {
   return index > -1 ? symbolName.slice(index + 1) : symbolName;
 };
 
-const createWorkerPlatform = (qrlBaseUrl) => {
+const createWorkerPlatform = (qrlBaseUrl, resolveModuleUrl) => {
   return {
     isServer: true,
     async importSymbol(_containerEl, url, symbolName) {
@@ -20,7 +20,9 @@ const createWorkerPlatform = (qrlBaseUrl) => {
         throw new Error(`Dynamic import ${symbolName} not found`);
       }
 
-      const module = await import(/* @vite-ignore */ new URL(url, qrlBaseUrl).href);
+      const moduleUrl = new URL(url, qrlBaseUrl);
+      const importUrl = resolveModuleUrl ? resolveModuleUrl(moduleUrl) : moduleUrl;
+      const module = await import(/* @vite-ignore */ importUrl.href);
       const symbol = module[symbolName] ?? _getSingleton('regSymbols')?.get(hash);
       if (symbol === undefined) {
         throw new Error(`Dynamic import ${symbolName} not found`);
@@ -39,7 +41,26 @@ export const createBrowserWorkerPlatform = (qrlBaseUrl) => {
 };
 
 export const createNodeWorkerPlatform = (qrlBaseUrl) => {
-  return createWorkerPlatform(qrlBaseUrl);
+  return createWorkerPlatform(qrlBaseUrl, (moduleUrl) => {
+    const baseUrl = new URL(qrlBaseUrl);
+    // On Windows, resolving a path on another host opens a network connection.
+    if (
+      baseUrl.protocol !== 'file:' ||
+      moduleUrl.protocol !== 'file:' ||
+      moduleUrl.host !== baseUrl.host
+    ) {
+      throw new Error('Worker imports must reference build files');
+    }
+
+    const { realpathSync } = process.getBuiltinModule('node:fs');
+    const { pathToFileURL } = process.getBuiltinModule('node:url');
+    const buildUrl = pathToFileURL(realpathSync(baseUrl) + '/');
+    const resolvedUrl = pathToFileURL(realpathSync(moduleUrl));
+    if (!resolvedUrl.href.startsWith(buildUrl.href)) {
+      throw new Error('Worker import outside the build directory');
+    }
+    return resolvedUrl;
+  });
 };
 
 export const setBrowserWorkerPlatform = (qrlBaseUrl) => {

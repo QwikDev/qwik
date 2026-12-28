@@ -16,34 +16,45 @@ import {
  * Deserialize data from string.
  *
  * @param rawStateData - Data to deserialize
+ * @param isRequestData - Whether a client sent the data, so that nothing in it may run code
  * @internal
  */
 
-export async function _deserialize<T>(rawStateData: string): Promise<T> {
+export async function _deserialize<T>(
+  rawStateData: string,
+  isRequestData: boolean = false
+): Promise<T> {
   if (rawStateData == null) {
     throw new Error('No state data to deserialize');
   }
   if (__EXPERIMENTAL__.binaryState && (!qTest || isBinaryState(rawStateData))) {
-    return deserializeBinary<T>(rawStateData);
+    return deserializeBinary<T>(rawStateData, isRequestData);
   }
   const stateData = JSON.parse(rawStateData);
-  if (!Array.isArray(stateData) || stateData.length < 2 || typeof stateData[0] !== 'number') {
+  if (
+    !Array.isArray(stateData) ||
+    stateData.length < 2 ||
+    stateData.length % 2 !== 0 ||
+    typeof stateData[0] !== 'number'
+  ) {
     throw new Error('Invalid state data');
   }
 
   const state = Array(stateData.length / 2);
   const container = createBaseDeserializeContainer(stateData, () => state);
   container.$state$ = state;
+  container.$isRequestData$ = isRequestData;
   await runDeserializeIterator(eagerDeserializeStateIterator(container, stateData, state));
   return state[0] as T;
 }
 
-const deserializeBinary = async <T>(stateScript: string): Promise<T> => {
+const deserializeBinary = async <T>(stateScript: string, isRequestData: boolean): Promise<T> => {
   if (!isBinaryState(stateScript)) {
     throw new Error('Invalid state data');
   }
   const reader = new BinaryStateReader(stateScript);
   const container: DeserializeContainer = {
+    $isRequestData$: isRequestData,
     $getObjectById$: (id: number | string) => getObjectById(id, state),
     $getForwardRef$: (id: number | string) => reader.$forwardRefs$?.[Number(id)],
     getSyncFn: (_: number) => () => {},

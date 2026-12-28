@@ -16,7 +16,7 @@ created_at: '2023-06-19T21:03:04Z'
 import { Note } from '~/components/note/note';
 
 # Think Qwik
-If you're coming from another reactive web framework such as Angular, React, Vue, Svelte or Solid, you are already familiar with the core Qwik concepts such as components and reactivity. You can learn more about the Qwik flavor [here](link).
+If you're coming from another reactive web framework such as Angular, React, Vue, Svelte or Solid, you are already familiar with the core Qwik concepts such as components and reactivity. You can learn more about the Qwik flavor [here](../reactivity/index.mdx).
 
 What makes Qwik different is a mechanism we call **javascript streaming**. Compared to the other reactive web frameworks which must execute all and thefore download all of the javascript code present or visible on a page in order to become interactive, Qwik has this unique ability to buffer javascript code bit by bit, prioritize the preloading of user events code and execution, and continuing to preload the rest of the code when idle.
 
@@ -50,7 +50,7 @@ The problem of this approach is that now the framework still has to execute all 
 > <br />
 > When partially hydrating only the above the fold components for example, hydration will have to continue on user scroll or route change, introducing continued perceivable delays during the session lifetime. Another limitation of this approach is that it still needs to hydrate all the interactive components above the fold, which can still take a lot of time if there are many.
 
-Instead, Qwik has been designed with SSR as a first class citizen, supporting [out of order html streaming](link) and relying on the following 5 mechanisms to enable javascript streaming and constant O(1) TTI:
+Instead, Qwik has been designed with SSR as a first class citizen, supporting [out of order html streaming](/docs/labs/pending/index.mdx#out-of-order-streaming) and relying on the following 5 mechanisms to enable javascript streaming and constant O(1) TTI:
   - Fine grained Reactivity (a.k.a. signals)
   - Automatic code splitting (a.k.a. the optimizer)
   - State serialization (a.k.a. resumability)
@@ -175,4 +175,4 @@ The qwikloader is a small script that is responsible for registering user events
 
 To not compete with visual content loading (FCP & LCP), Qwik links only core and the handlers a page's events need right away, and waits for the browser `load` event before streaming the rest of the javascript bundles. Once the `load` event fires, Qwik starts to buffer `<link rel="modulepreload" href="..." as="script">` tags to speculatively preload the most likely code executed by the user. 
 
-By default a queue of idle preloads is set to a maximum of 25 simultaneous preloads through the [`maxIdlePreloads`](link). Preloads are therefore buffered in a queue of 25 until all bundles have been preloaded. If a user interaction happens during buffering, the preloader will append the corresponding bundles modulepreload link tags, bypassing the idle queue and starting to preload them right away.
+By default a queue of idle preloads is set to a maximum of 25 simultaneous preloads through the [`maxIdlePreloads`](/api/qwik-server/#preloaderoptions). Preloads are therefore buffered in a queue of 25 until all bundles have been preloaded. If a user interaction happens during buffering, the preloader will append the corresponding bundles modulepreload link tags, bypassing the idle queue and starting to preload them right away.

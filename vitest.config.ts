@@ -53,6 +53,7 @@ export default defineConfig({
       '**/*.unit.*',
       '../eslint-rules/**/*.unit.*',
       '../.agents/**/*.unit.*',
+      '../scripts/**/*.unit.*',
       '!*/(lib|dist|build|server|target)/**',
       '!**/node_modules/**',
       '!**/__snapshots__/**',

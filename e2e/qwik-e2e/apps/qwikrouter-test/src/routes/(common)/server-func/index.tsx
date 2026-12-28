@@ -2,9 +2,12 @@ import { routeLoader$, server$ } from '@qwik.dev/router';
 import { Resource, component$, useResource$, useSignal, useTask$ } from '@qwik.dev/core';
 import { delay } from '../actions/login';
 
-export const useGetUserAgent = routeLoader$(() => {
-  return getUserAgent();
-});
+export const useGetUserAgent = routeLoader$(
+  () => {
+    return getUserAgent();
+  },
+  { blocking: true }
+);
 
 export const getUserAgentForReal = server$(function () {
   if (!this) {

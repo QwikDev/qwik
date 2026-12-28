@@ -215,7 +215,7 @@
 - `routeLoader$`: ✅ `routeLoader$`; route loader; loader; runs; answers; redirects; throws ❌ data
   loader; loads; fires; answers a redirect; answers with a redirect
   - blocking `routeLoader$`: ✅ blocking `routeLoader$`; blocking loader ❌ loader
-  - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blockSSR: false`); streamed loader ❌
+  - streamed `routeLoader$`: ✅ streamed `routeLoader$` (`blocking: false`); streamed loader ❌
     loader; background loader; non-blocking loader
     - late redirect: ✅ late redirect; redirects after its route renders ❌ streamed redirect; delayed
       redirect; redirect after commit

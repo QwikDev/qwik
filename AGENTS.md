@@ -199,6 +199,9 @@ never the internals.
 
 - Avoid duplicates as much as possible, in code, tests, docs and skills alike. Write each thing once,
   where its subject lives, and have the other places use it or point to it.
+- Each commit lists the code, tests and rules it repeats. Read that list before you push, so push in
+  a separate command. Reuse what it names and amend the commit, or tell the user why both should
+  stay.
 - Do not leave debug logging or temporary names in the final diff.
 - Only add comments for crucial information that is not self-explanatory. Keep your comments
   constrained to 1 short sentence (10-ish words) maximum. Focus on explaining the why/issue rather

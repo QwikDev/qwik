@@ -440,13 +440,13 @@ const parseRequest = async (
       const data = query.get(QDATA_KEY);
       if (data) {
         try {
-          return (await _deserialize(decodeURIComponent(data))) as JSONValue;
+          return (await _deserialize(decodeURIComponent(data), true)) as JSONValue;
         } catch {
           //
         }
       }
     }
-    return (await _deserialize(await request.text())) as JSONValue;
+    return (await _deserialize(await request.text(), true)) as JSONValue;
   }
   return undefined;
 };

@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: reject malformed function references and prevent function resolution while restoring request data
+fix: reject malformed function references, and never run functions or computations restored from request data

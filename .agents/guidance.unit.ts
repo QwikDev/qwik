@@ -33,7 +33,7 @@ const guidanceFiles = [
   'CONTRIBUTING.md',
   'packages/optimizer/README.md',
   ...readdirSync(join(root, '.agents'), { recursive: true })
-    .map((path) => `.agents/${path}`)
+    .map((path) => `.agents/${path}`.replaceAll('\\', '/'))
     .filter((path) => path.endsWith('.md')),
 ];
 

@@ -33,6 +33,18 @@ grep -rin "jank" .agents/glossary
 When no entry covers a concept, add one as the Glossary section of the `qwik-skills-maintenance` skill
 says.
 
+## A Review Comment
+
+````md
+// One sentence on the problem, then one on the fix
+`API` / logic X is problematic because of Y. Could it do Z instead?
+
+```ts
+// general comment
+const minimalReproduction = codeSnippet; // inline comment
+```
+````
+
 ## Shared sections
 
 ### Issue
@@ -115,15 +127,3 @@ changes have none.
 1. `API` / logic X still does Y when Z.
 2. 👀 `API` / logic X' still does Y' when Z': #1234. // only a PR that fixes exactly this
 ```
-
-## A Review Comment
-
-````md
-// One sentence on the problem, then one on the fix
-`API` / logic X is problematic because of Y. Could it do Z instead?
-
-```ts
-// general comment
-const minimalReproduction = codeSnippet; // inline comment
-```
-````

@@ -43,11 +43,11 @@ Which of these should I run?
 
 ## The Plan
 
-Write these sections in this order. 🤔 Behavior to confirm goes before Solutions.
+Write these sections in this order.
 
 ### Issue
 
-Problem space, Current state and Reproduction, as in the Issue section of the `qwik-prose` skill.
+Follow the Issue section of the `qwik-prose` skill: Problem space, Current state and Reproduction.
 
 ### Related Issues
 
@@ -65,9 +65,14 @@ when it needs this conversation and this session runs in a worktree, otherwise a
 When A, end-users/developers can do X.
 ```
 
+### 🤔 Behavior to confirm
+
+Follow the 🤔 Behavior to confirm section of the `qwik-prose` skill.
+
 ### Solutions
 
-A comparative analysis takes this section's place.
+A comparative analysis takes this section's place. For what counts as a ⚠️ risk, follow the ⚠️ Risks section
+of the `qwik-prose` skill.
 
 ```md
 - **A. Make X do Y.** It fixes Z.
@@ -101,8 +106,4 @@ Approving the plan approves its tests.
 
 ### Out of Scope
 
-As in `qwik-prose`, with the open questions too:
-
-```md
-1. Does X do Y when Z? // needs research before we can plan it
-```
+Follow the Out of Scope section of the `qwik-prose` skill.

@@ -46,15 +46,16 @@ number. Leave out an issue that the PR only touches: it would close on merge.
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
-there is one. Leave out 🤔 and ⚠️ when there are none, Core size when core doesn't change, and the
-table when the PR doesn't rest on a measurement, such as a flaky test's failures.
+there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when core doesn't change, and
+the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
 ```md
 - **Issue:** When A, `API` / logic X does Y because of Z.
-- **Goal:** Address the issue. // only when the PR addresses it in full, otherwise: When A, end-users/developers can do X.
+- **Goal:** fix #1234 // only when the PR addresses it in full, otherwise: When A, end-users/developers can do X.
 - **Change:** `API` / logic X now does Y' instead.
 - 🤔 **To confirm:** When B, it does X'.
 - ⚠️ **Risks:** When C, it could do Z'.
+- **Out of scope:** `API` / logic X still does Y when Z.
 
 **Core size:** X -> Y bytes // `core_json brotli` in CI's `E2E Tests (ts, ubuntu-latest, chromium, …)` logs, on `main` and on the PR
 

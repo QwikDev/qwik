@@ -24,14 +24,16 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 ## Summary
 
 - **Issue:**
-- **Goal:**
+- **Goal:** fix #
 - **Change:**
 - 🤔 **To confirm:**
 - ⚠️ **Risks:**
+- **Out of scope:**
 
 <!--
-One sentence each. The goal can be "Address the issue" when the PR addresses it in full.
-Delete the last two when there are none.
+One sentence each. Keep `fix #1234` as the goal only when the PR addresses the issue in full.
+Otherwise, say what users or developers can do once it's merged.
+Delete the last three when there are none.
 Give each measured number its own line, with its current value and the PR's.
 -->
 

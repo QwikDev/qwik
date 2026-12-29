@@ -48,7 +48,7 @@ test.describe('queue', () => {
     expect(await maxSpeculativeInFlight(page)).toBe(1);
   });
 
-  test('no speculative preload starts while a highest priority preload is in flight', async ({
+  test('no speculative preload starts while a prioritized preload is in flight', async ({
     page,
   }) => {
     await recordSpeculativePreloads(page);
@@ -61,17 +61,17 @@ test.describe('queue', () => {
     gate.holdWhilePassing = undefined;
     const linksBeforeTheClick = (await preloaderLinks(page)).length;
     const linksSinceTheClick = async () => (await preloaderLinks(page)).slice(linksBeforeTheClick);
-    const highestPriorityPreloadIsInFlight = async () => {
-      const highestPriority = (await linksSinceTheClick())
+    const prioritizedPreloadIsInFlight = async () => {
+      const prioritized = (await linksSinceTheClick())
         .filter((link) => !link.speculative)
         .map((link) => link.href);
-      return gate.held.some((route) => highestPriority.includes(route.request().url()));
+      return gate.held.some((route) => prioritized.includes(route.request().url()));
     };
     await countRoundTrips(
       page,
       gate,
       () => fixtureRoot(page, WITH_25_IDLE_PRELOADS).locator('[data-testid=trigger]').click(),
-      highestPriorityPreloadIsInFlight
+      prioritizedPreloadIsInFlight
     );
     await release(fillerPreloads);
     await settle(page, gate);

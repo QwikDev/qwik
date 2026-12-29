@@ -6,9 +6,18 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from './server';
 import type { ToolName } from './protocol';
 import { loadDocs } from './docs';
+import {
+  discoveryCaches,
+  projectDirectories,
+  scriptsDirectory,
+  readProjectFile,
+  rebaseResult,
+  UntrustedFile,
+} from './project-root';
 import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-servers';
 
 const root = resolve(process.argv[2] ?? process.cwd());
+const directories = projectDirectories(root);
 async function readProjectInfo() {
   const require = createRequire(join(root, 'package.json'));
   const version = async (name: string) =>
@@ -26,15 +35,28 @@ async function readProjectInfo() {
     // Router is optional.
   }
   let scripts: string[] = [];
+  const directory = scriptsDirectory(directories);
+  // Without file owners to check, a parent folder's package.json cannot be trusted.
+  const fromParent = directory !== root && !!process.getuid;
   try {
-    const project = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const project = JSON.parse(
+      await readProjectFile(join(fromParent ? directory : root, 'package.json'), fromParent, 0o022)
+    );
     if (project.scripts && typeof project.scripts === 'object' && !Array.isArray(project.scripts)) {
       scripts = Object.keys(project.scripts).filter(
         (name) => typeof project.scripts[name] === 'string'
       );
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    const code = (error as NodeJS.ErrnoException).code;
+    // An untrusted or unreadable parent package.json lists no scripts, like a missing one.
+    const unreadableParent = fromParent && code === 'EACCES';
+    if (
+      !(error instanceof UntrustedFile) &&
+      code !== 'ENOENT' &&
+      code !== 'ELOOP' &&
+      !unreadableParent
+    ) {
       throw error;
     }
   }
@@ -72,14 +94,27 @@ async function callVite(
 serveStdio(() =>
   createMcpServer(async (name, args) => {
     const projectInfo = name === 'get_project_info' ? await readProjectInfo() : undefined;
-    const directory = join(root, 'node_modules/.cache/qwik-mcp');
-    let files: string[];
-    let skipped: number;
-    try {
-      const discovered = (await readdir(directory)).filter((file) => file.endsWith('.json'));
-      files = discovered.filter(isLiveDiscoveryFile);
-      skipped = discovered.length - files.length;
-    } catch (error) {
+    const files: { path: string; fromParent: boolean; viteRoot: string }[] = [];
+    let skipped = 0;
+    let read = false;
+    let error: unknown;
+    for (const [index, cache] of discoveryCaches(directories).entries()) {
+      try {
+        const discovered = (await readdir(cache)).filter((file) => file.endsWith('.json'));
+        const live = discovered.filter(isLiveDiscoveryFile);
+        // Vite writes to <vite root>/node_modules/.cache/qwik-mcp.
+        const viteRoot = resolve(cache, '../../..');
+        files.push(
+          ...live.map((file) => ({ path: join(cache, file), fromParent: index > 0, viteRoot }))
+        );
+        skipped += discovered.length - live.length;
+        read = true;
+      } catch (cause) {
+        // The given folder's own error decides, so a parent's cannot hide installed facts.
+        error ??= cause;
+      }
+    }
+    if (!read) {
       if (projectInfo && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { ...projectInfo, devServers: [], devServerRunning: false };
       }
@@ -90,10 +125,11 @@ serveStdio(() =>
         `No Qwik MCP server in ${root}. Add qwikMcp() to Vite and start the development server.`
       );
     }
+    let untrusted = 0;
     const sessions = await Promise.all(
-      files.map(async (file) => {
+      files.map(async ({ path, fromParent, viteRoot }) => {
         try {
-          const session = JSON.parse(await readFile(join(directory, file), 'utf8'));
+          const session = JSON.parse(await readProjectFile(path, fromParent, 0o077));
           const url = new URL(session.url);
           if (
             url.protocol !== 'http:' ||
@@ -108,8 +144,11 @@ serveStdio(() =>
             return null;
           }
           const reply = await callVite(session, 'get_project_info', {});
-          return { session, reply };
-        } catch {
+          return { session, reply, viteRoot };
+        } catch (error) {
+          if (error instanceof UntrustedFile || (error as NodeJS.ErrnoException).code === 'ELOOP') {
+            untrusted++;
+          }
           return null;
         }
       })
@@ -120,10 +159,16 @@ serveStdio(() =>
         : [];
     const servers = sessions
       .filter((entry) => entry !== null)
-      .map(({ session, reply }) => {
+      // A symlinked cache can list one server twice.
+      .filter(
+        (entry, index, all) =>
+          all.findIndex((other) => other.session.token === entry.session.token) === index
+      )
+      .map(({ session, reply, viteRoot }) => {
         const { devUrl, pages, ignoredAddresses } = reply.result ?? {};
         return {
           session,
+          viteRoot,
           devUrl: typeof devUrl === 'string' ? devUrl : undefined,
           pages: strings(pages),
           ignoredAddresses: strings(ignoredAddresses),
@@ -140,12 +185,17 @@ serveStdio(() =>
         devServerRunning: servers.length > 0,
       };
     }
+    if (!servers.length && untrusted) {
+      throw new Error(
+        `No running Qwik MCP server. Ignored ${untrusted} discovery ${untrusted === 1 ? 'file' : 'files'} in a parent folder whose owner or permissions do not show that only this user wrote them, as on shared folders or drives without Unix permissions. Start the agent in Vite's root.`
+      );
+    }
     if (!servers.length && skipped) {
       throw new Error(
         `No running Qwik MCP server. Found ${skipped} discovery ${skipped === 1 ? 'file' : 'files'} whose Vite process has exited or runs where this agent cannot see it, such as in a container or WSL. Start Vite with qwikMcp(), or run the agent where Vite runs.`
       );
     }
-    const { session } =
+    const { session, viteRoot } =
       name === 'list_routes'
         ? selectDevServer(servers, typeof args.devUrl === 'string' ? args.devUrl : undefined)
         : selectPageServer(servers, typeof args.url === 'string' ? args.url : undefined);
@@ -153,6 +203,7 @@ serveStdio(() =>
     if (reply.error) {
       throw new Error(reply.error);
     }
-    return reply.result!;
+    // Vite reports files from its own root; clients resolve them from the reported root.
+    return viteRoot === root ? reply.result! : rebaseResult(name, reply.result!, viteRoot, root);
   })
 );

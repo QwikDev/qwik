@@ -139,4 +139,38 @@ describe('mergeIntegrationDir', () => {
       expect(file?.content.toString()).toBe(content);
     }
   });
+
+  describe('a package that the app already lists', () => {
+    async function mergedPackageJson(app: object, integration: object) {
+      fs.writeFileSync(join(fakeDestDir, 'package.json'), JSON.stringify(app));
+      fs.writeFileSync(join(fakeSrcDir, 'package.json'), JSON.stringify(integration));
+      await mergeIntegrationDir(fakeFileUpdates, fakeOpts, fakeSrcDir, fakeDestDir);
+      const { content } = fakeFileUpdates.files.find((f) => f.path.endsWith('package.json'))!;
+      return JSON.parse(content.toString());
+    }
+
+    test('moves to `dependencies` when the integration needs it at runtime', async () => {
+      const merged = await mergedPackageJson(
+        { devDependencies: { compression: '^1.7.4', vite: '^8.0.0' } },
+        { dependencies: { compression: '^1.8.2' } }
+      );
+
+      expect(merged).toEqual({
+        dependencies: { compression: '^1.8.2' },
+        devDependencies: { vite: '^8.0.0' },
+      });
+    });
+
+    test('stays in `dependencies` when the integration needs it only for development', async () => {
+      const merged = await mergedPackageJson(
+        { dependencies: { dotenv: '^18.0.9' }, devDependencies: { vite: '^8.0.0' } },
+        { devDependencies: { dotenv: '^16.3.2' } }
+      );
+
+      expect(merged).toEqual({
+        dependencies: { dotenv: '^18.0.9' },
+        devDependencies: { vite: '^8.0.0' },
+      });
+    });
+  });
 });

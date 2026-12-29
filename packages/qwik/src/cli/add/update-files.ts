@@ -93,6 +93,10 @@ async function mergePackageJsons(fileUpdates: FsUpdates, srcPath: string, destPa
       const prop = props[i];
       mergePackageJsonSort(srcPkgJson, destPkgJson, prop);
     }
+    // The base starter refuses to build with a package in both lists.
+    for (const name in destPkgJson.dependencies) {
+      delete destPkgJson.devDependencies?.[name];
+    }
     if (destPkgJson.scripts?.qwik) {
       const qwikVal = destPkgJson.scripts.qwik;
       delete destPkgJson.scripts.qwik;

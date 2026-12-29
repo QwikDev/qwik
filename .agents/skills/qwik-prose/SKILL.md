@@ -79,10 +79,25 @@ When A, `API` / logic X does Y instead of Z.
 
 #### Reproduction
 
-Always for a bug, and always code snippets, then steps: never a link to a playground or a repository.
+Always for a bug. First reproduce it in a fresh v2 app, outside this repo. Without `@rc`, you get v1:
 
-- **Run it in a fresh v2 app,** outside this repo: `pnpm create qwik@rc empty ../my-repro`. Without `@rc`,
-  you get v1.
+```bash
+pnpm create qwik@rc empty ../my-repro
+```
+
+Then write it in one of these forms, with the steps to follow, and never as a link to a playground:
+
+- **Code snippets,** when pasting them into that app shows the problem.
+- **A link to that app's repository,** when it also needs other dependencies, configuration, assets or an
+  adapter, or too many files to paste. Still show the code that matters in the issue. The repository is
+  public and on the user's account, so don't create it yourself: give them this command.
+
+```bash
+cd ../my-repro && git init && git add . && git commit -m "repro" && gh repo create my-repro --public --source . --push
+```
+
+In both forms:
+
 - **Link the app to this repo** only to check a fix, or whether `main` still has the problem, as
   [Run in your own app](../../../CONTRIBUTING.md#run-in-your-own-app) says.
 - **Before you post,** follow the steps exactly as written, and tell the user if you couldn't.
@@ -98,6 +113,8 @@ Always for a bug, and always code snippets, then steps: never a link to a playgr
 
 ````md
 Core `2.0.0` // or Core + Router, ESLint, Optimizer, with the version you ran it on
+
+Full app: https://github.com/user/my-repro // only when pasting the code isn't enough
 
 // The whole file. With several files, write its path above each one
 

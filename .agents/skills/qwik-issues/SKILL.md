@@ -95,7 +95,7 @@ When A, `API` / logic X does Y instead of Z.
 
 ### Reproduction
 
-// As in the Issue section of the `qwik-prose` skill, or a link when the contributor's bug needs a whole app
+// As in the Issue section of the `qwik-prose` skill
 
 ### Priority you'd give it
 

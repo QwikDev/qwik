@@ -72,13 +72,13 @@ Always for a bug, and always code snippets, then steps: never a link to a playgr
 - **The fewest files and packages:** a core problem fits in one file that imports only `@qwik.dev/core`, and
   runs in the v2 playground. Add routes only when nothing but the Router shows the problem, even if its cause
   is in core.
-- **Several cases:** give each one a heading with its own Runs on line, code and steps, unless they
-  share the same code.
+- **Several cases:** give each one a heading with its own version, code and steps, unless they share the
+  same code.
 - **Nothing to see on the page:** log the problem to the console.
 - **Optimizer problem:** the smallest input, the output it gives today, and the one it should give.
 
 ````md
-Runs on: core `2.0.0` // or core + Router, ESLint, optimizer, with the version you ran it on
+Core `2.0.0` // or Core + Router, ESLint, Optimizer, with the version you ran it on
 
 // The whole file. With several files, write its path above each one
 

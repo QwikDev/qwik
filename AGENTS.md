@@ -171,8 +171,8 @@ prefix keeps the list unambiguous.
 ### Glossary
 
 `.agents/glossary/` picks the word to write for each Qwik and web concept. Before you write any text
-that people read, from a test name to a changeset or an error message, open its `README.md`: it says
-which files to read for the package you work on, and how to look a word up.
+that people read, from a test name to a changeset or an error message, load the `qwik-prose` skill: it
+says which files to read.
 
 ### Changesets
 

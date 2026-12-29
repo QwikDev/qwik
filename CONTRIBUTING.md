@@ -76,7 +76,7 @@ JSDoc comments will also become part of the API documentation when they apply to
 
 `pnpm fmt` is your friend, and we recommend setting up Prettier and using format-on-save in your editor.
 
-Name and group tests as the [test skill](./.agents/skills/qwik-test-coverage/SKILL.md) describes, with GIVEN, WHEN and THEN titles. In test names, PRs, issues, changesets and docs, use the words of the [glossary](./.agents/glossary/README.md). Both live under `.agents/`, and they apply to people as much as to AI agents.
+Name and group tests as the [test skill](./.agents/skills/qwik-test-coverage/SKILL.md) describes, with GIVEN, WHEN and THEN titles. In test names, PRs, issues, changesets and docs, use the words of the [glossary](./.agents/glossary/). Both live under `.agents/`, and they apply to people as much as to AI agents.
 
 ### Commit conventions
 
@@ -150,7 +150,7 @@ The `.devcontainer` folder describes a container with every tool installed. Open
 The repo-wide agent guidance lives in [AGENTS.md](./AGENTS.md); `CLAUDE.md` only imports it. Task
 skills live in [.agents/skills/](./.agents/skills/), where Codex reads them, and `.claude/skills`
 is a symlink to that folder for Claude Code. The words to use live in
-[.agents/glossary/](./.agents/glossary/README.md). Edit these files by hand; nothing is generated.
+[.agents/glossary/](./.agents/glossary/). Edit these files by hand; nothing is generated.
 
 On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you
 clone, so the `.claude/skills` symlink works.

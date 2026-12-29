@@ -63,6 +63,15 @@ everywhere else in the current work. When two words compete, ask the user which 
   - `API` Y: ✅ `API` Y ❌ Y // belongs to X
 ```
 
+Choose the word of a new entry by these rules:
+
+- **Precise over general.** Use the exact Qwik or web term: `routeLoader$`, not "data"; the `q-route.json`
+  request, not "the request"; a 403 status code, not "an error"; a modulepreload, not "a link".
+- **The source's own words.** Qwik's exports as written (`useLocation()`, `<Link>`), and the web platform's
+  words as MDN and the HTML and HTTP specs use them (HTML document, history entry, `beforeunload`).
+
+Then place it:
+
 - **A word that could mean several entries** goes under ❌ of each one: "navigation" could be an SPA
   navigation or an MPA navigation, so write which. If both SPA and MPA apply, say it explicitly.
 - **Another entry's own term** never goes under ❌, unless both name one mechanism at two levels, such as

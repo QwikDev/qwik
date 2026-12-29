@@ -34,8 +34,11 @@ Write Qwik docs for readers who are learning the concept while solving a concret
 
 ## Words
 
-Write the docs in the words of `.agents/glossary/`. Its `README.md` says how to look a word up, and
-which internal names the docs never use.
+Load the `qwik-prose` skill now, for the words to write.
+
+The docs describe what users write and see, so they never use internal names or APIs:
+underscore-prefixed exports, `q:` attributes, wire files and requests such as `q-route.json`, or runtime
+internals such as vnodes and cursors.
 
 ## Content Pattern
 

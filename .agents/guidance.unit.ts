@@ -24,7 +24,7 @@ const guidanceFiles = [
 ];
 
 const glossaryFiles = readdirSync(join(root, '.agents/glossary'))
-  .filter((name) => name.endsWith('.md') && name !== 'README.md')
+  .filter((name) => name.endsWith('.md'))
   .sort();
 
 interface Bullet {
@@ -158,12 +158,12 @@ describe('skills', () => {
 });
 
 describe('glossary', () => {
-  test('GIVEN a file in `.agents/glossary` THEN its `README.md` links to it', () => {
-    const linked = [...read('.agents/glossary/README.md').matchAll(/\]\(([a-z-]+\.md)\)/g)].map(
-      (match) => match[1]
-    );
+  test('GIVEN a file in `.agents/glossary` THEN the `qwik-prose` skill lists it', () => {
+    const paths = codeSpans(read('.agents/skills/qwik-prose/SKILL.md'))
+      .filter((code) => /^\.agents\/glossary\/.+\.md$/.test(code))
+      .map((path) => path.replace('.agents/glossary/', ''));
 
-    expect(linked.sort()).toEqual(glossaryFiles);
+    expect(paths.sort()).toEqual(glossaryFiles);
   });
 
   test('GIVEN a bullet THEN it is an entry with ✅ and ❌, or a label with entries under it', () => {

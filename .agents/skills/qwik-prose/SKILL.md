@@ -5,10 +5,33 @@ description: Use before writing or editing any text that people read about Qwik,
 
 # Qwik Prose
 
-- **Words** come from `.agents/glossary/`: read its `README.md` now. For the rest, short everyday
-  words, no figures of speech, and "the server sends", not "is sent".
+- **Style:** short everyday words, no figures of speech, and "the server sends", not "is sent".
 - **Before you post,** do a quick review to remove non-critical, irrelevant lines or parts of a sentence
   that add unnecessary noise and fatigue for the reader.
+
+## Words
+
+Read `.agents/glossary/general.md` now, with the file of each package you write about:
+
+- `.agents/glossary/core.md`: Qwik core, with preloading and testing.
+- `.agents/glossary/router.md`: Qwik Router and the browser. Read `core.md` with it.
+- `.agents/glossary/optimizer.md`: both optimizers, Vite, Rolldown and builds.
+- `.agents/glossary/qwikify.md`: Qwik React.
+- `.agents/glossary/cli.md`: `create-qwik` and the `qwik` CLI, with starters and migration.
+- `.agents/glossary/utils.md`: `@qwik.dev/utils`.
+
+```md
+- term: ✅ words to write ❌ words to avoid
+```
+
+To find what to write instead of a word, look for it under ❌:
+
+```bash
+grep -rin "jank" .agents/glossary
+```
+
+When no entry covers a concept, add one as the Glossary section of the `qwik-skills-maintenance` skill
+says.
 
 ## A Review Comment
 

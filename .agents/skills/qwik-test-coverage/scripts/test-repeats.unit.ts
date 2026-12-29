@@ -93,4 +93,43 @@ describe("GIVEN a cart")
 
     expect(listRepeats(tree)).toBe('Nothing repeats.');
   });
+
+  test('GIVEN `describe` titles that start with the same step THEN it lists the step', () => {
+    const tree = `cart.e2e.ts
+describe("GIVEN a cart")
+  describe("GIVEN a coupon WHEN the user submits the \`<Form>\`")
+    + THEN the total drops
+  describe("GIVEN a coupon WHEN the user signs out")
+    + THEN \`/login/\` renders`;
+
+    expect(listRepeats(tree)).toBe('`cart.e2e.ts`\n- lines 3, 5: GIVEN a coupon');
+  });
+
+  test('GIVEN the same title with a use case ID, or moved from another file THEN it lists the title', () => {
+    const tree = `cart.e2e.ts
+describe("GIVEN a cart")
+  + D1.2 THEN the cart renders
+  + 🤔1 D1.3 THEN the cart renders
+  ~ THEN the cart renders (moved from menu.e2e.ts)`;
+
+    expect(listRepeats(tree)).toBe('`cart.e2e.ts`\n- lines 3, 4, 5: THEN the cart renders');
+  });
+
+  test('GIVEN `->` in the code of two new tests THEN it lists the step they share', () => {
+    const tree = `module.unit.ts
+describe("transform")
+  + GIVEN a module WHEN it has \`a -> b\` THEN it returns X
+  ~ old name -> GIVEN a module WHEN it has \`c -> d\` THEN it returns Y`;
+
+    expect(listRepeats(tree)).toBe('`module.unit.ts`\n- lines 3, 4: GIVEN a module');
+  });
+
+  test('GIVEN code that differs only after `//` THEN it says that nothing repeats', () => {
+    const tree = `module.unit.ts
+describe("transform")
+  + GIVEN \`x // first\` THEN it returns X // a note
+  + GIVEN \`x // second\` THEN it returns Y`;
+
+    expect(listRepeats(tree)).toBe('Nothing repeats.');
+  });
 });

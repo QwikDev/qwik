@@ -1,8 +1,40 @@
 import { readFileSync } from 'node:fs';
+import { readTreeLine } from './tree-lines.mjs';
 
 const LISTED_TEST =
-  /^\s*(?:\[[^\]]+\] (?:› )?)?(\S+\.(?:unit|spec|e2e)\.\w+)(?::\d+:\d+)?( › | > )(.*)$/;
+  /^\s*(?:\[[^\]]+\] (?:› )?)?(\S+\.(?:unit|spec|e2e|test)\.\w+)(?::\d+:\d+)?( › | > )(.*)$/;
 const LOOP = /^for \(const (\w+|\[[\w, ]+\]) of \[(.*)\]\)$/;
+
+const readCases = (loop, names, list) => {
+  const fail = (problem) => {
+    throw new Error(`${problem} in this loop, so its tests can't join the grid: ${loop}`);
+  };
+  const cases = [];
+  let openCase;
+  for (const token of list.match(/(['"`])(?:\\.|(?!\1).)*\1|[[\],]|[^\s[\],]+/g) ?? []) {
+    if (token === '[') {
+      openCase = [];
+    } else if (token === ']') {
+      cases.push(openCase);
+      openCase = undefined;
+    } else if (token !== ',') {
+      const isQuoted = /^['"`]/.test(token);
+      if (!isQuoted && !/^(?:-?\d[\w.]*|true|false|null|undefined)$/.test(token)) {
+        fail(`"${token}" is not a literal value`);
+      }
+      const value = isQuoted ? token.slice(1, -1).replace(/\\(.)/g, '$1') : token;
+      if (openCase) {
+        openCase.push(value);
+      } else {
+        cases.push([value]);
+      }
+    }
+  }
+  if (openCase || !cases.length || cases.some((values) => values.length !== names.length)) {
+    fail(`Not every case has ${names.length} value(s)`);
+  }
+  return cases;
+};
 
 const expandLoops = (path) => {
   const index = path.findIndex((title) => LOOP.test(title));
@@ -11,10 +43,7 @@ const expandLoops = (path) => {
   }
   const [, variables, list] = path[index].match(LOOP);
   const names = variables.match(/\w+/g);
-  const values = [...list.matchAll(/(['"])(.*?)\1/g)].map(([, , value]) => value);
-  const cases = Array.from({ length: values.length / names.length }, (_, row) =>
-    values.slice(row * names.length, (row + 1) * names.length)
-  );
+  const cases = readCases(path[index], names, list);
   const fill = (title, row) =>
     names.reduce((text, name, i) => text.replaceAll('${' + name + '}', () => row[i]), title);
   return cases.flatMap((row) =>
@@ -34,21 +63,19 @@ const readPaths = (input) => {
       paths.push([listed[1], ...listed[3].split(listed[2])]);
       continue;
     }
-    const text = line.replace(/ \/\/ .*$/, '').trim();
-    if (!text || text.startsWith('```') || text.startsWith('-')) {
+    const { kind, title } = readTreeLine(line);
+    if (!title || title.startsWith('```') || kind === 'removed') {
       continue;
     }
-    const block = text.match(/^describe\((['"`])(.*)\1\)/);
-    const planned = text.match(
-      /^([✓✅+~]) ?(?:(?:\p{Extended_Pictographic}\ufe0f?[\w,-]*)+ )?(.*)$/u
-    );
-    const level =
-      block || planned || LOOP.test(text) ? (line.length - line.trimStart().length) / 2 + 1 : 0;
+    if (kind === 'loop' && !LOOP.test(title)) {
+      throw new Error(`Write the cases inside this loop, so its tests can join the grid: ${title}`);
+    }
+    const level = kind === 'other' ? 0 : (line.length - line.trimStart().length) / 2 + 1;
     open.length = Math.min(open.length, level);
-    if (planned) {
-      paths.push([...open, planned[1] === '~' ? planned[2].split(' -> ').pop() : planned[2]]);
+    if (kind === 'test') {
+      paths.push([...open, title]);
     } else {
-      open.push(block ? block[2] : text);
+      open.push(title);
     }
   }
   return paths.flatMap(expandLoops);

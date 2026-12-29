@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { withoutNote } from '../../qwik-test-coverage/scripts/tree-lines.mjs';
 
 const input = readFileSync(process.argv[2] ?? 0, 'utf8');
 const escape = (text) =>
@@ -27,7 +28,7 @@ const closeTo = (depth) => {
 };
 
 for (const line of input.split('\n')) {
-  const text = line.trim();
+  const text = withoutNote(line).trim();
   if (!text || text.startsWith('```')) {
     continue;
   }

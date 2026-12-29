@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
@@ -39,6 +39,7 @@ describe("SPA")
   test.for([
     { runner: 'Playwright', file: '  [chromium] › cart.e2e.ts:3:5', separator: ' › ' },
     { runner: 'Vitest', file: 'cart.e2e.ts', separator: ' > ' },
+    { runner: 'Vitest for a `.test.ts` file', file: 'cart.test.ts', separator: ' > ' },
   ])('GIVEN the list $runner prints THEN it prints the same grid', ({ file, separator }) => {
     const submits = [file, 'SPA', 'WHEN the user submits the `<Form>`'];
     const inFlight = [...submits, 'WHEN the submit request is in-flight'];
@@ -52,7 +53,7 @@ describe("SPA")
     ].map((path) => path.join(separator));
 
     expect(printGrid(['Listing tests:', ...list, 'Total: 5 tests in 1 file'].join('\n'))).toBe(
-      grid
+      grid.replace('cart.e2e.ts', file.match(/cart\.\w+\.ts/)![0])
     );
   });
 
@@ -381,5 +382,63 @@ describe("GIVEN a closed popover")
 - No test acts after: the user clicks the trigger; the user hovers the trigger
 `.trim()
     );
+  });
+
+  test('GIVEN a loop over numbers and booleans THEN each value keeps its place in its case', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  for (const [count, isSaved] of [[1, true], [2, false]])
+    describe("WHEN request \${count} has answered")
+      + WHEN the user signs out THEN the cart is saved: \${isSaved}`;
+
+    expect(printGrid(tree)).toBe(
+      `
+\`cart.e2e.ts\` › WHEN the user submits the \`<Form>\`
+
+|  | request 1 has answered | request 2 has answered |
+| --- | --- | --- |
+| the user signs out | the cart is saved: true | the cart is saved: false |
+| the user submits the \`<Form>\` again | no test | no test |
+`.trim()
+    );
+  });
+
+  test.for([
+    { reason: 'a value that is not a literal', loop: 'for (const key of [KEY])' },
+    { reason: 'a list kept in a variable', loop: 'for (const key of KEYS)' },
+    { reason: 'a case with a missing value', loop: "for (const [key, route] of [['a']])" },
+    { reason: 'no case', loop: 'for (const key of [])' },
+  ])('GIVEN a loop with $reason THEN it fails and names the loop', ({ loop }) => {
+    const input = `cart.e2e.ts\n${loop}\n  + WHEN the user presses \${key} THEN the cart closes`;
+    const { status, stderr } = spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
+
+    expect(status).toBe(1);
+    expect(stderr).toContain(loop);
+  });
+
+  test('GIVEN use case IDs, a renamed test and a moved one THEN the grid shows only their titles', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`")
+  describe("WHEN the submit request is in-flight")
+    + D1.2 THEN 'Saving' shows
+    + 🤔1 D1.3 WHEN the user submits again THEN one request goes out
+    ~ D2.1 WHEN the user presses the browser's Back button THEN the cart stays (moved from menu.e2e.ts)
+  describe("WHEN the submit request has answered")
+    + D1.4 THEN 'Saved' shows
+    ~ goes back -> D2.2 WHEN the user presses the browser's Back button THEN \`/A/\` renders`;
+
+    expect(printGrid(tree)).toBe(grid);
+  });
+
+  test('GIVEN `//` and `->` inside backticks THEN the grid keeps them', () => {
+    const tree = `
+cart.e2e.ts
+describe("WHEN the user submits the \`<Form>\`") // a note
+  describe("WHEN the submit request has answered")
+    + WHEN the user types \`a -> b\` THEN \`a // b\` shows // a note`;
+
+    expect(printGrid(tree)).toContain('| the user types `a -> b` | `a // b` shows |');
   });
 });

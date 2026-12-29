@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { readTreeLine } from './tree-lines.mjs';
 
-const FILE = /^\S+\.(?:unit|spec|e2e)\.\w+$/;
+const FILE = /^\S+\.(?:unit|spec|e2e|test)\.\w+$/;
 
 const startsOf = (title) => {
   const then = title.search(/(?:^| )THEN /);
-  if (then <= 0) {
+  if (then === 0 || (then < 0 && !/^(?:GIVEN|WHEN) /.test(title))) {
     return [title];
   }
-  const steps = title.slice(0, then);
+  const steps = then < 0 ? title : title.slice(0, then);
   const ends = [...steps.matchAll(/ (?=(?:GIVEN|WHEN) )|, (?=(?:and|then) )/g)].map((m) => m.index);
   return [...ends, steps.length].map((end) => steps.slice(0, end));
 };
@@ -33,29 +34,23 @@ const flush = () => {
 
 const input = readFileSync(process.argv[2] ?? 0, 'utf8');
 for (const [index, line] of input.split('\n').entries()) {
-  const text = line.replace(/ \/\/ .*$/, '').trim();
-  if (FILE.test(text)) {
+  const { kind, title } = readTreeLine(line);
+  if (FILE.test(title)) {
     flush();
-    file = text;
+    file = title;
     continue;
   }
-  const block = text.match(/^describe\((['"`])(.*)\1\)/);
-  const planned = text.match(/^[✓✅+~] ?(?:(?:\p{Extended_Pictographic}\ufe0f?[\w,-]*)+ )?(.*)$/u);
-  const isLoop = text.startsWith('for (');
-  if (!block && !planned && !isLoop) {
+  if (kind === 'other' || kind === 'removed') {
     continue;
   }
   if (!line.startsWith(' ')) {
-    if (block || isInBlock) {
+    if (kind === 'describe' || isInBlock) {
       flush();
     }
-    isInBlock = !!block;
+    isInBlock = kind === 'describe';
   }
-  const title = (block?.[2] ?? planned?.[1].split(' -> ').pop() ?? text).replace(
-    / \(today, .*\)$/,
-    ''
-  );
-  for (const start of isLoop ? [title] : startsOf(title)) {
+  const comparedTitle = title.replace(/ \(today, .*\)$/, '');
+  for (const start of kind === 'loop' ? [title] : startsOf(comparedTitle)) {
     linesByStart.set(start, [...(linesByStart.get(start) ?? []), index + 1]);
   }
 }

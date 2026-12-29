@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { waitForQwikloader } from '../e2e-helpers';
+import { holdRequest, waitForQwikloader } from '../e2e-helpers';
 import {
   assertPage,
   getScrollHeight,
@@ -85,16 +85,10 @@ test.describe('nav', () => {
     test('a Link navigates while another button is still fetching data', async ({ page }) => {
       await page.goto('/qwikrouter-test/products/hat/');
       await waitForQwikloader(page);
-      let release!: () => void;
-      const pending = new Promise<void>((resolve) => (release = resolve));
-      await page.route('**/products/hat/', async (route) => {
-        await pending;
-        await route.continue();
-      });
+      const { requested, release } = await holdRequest(page, '**/products/hat/');
       try {
-        const request = page.waitForRequest('**/products/hat/');
         await page.getByRole('button', { name: /fetch/ }).click();
-        await request;
+        await requested;
         await page.locator('[data-test-link="products-jacket"]').click();
         await expect(page.locator('h1')).toHaveText('Product: jacket', { timeout: 5000 });
       } finally {
@@ -103,15 +97,7 @@ test.describe('nav', () => {
     });
 
     test('should update history and render immediately during SPA nav', async ({ page }) => {
-      let releaseRoute!: () => void;
-      let markRouteRequested!: () => void;
-      const routeRequested = new Promise<void>((resolve) => (markRouteRequested = resolve));
-      const routeReleased = new Promise<void>((resolve) => (releaseRoute = resolve));
-      await page.route('**/products/jacket/q-loader-*.json', async (route) => {
-        markRouteRequested();
-        await routeReleased;
-        await route.continue();
-      });
+      const { requested, release } = await holdRequest(page, '**/products/jacket/q-loader-*.json');
 
       await page.goto('/qwikrouter-test/products/hat/');
       const link = page.locator('[data-test-link="products-jacket"]');
@@ -122,12 +108,12 @@ test.describe('nav', () => {
       await expect(page.getByText('Price: $21.96')).toBeVisible();
       await expect(navigationStatus).toHaveText('idle');
       const click = link.click();
-      await routeRequested;
+      await requested;
 
       try {
         await expect(navigationStatus).toHaveText('navigating');
       } finally {
-        releaseRoute();
+        release();
       }
       await click;
       // URL and params update immediately — the nav task does not wait for loaders.
@@ -141,12 +127,7 @@ test.describe('nav', () => {
     });
 
     test('issue9247: keeps Back while the init popstate handler is loading', async ({ page }) => {
-      let releasePopstate!: () => void;
-      const popstateHeld = new Promise<void>((resolve) => (releasePopstate = resolve));
-      await page.route('**/*qrouterpopstate*.js*', async (route) => {
-        await popstateHeld;
-        await route.continue();
-      });
+      const { release } = await holdRequest(page, '**/*qrouterpopstate*.js*');
 
       await page.goto('/qwikrouter-test/issue9247/');
       const filter = page.locator('#filter');
@@ -185,7 +166,7 @@ test.describe('nav', () => {
         await expect(page.locator('#q')).toHaveValue('');
         await expect(list).toHaveText(['Bianchi', 'Rossi', 'Verdi']);
       } finally {
-        releasePopstate();
+        release();
       }
     });
 
@@ -287,14 +268,7 @@ test.describe('nav', () => {
         await expect(page.locator('h1')).toHaveText('Page Short');
 
         // hold every lazy chunk but the loader, so the reloaded page cannot run its router init
-        let releaseChunks!: () => void;
-        const chunksHeld = new Promise<void>((resolve) => (releaseChunks = resolve));
-        await page.route('**/build/**', async (route) => {
-          if (!route.request().url().endsWith('/qwikloader.js')) {
-            await chunksHeld;
-          }
-          await route.continue();
-        });
+        const { release } = await holdRequest(page, /\/build\/(?!qwikloader\.js$)/);
         try {
           // the load event waits for the held chunks, so the parsed document has to do
           const parsed = page.waitForEvent('domcontentloaded');
@@ -312,7 +286,7 @@ test.describe('nav', () => {
             )
           ).toBe(false);
         } finally {
-          releaseChunks();
+          release();
         }
 
         await expect(page.locator('h1')).toHaveText('Page Long', { timeout: 15000 });

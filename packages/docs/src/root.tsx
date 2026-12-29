@@ -18,6 +18,8 @@ export default component$(() => {
   const url = useServerData<string>('url');
   const pathname = url && new URL(url).pathname;
   const isDemoPath = pathname?.startsWith('/demo/');
+  // These pages carry COOP/COEP headers, which a client navigation away would keep.
+  const isIsolatedPath = /^\/(playground|tutorial|repl)/.test(pathname || '');
 
   useQwikRouter();
 
@@ -53,7 +55,7 @@ export default component$(() => {
         <Insights />
       </head>
       <body>
-        <RouterOutlet />
+        <RouterOutlet interceptLinks={!isIsolatedPath} />
       </body>
     </>
   );

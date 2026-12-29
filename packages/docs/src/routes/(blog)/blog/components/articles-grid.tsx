@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+
 import { Image } from 'qwik-image';
 import { blogArticles } from '../../data';
 import { lucide } from '@qds.dev/ui';
@@ -13,7 +13,7 @@ export const ArticlesGrid = component$(() => {
           key={key}
           class="group rounded-2xl border-[1.6px] border-border-base bg-background-base shadow-base cursor-pointer overflow-hidden"
         >
-          <Link href={post.path}>
+          <a href={post.path}>
             <div class="relative h-48 overflow-hidden">
               <Image
                 layout="constrained"
@@ -38,7 +38,7 @@ export const ArticlesGrid = component$(() => {
                 <span class="text-body-sm">{post.readingTime || '5'} min read</span>
               </div>
             </div>
-          </Link>
+          </a>
         </article>
       ))}
     </div>

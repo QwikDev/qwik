@@ -74,7 +74,7 @@ export {
   type QwikRouterMockProps,
   type QwikRouterProps,
 } from './qwik-router-component';
-export { RouterOutlet } from './router-outlet-component';
+export { RouterOutlet, type RouterOutletProps } from './router-outlet-component';
 export {
   globalAction$,
   globalActionQrl,

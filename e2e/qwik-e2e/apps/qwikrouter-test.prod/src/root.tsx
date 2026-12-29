@@ -1,10 +1,13 @@
 import { RouterOutlet, useQwikRouter } from '@qwik.dev/router';
 import { RouterHead } from './components/router-head/router-head';
-import { component$ } from '@qwik.dev/core';
+import { component$, useServerData } from '@qwik.dev/core';
 import './global.css';
 
 export default component$(function Root() {
   useQwikRouter();
+  // Opt into plain link interception via the initial URL for e2e.
+  const url = useServerData<string>('url');
+  const interceptLinks = !!url && new URL(url).searchParams.has('interceptlinks');
   return (
     <>
       <head>
@@ -12,7 +15,7 @@ export default component$(function Root() {
         <RouterHead />
       </head>
       <body>
-        <RouterOutlet />
+        <RouterOutlet interceptLinks={interceptLinks} />
       </body>
     </>
   );

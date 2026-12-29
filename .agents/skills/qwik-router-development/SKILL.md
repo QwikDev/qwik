@@ -45,6 +45,10 @@ pnpm playwright test e2e/qwik-e2e/tests/qwikrouter/nav.e2e.ts --browser=chromium
 Do not use `--project chromium` with `e2e/qwik-e2e/playwright.config.ts`; this config expects the
 `--browser=chromium` flag.
 
+`pnpm tsc.check` does not type-check router unit tests; vitest doesn't either. When you edit a
+router `*.unit.ts`, also run `npx tsc -p packages/qwik-router/tsconfig.json --noEmit`, which is what
+`pnpm build.core` and CI run.
+
 ## Quality Bar
 
 - Keep middleware, loader, and action ordering explicit. Do not add broad fallbacks that hide which

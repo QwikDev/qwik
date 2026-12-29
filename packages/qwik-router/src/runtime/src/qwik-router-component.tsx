@@ -78,7 +78,7 @@ import {
   RouteStateContext,
 } from './contexts';
 import { createDocumentHead, resolveHead } from './head';
-import { refreshLinkPrefetchObserver } from './link-prefetch';
+import { markCurrentPage, refreshLinkPrefetchObserver } from './link-prefetch';
 import { getRouterConfig } from './router-config';
 import { internalState, preventNav, REFRESH_HEAD, RUN_PENDING_ACTION } from './navigation-state';
 import { loadRoute } from './routing';
@@ -508,6 +508,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         const url = new URL(window.location.href);
         current.dest = url;
         routeLocation.url = url;
+        window._qRouterUrl = url.href;
       }
 
       const lastDest = current.dest;
@@ -603,6 +604,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           const newUrl = new URL(dest.href);
           ensureRouteInternal(routeInternal, routeLocation).dest = newUrl;
           routeLocation.url = newUrl;
+          if (isBrowser) {
+            window._qRouterUrl = newUrl.href;
+          }
           const contentModules = contentInternal.untrackedValue;
           if (contentModules) {
             updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);
@@ -1116,7 +1120,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         }
         const headUpdated = updateHead(nav.contentModules, nav.actionData, nav.navCount);
         contentInternal.trigger();
-        return (navigatePromise = Promise.all([_waitUntilRendered(container), headUpdated]).then(
+        const rendered = _waitUntilRendered(container).then(() => {
+          if (nav.navCount === internalState.navCount) {
+            window._qRouterUrl = trackUrl.href;
+          }
+        });
+        return (navigatePromise = Promise.all([rendered, headUpdated]).then(
           () => {
             if (nav.navCount === internalState.navCount) {
               commitRouteLoaders(loaderState, routeLoaderCtx, nav.navCount);
@@ -1183,6 +1192,8 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           if (nav.navCount !== internalState.navCount) {
             return;
           }
+          // A reused page's links only point at their new pages now.
+          markCurrentPage();
           routeLocation.isNavigating = false;
           navResolver.r?.();
         });
@@ -1403,6 +1414,10 @@ export interface ClientSPAWindow extends Window {
   _qRouterInitNavigate?: Navigate;
   /** @internal */
   _qRouterInitAnchors?: (event: MouseEvent) => void;
+  /** @internal */
+  _qRouterLinks?: boolean;
+  /** @internal The URL of the page shown, which the history entry may have moved past. */
+  _qRouterUrl?: string;
   /** @internal */
   _qRouterInitVisibility?: () => void;
   /** @internal */

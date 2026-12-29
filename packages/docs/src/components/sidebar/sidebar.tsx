@@ -7,7 +7,7 @@ import {
   useSignal,
   useVisibleTask$,
 } from '@qwik.dev/core';
-import { Link, useContent, useLocation, type ContentMenu } from '@qwik.dev/router';
+import { useContent, useLocation, type ContentMenu } from '@qwik.dev/router';
 import { lucide, tree } from '@qds.dev/ui';
 import { maxTs, updated } from '@docs-updated';
 import { hideSidebarOnDismissClick } from '../sidebar-overlay/sidebar-overlay';
@@ -90,9 +90,9 @@ export const Sidebar = component$(() => {
       >
         {/* Logo + collapse */}
         <div class="flex items-center justify-between">
-          <Link href="/" aria-label="Qwik Home">
+          <a href="/" aria-label="Qwik Home">
             <QwikLogomark />
-          </Link>
+          </a>
           <button
             type="button"
             popovertarget={sidebarId}
@@ -162,7 +162,7 @@ const IntroTreeItem = component$((props: { item: ContentMenu; pathname: string }
   return (
     <tree.item>
       <tree.itemlabel class="w-full my-0.5">
-        <Link
+        <a
           href={props.item.href}
           tabIndex={-1}
           class={[
@@ -175,7 +175,7 @@ const IntroTreeItem = component$((props: { item: ContentMenu; pathname: string }
           <IntroItemIcon text={props.item.text} />
           <span>{props.item.text}</span>
           <UpdatedDot href={props.item.href} />
-        </Link>
+        </a>
       </tree.itemlabel>
     </tree.item>
   );
@@ -215,7 +215,7 @@ const GuidesTreeNode = component$(
             return (
               <tree.item key={j}>
                 <tree.itemlabel class="w-full my-0.5">
-                  <Link
+                  <a
                     href={item.href}
                     tabIndex={-1}
                     class={[
@@ -227,7 +227,7 @@ const GuidesTreeNode = component$(
                   >
                     <span class="truncate">{item.text}</span>
                     <UpdatedDot href={item.href} />
-                  </Link>
+                  </a>
                 </tree.itemlabel>
               </tree.item>
             );
@@ -262,7 +262,7 @@ const SubTreeNode = component$((props: { item: ContentMenu; pathname: string }) 
           return (
             <tree.item key={k}>
               <tree.itemlabel class="w-full my-0.5">
-                <Link
+                <a
                   href={child.href}
                   tabIndex={-1}
                   class={[
@@ -274,7 +274,7 @@ const SubTreeNode = component$((props: { item: ContentMenu; pathname: string }) 
                 >
                   <span class="truncate">{child.text}</span>
                   <UpdatedDot href={child.href} />
-                </Link>
+                </a>
               </tree.itemlabel>
             </tree.item>
           );

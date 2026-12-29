@@ -94,11 +94,13 @@ const withB = codeSnippet;
 
 ### Plan
 
-Approving the plan approves its tests.
+Approving the plan approves its commits and tests. Split the work into as many commits as can each be
+reviewed, and pass the tests, on their own. Order them as the Commits section of `AGENTS.md` says.
 
 ```md
-1. Do X in `file.ts`.
-2. Do Y in `file.ts`.
+1. `refactor: move X out of Y`: `file.ts`. // no change in behavior
+2. `fix: X does Y' instead of Y`: `file.ts`.
+3. `feat: add X`: `file.ts`, `other-file.ts`.
 
 [test trees] // with a comparative analysis, each test of a use case starts with its ID: D1.2
 ```

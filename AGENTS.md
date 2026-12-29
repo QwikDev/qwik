@@ -190,8 +190,8 @@ never the internals.
 
 - One coherent set of changes per commit. Do not fold an unrelated fix into a commit for another
   change.
-- Fixes that are independent of the branch's main change get their own commits, placed before it,
-  so they can be reviewed and cherry-picked on their own.
+- Fixes that are independent of the branch's main change, and refactors that prepare it, get their own
+  commits, placed before it, so they can be reviewed and cherry-picked on their own.
 - Write the subject as a short imperative summary. The body explains the "why" tersely when it is
   not obvious from the subject. The "what" and "how" live in the code; summarize them only when the
   commit is large.

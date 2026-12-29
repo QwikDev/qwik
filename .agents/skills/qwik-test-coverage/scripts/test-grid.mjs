@@ -19,7 +19,10 @@ const readCases = (loop, names, list) => {
       openCase = undefined;
     } else if (token !== ',') {
       const isQuoted = /^['"`]/.test(token);
-      if (!isQuoted && !/^(?:-?\d[\w.]*|true|false|null|undefined)$/.test(token)) {
+      const isLiteral = isQuoted
+        ? !/^`(?:\\.|[^\\])*?\$\{/.test(token)
+        : /^(?:-?\d[\w.]*|true|false|null|undefined)$/.test(token);
+      if (!isLiteral) {
         fail(`"${token}" is not a literal value`);
       }
       const value = isQuoted ? token.slice(1, -1).replace(/\\(.)/g, '$1') : token;

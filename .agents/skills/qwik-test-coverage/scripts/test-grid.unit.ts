@@ -406,6 +406,7 @@ describe("WHEN the user submits the \`<Form>\`")
 
   test.for([
     { reason: 'a value that is not a literal', loop: 'for (const key of [KEY])' },
+    { reason: 'a value with a dynamic part', loop: 'for (const key of [`${prefix}-a`])' },
     { reason: 'a list kept in a variable', loop: 'for (const key of KEYS)' },
     { reason: 'a case with a missing value', loop: "for (const [key, route] of [['a']])" },
     { reason: 'no case', loop: 'for (const key of [])' },

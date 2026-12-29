@@ -151,6 +151,7 @@ const NAMES_FROM_ELSEWHERE: Record<string, string[]> = {
     'requestOrBundle',
     'withA',
     'withB',
+    'x_does_y',
   ],
   "an agent's own tools": ['AskUserQuestion', 'use_worktree'],
   'pnpm and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData'],

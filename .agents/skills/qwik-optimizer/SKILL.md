@@ -17,17 +17,11 @@ Both optimizers must emit the same output.
   - The TypeScript convergence suite compares its output with the Rust snapshots.
   - CI runs e2e suites on both, with `QWIK_OPTIMIZER=rust` or `ts`, which overrides `tsOptimizer`.
 
-So put a behavior change in both, and pin it with one Rust snapshot. When only one optimizer is wrong,
-fix that one, and add the snapshot if none covers the case.
+So put a behavior change in both, with one fixture. When only one optimizer is wrong, fix that one, and add
+the fixture if none covers the case.
 
-## Fast Path
-
-- Before you edit, find which optimizer is wrong, and read the fixture, the snapshot and the runtime
-  helper that consumes the emitted shape.
-- Keep transform behavior deterministic: prefer explicit parser/AST cases and stable ordering over
-  source-text heuristics.
-- Run the tests of the optimizer you changed first; use `pnpm build.rust` only when a full
-  binding/WASM rebuild is required.
+Decide from the AST, never from the source text. When the output changes shape, such as an attribute, an
+import, a segment or its captures, read the runtime code that uses it too.
 
 ## Source Map
 
@@ -38,12 +32,43 @@ fix that one, and add the snapshot if none covers the case.
 - Convergence suite: `packages/ts-optimizer/tests/optimizer/convergence.test.ts`, with the options of
   each snapshot in `snapshot-options.ts` beside it
 - Rust optimizer core: `packages/optimizer/core/src/`
-- Rust fixtures: `packages/optimizer/core/src/fixtures/`
-- Rust snapshots: `packages/optimizer/core/src/snapshots/`
+- Rust fixtures: `packages/optimizer/core/src/test.rs`, with large inputs in `fixtures/` and the snapshots in
+  `snapshots/` beside it
 - WASM bindings: `packages/optimizer/wasm/`
 - NAPI bindings: `packages/optimizer/napi/`
 - Optimizer package entry points: `packages/optimizer/src/`
 - Vite/Rollup integration: `packages/qwik-vite/src/`
+
+## Fixture
+
+Each behavior change gets a fixture, and so does a case that the transform must leave alone. It's a Rust test
+whose snapshot both optimizers must match:
+
+```rust
+// packages/optimizer/core/src/test.rs
+#[test]
+fn x_does_y() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const X = component$(() => <div>{codeSnippet}</div>);
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+```
+
+```ts
+// packages/ts-optimizer/tests/optimizer/snapshot-options.ts, only for options that differ from the defaults
+x_does_y: { transpileTs: true, transpileJsx: true },
+```
+
+Write the snapshot with `pnpm test.rust.update`, read it, then run the convergence suite, which compares
+the TypeScript output with it. The suite reports its mismatches in its last test, `convergence summary`, so
+a `-t` filter that skips that test passes for the wrong reason.
 
 ## Verification
 
@@ -79,15 +104,12 @@ pnpm vitest run packages/qwik/src/core/tests/use-task.spec.tsx
 pnpm lint.rust
 pnpm test.rust
 pnpm test.rust.update
-pnpm build --optimizer --platform-binding --dev
-pnpm build.rust
+pnpm build --optimizer --platform-binding --dev # the native binding
+pnpm build.rust # with WASM too, when you need it
 ```
 
-- **`pnpm test.rust.update`** also changes what the convergence suite expects, so run that suite after
-  it.
-- **To run a spec on the Rust optimizer,** rebuild the native binding with the `--platform-binding`
-  command above, which skips WASM, then run the spec with `QWIK_OPTIMIZER=rust`. CI runs core specs on
-  the TypeScript optimizer only.
+- **To run a spec on the Rust optimizer,** rebuild the native binding, then run the spec with
+  `QWIK_OPTIMIZER=rust`. CI runs core specs on the TypeScript optimizer only.
 
 ### Vite integration
 
@@ -171,9 +193,9 @@ built bundle instead: `pnpm build --optimizer`, then a Node script that imports
 `packages/qwik/dist/ts-optimizer.mjs`, runs a few transforms, and reads `VmData` from
 `/proc/self/status` before spawning a child process. fork() fails with ENOMEM when one mapping
 exceeds RAM plus swap, and the raw-transfer buffers of several threads in one process coalesce into
-one mapping (three workers made an 18 GB mapping on a 16 GB host), so keep raw-transfer parsing
-and other multi-gigabyte reservations out of the workers. `QWIK_TS_OPTIMIZER_RAW_TRANSFER=0` turns
-raw transfer off in the host as well when a spawn still fails with ENOMEM.
+one mapping, so keep raw-transfer parsing and other multi-gigabyte reservations out of the workers.
+`QWIK_TS_OPTIMIZER_RAW_TRANSFER=0` turns raw transfer off in the host as well when a spawn still
+fails with ENOMEM.
 
 ## Generated Binding Names
 
@@ -193,19 +215,3 @@ Neither gets a scope-correct rename for free, so name uniqueness is the transfor
 - Props objects (`_rawProps`) follow Rust hygiene: each takes the lowest `_rawProps{n}` not held by
   a props object bound beside it, in emission order. A segment file is its own module; inline `.s()`
   bodies share one, so never hardcode a suffix — go through `rawPropsBindingNames`.
-
-Pin cross-optimizer behavior with a Rust `test_input!` snapshot registered in
-`packages/ts-optimizer/tests/optimizer/snapshot-options.ts`, not with string asserts in a TS test:
-only the convergence suite catches parity drift. Its mismatches fail in the final
-`convergence summary` test, so a `-t` filter that skips it reports a false pass.
-
-## Hard Rules
-
-- Do not hand-edit generated optimizer build output in `dist/`, `lib/`, or `target/`.
-- Do not update snapshots without understanding the transform behavior change.
-- Add or update a transform fixture/snapshot for every optimizer behavior change, including negative
-  cases where the transform must not run.
-- Keep optimizer output and runtime JSX/QRL/loader semantics in sync. If a transform changes an
-  emitted attribute, import, segment, or capture shape, inspect the runtime consumer too.
-- After touching either optimizer, do not claim verification without evidence from its own tests or a
-  recorded blocker.

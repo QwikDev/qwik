@@ -203,6 +203,77 @@ When the user only asks for the tests, give them these, in this order:
 - **`{ tag: '@cross-browser' }`** goes on an e2e test whose result can differ by browser or OS, such as
   focus, scrolling or the back/forward cache.
 
+In a unit test:
+
+```ts
+describe('functionX', () => {
+  it.each([
+    { input: 'X', result: 'Y' }, // each case beside its result
+    { input: "X'", result: "Y'" },
+  ])('GIVEN $input THEN it returns $result', ({ input, result }) => {
+    expect(functionX(input)).toBe(result);
+  });
+
+  it('GIVEN Z THEN it throws', () => {
+    expect(() => functionX('Z')).toThrow('message Z');
+  });
+});
+```
+
+In a spec test:
+
+```tsx
+import { Fragment as Component, Fragment as Signal, component$, useSignal } from '@qwik.dev/core';
+import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
+
+// Both renders: SSR then resume, and a client render
+describe.each([{ render: ssrRenderToDom }, { render: domRender }])(
+  '$render.name: useX()',
+  ({ render }) => {
+    it('GIVEN X WHEN the user clicks the button THEN it shows Y', async () => {
+      const Cmp = component$(() => {
+        const signalX = useSignal('X');
+        return <button onClick$={() => (signalX.value = 'Y')}>{signalX.value}</button>;
+      });
+
+      const { vNode, container } = await render(<Cmp />);
+      await trigger(container.element, 'button', 'click');
+
+      expect(vNode).toMatchVDOM(
+        <Component ssr-required>
+          <button>
+            <Signal ssr-required>Y</Signal>
+          </button>
+        </Component>
+      );
+    });
+  }
+);
+```
+
+In an e2e test:
+
+```ts
+import { holdRequest, waitForQwikloader } from './e2e-helpers';
+
+test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
+  test('WHEN the `q-loader` request for `/B/` is in-flight THEN `/A/` stays on screen until it answers', async ({
+    page,
+  }) => {
+    await page.goto('/A/');
+    await waitForQwikloader(page); // a click before that does nothing
+    const { requested, release } = await holdRequest(page, '**/B/q-loader-*.json');
+
+    await page.getByRole('link', { name: 'B' }).click();
+    await requested;
+    await expect(page.getByRole('heading', { name: 'A' })).toBeVisible();
+
+    release();
+    await expect(page.getByRole('heading', { name: 'B' })).toBeVisible();
+  });
+});
+```
+
 Before you write the code, run each new test that expects something new, and check that it fails for the
 expected reason. When a missing build or your environment blocks the run, say so, and run it as soon as you
 can. Then make the smallest change that passes.

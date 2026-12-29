@@ -71,11 +71,11 @@ pnpm vitest convergence
 # Run all tests
 pnpm vitest run
 
-# Run a specific snapshot test
-pnpm vitest run -t "example_1"
+# Print what differs in one snapshot (it passes even when they differ)
+SNAP=example_1 pnpm vitest run tests/zz-debug-compare.test.ts --silent=false
 
-# Run benchmarks (requires local Qwik repo at ~/dev/open-source/qwik)
-BENCH=1 pnpm vitest run tests/benchmark/optimizer-benchmark.test.ts --no-file-parallelism
+# Run benchmarks (needs the Rust bindings, from `pnpm build.platform.copy` in the root of the repo)
+BENCH=1 QWIK_HOME="$(git rev-parse --show-toplevel)" pnpm vitest run tests/benchmark/optimizer-benchmark.test.ts --no-file-parallelism
 ```
 
 ## Parity Gate

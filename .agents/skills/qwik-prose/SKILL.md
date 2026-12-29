@@ -84,7 +84,7 @@ Always for a bug, and always code snippets, then steps: never a link to a playgr
 - **Run it in a fresh v2 app,** outside this repo: `pnpm create qwik@rc empty ../my-repro`. Without `@rc`,
   you get v1.
 - **Link the app to this repo** only to check a fix, or whether `main` still has the problem, as
-  `CONTRIBUTING.md` says under "Run in your own app".
+  [Run in your own app](../../../CONTRIBUTING.md#run-in-your-own-app) says.
 - **Before you post,** follow the steps exactly as written, and tell the user if you couldn't.
 - **Public APIs only,** as an app would use them.
 - **The fewest files and packages:** a core problem fits in one file that imports only `@qwik.dev/core`, and

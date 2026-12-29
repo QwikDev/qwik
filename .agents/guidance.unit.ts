@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs';
@@ -9,6 +9,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const identifiers = (text: string) => text.match(/[A-Za-z_$][\w$]*/g) ?? [];
 const codeSpans = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+const headings = (path: string) =>
+  [
+    ...read(path)
+      .replace(/^(`{3,})[\s\S]*?^\1$/gm, '')
+      .matchAll(/^#+ (.+)$/gm),
+  ].map((match) => match[1].toLowerCase());
 
 const skillNames = readdirSync(join(root, '.agents/skills'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -162,16 +168,36 @@ describe('skills', () => {
         ...read(path).matchAll(/\bFor the ([^.,`]+), see `(qwik-[a-z0-9-]+)`/g),
       ].map(([, section, skill]) => ({ path, section, skill }))
     );
-    const headings = (skill: string) =>
-      [
-        ...read(`.agents/skills/${skill}/SKILL.md`)
-          .replace(/^(`{3,})[\s\S]*?^\1$/gm, '')
-          .matchAll(/^#+ (?:\d+\. )?(.+)$/gm),
-      ].map((match) => match[1].toLowerCase());
+    const sections = (skill: string) =>
+      headings(`.agents/skills/${skill}/SKILL.md`).map((heading) => heading.replace(/^\d+\. /, ''));
 
     expect(pointers).not.toEqual([]);
     expect(
-      pointers.filter(({ section, skill }) => !headings(skill).includes(section.toLowerCase()))
+      pointers.filter(({ section, skill }) => !sections(skill).includes(section.toLowerCase()))
+    ).toEqual([]);
+  });
+
+  test('GIVEN a relative link in the guidance THEN its file and its section exist', () => {
+    const links = guidanceFiles.flatMap((path) =>
+      [...read(path).matchAll(/\]\((?!\w+:)([^)#\s]*)(?:#([^)\s]+))?\)/g)].map(
+        ([, file, anchor]) => ({
+          path,
+          target: file ? join(dirname(path), file) : path,
+          anchor,
+        })
+      )
+    );
+    const anchors = (path: string) =>
+      headings(path).map((heading) =>
+        heading.replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-')
+      );
+
+    expect(links).not.toEqual([]);
+    expect(
+      links.filter(
+        ({ target, anchor }) =>
+          !existsSync(join(root, target)) || (anchor && !anchors(target).includes(anchor))
+      )
     ).toEqual([]);
   });
 

@@ -44,7 +44,7 @@ export const getPauseState = (containerEl: Element): SnapshotState | undefined =
   const script = getQwikJSON(parentJSON, 'type');
   if (script) {
     const data = (script.firstChild! as any).data;
-    return JSON.parse(unescapeText(data) || '{}') as SnapshotState;
+    return JSON.parse(_unescapeText(data) || '{}') as SnapshotState;
   }
 };
 
@@ -321,8 +321,20 @@ const reviveNestedObjects = (obj: unknown, getObject: GetObject, parser: Parser)
   }
 };
 
-const unescapeText = (str: string) => {
-  return str.replace(/\\x3C(\/?script)/gi, '<$1');
+/**
+ * Undoes `escapeText` before the qwik/json payload is passed to `JSON.parse`.
+ *
+ * The backslash of the `\x3C` marker has to be told apart from backslashes that are already in the
+ * payload: an escaped backslash from user data is written as `\\`, so counting the run decides the
+ * meaning. An even number of backslashes means they all belong to user data and the `x3C` is
+ * literal text; an odd number means the last backslash is the marker and the `x3C` decodes to `<`.
+ *
+ * @internal exported for tests
+ */
+export const _unescapeText = (str: string) => {
+  return str.replace(/(\\+)x3C(\/?script)/gi, (all, backslashes: string, tag: string) => {
+    return backslashes.length % 2 === 1 ? backslashes.slice(0, -1) + '<' + tag : all;
+  });
 };
 
 export const getQwikJSON = (

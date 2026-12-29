@@ -23,8 +23,15 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 ## Summary
 
+- **Issue:**
+- **Goal:**
+- **Change:**
+- 🤔 **To confirm:**
+- ⚠️ **Risks:**
+
 <!--
-One sentence each: the issue, the solution, the behaviors to confirm and the risks, if any.
+One sentence each. The goal can be "Address the issue" when the PR addresses it in full.
+Delete the last two when there are none.
 Give each measured number its own line, with its current value and the PR's.
 -->
 

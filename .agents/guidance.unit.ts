@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { parseDocument } from 'yaml';
 import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -20,6 +21,10 @@ const skillNames = readdirSync(join(root, '.agents/skills'), { withFileTypes: tr
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
+
+const skillHeaders = skillNames.map((name) =>
+  parseDocument(read(`.agents/skills/${name}/SKILL.md`).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '')
+);
 
 const guidanceFiles = [
   'AGENTS.md',
@@ -123,12 +128,18 @@ const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
 
 describe('skills', () => {
   test('GIVEN a folder in `.agents/skills` THEN its `SKILL.md` is named after it, with the `qwik-` prefix', () => {
-    const names = skillNames.map(
-      (name) => read(`.agents/skills/${name}/SKILL.md`).match(/^name: (.+)$/m)?.[1]
-    );
+    const names = skillHeaders.map((header) => header.get('name'));
 
     expect(names).toEqual(skillNames);
     expect(skillNames.filter((name) => !name.startsWith('qwik-'))).toEqual([]);
+  });
+
+  test('GIVEN a skill THEN its header is valid YAML', () => {
+    const errors = skillHeaders.flatMap((header, index) =>
+      header.errors.map((error) => `${skillNames[index]}: ${error.message}`)
+    );
+
+    expect(errors).toEqual([]);
   });
 
   test('GIVEN the Skill Selection table of `AGENTS.md` THEN it lists every skill folder and nothing else', () => {

@@ -220,6 +220,10 @@ ruleTester.run('tags', testTagsRule, {
       name: 'GIVEN a listed tag, a package name and a file name in a title THEN it passes',
       code: "test('GIVEN @qwik.dev/core and error@layout THEN the cart shows @cross-browser', () => {});",
     },
+    {
+      name: 'GIVEN a tag with a dynamic part in a title THEN it passes',
+      code: "test(`THEN the cart opens @cross-${suffix}`, () => {}); test('THEN it closes @cross-' + suffix, () => {}); test(`THEN it stays @${prefix}-browser`, () => {});",
+    },
   ],
   invalid: [
     {

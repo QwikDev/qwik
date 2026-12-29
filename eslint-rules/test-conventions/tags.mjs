@@ -20,7 +20,7 @@ const readTags = (value) =>
     .map((node) => ({ node, tag: staticText(node) }))
     .filter(({ tag }) => tag !== null);
 
-const TITLE_TAG = /(?<!\S)@[\w-]+(?![\w./-])/g;
+const TITLE_TAG = /(?<!\S)@[\w-]+(?![\w./${-])/g;
 
 export const testTagsRule = {
   meta: {

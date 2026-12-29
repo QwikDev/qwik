@@ -12,9 +12,10 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const REPO = 'QwikDev/qwik';
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SKILL = '.agents/skills/qwik-triage/SKILL.md';
 const TYPES = ['bug', 'enhancement', 'docs'];
 const AREAS = [
@@ -395,6 +396,16 @@ if (!prs) {
   );
   for (const issue of waiting) {
     try {
+      const labeledBy = gh(
+        'api',
+        '--paginate',
+        `repos/${REPO}/issues/${issue.number}/events`,
+        '--jq',
+        '.[] | select(.event == "labeled" and .label.name == "needs reproduction") | .actor.type'
+      );
+      if (labeledBy.trim().split('\n').at(-1) !== 'Bot') {
+        continue;
+      }
       if (!linksReproduction(issue) && (await askAboutIssue(issue)).needsReproduction !== false) {
         continue;
       }

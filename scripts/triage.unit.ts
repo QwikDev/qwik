@@ -8,7 +8,7 @@ const script = fileURLToPath(new URL('triage.ts', import.meta.url));
 const fakes = `
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-const { issue, needsReproduction } = JSON.parse(process.env.TRIAGE_TEST);
+const { issue, needsReproduction, labeledBy } = JSON.parse(process.env.TRIAGE_TEST);
 const log = (line) => process.stdout.write('@' + line + '\\n');
 childProcess.execFileSync = (command, args) => {
   const [group, action] = args;
@@ -16,6 +16,7 @@ childProcess.execFileSync = (command, args) => {
   if (action === 'view') return JSON.stringify(issue);
   if (action === 'comment') log('comment');
   if (action === 'edit') log('remove ' + args.at(-1));
+  if (group === 'api' && args.some((arg) => arg.endsWith('/events'))) return labeledBy + '\\n';
   if (group === 'api') {
     const added = args.filter((arg) => arg.startsWith('labels[]=')).map((arg) => arg.slice(9));
     issue.labels.push(...added.map((name) => ({ name })));
@@ -35,7 +36,12 @@ globalThis.fetch = async (url, init) => {
 };
 `;
 
-const triage = (options: { labels: string[]; needsReproduction: boolean; comment?: string }) => {
+const triage = (options: {
+  labels: string[];
+  needsReproduction: boolean;
+  comment?: string;
+  labeledBy?: 'Bot' | 'User';
+}) => {
   const issue = {
     number: 1,
     state: 'OPEN',
@@ -47,7 +53,7 @@ const triage = (options: { labels: string[]; needsReproduction: boolean; comment
     labels: options.labels.map((name) => ({ name })),
     comments: options.comment ? [{ author: { login: 'reporter' }, body: options.comment }] : [],
   };
-  const { needsReproduction } = options;
+  const { needsReproduction, labeledBy = 'Bot' } = options;
   return new Promise<string[]>((resolve, reject) => {
     execFile(
       process.execPath,
@@ -57,7 +63,7 @@ const triage = (options: { labels: string[]; needsReproduction: boolean; comment
           ...process.env,
           GH_TOKEN: 'test',
           ANTHROPIC_API_KEY: 'test',
-          TRIAGE_TEST: JSON.stringify({ issue, needsReproduction }),
+          TRIAGE_TEST: JSON.stringify({ issue, needsReproduction, labeledBy }),
         },
       },
       (error, stdout, stderr) =>
@@ -136,5 +142,16 @@ describe('GIVEN a bug labeled `needs reproduction`', () => {
     });
 
     expect(actions).toEqual(['remove needs reproduction']);
+  });
+
+  test('WHEN a maintainer added the label and the reporter comments THEN the label stays', async () => {
+    const actions = await triage({
+      labels,
+      labeledBy: 'User',
+      needsReproduction: false,
+      comment: 'the reporter wrote this',
+    });
+
+    expect(actions).toEqual([]);
   });
 });

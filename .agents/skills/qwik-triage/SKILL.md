@@ -22,8 +22,8 @@ Label an issue or PR with the rules below when you open it, update it, or are as
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model
 with no tools. It also asks the reporter of a new bug for a missing reproduction, and removes
-`needs reproduction` once they add one. `scripts/triage.ts`
-finds the sections by their headings, so keep both headings and keep each section self-contained.
+`needs reproduction` once they add one, unless a maintainer added the label. `scripts/triage.ts` finds
+the sections by their headings, so keep both headings and keep each section self-contained.
 
 ## Issue Rules
 

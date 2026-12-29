@@ -35,7 +35,7 @@ const flush = () => {
 const input = readFileSync(process.argv[2] ?? 0, 'utf8');
 for (const [index, line] of input.split('\n').entries()) {
   const { kind, title } = readTreeLine(line);
-  if (FILE.test(title)) {
+  if (kind === 'other' && FILE.test(title)) {
     flush();
     file = title;
     continue;

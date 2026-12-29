@@ -45,4 +45,21 @@ for (const label of ['Pay', 'Save']) // each case
 `.trim()
     );
   });
+
+  test('GIVEN escaped quotes around `//` in a title THEN the title stays whole', () => {
+    const tree = String.raw`
+cart.e2e.ts
+describe("GIVEN \"a // b\" and \"c\" // \"d\"") // a note
+  + THEN the cart shows`;
+
+    expect(printTree(tree)).toBe(
+      String.raw`
+<details open><summary><code>cart.e2e.ts</code></summary><blockquote>
+<details open><summary>GIVEN \"a // b\" and \"c\" // \"d\"</summary><blockquote>
++ THEN the cart shows
+</blockquote></details>
+</blockquote></details>
+`.trim()
+    );
+  });
 });

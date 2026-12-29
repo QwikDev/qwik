@@ -132,4 +132,13 @@ describe("transform")
 
     expect(listRepeats(tree)).toBe('Nothing repeats.');
   });
+
+  test('GIVEN a file name as the title of two tests THEN it lists the title under its own file', () => {
+    const tree = `module.unit.ts
+describe("filenames")
+  + cart.e2e.ts
+  + cart.e2e.ts`;
+
+    expect(listRepeats(tree)).toBe('`module.unit.ts`\n- lines 3, 4: cart.e2e.ts');
+  });
 });

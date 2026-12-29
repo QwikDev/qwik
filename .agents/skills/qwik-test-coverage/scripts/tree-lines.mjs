@@ -1,4 +1,4 @@
-const QUOTED = /`[^`]*`|(?<![\w`])(['"])(?:(?!\1).)*\1(?!\w)/g;
+const QUOTED = /`[^`]*`|(?<![\w`])(['"])(?:\\.|(?!\1)[^\\])*\1(?!\w)/g;
 
 const splitOutsideQuotes = (text, separator) => {
   const masked = text.replace(QUOTED, (quoted) => '_'.repeat(quoted.length));

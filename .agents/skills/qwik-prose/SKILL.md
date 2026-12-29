@@ -33,16 +33,18 @@ grep -rin "jank" .agents/glossary
 When no entry covers a concept, add one as the Glossary section of the `qwik-skills-maintenance` skill
 says.
 
-## Issue
+## Shared sections
 
-### Problem space
+### Issue
+
+#### Problem space
 
 ```md
 // What they want to do, with nothing about how Qwik works
 End-users/developers do X to get Y. They expect Z.
 ```
 
-### Current state
+#### Current state
 
 A short description, with no code.
 
@@ -50,7 +52,7 @@ A short description, with no code.
 When A, `API` / logic X does Y instead of Z.
 ```
 
-### Reproduction
+#### Reproduction
 
 Always for a bug, and always code snippets, then steps: never a link to a playground or a repository.
 
@@ -83,6 +85,35 @@ export default component$(() => {
 It shows Y instead of Z.
 ````
 
+### 🤔 Behavior to confirm
+
+A point that the user settles stays, with their reason instead of yours.
+
+👀 marks a point that the user confirmed, or said is out of scope. Before you remove one, tell the user.
+
+```md
+1. **Case A:** `API` / logic X does Y because of Z. // the user hasn't answered yet
+2. 👀 **Case B:** `API` / logic X' does Y' because of Z'. // the user confirmed it
+```
+
+### ⚠️ Risks
+
+A risk is a security, performance or maintenance problem that is both severe and hard to test. Most
+changes have none.
+
+```md
+1. **Case A:** It happens when X, because of Y. Check `file.ts`.
+```
+
+### Out of Scope
+
+```md
+// The problem only: no reason, no next step
+
+1. `API` / logic X still does Y when Z.
+2. 👀 `API` / logic X' still does Y' when Z': #1234. // only a PR that fixes exactly this
+```
+
 ## A Review Comment
 
 ````md
@@ -94,32 +125,3 @@ It shows Y instead of Z.
 const minimalReproduction = codeSnippet; // inline comment
 ```
 ````
-
-## 🤔 Behavior to confirm
-
-A point that the user settles stays, with their reason instead of yours.
-
-👀 marks a point that the user confirmed, or said is out of scope. Before you remove one, tell the user.
-
-```md
-1. **Case A:** `API` / logic X does Y because of Z. // the user hasn't answered yet
-2. 👀 **Case B:** `API` / logic X' does Y' because of Z'. // the user confirmed it
-```
-
-## ⚠️ Risks
-
-A risk is a security, performance or maintenance problem that is both severe and hard to test. Most
-changes have none.
-
-```md
-1. **Case A:** It happens when X, because of Y. Check `file.ts`.
-```
-
-## Out of Scope
-
-```md
-// The problem only: no reason, no next step
-
-1. `API` / logic X still does Y when Z.
-2. 👀 `API` / logic X' still does Y' when Z': #1234. // only a PR that fixes exactly this
-```

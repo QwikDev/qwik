@@ -22,7 +22,7 @@ Label an issue or PR with the rules below when you open it, update it, or are as
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model
 with no tools. It also asks the reporter of a new bug for a missing reproduction, and removes
-`needs reproduction` once they link one. `scripts/triage.ts`
+`needs reproduction` once they add one. `scripts/triage.ts`
 finds the sections by their headings, so keep both headings and keep each section self-contained.
 
 ## Issue Rules
@@ -36,9 +36,10 @@ finds the sections by their headings, so keep both headings and keep each sectio
 - Priority, exactly one, from the issue lines of `.github/priority-labels.md`. Give `P1` very
   sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
   give it" answer is the reporter's guess, so don't let it sway you either way.
-- Needs reproduction: a bug without a link to a runnable minimal reproduction, such as a repository,
-  StackBlitz or `qwik.new` link. The label only asks for one: an issue that describes the problem
-  clearly stays open and gets triaged like any other.
+- Needs reproduction: a bug with neither code snippets and the steps to follow, nor a link to a
+  runnable minimal reproduction, such as a repository, StackBlitz or `qwik.new` link. The label only
+  asks for one: an issue that describes the problem clearly stays open and gets triaged like any
+  other.
 
 ## PR Rules
 

@@ -128,16 +128,9 @@ End-users/developers do X to get Y. They expect Z.
 
 When A, `API` / logic X does Y instead of Z.
 
-### Minimal reproduction
+### Reproduction
 
-https://github.com/user/repository // or a `qwik.new` playground, with only the code that shows the problem
-
-### Steps to reproduce
-
-1. Do X.
-2. It shows Y instead of Z.
-
-// Without a link, the code goes here too, as Reproduction says
+// As the Reproduction section above says
 
 ### Priority you'd give it
 

@@ -199,14 +199,23 @@ const ask = async (facts: string[], text: string): Promise<Verdict> => {
   return JSON.parse(answer.text);
 };
 
-const linksReproduction = (issue: Issue) =>
-  REPRO_LINK.test(
+const reporterText = (issue: Issue) =>
+  [
+    issue.body,
+    ...issue.comments
+      .filter((comment) => comment.author.login === issue.author.login)
+      .map((comment) => comment.body),
+  ].join('\n');
+
+const linksReproduction = (issue: Issue) => REPRO_LINK.test(reporterText(issue));
+
+const askAboutIssue = (issue: Issue) =>
+  ask(
     [
-      issue.body,
-      ...issue.comments
-        .filter((comment) => comment.author.login === issue.author.login)
-        .map((comment) => comment.body),
-    ].join('\n')
+      `Title: ${issue.title}`,
+      `Labels: ${issue.labels.map((label) => label.name).join(', ') || 'none'}`,
+    ],
+    reporterText(issue)
   );
 
 const missingLabels = (item: Labeled, wanted: string[]) => {
@@ -238,13 +247,7 @@ const changesetBumps = (pr: PullRequest) => {
 };
 
 const triageIssue = async (issue: Issue) => {
-  const verdict = await ask(
-    [
-      `Title: ${issue.title}`,
-      `Labels: ${issue.labels.map((label) => label.name).join(', ') || 'none'}`,
-    ],
-    issue.body
-  );
+  const verdict = await askAboutIssue(issue);
   const current = new Set(issue.labels.map((label) => label.name));
   const hasType = TYPES.some((type) => current.has(type));
   const wanted = allowed(verdict);
@@ -287,7 +290,7 @@ const triagePullRequest = async (pr: PullRequest) => {
 
 const reproRequest = (author: string) =>
   [
-    `Hello @${author}. A [minimal reproduction](${REPRO_GUIDE}), in a GitHub repository or on [StackBlitz](https://qwik.new), would help us fix this faster.`,
+    `Hello @${author}. A [minimal reproduction](${REPRO_GUIDE}) would help us fix this faster: the code, with its imports, then the steps to follow. If it needs a whole app, link a GitHub repository or a [StackBlitz](https://qwik.new).`,
     '[Here](https://antfu.me/posts/why-reproductions-are-required#why-reproduction) is why reproductions help us fix issues faster.',
     'Thanks 🙏',
   ].join('\n');
@@ -323,11 +326,15 @@ const items = fetched.filter(
     (!prs || (item as PullRequest).isCrossRepository)
 );
 
+const newlyWaiting = new Set<number>();
 for (const item of items) {
   try {
     const { labels, askForRepro } = prs
       ? await triagePullRequest(item as PullRequest)
       : await triageIssue(item as Issue);
+    if (labels.includes('needs reproduction')) {
+      newlyWaiting.add(item.number);
+    }
     const note = askForRepro ? ', asked for a reproduction' : '';
     console.log(`#${item.number}: ${labels.join(', ') || 'no new labels'}${note}`);
     if (dryRun) {
@@ -360,7 +367,7 @@ for (const item of items) {
 }
 
 if (!prs) {
-  const waitingFields = 'number,body,state,author,labels,comments';
+  const waitingFields = 'number,title,body,state,author,labels,comments';
   const waiting: Issue[] = (
     number
       ? [JSON.parse(gh('issue', 'view', number, '--repo', REPO, '--json', waitingFields))]
@@ -382,15 +389,17 @@ if (!prs) {
         )
   ).filter(
     (issue: Issue) =>
-      issue.state === 'OPEN' && issue.labels.some((label) => label.name === 'needs reproduction')
+      issue.state === 'OPEN' &&
+      !newlyWaiting.has(issue.number) &&
+      issue.labels.some((label) => label.name === 'needs reproduction')
   );
   for (const issue of waiting) {
-    if (!linksReproduction(issue)) {
-      continue;
-    }
-    console.log(`#${issue.number}: reproduction linked, removed needs reproduction`);
-    if (!dryRun) {
-      try {
+    try {
+      if (!linksReproduction(issue) && (await askAboutIssue(issue)).needsReproduction !== false) {
+        continue;
+      }
+      console.log(`#${issue.number}: reproduction added, removed needs reproduction`);
+      if (!dryRun) {
         gh(
           'issue',
           'edit',
@@ -400,10 +409,10 @@ if (!prs) {
           '--remove-label',
           'needs reproduction'
         );
-      } catch (error) {
-        console.error(`#${issue.number}: failed, ${(error as Error).message}`);
-        process.exitCode = 1;
       }
+    } catch (error) {
+      console.error(`#${issue.number}: failed, ${(error as Error).message}`);
+      process.exitCode = 1;
     }
   }
 }

@@ -102,17 +102,15 @@ const trackedFiles = repoFiles.filter(
   (path) => /^(packages|starters)\//.test(path) && !path.startsWith('packages/docs/')
 );
 
-const publicExports = new Set(
-  trackedFiles
-    .filter((path) => path.endsWith('.api.md'))
-    .flatMap((path) => [
-      ...read(path).matchAll(
-        /((?:\/\/[^\n]*\n)+)export (?:declare )?(?:const|function|class) (?!enum\b|_)([A-Za-z_$][\w$]*)/g
-      ),
-    ])
-    .filter((match) => match[1].includes('@public'))
-    .map((match) => match[2])
-);
+const publicExportReports = trackedFiles
+  .filter((path) => path.endsWith('.api.md'))
+  .flatMap((path) => [
+    ...read(path).matchAll(
+      /((?:\/\/[^\n]*\n)+)export (?:declare )?(?:const|function|class) (?!enum\b|_)([A-Za-z_$][\w$]*)/g
+    ),
+  ])
+  .filter((match) => match[1].includes('@public'));
+const publicExports = new Set(publicExportReports.map((match) => match[2]));
 
 const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'the JSX runtime, since authors write JSX': ['Fragment', 'jsx', 'jsxDEV', 'jsxs'],
@@ -130,6 +128,19 @@ const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'helpers with no word to avoid': ['getParentDir', 'version', 'versions'],
 };
 const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
+
+const EXPORTS_WITHOUT_A_DESCRIPTION = `
+  AbortMessage Each Form Fragment Link Pending QWIK_ROUTER_SCROLLER Q_ROUTE QwikRouterMockProvider
+  RedirectMessage RenderOnce Reveal RewriteMessage RouterOutlet SSRComment SSRRaw SSRStream
+  SSRStreamBlock ServerError Show SkipRender azureSwaAdapter cloudRunAdapter
+  cloudflarePagesAdapter createOptimizer createQwikRouter domRender emulateExecutionOfQwikFuncs
+  event$ expectDOM extendConfig getErrorHtml getParentDir getTestPlatform globalAction$ isSignal
+  mergeHeadersCookies netlifyEdgeAdapter qwikRolldown qwikRouter server$ setServerPlatform
+  ssgAdapter ssrRenderToDom useContent useHttpStatus useId useLocation useNavigate validator$
+  vercelEdgeAdapter versions viteAdapter vnode_fromJSX walkJSX worker$ workerQrl zod$
+`
+  .trim()
+  .split(/\s+/);
 
 const PNPM_COMMANDS = ['add', 'create', 'exec', 'i', 'install', 'link', 'playwright', 'vitest'];
 const PATHS_FROM_ELSEWHERE: Record<string, string[]> = {
@@ -321,6 +332,14 @@ describe('names in the guidance', () => {
 
     expect(rows.sort()).toEqual(packages.sort());
   });
+});
+
+test('GIVEN a public function, component or class THEN its JSDoc describes it, unless it is listed as missing one', () => {
+  const undescribed = publicExportReports
+    .filter(([, tags]) => tags.includes('(undocumented)') && !tags.includes('@deprecated'))
+    .map(([, , name]) => name);
+
+  expect([...new Set(undescribed)].sort()).toEqual(EXPORTS_WITHOUT_A_DESCRIPTION);
 });
 
 describe('glossary', () => {

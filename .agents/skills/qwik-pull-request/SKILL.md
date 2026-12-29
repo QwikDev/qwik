@@ -62,16 +62,46 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
+### Public API
+
+When you add or change a public export or one of its options, describe it in its JSDoc, which becomes its
+API docs page:
+
+````ts
+/**
+ * Does Y when A. // one sentence on what developers get, then what they must know to use it
+ *
+ * ### Example
+ *
+ * ```tsx
+ * codeSnippet;
+ * ```
+ *
+ * @public
+ */
+````
+
+Then update the docs page that covers it, or add one, following the `qwik-docs` skill.
+
 ### Changeset
 
-When a change affects published packages, add a changeset under `.changeset/`, one per patch,
-minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
-never the internals.
+When a change affects published packages, add a changeset under `.changeset/`, one per patch, minor or major
+change. Write one or two short sentences, never the internals:
 
-- Use `patch` for bug fixes: focus on the issue rather than the solution.
-- `minor` for new features: explain the new feature.
-- `major` for API removal: may also include a new feature, but it must remove or break a public API.
-- Write the changeset summary in lowercase (e.g. `fix:`)
+```md
+---
+'@qwik.dev/core': patch
+---
+
+// patch, for a bug: what went wrong, not how you fixed it
+fix: `API` X no longer does Y when A
+
+// minor, for a feature
+feat: `API` X does Y, so developers can do Z
+
+// major, for what breaks a public API: what to write instead
+BREAKING: `API` X is gone, use `API` Y instead
+```
 
 ## Description
 

@@ -9,7 +9,9 @@
  */
 import { getRequestEvent } from "@qwik.dev/router";
 import { createQwikRouter } from "@qwik.dev/router/middleware/node";
+import compression from "compression";
 import { createServer } from "node:http";
+import { constants } from "node:zlib";
 import render from "./entry.ssr";
 
 // Allow for dynamic port
@@ -21,6 +23,12 @@ const { router, staticFile } = createQwikRouter({
   static: {
     cacheControl: "public, max-age=31536000, immutable",
   },
+});
+
+// Without a flush per chunk, compression holds back streamed HTML.
+const compress = compression({
+  flush: constants.Z_SYNC_FLUSH,
+  brotli: { flush: constants.BROTLI_OPERATION_FLUSH },
 });
 
 const server = createServer();
@@ -45,8 +53,10 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 });
 
 server.on("request", (req, res) => {
-  staticFile(req, res, () => {
-    router(req, res, () => {});
+  compress(req as any, res as any, () => {
+    staticFile(req, res, () => {
+      router(req, res, () => {});
+    });
   });
 });
 

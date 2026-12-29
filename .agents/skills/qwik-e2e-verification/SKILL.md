@@ -79,6 +79,10 @@ scaffold fails with `ERR_PNPM_IGNORED_BUILDS`), and after `pnpm build.platform.c
 CI=1 pnpm --filter qwik-cli-e2e exec vitest run --config=vite.config.ts tests/external-library.spec.ts
 ```
 
+The starters' `build` and `preview` scripts also type-check the project, so run tests that use
+either on a `pnpm build.core` build. After `pnpm build.core.dev` they stop with `Type check failed`,
+because its type files point to `dist-dev/`, outside the packed packages.
+
 Commands the CLI e2e spawns inherit Vitest's `NODE_ENV=test`, which Vite treats as a development
 build; pass `NODE_ENV` explicitly through `runCommandUntil` when a test depends on the build mode.
 

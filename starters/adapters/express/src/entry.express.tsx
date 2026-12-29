@@ -66,8 +66,16 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
   console.error("Unhandled exception outside request", { origin, error });
 });
 
-// Enable gzip compression
-// app.use(compression());
+// Enable gzip and Brotli compression
+// Without a flush per chunk, compression holds back streamed HTML.
+// import compression from "compression";
+// import { constants } from "node:zlib";
+// app.use(
+//   compression({
+//     flush: constants.Z_SYNC_FLUSH,
+//     brotli: { flush: constants.BROTLI_OPERATION_FLUSH },
+//   }),
+// );
 
 // Static asset handlers
 // https://expressjs.com/en/starter/static-files.html

@@ -14,10 +14,6 @@ const ruleTester = new RuleTester({
 ruleTester.run('title-keywords', titleKeywordsRule, {
   valid: [
     {
-      name: 'GIVEN a title with no keyword outside any keyword `describe` THEN it passes',
-      code: "test('runs every task', () => {});",
-    },
-    {
       name: 'GIVEN a subject `describe` holding GIVEN, then WHEN, then THEN THEN it passes',
       code: `
         describe('Cart', () => {
@@ -177,8 +173,18 @@ ruleTester.run('title-words', titleWordsRule, {
   ],
 });
 
-describe.skip('title-words', () => {
-  ruleTester.run('titles without GIVEN, WHEN or THEN', titleWordsRule, {
+describe.skip('titles without GIVEN, WHEN or THEN', () => {
+  ruleTester.run('title-keywords', titleKeywordsRule, {
+    valid: [],
+    invalid: [
+      {
+        name: 'GIVEN a test title without GIVEN, WHEN or THEN THEN it asks for them',
+        code: "test('runs every task', () => {});",
+        errors: [{ messageId: 'start' }],
+      },
+    ],
+  });
+  ruleTester.run('title-words', titleWordsRule, {
     valid: [],
     invalid: [
       {

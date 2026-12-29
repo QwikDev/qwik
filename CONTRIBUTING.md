@@ -206,6 +206,8 @@ To run the e2e suites against the Rust optimizer once the bindings exist, set `Q
 
 Say you made changes to the repo and you want to try them out in your app. Once built, all the Qwik packages are directly usable in your project by using the linking in your package manager.
 
+Apps use the Rust optimizer by default, so run `pnpm build.platform.copy` in the Qwik repo once to download its bindings.
+
 This is very easy to do with `pnpm`:
 Assuming qwik is in `../qwik`, run this inside the root of your app:
 

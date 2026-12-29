@@ -173,7 +173,7 @@ ruleTester.run('title-words', titleWordsRule, {
   ],
 });
 
-describe.skip('titles without GIVEN, WHEN or THEN', () => {
+describe.skip('titles without keywords', () => {
   ruleTester.run('title-keywords', titleKeywordsRule, {
     valid: [],
     invalid: [

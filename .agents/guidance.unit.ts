@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
@@ -139,6 +139,17 @@ describe('skills', () => {
     );
 
     expect(unknown).toEqual([]);
+  });
+
+  test('GIVEN a file of `.agents` named in the guidance THEN that file exists', () => {
+    const missing = guidanceFiles.flatMap((path) =>
+      [...read(path).matchAll(/\.agents\/[\w./-]+\.\w+/g)]
+        .map(([file]) => file)
+        .filter((file) => !existsSync(join(root, file)))
+        .map((file) => ({ path, file }))
+    );
+
+    expect(missing).toEqual([]);
   });
 
   test('GIVEN a section of a `qwik-` skill named in the guidance THEN that skill has the section', () => {

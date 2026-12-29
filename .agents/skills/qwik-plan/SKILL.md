@@ -48,7 +48,8 @@ Further Exploration.
 
 ### Issue
 
-Problem space, Current state and Reproduction, as in the Writing An Issue section of the `qwik-issues` skill.
+Before you write it, read `.agents/skills/qwik-prose/references/issue.md` in full. It has the
+sections to write: Problem space, Current state and Reproduction.
 
 ### Related Issues
 

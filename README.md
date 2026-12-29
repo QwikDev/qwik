@@ -42,7 +42,7 @@ We use pkg.pr.new to make packages available for each PR and for the branches. T
 ```sh
 pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/core@main
 pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/router@main
-pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/react@main
+pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/utils@main
 pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/devtools@main
 ```
 

@@ -8,6 +8,7 @@ import { testConventionsPlugin } from './eslint-rules/test-conventions/index.mjs
 // import { qwikEslint9Plugin } from 'eslint-plugin-qwik';
 
 const ignores = [
+  '.claude',
   '**/.history',
   '**/.vscode',
   '**/dist',

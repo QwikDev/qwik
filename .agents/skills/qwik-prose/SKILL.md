@@ -62,5 +62,5 @@ const minimalReproduction = codeSnippet; // inline comment
 
 Read the one you need in full, when you write its part:
 
-- [issue.md](references/issue.md): Problem space, Current state and Reproduction.
+- [issue.md](references/issue.md): Problem space, Current state, Reproduction and Solutions.
 - [points-to-review.md](references/points-to-review.md): Behavior to confirm, Risks and Out of Scope.

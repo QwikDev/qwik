@@ -48,7 +48,8 @@ Write these sections in this order. Several of them use
 
 ### Issue
 
-Read [issue.md](../qwik-prose/references/issue.md) in full now.
+Read [issue.md](../qwik-prose/references/issue.md) in full now, and write its Problem space, Current state and
+Reproduction.
 
 ### Related Issues
 
@@ -72,14 +73,8 @@ See [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-
 
 ### Solutions
 
-A comparative analysis takes this section's place. For the ⚠️ risks, see
-[Risks](../qwik-prose/references/points-to-review.md#risks).
-
-```md
-- **A. Make X do Y.** It fixes Z.
-- **B. Make X' do Y'.** It fixes Z', but only if X does Y in 🤔1. // needs one answer to a behavior to confirm
-  - ⚠️ **Case A:** It happens when X, because of Y.
-```
+See [Solutions](../qwik-prose/references/issue.md#solutions). A comparative analysis takes this section's
+place.
 
 ### Target Design
 

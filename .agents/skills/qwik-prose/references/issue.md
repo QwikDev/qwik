@@ -70,3 +70,13 @@ export default component$(() => {
 
 It shows Y instead of Z.
 ````
+
+## Solutions
+
+For what counts as ⚠️, see [Risks](points-to-review.md#risks).
+
+```md
+- **A. Make X do Y.** It fixes Z.
+- **B. Make X' do Y'.** It fixes Z', but only if X does Y in 🤔1. // only in a plan: it needs one answer to a behavior to confirm
+  - ⚠️ **Case A:** It happens when X, because of Y.
+```

@@ -62,15 +62,10 @@ See [Current state](../qwik-prose/references/issue.md#current-state).
 
 See [Reproduction](../qwik-prose/references/issue.md#reproduction).
 
-### Solutions and risks
+### Solutions
 
-Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible. For what
-counts as ⚠️, see [Risks](../qwik-prose/references/points-to-review.md#risks).
-
-```md
-- **A. Make X do Y.** It fixes Z.
-- **B. Make X' do Y'.** ⚠️ It could break Z'.
-```
+Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible. See
+[Solutions](../qwik-prose/references/issue.md#solutions).
 
 ## Labels
 
@@ -88,17 +83,13 @@ Maintainers label the issue as the `qwik-triage` skill says, with the PR's prior
 
 ### Versions
 
-### Problem
+// The next three as Problem space, Current state and Reproduction in issue.md
 
-End-users/developers do X to get Y. They expect Z.
+### Problem
 
 ### Current and expected behavior
 
-When A, `API` / logic X does Y instead of Z.
-
 ### Reproduction
-
-// As issue.md says
 
 ### Priority you'd give it
 

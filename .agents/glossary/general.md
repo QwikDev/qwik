@@ -53,7 +53,6 @@ areas count for AX too.
   - types: ✅ types; type inference ❌ typings; TS support
   - boilerplate: ✅ boilerplate ❌ ceremony; glue code
   - gotcha: ✅ gotcha ❌ pitfall; footgun; trap
-  - dev server: ✅ dev server ❌ serve mode
   - build output: ✅ build output ❌ artifacts; dist files
   - build time: ✅ build time ❌ compile time; build speed
   - log: ✅ log; logs ❌ console output; prints

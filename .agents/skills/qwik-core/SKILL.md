@@ -7,13 +7,11 @@ description: Use when modifying or reviewing Qwik core package code under packag
 
 ## Fast Path
 
-1. Identify the touched subsystem before editing: reactive primitives, VNode/client diffing, cursor, QRL/serialization, SSR, hooks, or tests.
-2. Read the smallest relevant source and tests before making changes.
-3. Find the invariant that must stay true across SSR, resume, client render, and serialization when
-   the touched code crosses those boundaries.
-4. After editing `packages/qwik/src/testing/`, run `pnpm build.core.dev` before testing Router
-   consumers. Core tests resolve `@qwik.dev/core/testing` to source, but Router tests use the last
-   build.
+- Find the invariant that must stay true across SSR, resume, client render, and serialization when
+  the touched code crosses those boundaries.
+- After editing `packages/qwik/src/testing/`, run `pnpm build.core.dev` before testing Router
+  consumers. Core tests resolve `@qwik.dev/core/testing` to source, but Router tests use the last
+  build.
 
 ## When to Load Detailed Notes
 

@@ -7,11 +7,10 @@ description: Use when creating, modifying, debugging, or running Qwik Playwright
 
 ## Fast Path
 
-1. Identify the suite: Qwik core app, Qwik Router, adapters, docs, CLI, or Qwik React.
-2. Use the suite's Playwright config and the browser-selection style that config expects.
-3. When debugging app fixtures, inspect the matching `e2e/*/apps/` source before changing tests.
-4. Turn a failing behavior into the smallest deterministic regression. Avoid sleeps and broad
-   assertions when a route, marker, event, or serialized state check can prove the behavior.
+- Use the suite's Playwright config and the browser-selection style that config expects.
+- When debugging app fixtures, inspect the matching `e2e/*/apps/` source before changing tests.
+- Turn a failing behavior into the smallest deterministic regression. Avoid sleeps and broad
+  assertions when a route, marker, event, or serialized state check can prove the behavior.
 
 ## Suites
 
@@ -66,8 +65,9 @@ Put preload and round-trip assertions in `e2e/preloader-e2e` (see Preloader e2e 
 shared Qwik e2e apps.
 
 Playwright's `reuseExistingServer: !CI` means a dev server left over from an earlier run serves
-stale bundles, so a local pass can hide a build break that CI catches. Kill port 3301 before
-trusting a green local sweep after optimizer or bundler changes.
+stale bundles, so a local pass can hide a build break that CI catches. After optimizer or bundler
+changes, check that nothing listens on port 3301 before you run the suite. Stop a server there only if you
+started it, otherwise ask the user.
 
 The CLI e2e scaffolds starters with `create-qwik` and runs their own `npm run dev`/`build` scripts,
 so it is the only suite that exercises a real starter's Vite dev server and production builds; the
@@ -147,7 +147,3 @@ Traps:
   the golden is stale.
 - After rebasing onto a moved base the golden conflicts; regenerate it rather than hand-merging, then
   re-run `pnpm test.e2e.router.ssg` (no update flag) to confirm it passes deterministically.
-
-## Stop Conditions
-
-- Stop and report if browser binaries, build artifacts, or dependencies are missing.

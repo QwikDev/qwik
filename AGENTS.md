@@ -61,6 +61,9 @@ optimizer for published apps.
 
 ### Iterating
 
+Before you edit, find the part of the package that the change belongs to, and read its closest source and
+tests. Then run the narrowest command that covers the change:
+
 ```bash
 # Fast dev build — required once before any tests can run, and again after framework
 # source changes when the verification consumes build output (all e2e suites do)
@@ -125,10 +128,10 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-docs`               | Writing/editing docs content, docs site routes, or docs LLM outputs        |
 | `qwik-skills-maintenance` | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
 | `qwik-prose`              | Writing any text that people read, from a PR to an error message           |
-| `qwik-plan`               | Planning a change                                                          |
+| `qwik-plan`               | The user asks for a plan                                                   |
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
-| `qwik-pull-request`       | Opening a PR: checks, changeset, description, labels                       |
+| `qwik-pull-request`       | Opening/updating a PR: checks, changeset, description, labels              |
 | `qwik-security-review`    | Touching auth, redirects, paths, SSR, serialization, dependencies or CI    |
 | `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 

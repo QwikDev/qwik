@@ -1,4 +1,4 @@
-<!-- Used by qwik-issues, qwik-plan, qwik-pull-request, qwik-test-coverage -->
+<!-- Used by qwik-plan, qwik-pull-request, qwik-test-coverage -->
 
 # Points to review
 
@@ -23,6 +23,8 @@ changes have none.
 ```
 
 ## Out of Scope
+
+What the PR should not tackle: unrelated work, follow-ups, and cases left for later.
 
 ```md
 // The problem only: no reason, no next step

@@ -16,10 +16,10 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
 ## Where It Goes
 
 - **`AGENTS.md`:** what every task needs. `CLAUDE.md` only imports it.
-- **A skill:** what one kind of task needs.
+- **A skill:** what one kind of task needs. Keep it in `SKILL.md`, even when it's long, unless several skills
+  share it.
 - **`references/` of `qwik-prose`:** a template that several skills use. Each skill links to the section it
   needs.
-- **A skill's `references/`:** long notes that only some of its tasks need.
 - **`.agents/glossary/`:** which word to write.
 - **`CONTRIBUTING.md`:** the steps people follow to report an issue, open a PR and set up the repo. It links
   to the rules, and never repeats them.

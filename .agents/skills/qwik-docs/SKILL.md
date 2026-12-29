@@ -7,30 +7,63 @@ description: Use when writing, modifying, or reviewing Qwik docs content or docs
 
 ## Fast Path
 
-1. Identify whether the change is docs content, route/layout code, API docs surfacing, generated LLM
-   output, search/indexing, or deployment behavior.
-2. For docs content, follow the writing style below before changing site mechanics.
-3. When editing docs scripts, keep generation deterministic and add focused unit coverage for parser,
-   path, URL, or output-shape behavior.
-4. Prefer docs-specific commands from `packages/docs/package.json`.
+- For docs content, follow A Concept Page below before changing site mechanics.
+- When editing docs scripts, keep generation deterministic and add focused unit coverage for parser,
+  path, URL, or output-shape behavior.
+- Prefer docs-specific commands from `packages/docs/package.json`.
 
-## Writing Style
+## A Concept Page
 
-Write Qwik docs for readers who are learning the concept while solving a concrete task.
+Write for readers who are learning the concept while solving a concrete task. Use this shape unless the page
+has a better existing local pattern:
 
-- Start with the user need and the Qwik concept in one or two plain paragraphs.
-- Split the page into short sections named after the concept or API, such as `useSignal()`,
-  `Passing signals to child components`, or `Nested objects and arrays`.
-- Explain the default case first, then reveal deeper, less common, or higher-cost cases later, this is done in a note block. There is short and long form notes in MDX.
-- Use complete, minimal examples with current v2 imports from `@qwik.dev/core`.
-- After each example, state what the example created or changed and what Qwik tracks, updates, or
-  serializes.
-- Prefer direct sentences over marketing claims or framework jargon. Define Qwik-specific terms
-  before relying on them.
-- Use notes sparingly for important mental models, tradeoffs, or pitfalls, such as avoiding store
-  destructuring or using `function` when a store method needs `this`.
-- Keep examples small enough to scan, but complete enough to paste into a demo or fixture.
-- Link demos after the core explanation; do not make the link carry the explanation.
+````md
+# Concept X
+
+// The need, then the Qwik concept, in one or two plain paragraphs
+Applications need X to do Y. In Qwik, X comes in two kinds:
+
+// The two or three choices readers need to understand
+
+1. X: does Y.
+2. X': does Y'.
+
+// Named after the concept or API. The default case first
+
+## `API` X
+
+`API` X does Y.
+
+// Complete enough to paste into an app, small enough to scan, with v2 imports
+
+```tsx
+import { component$ } from '@qwik.dev/core';
+
+export default component$(() => {
+  const x = apiX();
+
+  return <button onClick$={() => doY(x)}>Label</button>;
+});
+```
+
+// What the example created or changed, and what Qwik tracks, updates or serializes
+In this example, `x` is X. Clicking the button does Y, and Qwik updates Z.
+
+// Only for a mental model, a tradeoff or a gotcha that prevents a common mistake
+<Note title="Why X?">X does Y because of Z.</Note>
+
+// Collapsed: a deeper, less common or higher-cost case, such as sharing, nesting or async
+<LongNote title="Passing X to child components">
+When A, X does Y.
+</LongNote>
+
+// After the explanation, never in its place
+See the [X demo](https://qwik.dev/demo/x/).
+````
+
+- Prefer direct sentences over marketing claims or framework jargon. Define Qwik-specific terms before
+  relying on them.
+- `Note` and `LongNote` come from `packages/docs/src/components/note/note.tsx`.
 
 ## Words
 
@@ -40,17 +73,6 @@ The docs describe what users write and see, so they never use internal names or 
 an error message or the HTML that readers see. Internal means underscore-prefixed exports, the `q:`
 attributes that Qwik adds (users write `q:slot`, so it's public), wire files and requests such as
 `q-route.json`, and runtime internals such as vnodes and cursors.
-
-## Content Pattern
-
-For concept docs, use this shape unless the page has a better existing local pattern:
-
-1. State the problem and divide the concept into the two or three choices users need to understand.
-2. Show the simplest API with a complete code example.
-3. Explain the important variable or object in the example in one short paragraph.
-4. Add a sharing, nesting, async, or advanced section only after the default case is clear.
-5. Include a short note for automatic tracking, serialization, or performance tradeoffs when that
-   knowledge prevents common mistakes.
 
 ## Source Map
 
@@ -82,8 +104,6 @@ API pages by itself; its curated entries give their order, richer descriptions, 
 landing pages.
 
 ## Verification
-
-Use the narrowest relevant command:
 
 ```bash
 pnpm -C packages/docs generate.llms

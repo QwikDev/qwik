@@ -22,14 +22,12 @@ fix that one, and add the snapshot if none covers the case.
 
 ## Fast Path
 
-1. Identify which optimizer is wrong, and whether the change is transform logic, snapshots, WASM
-   bindings, NAPI bindings, or the Vite integration.
-2. Read the closest source, fixture, snapshot, and runtime helper that consumes the emitted shape
-   before editing.
-3. Keep transform behavior deterministic: prefer explicit parser/AST cases and stable ordering over
-   source-text heuristics.
-4. Run the tests of the optimizer you changed first; use `pnpm build.rust` only when a full
-   binding/WASM rebuild is required.
+- Before you edit, find which optimizer is wrong, and read the fixture, the snapshot and the runtime
+  helper that consumes the emitted shape.
+- Keep transform behavior deterministic: prefer explicit parser/AST cases and stable ordering over
+  source-text heuristics.
+- Run the tests of the optimizer you changed first; use `pnpm build.rust` only when a full
+  binding/WASM rebuild is required.
 
 ## Source Map
 
@@ -48,8 +46,6 @@ fix that one, and add the snapshot if none covers the case.
 - Vite/Rollup integration: `packages/qwik-vite/src/`
 
 ## Verification
-
-Use the smallest command that covers the change.
 
 ### TypeScript optimizer
 

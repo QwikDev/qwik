@@ -60,7 +60,7 @@ body:
     id: reproduction
     attributes:
       label: Reproduction
-      description: The least code that shows the problem, with its imports, then the steps to follow. If it needs a whole app, link a repo or a [qwik.new](https://qwik.new) playground instead.
+      description: The least code that shows the problem, with its imports, then the steps to follow. When pasting that code into a fresh app isn't enough, also link your app's repo or a [qwik.new](https://qwik.new) playground.
       placeholder: |
         ```tsx
         import { component$ } from '@qwik.dev/core';

@@ -7,12 +7,8 @@ description: Use when modifying or reviewing Qwik Router code under packages/qwi
 
 ## Fast Path
 
-1. Classify the touched router surface before editing: runtime, buildtime, middleware, adapter, SSG,
-   markdown/MDX, or Vite integration.
-2. Read the smallest source file plus the closest `*.unit.ts` or `*.spec.ts` file before changing
-   behavior.
-3. For middleware, loader, action, or navigation changes, trace handler ordering and shared state
-   from request creation through response/client consumption before editing.
+- For middleware, loader, action, or navigation changes, trace handler ordering and shared state
+  from request creation through response/client consumption before editing.
 
 ## Source Map
 

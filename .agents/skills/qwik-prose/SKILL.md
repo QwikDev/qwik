@@ -85,18 +85,20 @@ export default component$(() => {
 It shows Y instead of Z.
 ````
 
-### 🤔 Behavior to confirm
+### Points to review
 
 A point that the user settles stays, with their reason instead of yours.
 
 👀 marks a point that the user confirmed, or said is out of scope. Before you remove one, tell the user.
+
+#### 🤔 Behavior to confirm
 
 ```md
 1. **Case A:** `API` / logic X does Y because of Z. // the user hasn't answered yet
 2. 👀 **Case B:** `API` / logic X' does Y' because of Z'. // the user confirmed it
 ```
 
-### ⚠️ Risks
+#### ⚠️ Risks
 
 A risk is a security, performance or maintenance problem that is both severe and hard to test. Most
 changes have none.
@@ -105,7 +107,7 @@ changes have none.
 1. **Case A:** It happens when X, because of Y. Check `file.ts`.
 ```
 
-### Out of Scope
+#### Out of Scope
 
 ```md
 // The problem only: no reason, no next step

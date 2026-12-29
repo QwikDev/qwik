@@ -4,6 +4,12 @@
     "build.server": "qwik check-client src dist && vite build -c adapters/node-server/vite.config.ts",
     "serve": "node server/entry.node-server"
   },
+  "dependencies": {
+    "compression": "^1.8.2"
+  },
+  "devDependencies": {
+    "@types/compression": "^1.8.1"
+  },
   "__qwik__": {
     "priority": 19,
     "displayName": "Adapter: Node.js Server",

@@ -1,4 +1,5 @@
 import {
+  $,
   Fragment as Awaited,
   Fragment as Component,
   Fragment,
@@ -9,7 +10,14 @@ import {
 } from '@qwik.dev/core';
 import { describe, expect, it } from 'vitest';
 import { trigger, domRender, ssrRenderToDom } from '@qwik.dev/core/testing';
-import { component$, Slot, type Signal as SignalType, untrack, useSignal } from '@qwik.dev/core';
+import {
+  component$,
+  Slot,
+  type QRL,
+  type Signal as SignalType,
+  untrack,
+  useSignal,
+} from '@qwik.dev/core';
 import { _EFFECT_BACK_REF } from '@qwik.dev/core/internal';
 import { vnode_getFirstChild, vnode_locate } from '../client/vnode-utils';
 
@@ -418,6 +426,38 @@ describe.each([
       expect(button.getAttribute('title')).toBe('t2');
 
       (globalThis as any).signal = undefined;
+    });
+
+    it('should drop old prop subscriptions when a component rerenders', async () => {
+      (globalThis as any).enabled = undefined;
+
+      const Child = component$<{ onAction?: QRL<() => number> }>(({ onAction }) => {
+        return <p>{onAction ? 'has action' : 'no action'}</p>;
+      });
+      const Parent = component$(() => {
+        const count = useSignal(0);
+        const enabled = useSignal(true);
+        const n = count.value;
+        (globalThis as any).enabled = enabled;
+        const action$ = $(() => count.value);
+
+        return (
+          <>
+            <button onClick$={() => count.value++}>{n}</button>
+            <Child onAction={enabled.value ? action$ : undefined} />
+          </>
+        );
+      });
+
+      const { document } = await render(<Parent />, { debug });
+      expect((globalThis as any).enabled.$effects$).toHaveLength(1);
+
+      for (let i = 0; i < 5; i++) {
+        await trigger(document.body, 'button', 'click');
+        expect((globalThis as any).enabled.$effects$).toHaveLength(1);
+      }
+
+      (globalThis as any).enabled = undefined;
     });
 
     it('should not update text from a signal it no longer reads', async () => {

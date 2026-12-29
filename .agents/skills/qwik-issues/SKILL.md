@@ -48,9 +48,17 @@ its Issue and Solutions sections.
 `API` / logic X does Y instead of Z
 ```
 
-### Problem space, Current state and Reproduction
+### Problem space
 
-As in the Issue section of the `qwik-prose` skill.
+See `qwik-prose`.
+
+### Current state
+
+See `qwik-prose`.
+
+### Reproduction
+
+See `qwik-prose`.
 
 ### Solutions and risks
 

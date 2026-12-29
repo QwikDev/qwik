@@ -69,9 +69,13 @@ const bullets = glossaryFiles.flatMap((file) => {
   });
 });
 const entries = bullets.filter((bullet) => bullet.term) as Required<Bullet>[];
-const glossaryCode = new Set(
-  entries.flatMap(({ term, write }) => codeSpans([term, ...write].join(' ')).flatMap(identifiers))
-);
+const namesWithAnEntry = (glossary: Required<Bullet>[]) =>
+  new Set(
+    glossary
+      .flatMap(({ term, write }) => [term, ...write])
+      .flatMap((word) => word.match(/^`<?([A-Za-z_$][\w$]*)(?:\(\)|>)?`$/)?.[1] ?? [])
+  );
+const glossaryNames = namesWithAnEntry(entries);
 
 const trackedFiles = execFileSync('git', ['ls-files', 'packages', 'starters'], {
   cwd: root,
@@ -106,7 +110,7 @@ const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'platform plumbing': ['getPlatform', 'getTestPlatform', 'setPlatform', 'setServerPlatform'],
   'deprecated, with no replacement to name': ['getQwikPrefetchWorkerScript', 'setupServiceWorker'],
   'the QRL form of a $ function': ['routeActionQrl', 'workerQrl'],
-  'helpers with no word to avoid': ['getParentDir', 'versions'],
+  'helpers with no word to avoid': ['getParentDir', 'version', 'versions'],
 };
 const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
 
@@ -215,15 +219,23 @@ describe('glossary', () => {
 
   test('GIVEN a public export in an API report THEN the glossary names it, unless it is listed as needing no entry', () => {
     const unnamed = [...publicExports].filter(
-      (name) => !glossaryCode.has(name) && !exportsWithoutAnEntry.includes(name)
+      (name) => !glossaryNames.has(name) && !exportsWithoutAnEntry.includes(name)
     );
 
     expect(unnamed.sort()).toEqual([]);
   });
 
+  test('GIVEN no `$()` entry THEN `$` counts as unnamed, even with a `$` boundary entry', () => {
+    const others = entries.filter((entry) => entry.term !== '`$()`');
+
+    expect(others.map((entry) => entry.term)).toContain('`$` boundary');
+    expect(glossaryNames).toContain('$');
+    expect(namesWithAnEntry(others)).not.toContain('$');
+  });
+
   test('GIVEN an export listed as needing no entry THEN it is still public and the glossary does not name it', () => {
     const stale = exportsWithoutAnEntry.filter(
-      (name) => !publicExports.has(name) || glossaryCode.has(name)
+      (name) => !publicExports.has(name) || glossaryNames.has(name)
     );
 
     expect(stale).toEqual([]);

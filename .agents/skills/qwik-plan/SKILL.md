@@ -16,8 +16,9 @@ Load the `qwik-prose` skill now.
 
 ## Steps
 
-1. **Pin down the issue.** Read enough code to explain it, draft Issue, Related Issues and Goal, then ask
-   me your questions (AskUserQuestion). Don't research solutions until I confirm these sections.
+1. **Pin down the issue.** Read enough code to explain it, draft Issue, Related Issues, Goal and Out of
+   Scope, then ask me your questions (AskUserQuestion). Don't research solutions until I confirm these
+   sections.
 2. **Research.** Read how the code works today, then ask me as Research below says.
 3. **Offer a comparative analysis** when the design holds several separate choices, or one that needs
    careful trade-offs. On my yes, read

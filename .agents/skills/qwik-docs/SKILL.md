@@ -36,10 +36,10 @@ Write Qwik docs for readers who are learning the concept while solving a concret
 
 Load the `qwik-prose` skill now, for the words to write.
 
-The docs describe what users write and see, so they never use internal names or APIs, except to quote
-or explain an error message. Internal means underscore-prefixed exports, the `q:` attributes that Qwik
-adds (users write `q:slot`, so it's public), wire files and requests such as `q-route.json`, and runtime
-internals such as vnodes and cursors.
+The docs describe what users write and see, so they never use internal names or APIs, except to explain
+an error message or the HTML that readers see. Internal means underscore-prefixed exports, the `q:`
+attributes that Qwik adds (users write `q:slot`, so it's public), wire files and requests such as
+`q-route.json`, and runtime internals such as vnodes and cursors.
 
 ## Content Pattern
 

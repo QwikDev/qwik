@@ -17,8 +17,7 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
 
 - **`AGENTS.md`:** what every task needs. `CLAUDE.md` only imports it.
 - **A skill:** what one kind of task needs.
-- **`qwik-prose`, or its `references/` when it's long:** a template that several skills use, so that none
-  sends the agent to another one for it.
+- **`qwik-prose`:** a template that several skills use, so that none sends the agent to another one for it.
 - **A skill's `references/`:** long notes that only some of its tasks need.
 - **`.agents/glossary/`:** which word to write.
 - **`CONTRIBUTING.md`:** how people set up their agent.

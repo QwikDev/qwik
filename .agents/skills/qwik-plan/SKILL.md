@@ -47,8 +47,7 @@ Write these sections in this order. 🤔 Behavior to confirm goes before Solutio
 
 ### Issue
 
-Before you write it, read `.agents/skills/qwik-prose/references/issue.md` in full. It has the
-sections to write: Problem space, Current state and Reproduction.
+Problem space, Current state and Reproduction, as in the Issue section of the `qwik-prose` skill.
 
 ### Related Issues
 

@@ -50,7 +50,7 @@ its Issue and Solutions sections.
 
 ### Problem space, Current state and Reproduction
 
-Read `.agents/skills/qwik-prose/references/issue.md` in full now. It has these three sections.
+As in the Issue section of the `qwik-prose` skill.
 
 ### Solutions and risks
 
@@ -87,7 +87,7 @@ When A, `API` / logic X does Y instead of Z.
 
 ### Reproduction
 
-// As in `issue.md`
+// As in the Issue section of the `qwik-prose` skill
 
 ### Priority you'd give it
 

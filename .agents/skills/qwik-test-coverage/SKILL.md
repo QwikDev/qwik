@@ -122,7 +122,7 @@ describe("GIVEN an SPA") // a fact that no line below says; `GIVEN an MPA` would
       + THEN `/B/` renders in 1 round trip // the critical path first, then variants, failures and edge cases
       for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']]) // each case beside its result
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight") // a state that their action leads to
-          + 🤔1 THEN the URL is `/B/`, and `/A/` stays on screen // a doubt: its two parts don't agree
+          + 🤔1 THEN the URL is `/B/`, and `/A/` stays on screen // misleading, and the URL could also change only once `/B/` renders
           + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight) // a GIVEN that only this test needs
           + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders // a result to check midway
 ```
@@ -146,7 +146,7 @@ The marks, in this order, with no space between emojis:
 - title // removed
 + title (today, X) // fails on code that already exists
 + ❌ title (today, X) // still fails with the PR's code, on purpose
-+ 🤔1,3 title // may expect the wrong behavior: 1 and 3 in Behavior to confirm
++ 🤔1,3 title // another result is viable: 1 and 3 in Behavior to confirm
 ```
 
 - **A state that the user's action caused** is a WHEN, never a GIVEN.
@@ -171,8 +171,9 @@ Before you write any test body, check the tree:
   cell: a lower count than in the next column is a gap too.
 - **Each THEN, as the end-user or the developer,** with what is on screen in front of you: do its parts agree,
   and is it what they expect? Doubt a result even when the code gives it on purpose, and when the code or its
-  tests are your only source. Mark each doubt `🤔1` and list it in
-  [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-to-confirm).
+  tests are your only source. When another result is clearly better, write that one instead. Otherwise, when it
+  fits [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-to-confirm), mark it `🤔1`
+  and list it there.
 - **Each new title about code that already exists:** run its steps in a throwaway test that you never commit,
   and add "(today, X)" when it fails. Reading the code is not enough. Tell the user which ones you couldn't
   run.

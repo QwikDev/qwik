@@ -106,8 +106,9 @@ BREAKING: `API` X is gone, use `API` Y instead
 ## Description
 
 Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
-[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now. Keep the order of the
-sections. Rewrite the whole description each time the PR changes; never append to it.
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now, then go through the
+diff for what fits it. Keep the order of the sections. Rewrite the whole description each time the PR changes;
+never append to it.
 
 ### Summary
 
@@ -146,8 +147,7 @@ an issue that the PR only touches: it would close on merge.
 
 Leave it out when the PR makes a single change, which the Summary already says. Otherwise, go through
 the commits: each fix and feature that the reader would notice has its line, even when the Summary
-names it. Then read the diff for results that no commit names: they go in Changes or in Behavior to
-confirm.
+names it. Then read the diff for results that no commit names, and add them.
 
 ```md
 The commits are easier to review one by one. // only when there are many

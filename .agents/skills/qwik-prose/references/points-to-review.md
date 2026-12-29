@@ -8,6 +8,9 @@ A point that the user settles stays, with their reason instead of yours.
 
 ## Behavior to confirm
 
+A tested result that could hurt end-users or developers, when another one is viable too. What happened before
+the change is viable, unless the issue reports it as the bug.
+
 ```md
 1. **Case A:** `API` / logic X does Y because of Z. // the user hasn't answered yet
 2. 👀 **Case B:** `API` / logic X' does Y' because of Z'. // the user confirmed it
@@ -15,8 +18,8 @@ A point that the user settles stays, with their reason instead of yours.
 
 ## Risks
 
-A risk is a security, performance or maintenance problem that is both severe and hard to test. Most
-changes have none.
+A severe problem that isn't easy to test, often one of security, performance or maintenance. When a test is
+easy to write, add it instead. Most changes have none.
 
 ```md
 1. **Case A:** It happens when X, because of Y. Check `file.ts`.

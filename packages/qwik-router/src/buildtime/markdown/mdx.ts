@@ -74,7 +74,7 @@ export async function createMdxTransformer(ctx: RoutingContext): Promise<MdxTran
       // the _missingMdxReference call is automatically added by mdxjs
       const newDefault = `
 function _missingMdxReference(id, component, place) {
-  throw new Error("${id}: Expected " + (component ? "component" : "object") + " \`" + id + "\` to be defined: you likely forgot to import, pass, or provide it." + (place ? "\\nIt’s referenced in your code at \`" + place + "\`" : ""));
+  throw new Error(${JSON.stringify(id + ': Expected ')} + (component ? "component" : "object") + " \`" + id + "\` to be defined: you likely forgot to import, pass, or provide it." + (place ? "\\nIt’s referenced in your code at \`" + place + "\`" : ""));
 }
 const WrappedMdxContent = () => {
   const content = _createMdxContent({});

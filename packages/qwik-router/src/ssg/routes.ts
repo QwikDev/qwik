@@ -61,6 +61,6 @@ function routeToRegExp(rule: string) {
   // /foo* => /foo.* => ^/foo.*$
   transformedRule = `^${transformedRule.replace(/\*/g, '.*')}$`;
 
-  // ^/foo.*$ => /^\/foo.*$/
-  return new RegExp(transformedRule);
+  // Routes are case-insensitive, so include/exclude rules must match any casing.
+  return new RegExp(transformedRule, 'i');
 }

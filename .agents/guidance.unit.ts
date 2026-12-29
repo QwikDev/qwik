@@ -199,6 +199,21 @@ describe('skills', () => {
     ).toEqual([]);
   });
 
+  test('GIVEN a reference file of `qwik-prose` THEN its first line names the skills that link to it', () => {
+    const references = readdirSync(join(root, '.agents/skills/qwik-prose/references'));
+    const firstLines = references.map(
+      (file) => read(`.agents/skills/qwik-prose/references/${file}`).split('\n')[0]
+    );
+    const usedBy = references.map((file) => {
+      const skills = skillNames.filter((name) =>
+        read(`.agents/skills/${name}/SKILL.md`).includes(`(../qwik-prose/references/${file}`)
+      );
+      return `<!-- Used by ${skills.join(', ')} -->`;
+    });
+
+    expect(firstLines).toEqual(usedBy);
+  });
+
   test('GIVEN `scripts/triage.ts` THEN the `qwik-triage` skill it reads has both rule headings', () => {
     expect(read('scripts/triage.ts')).toContain("'.agents/skills/qwik-triage/SKILL.md'");
     const skill = read('.agents/skills/qwik-triage/SKILL.md');

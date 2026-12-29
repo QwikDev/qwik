@@ -24,6 +24,7 @@ const skillNames = readdirSync(join(root, '.agents/skills'), { withFileTypes: tr
 const guidanceFiles = [
   'AGENTS.md',
   'CONTRIBUTING.md',
+  'packages/optimizer/README.md',
   ...readdirSync(join(root, '.agents'), { recursive: true })
     .map((path) => `.agents/${path}`)
     .filter((path) => path.endsWith('.md')),

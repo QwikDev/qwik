@@ -166,6 +166,7 @@ prefix keeps the list unambiguous.
 - Only add comments for crucial information that is not self-explanatory. Keep your comments
   constrained to 1 short sentence (10-ish words) maximum. Focus on explaining the why/issue rather
   than implementation details.
+- JSDoc on a public export has no such limit: it becomes the API docs, so write it for developers.
 
 #### Naming
 

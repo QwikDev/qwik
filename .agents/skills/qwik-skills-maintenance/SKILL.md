@@ -21,7 +21,8 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
   needs.
 - **A skill's `references/`:** long notes that only some of its tasks need.
 - **`.agents/glossary/`:** which word to write.
-- **`CONTRIBUTING.md`:** how people set up their agent.
+- **`CONTRIBUTING.md`:** the steps people follow to report an issue, open a PR and set up the repo. It links
+  to the rules, and never repeats them.
 
 ## A Skill
 

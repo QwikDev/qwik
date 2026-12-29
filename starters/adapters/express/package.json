@@ -5,12 +5,12 @@
     "serve": "node server/entry.express"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "express": "4.22.0"
   },
   "devDependencies": {
-    "@types/compression": "^1.7.2",
+    "@types/compression": "^1.8.1",
     "@types/express": "^4.17.19",
-    "compression": "^1.7.4",
     "dotenv": "^16.3.2"
   },
   "__qwik__": {

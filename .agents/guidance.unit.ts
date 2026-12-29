@@ -157,9 +157,8 @@ describe('skills', () => {
       [
         ...read(path)
           .replace(/\s+/g, ' ')
-          .matchAll(
-            /\b[Tt]he ((?:[^\w\s`]+ )?[A-Z][^.,;:`]*) section of the `(qwik-[a-z0-9-]+)` skill/g
-          ),
+          .matchAll(/\b[Tt]he ([A-Z][^.,;:`]*) section of the `(qwik-[a-z0-9-]+)` skill/g),
+        ...read(path).matchAll(/^#+ (.+)\n\nSee `(qwik-[a-z0-9-]+)`\.$/gm),
       ].map(([, section, skill]) => ({ path, section, skill }))
     );
     const headings = (skill: string) =>

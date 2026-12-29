@@ -47,7 +47,7 @@ Write these sections in this order.
 
 ### Issue
 
-Follow the Issue section of the `qwik-prose` skill: Problem space, Current state and Reproduction.
+See `qwik-prose`.
 
 ### Related Issues
 
@@ -67,12 +67,11 @@ When A, end-users/developers can do X.
 
 ### 🤔 Behavior to confirm
 
-Follow the 🤔 Behavior to confirm section of the `qwik-prose` skill.
+See `qwik-prose`.
 
 ### Solutions
 
-A comparative analysis takes this section's place. For what counts as a ⚠️ risk, follow the ⚠️ Risks section
-of the `qwik-prose` skill.
+A comparative analysis takes this section's place. For the ⚠️ risks, see `qwik-prose`.
 
 ```md
 - **A. Make X do Y.** It fixes Z.
@@ -106,4 +105,4 @@ Approving the plan approves its tests.
 
 ### Out of Scope
 
-Follow the Out of Scope section of the `qwik-prose` skill.
+See `qwik-prose`.

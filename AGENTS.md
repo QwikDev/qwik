@@ -18,20 +18,24 @@ the cursor system, and the Rust optimizer.
 
 - Base branch and release branch for v2 PRs: `main`. V1 lives on the `v1` branch.
 
-| Package                  | Path                          | Notes                                                                  |
-| ------------------------ | ----------------------------- | ---------------------------------------------------------------------- |
-| `@qwik.dev/core`         | `packages/qwik`               | Core runtime, SSR, optimizer-facing code                               |
-| `@qwik.dev/router`       | `packages/qwik-router`        | Routing, middleware, adapters, SSG                                     |
-| `@qwik.dev/react`        | `packages/qwik-react`         | React integration                                                      |
-| `@qwik.dev/utils`        | `packages/qwik-utils`         | Less-common helpers (`usePoll`, `zod$`), may use qwik internals        |
-| `@qwik.dev/dom`          | `packages/qwik-dom`           | Server-side DOM implementation                                         |
-| `@qwik.dev/qwik-vite`    | `packages/qwik-vite`          | `vite-plugin-qwik`, private, bundled into `@qwik.dev/core/optimizer`   |
-| `@qwik.dev/ts-optimizer` | `packages/ts-optimizer`       | TypeScript optimizer, private, bundled into `@qwik.dev/core/optimizer` |
-| `@qwik.dev/optimizer`    | `packages/optimizer`          | Rust optimizer, WASM, NAPI bindings; kept for parity comparison        |
-| `eslint-plugin-qwik`     | `packages/eslint-plugin-qwik` | ESLint rules                                                           |
-| `create-qwik`            | `packages/create-qwik`        | Project scaffolding CLI                                                |
-| `qwik-docs`              | `packages/docs`               | Docs site, private package                                             |
-| `insights`               | `packages/insights`           | Analytics dashboard, private package                                   |
+| Package                       | Path                                  | Notes                                                                  |
+| ----------------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
+| `@qwik.dev/core`              | `packages/qwik`                       | Core runtime, SSR, optimizer-facing code                               |
+| `@qwik.dev/router`            | `packages/qwik-router`                | Routing, middleware, adapters, SSG                                     |
+| `@qwik.dev/react`             | `packages/qwik-react`                 | React integration                                                      |
+| `@qwik.dev/utils`             | `packages/qwik-utils`                 | Less-common helpers (`usePoll`, `zod$`), may use qwik internals        |
+| `@qwik.dev/dom`               | `packages/qwik-dom`                   | Server-side DOM implementation                                         |
+| `@qwik.dev/qwik-vite`         | `packages/qwik-vite`                  | `vite-plugin-qwik`, private, bundled into `@qwik.dev/core/optimizer`   |
+| `@qwik.dev/ts-optimizer`      | `packages/ts-optimizer`               | TypeScript optimizer, private, bundled into `@qwik.dev/core/optimizer` |
+| `@qwik.dev/optimizer`         | `packages/optimizer`                  | Rust optimizer, WASM, NAPI bindings; kept for parity comparison        |
+| `@qwik.dev/devtools`          | `packages/devtools`                   | Vite plugin that adds the DevTools to a dev server                     |
+| `@devtools/browser-extension` | `packages/browser-extension`          | DevTools extension for Chrome and Firefox, private package             |
+| `@qwik.dev/mcp`               | `packages/mcp`                        | MCP server that connects agents to a dev server                        |
+| `eslint-plugin-qwik`          | `packages/eslint-plugin-qwik`         | ESLint rules                                                           |
+| `create-qwik`                 | `packages/create-qwik`                | Project scaffolding CLI                                                |
+| `qwik-docs`                   | `packages/docs`                       | Docs site, private package                                             |
+| `insights`                    | `packages/insights`                   | Analytics dashboard, private package                                   |
+| `supabase-auth-helpers-qwik`  | `packages/supabase-auth-helpers-qwik` | Supabase auth helpers, private package                                 |
 
 Use v2 package names (`@qwik.dev/core`, `@qwik.dev/router`, etc.). Do not introduce v1
 `@builder.io/qwik` or `@builder.io/qwik-city` imports except when working on explicit

@@ -75,7 +75,7 @@ Current API and implementation facts:
   `@qwik.dev/utils`: an interval-based visible task (document-idle) that calls `invalidate()` and
   resets on the `pending` flip. There is no `expires`/`poll`/`interval` option or property.
 - `invalidate()` keeps the previous value readable while recomputing; `clear()` drops the value
-  first so readers suspend (the old `allowStale: false` behavior, now explicit and one-shot).
+  first, so readers suspend.
 - `clientOnly` skips server computation and computes on first client read.
 - `eagerCleanup` schedules cleanup after subscribers drop to zero.
 

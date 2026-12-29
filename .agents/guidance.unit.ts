@@ -10,6 +10,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const identifiers = (text: string) => text.match(/[A-Za-z_$][\w$]*/g) ?? [];
 const codeSpans = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+const codeIn = (path: string) =>
+  [...read(path).matchAll(/(`+)([\s\S]+?)\1/g)].map((match) => match[2]).join('\n');
 const headings = (path: string) =>
   [
     ...read(path)
@@ -89,13 +91,16 @@ const namesWithAnEntry = (glossary: Required<Bullet>[]) =>
   );
 const glossaryNames = namesWithAnEntry(entries);
 
-const trackedFiles = execFileSync('git', ['ls-files', 'packages', 'starters'], {
+const repoFiles = execFileSync('git', ['ls-files'], {
   cwd: root,
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
 })
   .split('\n')
-  .filter((path) => path && !path.startsWith('packages/docs/'));
+  .filter(Boolean);
+const trackedFiles = repoFiles.filter(
+  (path) => /^(packages|starters)\//.test(path) && !path.startsWith('packages/docs/')
+);
 
 const publicExports = new Set(
   trackedFiles
@@ -125,6 +130,37 @@ const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'helpers with no word to avoid': ['getParentDir', 'version', 'versions'],
 };
 const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
+
+const PNPM_COMMANDS = ['add', 'create', 'exec', 'i', 'install', 'link', 'playwright', 'vitest'];
+const PATHS_FROM_ELSEWHERE: Record<string, string[]> = {
+  'names used in a template': [
+    'file.ts',
+    'file.unit.ts',
+    'other-file.ts',
+    'references/x.md',
+    'router/navigation.md',
+    'trees.md',
+  ],
+  'made by a build or a request': ['llms.txt', 'q-manifest.json', 'q-route.json'],
+};
+const NAMES_FROM_ELSEWHERE: Record<string, string[]> = {
+  'names used in a template': [
+    'codeSnippet',
+    'fooQrl',
+    'minimalReproduction',
+    'requestOrBundle',
+    'withA',
+    'withB',
+  ],
+  "an agent's own tools": ['AskUserQuestion', 'use_worktree'],
+  'pnpm, GitHub and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData', 'pull_request_target'],
+};
+
+const PATH = /(?<![\w@$./-])[\w@$.()[\]-]+(?:\/[\w@$.()[\]-]+)*/g;
+const isRepoPath = (path: string) =>
+  !/(^|\/)(dist|bindings)(\/|$)/.test(path) &&
+  (/^(packages|e2e|scripts|starters|eslint-rules|\.agents|\.changeset|\.github)\//.test(path) ||
+    /^\w.*\.(tsx?|mjs|rs|mdx?|ya?ml|json|txt|html)$/.test(path));
 
 describe('skills', () => {
   test('GIVEN a folder in `.agents/skills` THEN its `SKILL.md` is named after it, with the `qwik-` prefix', () => {
@@ -157,17 +193,6 @@ describe('skills', () => {
     );
 
     expect(unknown).toEqual([]);
-  });
-
-  test('GIVEN a file of `.agents` named in the guidance THEN that file exists', () => {
-    const missing = guidanceFiles.flatMap((path) =>
-      [...read(path).matchAll(/\.agents\/[\w./-]+\.\w+/g)]
-        .map(([file]) => file)
-        .filter((file) => !existsSync(join(root, file)))
-        .map((file) => ({ path, file }))
-    );
-
-    expect(missing).toEqual([]);
   });
 
   test('GIVEN a section of a `qwik-` skill named in the guidance THEN that skill has the section', () => {
@@ -232,6 +257,68 @@ describe('skills', () => {
 
     expect(skill).toContain('\n## Issue Rules\n');
     expect(skill).toContain('\n## PR Rules\n');
+  });
+});
+
+describe('names in the guidance', () => {
+  const guidance = guidanceFiles.filter((path) => !path.startsWith('.agents/glossary/'));
+  const unknown = (names: string[], isKnown: (name: string) => boolean) =>
+    [...new Set(names)].filter((name) => !isKnown(name)).sort();
+  const listed = (names: Record<string, string[]>) => Object.values(names).flat().sort();
+
+  test('GIVEN a path THEN the repo has it, unless it is listed as from elsewhere', () => {
+    const paths = guidance
+      .flatMap((path) => codeIn(path).match(PATH) ?? [])
+      .map((path) => path.replace(/^(\.\.?\/)+|\.$/g, ''))
+      .filter(isRepoPath);
+
+    expect(
+      unknown(paths, (path) => repoFiles.some((file) => `/${file}/`.includes(`/${path}/`)))
+    ).toEqual(listed(PATHS_FROM_ELSEWHERE));
+  });
+
+  test('GIVEN a `pnpm` script THEN a `package.json` has it', () => {
+    const scripts = repoFiles
+      .filter((path) => /(^|\/)package\.json$/.test(path))
+      .flatMap((path) => Object.keys(JSON.parse(read(path)).scripts ?? {}));
+    const commands = guidance.flatMap((path) =>
+      [...codeIn(path).matchAll(/\bpnpm (?:(?:-C|--filter) \S+ )?([a-z][\w.:-]*)/g)].map(
+        (match) => match[1]
+      )
+    );
+
+    expect(unknown(commands, (name) => [...scripts, ...PNPM_COMMANDS].includes(name))).toEqual([]);
+  });
+
+  test('GIVEN a code name THEN the source has it, unless it is listed as from elsewhere', () => {
+    const source = new Set(
+      repoFiles
+        .filter(
+          (path) =>
+            /\.(tsx?|mts|mjs|cjs|jsx?|rs|json|ya?ml)$/.test(path) &&
+            !/^\.agents\/|snapshots\//.test(path)
+        )
+        .flatMap((path) => identifiers(read(path)))
+    );
+    const names = guidance
+      .flatMap((path) =>
+        identifiers(codeIn(path).replace(PATH, (word) => (isRepoPath(word) ? '' : word)))
+      )
+      .filter((name) => /[a-z][A-Z]|\w_|\w\$/.test(name) && !/[XYZ]$/.test(name));
+
+    expect(unknown(names, (name) => source.has(name))).toEqual(listed(NAMES_FROM_ELSEWHERE));
+  });
+
+  test('GIVEN a package THEN the Monorepo Map of `AGENTS.md` lists its name and its folder', () => {
+    const map = read('AGENTS.md').split('## Monorepo Map')[1].split('\n## ')[0];
+    const rows = [...map.matchAll(/^\| `([^`]+)` +\| `(packages\/[^`]+)`/gm)].map(
+      ([, name, folder]) => `${folder}: ${name}`
+    );
+    const packages = repoFiles
+      .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
+      .map((path) => `${dirname(path)}: ${JSON.parse(read(path)).name}`);
+
+    expect(rows.sort()).toEqual(packages.sort());
   });
 });
 

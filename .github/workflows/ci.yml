@@ -200,7 +200,7 @@ jobs:
         with:
           lookup-only: true
           path: unit-tests-completed.txt
-          key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*', 'eslint-rules/**/*', '.agents/**/*', 'AGENTS.md', 'CONTRIBUTING.md', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'scripts/triage.ts', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
+          key: ${{ hashfiles('others-key.txt', 'packages/**/*', 'e2e/**/*', '.github/**/*', 'eslint-rules/**/*', '.agents/**/*', 'AGENTS.md', 'CONTRIBUTING.md', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'scripts/triage.ts', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
       - name: 'check cache: benchmarks'
         id: cache-bench
         uses: actions/cache/restore@v5

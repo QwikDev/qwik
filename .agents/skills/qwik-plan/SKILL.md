@@ -43,8 +43,7 @@ Which of these should I run?
 
 ## The Plan
 
-Write these sections in this order. 🤔 Behavior to confirm goes before Solutions, and Out of Scope before
-Further Exploration.
+Write these sections in this order. 🤔 Behavior to confirm goes before Solutions.
 
 ### Issue
 
@@ -101,8 +100,10 @@ Approving the plan approves its tests.
 [test trees] // with a comparative analysis, each test of a use case starts with its ID: D1.2
 ```
 
-### Further Exploration
+### Out of Scope
+
+As in `qwik-prose`, with the open questions too:
 
 ```md
-- Does X do Y when Z? // needs research before we can plan it
+1. Does X do Y when Z? // needs research before we can plan it
 ```

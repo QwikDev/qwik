@@ -242,6 +242,14 @@ ruleTester.run('tags', testTagsRule, {
       errors: [{ messageId: 'unknownTag', data: { tag: '@flaky' } }],
     },
     {
+      name: 'GIVEN unlisted tags followed by `$` or `{` in a title THEN it reports them',
+      code: "test('THEN the cart opens @flaky$', () => {}); test('THEN it closes @slow{', () => {});",
+      errors: [
+        { messageId: 'unknownTag', data: { tag: '@flaky' } },
+        { messageId: 'unknownTag', data: { tag: '@slow' } },
+      ],
+    },
+    {
       name: 'GIVEN unlisted tags in template literals THEN it reports them',
       code: "test('THEN the cart opens', { tag: [`@flaky`] }, () => {}); test('THEN it closes', { tag: `@slow` }, () => {});",
       errors: [

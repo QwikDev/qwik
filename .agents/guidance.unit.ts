@@ -153,7 +153,7 @@ const NAMES_FROM_ELSEWHERE: Record<string, string[]> = {
     'withB',
   ],
   "an agent's own tools": ['AskUserQuestion', 'use_worktree'],
-  'pnpm, GitHub and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData', 'pull_request_target'],
+  'pnpm and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData'],
 };
 
 const PATH = /(?<![\w@$./-])[\w@$.()[\]-]+(?:\/[\w@$.()[\]-]+)*/g;

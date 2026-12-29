@@ -71,6 +71,10 @@ pnpm vitest run packages/qwik/src/core/tests/use-task.spec.tsx
 
 # Focused e2e test
 pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --config e2e/qwik-e2e/playwright.config.ts
+
+# Open the test apps, or the docs site
+pnpm serve
+pnpm docs.dev
 ```
 
 `build.core.dev` also re-emits fresh Qwik and Router `.d.ts` incrementally (via `tscDevDts` + re-export shims), so editing a public signature no longer leaves stale types — `build.watch` skips the type pass to stay instant.
@@ -142,9 +146,10 @@ prefix keeps the list unambiguous.
   change.
 - Fixes that are independent of the branch's main change, and refactors that prepare it, get their own
   commits, placed before it, so they can be reviewed and cherry-picked on their own.
-- Write the subject as a short imperative summary. The body explains the "why" tersely when it is
-  not obvious from the subject. The "what" and "how" live in the code; summarize them only when the
-  commit is large.
+- Write the subject as `type(scope): description`, a short imperative summary such as
+  `fix(qwik-router): keep the scroll position on Back`. The scope is optional.
+- The body explains the "why" tersely when it is not obvious from the subject. The "what" and "how" live
+  in the code; summarize them only when the commit is large.
 - When a branch has grown out of that shape, rewrite it into that order before review instead of
   stacking fix-up commits.
 

@@ -20,6 +20,8 @@ const calleeNames = (callee) => {
   while (node) {
     if (node.type === 'CallExpression') {
       node = node.callee;
+    } else if (node.type === 'TaggedTemplateExpression') {
+      node = node.tag;
     } else if (node.type === 'MemberExpression') {
       if (node.computed || node.property.type !== 'Identifier') {
         return null;

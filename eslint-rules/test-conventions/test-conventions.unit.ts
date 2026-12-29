@@ -117,6 +117,11 @@ ruleTester.run('title-keywords', titleKeywordsRule, {
       errors: [{ messageId: 'missingThen' }],
     },
     {
+      name: 'GIVEN a `test.each` table with no THEN in its title THEN it asks for one',
+      code: "test.each`count ${1}`('WHEN $count pens are added', () => {});",
+      errors: [{ messageId: 'missingThen' }],
+    },
+    {
       name: 'GIVEN two THENs in a row THEN it reports them',
       code: "test('WHEN a pen is added THEN the cart grows THEN the total grows', () => {});",
       errors: [{ messageId: 'thenAfterThen' }],
@@ -211,6 +216,10 @@ ruleTester.run('tags', testTagsRule, {
       name: 'GIVEN a listed tag on a `describe` THEN it passes',
       code: "test.describe('GIVEN /cart/', { tag: ['@cross-browser'] }, () => {});",
     },
+    {
+      name: 'GIVEN a listed tag, a package name and a file name in a title THEN it passes',
+      code: "test('GIVEN @qwik.dev/core and error@layout THEN the cart shows @cross-browser', () => {});",
+    },
   ],
   invalid: [
     {
@@ -222,6 +231,27 @@ ruleTester.run('tags', testTagsRule, {
       name: 'GIVEN a listed tag and an unlisted tag THEN it reports the unlisted tag',
       code: "test.describe('GIVEN /cart/', { tag: ['@cross-browser', '@flaky'] }, () => {});",
       errors: [{ messageId: 'unknownTag', data: { tag: '@flaky' } }],
+    },
+    {
+      name: 'GIVEN an unlisted tag in a title THEN it reports it',
+      code: "test('THEN the cart opens @flaky', () => {});",
+      errors: [{ messageId: 'unknownTag', data: { tag: '@flaky' } }],
+    },
+    {
+      name: 'GIVEN unlisted tags in template literals THEN it reports them',
+      code: "test('THEN the cart opens', { tag: [`@flaky`] }, () => {}); test('THEN it closes', { tag: `@slow` }, () => {});",
+      errors: [
+        { messageId: 'unknownTag', data: { tag: '@flaky' } },
+        { messageId: 'unknownTag', data: { tag: '@slow' } },
+      ],
+    },
+    {
+      name: "GIVEN an unlisted tag under a `'tag'` or `['tag']` key THEN it reports it",
+      code: "test('THEN the cart opens', { 'tag': '@flaky' }, () => {}); test('THEN it closes', { ['tag']: '@slow' }, () => {});",
+      errors: [
+        { messageId: 'unknownTag', data: { tag: '@flaky' } },
+        { messageId: 'unknownTag', data: { tag: '@slow' } },
+      ],
     },
   ],
 });

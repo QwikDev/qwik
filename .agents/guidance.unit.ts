@@ -70,7 +70,7 @@ const bullets = glossaryFiles.flatMap((file) => {
 });
 const entries = bullets.filter((bullet) => bullet.term) as Required<Bullet>[];
 const glossaryCode = new Set(
-  glossaryFiles.flatMap((file) => codeSpans(read(`.agents/glossary/${file}`)).flatMap(identifiers))
+  entries.flatMap(({ term, write }) => codeSpans([term, ...write].join(' ')).flatMap(identifiers))
 );
 
 const trackedFiles = execFileSync('git', ['ls-files', 'packages', 'starters'], {
@@ -94,7 +94,15 @@ const publicExports = new Set(
 );
 
 const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
-  'the JSX runtime, since authors write JSX': ['Fragment', 'jsxDEV', 'jsxs'],
+  'the JSX runtime, since authors write JSX': ['Fragment', 'jsx', 'jsxDEV', 'jsxs'],
+  'old names, which the glossary lists under ❌': [
+    'QWIK_CITY_SCROLLER',
+    'QwikCityMockProvider',
+    'QwikCityProvider',
+    'createQwikCity',
+    'qwikCity',
+    'qwikRollup',
+  ],
   'platform plumbing': ['getPlatform', 'getTestPlatform', 'setPlatform', 'setServerPlatform'],
   'deprecated, with no replacement to name': ['getQwikPrefetchWorkerScript', 'setupServiceWorker'],
   'the QRL form of a $ function': ['routeActionQrl', 'workerQrl'],

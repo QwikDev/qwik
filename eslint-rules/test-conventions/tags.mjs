@@ -4,17 +4,23 @@ export const testTags = {
   '@cross-browser': 'Its outcome can depend on the browser engine or the OS.',
 };
 
-const tagValues = (node) => {
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    return [node];
+const staticText = (node) => {
+  if (node?.type === 'TemplateLiteral' && !node.expressions.length) {
+    return node.quasis[0].value.cooked;
   }
-  if (node.type === 'ArrayExpression') {
-    return node.elements.filter(
-      (element) => element?.type === 'Literal' && typeof element.value === 'string'
-    );
-  }
-  return [];
+  return node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null;
 };
+
+const isTagProperty = ({ type, key, computed }) =>
+  type === 'Property' &&
+  (computed || key.type !== 'Identifier' ? staticText(key) : key.name) === 'tag';
+
+const readTags = (value) =>
+  (value.type === 'ArrayExpression' ? value.elements : [value])
+    .map((node) => ({ node, tag: staticText(node) }))
+    .filter(({ tag }) => tag !== null);
+
+const TITLE_TAG = /(?<!\S)@[\w-]+(?![\w./-])/g;
 
 export const testTagsRule = {
   meta: {
@@ -29,18 +35,22 @@ export const testTagsRule = {
   create(context) {
     return {
       CallExpression(node) {
-        const options = node.arguments[1];
-        if (!getTestCall(node) || options?.type !== 'ObjectExpression') {
+        const call = getTestCall(node);
+        if (!call) {
           return;
         }
-        for (const property of options.properties) {
-          if (property.type !== 'Property' || property.key.name !== 'tag') {
-            continue;
-          }
-          for (const tag of tagValues(property.value)) {
-            if (!Object.hasOwn(testTags, tag.value)) {
-              context.report({ node: tag, messageId: 'unknownTag', data: { tag: tag.value } });
-            }
+        const options = node.arguments[1];
+        const optionTags =
+          options?.type === 'ObjectExpression'
+            ? options.properties.filter(isTagProperty).flatMap(({ value }) => readTags(value))
+            : [];
+        const titleTags = (call.title.match(TITLE_TAG) ?? []).map((tag) => ({
+          node: call.titleNode,
+          tag,
+        }));
+        for (const { node: tagNode, tag } of [...titleTags, ...optionTags]) {
+          if (!Object.hasOwn(testTags, tag)) {
+            context.report({ node: tagNode, messageId: 'unknownTag', data: { tag } });
           }
         }
       },

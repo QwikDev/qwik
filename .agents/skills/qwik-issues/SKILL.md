@@ -38,6 +38,8 @@ reporter again or close the issue.
 
 ## Writing An Issue
 
+Read [issue.md](../qwik-prose/references/issue.md) in full now.
+
 Open the issue with `gh issue create`. Its sections are `##` headings. When a plan exists, copy them from
 its Issue and Solutions sections.
 
@@ -50,23 +52,24 @@ its Issue and Solutions sections.
 
 ### Problem space
 
-See `qwik-prose`.
+See [Problem space](../qwik-prose/references/issue.md#problem-space).
 
 ### Current state
 
-See `qwik-prose`.
+See [Current state](../qwik-prose/references/issue.md#current-state).
 
 ### Reproduction
 
-See `qwik-prose`.
+See [Reproduction](../qwik-prose/references/issue.md#reproduction).
 
 ### Solutions and risks
 
-Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible.
+Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible. For what
+counts as ⚠️, see [Risks](../qwik-prose/references/points-to-review.md#risks).
 
 ```md
 - **A. Make X do Y.** It fixes Z.
-- **B. Make X' do Y'.** ⚠️ It could break Z'. // only a risk as Risks defines it
+- **B. Make X' do Y'.** ⚠️ It could break Z'.
 ```
 
 ## Labels
@@ -95,7 +98,7 @@ When A, `API` / logic X does Y instead of Z.
 
 ### Reproduction
 
-// As in the Issue section of the `qwik-prose` skill
+// As issue.md says
 
 ### Priority you'd give it
 

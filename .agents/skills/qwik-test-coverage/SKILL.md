@@ -171,7 +171,8 @@ Before you write any test body, check the tree:
   cell: a lower count than in the next column is a gap too.
 - **Each THEN, as the end-user or the developer,** with what is on screen in front of you: do its parts agree,
   and is it what they expect? Doubt a result even when the code gives it on purpose, and when the code or its
-  tests are your only source. Mark each doubt `🤔1` and list it in Behavior to confirm.
+  tests are your only source. Mark each doubt `🤔1` and list it in
+  [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-to-confirm).
 - **Each new title about code that already exists:** run its steps in a throwaway test that you never commit,
   and add "(today, X)" when it fails. Reading the code is not enough. Tell the user which ones you couldn't
   run.

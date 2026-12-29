@@ -43,11 +43,12 @@ Which of these should I run?
 
 ## The Plan
 
-Write these sections in this order.
+Write these sections in this order. Several of them use
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now.
 
 ### Issue
 
-See `qwik-prose`.
+Read [issue.md](../qwik-prose/references/issue.md) in full now.
 
 ### Related Issues
 
@@ -67,11 +68,12 @@ When A, end-users/developers can do X.
 
 ### 🤔 Behavior to confirm
 
-See `qwik-prose`.
+See [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-to-confirm).
 
 ### Solutions
 
-A comparative analysis takes this section's place. For the ⚠️ risks, see `qwik-prose`.
+A comparative analysis takes this section's place. For the ⚠️ risks, see
+[Risks](../qwik-prose/references/points-to-review.md#risks).
 
 ```md
 - **A. Make X do Y.** It fixes Z.
@@ -107,4 +109,4 @@ reviewed, and pass the tests, on their own. Order them as the Commits section of
 
 ### Out of Scope
 
-See `qwik-prose`.
+See [Out of Scope](../qwik-prose/references/points-to-review.md#out-of-scope).

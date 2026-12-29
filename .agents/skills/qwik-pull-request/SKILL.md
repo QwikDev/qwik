@@ -75,8 +75,9 @@ never the internals.
 
 ## Description
 
-Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates of `qwik-prose` and the ones below, and keep the
-order of the sections. Rewrite the whole description each time the PR changes; never append to it.
+Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now. Keep the order of the
+sections. Rewrite the whole description each time the PR changes; never append to it.
 
 ### Summary
 

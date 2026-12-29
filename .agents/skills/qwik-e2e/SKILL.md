@@ -23,8 +23,10 @@ description: Use when creating, modifying, debugging, or running Qwik Playwright
 - React integration e2e: `e2e/qwik-react-e2e/tests/`
 - Preloader e2e: `e2e/preloader-e2e/tests/` (own config, see Preloader e2e below)
 
-Router e2e tests have one file per problem, as the Grouping section of the `qwik-test-coverage`
-skill says. Add a problem when a test fits none of these:
+New router e2e tests go in one file per problem, as the Grouping section of the `qwik-test-coverage`
+skill says. First look for tests of the same problem in the older files, such as `nav.e2e.ts`,
+`loaders.e2e.ts` and `actions.e2e.ts`. Create the file when it's missing, and add a problem when a
+test fits none of these:
 
 | File              | What the end-user would say if a test failed    |
 | ----------------- | ----------------------------------------------- |

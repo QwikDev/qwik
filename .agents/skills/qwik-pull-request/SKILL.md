@@ -15,8 +15,8 @@ Load the `qwik-prose` skill now.
   skill to reuse one or open one. When the PR fixes a case that the issue doesn't show, add it to the
   issue's Reproduction.
 - **A `P4` PR** doesn't need one.
-- **When you find another problem along the way,** add it as a comment on the PR's issue. If it's
-  unrelated, file an issue of its own.
+- **When you find another problem along the way,** add it as a comment on the PR's issue, or to the PR's
+  Out of Scope when it has no issue. If it's unrelated, file an issue of its own.
 - **A security problem:** stop and follow the Security Problems section of the `qwik-issues` skill.
 
 ### Outside Contributors

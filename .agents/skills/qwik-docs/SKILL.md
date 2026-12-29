@@ -37,8 +37,8 @@ Write Qwik docs for readers who are learning the concept while solving a concret
 Load the `qwik-prose` skill now, for the words to write.
 
 The docs describe what users write and see, so they never use internal names or APIs:
-underscore-prefixed exports, `q:` attributes, wire files and requests such as `q-route.json`, or runtime
-internals such as vnodes and cursors.
+underscore-prefixed exports, the `q:` attributes that Qwik adds (users write `q:slot`, so it's public),
+wire files and requests such as `q-route.json`, or runtime internals such as vnodes and cursors.
 
 ## Content Pattern
 

@@ -83,7 +83,8 @@ pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --confi
 # for type-level verification when no focused test covers the change
 pnpm tsc.check
 
-# Lint and check formatting, as CI's Lint Package job does
+# Lint and check formatting, as CI's Lint Package job does; it needs the built ESLint plugin
+pnpm build.eslint
 pnpm lint
 
 # update the API reports; never edit an `*.api.md` file by hand

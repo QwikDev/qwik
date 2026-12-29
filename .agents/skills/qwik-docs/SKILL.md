@@ -1,6 +1,6 @@
 ---
 name: qwik-docs
-description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests, and whenever text describes how Qwik starts on the client, since it resumes and never hydrates.
+description: Use when writing, modifying, or reviewing Qwik docs content or docs-site code under packages/docs, including docs routes, MDX content, generated LLM outputs, docs build behavior, or docs-specific e2e tests.
 ---
 
 # Qwik Docs Development
@@ -98,18 +98,3 @@ Set `QWIK_LLMS_BASE_URL` only when intentionally testing alternate generated lin
 
 - Stop and run or request the relevant docs build when route generation or static output behavior is
   changed.
-
-## No Hydration Terminology
-
-The Resumability and Preloading sections of `.agents/glossary/core.md` list the words to write, and
-the hydration words each one replaces.
-
-### Allowed Mentions
-
-The word "hydration" may appear only when explicitly contrasting Qwik with hydration-based
-frameworks, and the sentence must make clear that hydration is what other frameworks do and what
-Qwik avoids. For example: "Unlike frameworks that hydrate on the client, Qwik resumes from
-serialized state."
-
-React islands in `@qwik.dev/react` are the one exception: React, not Qwik, hydrates them, so "React
-hydrates the island" is right.

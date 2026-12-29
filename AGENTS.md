@@ -77,40 +77,9 @@ pnpm playwright test e2e/qwik-e2e/tests/events.e2e.ts --browser=chromium --confi
 
 ### When making a PR
 
-```bash
-# for type-level verification when no focused test covers the change
-pnpm tsc.check
-
-# Lint and check formatting, as CI's Lint Package job does; it needs the built ESLint plugin
-pnpm build.eslint
-pnpm lint
-
-# update the API reports; never edit an `*.api.md` file by hand
-pnpm api.update
-
-# Verify the build passes
-pnpm build.core
-
-# Verify unit tests pass
-pnpm test.unit
-
-# Verify the E2Es pass
-pnpm test.e2e.chromium
-
-# In case of html output change, update the ssg snapshot
-pnpm test.e2e.router.ssg.update
-
-# In case of a new feature, run the test.bench
-pnpm test.bench
-
-# In case of qwikloader changes
-pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
-```
-
-If any of those fail, fix and push your changes.
-
-Open the PR and write its description with the `qwik-pull-request` skill.
-After every push to an open PR, load that skill again and update the description, tests included.
+Load the `qwik-pull-request` skill before you open the PR: it lists the checks to run, and how to write the
+changeset and the description. After every push to an open PR, load it again and update the description,
+tests included.
 
 ## Rules
 
@@ -155,7 +124,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-plan`               | Planning a change                                                          |
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
-| `qwik-pull-request`       | Opening a PR, or writing or updating its description                       |
+| `qwik-pull-request`       | Opening a PR: checks, changeset, description, labels                       |
 | `qwik-security-review`    | Touching auth, redirects, paths, SSR, serialization, dependencies or CI    |
 | `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
@@ -166,17 +135,6 @@ If a skill above is not loadable (for example in a checkout without symlinks), r
 
 Keep the `qwik-` prefix on skill names. Agents list them beside user and plugin skills, so the
 prefix keeps the list unambiguous.
-
-### Changesets
-
-When a change affects published packages, add a changeset under `.changeset/`, one per patch,
-minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
-never the internals.
-
-- Use `patch` for bug fixes: focus on the issue rather than the solution.
-- `minor` for new features: explain the new feature.
-- `major` for API removal: may also include a new feature, but it must remove or break a public API.
-- Write the changeset summary in lowercase (e.g. `fix:`)
 
 ### Commits
 
@@ -228,28 +186,8 @@ Prettier and ESLint define style.
 
 ### Test Driven Development
 
-Use test-driven development for behavior changes and bug fixes.
-
-#### Required Workflow
-
-1. Identify the observable behavior or invariant before editing implementation code.
-2. Add or update the closest focused test that proves the behavior.
-3. Run that test before the implementation change when feasible and confirm it fails for the
-   expected reason.
-4. Make the smallest implementation change that satisfies the test.
-5. Rerun the focused test and keep iterating until it passes.
-6. Run any broader verification required by the touched surface, such as API docs, optimizer
-   snapshots, build output, or e2e coverage.
-
-#### Exceptions
-
-Docs-only, rules-only, formatting-only, dependency metadata, and generated-output maintenance
-changes do not need a failing product test first. They still need the narrowest relevant
-verification, such as formatting, generated-output checks, or docs build checks.
-
-If dependencies, missing generated artifacts, or local environment constraints prevent a pre-fix
-test run, write the focused test first, record the blocker, and run the test as soon as the blocker
-is resolved.
+Start a behavior change or a bug fix with a test that fails for the expected reason. Docs, rules,
+formatting, dependency metadata and generated files only need the narrowest check.
 
 ### Outside Contributors
 
@@ -268,4 +206,4 @@ a fix or feature for them.
 ### No Hydration Terminology
 
 Qwik resumes; it never hydrates. Never use hydration words for Qwik, even casually. The No Hydration
-Terminology section of the `qwik-docs` skill lists the few allowed mentions.
+Terminology section of the `qwik-prose` skill lists the few allowed mentions.

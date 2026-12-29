@@ -1,6 +1,6 @@
 ---
 name: qwik-pull-request
-description: Use when opening or updating a QwikDev/qwik pull request, writing or rewriting its description, or deciding its assignee and priority label.
+description: Use when opening or updating a QwikDev/qwik pull request, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
 ---
 
 # Qwik Pull Request
@@ -27,6 +27,51 @@ starting the work, and open the PR only if they still want it:
 ```md
 The team will likely close or redo this PR. Do you want me to draft an issue instead?
 ```
+
+### Checks
+
+```bash
+# for type-level verification when no focused test covers the change
+pnpm tsc.check
+
+# Lint and check formatting, as CI's Lint Package job does; it needs the built ESLint plugin
+pnpm build.eslint
+pnpm lint
+
+# update the API reports; never edit an `*.api.md` file by hand
+pnpm api.update
+
+# Verify the build passes
+pnpm build.core
+
+# Verify unit tests pass
+pnpm test.unit
+
+# Verify the E2Es pass
+pnpm test.e2e.chromium
+
+# In case of html output change, update the ssg snapshot
+pnpm test.e2e.router.ssg.update
+
+# In case of a new feature, run the test.bench
+pnpm test.bench
+
+# In case of qwikloader changes
+pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
+```
+
+If any of those fail, fix and push your changes.
+
+### Changeset
+
+When a change affects published packages, add a changeset under `.changeset/`, one per patch,
+minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
+never the internals.
+
+- Use `patch` for bug fixes: focus on the issue rather than the solution.
+- `minor` for new features: explain the new feature.
+- `major` for API removal: may also include a new feature, but it must remove or break a public API.
+- Write the changeset summary in lowercase (e.g. `fix:`)
 
 ## Description
 

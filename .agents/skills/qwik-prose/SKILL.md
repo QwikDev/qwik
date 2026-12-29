@@ -33,6 +33,19 @@ grep -rin "jank" .agents/glossary
 When no entry covers a concept, add one as the Glossary section of the `qwik-skills-maintenance` skill
 says.
 
+### No Hydration Terminology
+
+The Resumability and Preloading sections of `.agents/glossary/core.md` list the words to write, and
+the hydration words each one replaces.
+
+The word "hydration" may appear only when explicitly contrasting Qwik with hydration-based
+frameworks, and the sentence must make clear that hydration is what other frameworks do and what
+Qwik avoids. For example: "Unlike frameworks that hydrate on the client, Qwik resumes from
+serialized state."
+
+React islands in `@qwik.dev/react` are the one exception: React, not Qwik, hydrates them, so "React
+hydrates the island" is right.
+
 ## A Review Comment
 
 ````md

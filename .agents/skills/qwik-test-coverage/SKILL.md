@@ -202,6 +202,10 @@ When the user only asks for the tests, give them these, in this order:
 - **`{ tag: '@cross-browser' }`** goes on an e2e test whose result can differ by browser or OS, such as
   focus, scrolling or the back/forward cache.
 
+Before you write the code, run each new test that expects something new, and check that it fails for the
+expected reason. When a missing build or your environment blocks the run, say so, and run it as soon as you
+can. Then make the smallest change that passes.
+
 ## 6. Review
 
 With the code and the tests written, look for what they miss. Add each missing test, or tell the user why it

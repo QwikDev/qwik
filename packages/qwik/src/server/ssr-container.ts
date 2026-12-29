@@ -1232,7 +1232,10 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
       () => {
         this.$containerState$ = SSRContainerState.DataStreamStarted;
         this.retainContextRoots();
+        this.$noScriptHere$++;
         return maybeThen(this.emitStateData(), () => {
+          this.$noScriptHere$--;
+          this.drainScriptUnsafeEmits();
           this.$noMoreRoots$ = true;
           return maybeThen(this.emitRestStateData(), () => this.emitOutOfOrderSegmentsAndData());
         });

@@ -1,6 +1,6 @@
 ---
 name: qwik-triage
-description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens: picking its type, areas, version and priority, or asking for a reproduction. Its rules sections also feed the triage workflow.
+description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens, to pick its type, areas, version and priority, or to ask for a reproduction. Its rules sections also feed the triage workflow.
 ---
 
 # Qwik Triage

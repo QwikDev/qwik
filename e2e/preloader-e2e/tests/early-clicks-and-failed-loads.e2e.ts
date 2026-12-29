@@ -18,7 +18,7 @@ import {
   type Fixture,
 } from '../utils/fixtures';
 import {
-  chunksHintedAtHighestPriority,
+  chunksHintedAsPrioritized,
   countRoundTrips,
   createGate,
   maxSpeculativeInFlight,
@@ -164,7 +164,7 @@ test.describe('click before core loaded', () => {
     ).toHaveLength(1);
   });
 
-  test("the preloader is told to preload the click's chunks at the highest priority while core is still loading", async ({
+  test("the preloader is told to send the click's chunks as prioritized preloads while core is still loading", async ({
     page,
   }) => {
     await recordPreloadHints(page);
@@ -177,7 +177,7 @@ test.describe('click before core loaded', () => {
     await clickConditional(page)();
 
     const clickChunksHinted = async () =>
-      (await chunksHintedAtHighestPriority(page)).filter((chunk) =>
+      (await chunksHintedAsPrioritized(page)).filter((chunk) =>
         chunkComesFrom(`${ORIGIN}/build/${chunk}`, CONDITIONAL_ALL.sources)
       );
     await expect.poll(clickChunksHinted).toHaveLength(1);
@@ -315,20 +315,20 @@ test.describe('click before the preloader and bundle graph are loaded', () => {
   }
 
   for (const { arrivesLast, heldUrls } of STILL_LOADING) {
-    test(`${arrivesLast}: once both are loaded, the click's chunks are preloaded at the highest priority`, async ({
+    test(`${arrivesLast}: once both are loaded, the click's chunks go out as prioritized preloads`, async ({
       page,
     }) => {
       const { links, clickChunks } = await preloadsAfterAnEarlyClick(page, heldUrls());
-      const preloadedAtHighestPriority = new Set(
+      const prioritizedPreloads = new Set(
         links.filter((link) => !link.speculative).map((link) => link.href)
       );
       expect(clickChunks.size).toBeGreaterThan(0);
-      expect([...clickChunks].filter((url) => !preloadedAtHighestPriority.has(url))).toEqual([]);
+      expect([...clickChunks].filter((url) => !prioritizedPreloads.has(url))).toEqual([]);
     });
   }
 
   for (const { arrivesLast, heldUrls } of STILL_LOADING) {
-    test(`${arrivesLast}: once both are loaded, the highest priority preloads go out before any speculative preload`, async ({
+    test(`${arrivesLast}: once both are loaded, the prioritized preloads go out before any speculative preload`, async ({
       page,
     }) => {
       const { links, clickChunks } = await preloadsAfterAnEarlyClick(page, heldUrls());
@@ -416,7 +416,7 @@ test.describe('click before the page has finished loading', () => {
     expect.soft(roundTrips).toHaveLength(1);
   });
 
-  test('no speculative preload goes out before load: after an early click, every modulepreload added before load is highest priority', async ({
+  test('no speculative preload goes out before load: after an early click, every modulepreload added before load is prioritized', async ({
     page,
   }) => {
     const { gate, startupPiece: slowImage } = await clickBeforeLoad(
@@ -582,7 +582,7 @@ test.describe('early click that needs the bundle graph', () => {
 });
 
 test.describe('early navigation into another layout', () => {
-  test("once the bundle graph is loaded, the layout's chunks are preloaded at the highest priority", async ({
+  test("once the bundle graph is loaded, the layout's chunks go out as prioritized preloads", async ({
     page,
   }) => {
     const { gate, startupPiece } = await clickWhileLoading(

@@ -37,7 +37,7 @@ function toRuntimeTriePath(path: string) {
  * - Layout imports and lazy loaders
  * - Route/page imports and lazy loaders
  * - Menu imports and lazy loaders
- * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _P, _0, _9, _M
+ * - The route trie object literal with _L, _I, _G, _B, _4, _E, _N, _C, _P, _0, _9, _M
  */
 export function createRoutes(
   ctx: RoutingContext,
@@ -390,6 +390,10 @@ function serializeBuildTrie(
 
   if (lines.length === 0) {
     return '{}';
+  }
+  // Added after pruning, so `_C` alone never keeps an empty node.
+  if (node._C) {
+    lines.unshift(`${nextIndent}_C: ${JSON.stringify(node._C)},`);
   }
   return `{\n${lines.join('\n')}\n${indent}}`;
 }

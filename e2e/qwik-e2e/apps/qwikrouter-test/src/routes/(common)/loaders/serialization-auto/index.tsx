@@ -3,11 +3,14 @@ import { routeLoader$ } from '@qwik.dev/router';
 
 let version = 0;
 
-export const useAutoLoader = routeLoader$(({ url }) => ({
-  label: `version-${++version}`,
-  padding: url.searchParams.has('large') ? 'auto-large-result'.repeat(1000) : '',
-  shared: url.searchParams.has('shared'),
-}));
+export const useAutoLoader = routeLoader$(
+  ({ url }) => ({
+    label: `version-${++version}`,
+    padding: url.searchParams.has('large') ? 'auto-large-result'.repeat(1000) : '',
+    shared: url.searchParams.has('shared'),
+  }),
+  { blocking: true }
+);
 
 export default component$(() => {
   const loader = useAutoLoader();

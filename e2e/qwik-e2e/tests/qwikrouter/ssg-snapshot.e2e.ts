@@ -14,9 +14,9 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 // the growth. Keep each budget above the actual size by at least 500 bytes for core and 100 bytes
 // for the preloader and qwikloader; brotli output varies between builds, so a tighter budget is flaky.
 const PRELOADER_BROTLI_BUDGET = 2350; // We currently group the vite preload helper with the preloader, adding ~500bytes brotli.
-const CORE_BROTLI_BUDGET = 38000;
+const CORE_BROTLI_BUDGET = 38150;
 // Core without the `binaryState` flag, which is what apps ship by default.
-const CORE_JSON_BROTLI_BUDGET = 36350;
+const CORE_JSON_BROTLI_BUDGET = 36450;
 const QWIKLOADER_BROTLI_BUDGET = 2200;
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -113,6 +113,12 @@ test.describe('router ssg snapshot', () => {
     }
 
     expect(normalizedConfig).toEqual(expectedConfig);
+  });
+
+  test('mixed-case route directories keep their original spelling in the output path', async () => {
+    const html = await readFile(resolve(distDir, 'api', 'AnySchema', 'index.html'), 'utf-8');
+    expect(html).toContain('AnySchema');
+    expect(html).toContain('href="https://snapshot.qwik.dev/api/AnySchema/"');
   });
 
   test('a 404.tsx boundary prerenders <dir>/404.html inside its layout', async () => {

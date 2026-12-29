@@ -46,6 +46,21 @@ function createMockRequestEvent(url = 'http://localhost:3000/test', init?: Reque
   return createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn());
 }
 
+describe('request-event parseBody', () => {
+  // `{ trim: <function reference> }`
+  const payload = '[5,[0,"trim",9,"1#1"],0,"chunk.js",0,"s_symbol"]';
+  const headers = { 'Content-Type': 'application/qwik-json' };
+
+  it.each([
+    ['body', '', { method: 'POST', body: payload, headers }],
+    ['query', `?qdata=${encodeURIComponent(payload)}`, { headers }],
+  ])('refuses to call a function reference from the request %s', async (_, search, init) => {
+    const requestEv = createMockRequestEvent(`http://localhost:3000/test${search}`, init);
+    const input = (await requestEv.parseBody()) as { trim: () => unknown };
+    expect(() => input.trim()).toThrow('Invalid serialized QRL payload');
+  });
+});
+
 describe('request-event internalRequest', () => {
   it('should be false for normal page requests', () => {
     const requestEv = createMockRequestEvent();

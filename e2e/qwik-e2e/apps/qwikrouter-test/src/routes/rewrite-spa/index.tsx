@@ -14,6 +14,12 @@ export default component$(() => {
       >
         second pretty URL, same target
       </Link>
+      <Link href="/qwikrouter-test/endpoint-runs/" data-test-link="rewrite-spa-endpoint">
+        an endpoint, loaded by the browser
+      </Link>
+      <Link href="/qwikrouter-test/endpoint-rewrite/" data-test-link="rewrite-spa-endpoint-rewrite">
+        an endpoint whose middleware rewrites to a page
+      </Link>
     </>
   );
 });

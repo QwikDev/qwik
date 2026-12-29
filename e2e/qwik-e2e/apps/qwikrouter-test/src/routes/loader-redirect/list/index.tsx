@@ -37,7 +37,12 @@ export const useList = routeLoader$(
     }
     return sort === 'undefined' ? undefined : { sort, items: ['a', 'b', 'c'] };
   },
-  { id: 'redirect-list', search: ['sort', 'kind'], serializationStrategy: 'always' }
+  {
+    id: 'redirect-list',
+    search: ['sort', 'kind'],
+    serializationStrategy: 'always',
+    blocking: true,
+  }
 );
 
 const ListValue = component$(() => {

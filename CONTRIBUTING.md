@@ -49,7 +49,7 @@ Before submitting a pull request, consider the following guidelines:
 - Run `pnpm fmt` to format the code.
 - Add a changeset with `pnpm change` if needed ([follow this tutorial](https://go.screenpal.com/watch/cZivIcVPJQV))
 - Push your branch to GitHub: `git push origin my-branch`
-- In GitHub, send a pull request to `QwikDev:main`, and fill in the PR template, starting with the issues it fixes (`- fix #1234`) and its Summary.
+- In GitHub, send a pull request to `QwikDev:main`, and fill in the PR template, starting with its Summary, where the goal names the issue it fixes (`fix #1234`).
 
 > If you aren't sure your PR is ready, open it as a [draft](https://github.blog/2019-02-14-introducing-draft-pull-requests/) to make it clear to the maintainer.
 

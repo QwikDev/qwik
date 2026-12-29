@@ -15,12 +15,6 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 -->
 
-## Fixes
-
-- fix #
-
-<!-- One line per issue, each with `fix` before its number. -->
-
 ## Summary
 
 - **Issue:**
@@ -33,6 +27,7 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 <!--
 One sentence each. Keep `fix #1234` as the goal only when the PR addresses the issue in full.
 Otherwise, say what users or developers can do once it's merged.
+With several issues, give each one its own sub-bullet, with `fix` before its number.
 Delete the last three when there are none.
 Give each measured number its own line, with its current value and the PR's.
 -->

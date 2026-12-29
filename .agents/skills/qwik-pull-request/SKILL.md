@@ -33,16 +33,6 @@ The team will likely close or redo this PR. Do you want me to draft an issue ins
 Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates of `qwik-prose` and the ones below, and keep the
 order of the sections. Rewrite the whole description each time the PR changes; never append to it.
 
-### Fixes
-
-Repeat `fix` on each line: GitHub closes only the issues that have the keyword right before their
-number. Leave out an issue that the PR only touches: it would close on merge.
-
-```md
-- fix #1234
-- fix #2345
-```
-
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
@@ -64,6 +54,16 @@ the table when the PR doesn't rest on a measurement, such as a flaky test's fail
 | Case A | X      | Y     |
 
 Measured with `command`.
+```
+
+When the PR fixes several issues, or goes further than the one it fixes, list them under the goal. Repeat
+`fix` on each line: GitHub closes only the issues that have the keyword right before their number. Leave out
+an issue that the PR only touches: it would close on merge.
+
+```md
+- **Goal:** When A, end-users/developers can do X. // leave the sentence out when the issues say it all
+  - fix #1234
+  - fix #2345
 ```
 
 ### Changes

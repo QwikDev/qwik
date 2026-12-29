@@ -80,12 +80,12 @@ Read the tests of this feature, and of the ones closest to it. When their titles
 
 Test at the lowest level that can see the behavior.
 
-| Level                                                  | Use for                                                                          |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Unit (`*.unit.ts`)                                     | pure logic, parsers, request handlers, router state                              |
-| Spec (`*.spec.tsx` with `ssrRenderToDom`, `domRender`) | rendering, signals, tasks, resume, serialization                                 |
-| Vitest over HTTP or build output                       | SSR output, headers, SSG files, bundle contents                                  |
-| E2E (`*.e2e.ts`)                                       | real-browser behavior: navigation, history, network timing, chunk loading, focus |
+| Level                                                    | Use for                                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Unit (`*.unit.ts(x)`)                                    | pure logic, parsers, request handlers, router state                              |
+| Spec (`*.spec.ts(x)` with `ssrRenderToDom`, `domRender`) | rendering, signals, tasks, resume, serialization                                 |
+| Vitest over HTTP or build output                         | SSR output, headers, SSG files, bundle contents                                  |
+| E2E (`*.e2e.ts`)                                         | real-browser behavior: navigation, history, network timing, chunk loading, focus |
 
 - **E2E tests cost the most:** CI runs each `e2e/qwik-e2e` test in 6 setups. Run a variant, such as SPA and
   MPA, only where its result can differ. To run them, load the `qwik-e2e` skill.

@@ -57,9 +57,7 @@ pnpm build.rust # only when working on the Rust optimizer; the only step that ne
 The local scripts and tests use the TypeScript optimizer (`tsOptimizer: true` in the repo's own
 vite configs and test harnesses), so no Rust toolchain or prebuilt bindings are needed for them.
 Keep that flag on any new repo-owned `qwikVite()` call site; the plugin still defaults to the Rust
-optimizer for published apps. `QWIK_OPTIMIZER=rust` (or `ts`) overrides the flag for a whole run, which
-is how CI runs the e2e suites on both optimizers; it needs `pnpm build.rust` or
-`pnpm build.platform.copy` first.
+optimizer for published apps.
 
 ### Iterating
 
@@ -158,7 +156,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`       | Opening a PR, or writing or updating its description                       |
-| `qwik-security-review`    | A change touches a trigger listed under Security And Supply Chain          |
+| `qwik-security-review`    | Touching auth, redirects, paths, SSR, serialization, dependencies or CI    |
 | `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 
 If no skill fits, stay with these repo-wide rules and inspect local source before changing code.
@@ -168,12 +166,6 @@ If a skill above is not loadable (for example in a checkout without symlinks), r
 
 Keep the `qwik-` prefix on skill names. Agents list them beside user and plugin skills, so the
 prefix keeps the list unambiguous.
-
-### Glossary
-
-`.agents/glossary/` picks the word to write for each Qwik and web concept. Before you write any text
-that people read, from a test name to a changeset or an error message, load the `qwik-prose` skill: it
-says which files to read.
 
 ### Changesets
 
@@ -232,26 +224,7 @@ never the internals.
 
 ### Code Style
 
-Prettier and ESLint define style. Test file suffixes:
-
-| Pattern        | Usage                |
-| -------------- | -------------------- |
-| `*.unit.ts(x)` | Vitest unit files    |
-| `*.spec.ts(x)` | Vitest spec files    |
-| `*.e2e.ts`     | Playwright e2e files |
-
-### Security And Supply Chain
-
-Treat security-sensitive changes as behavior changes even when they look like config, dependency,
-or CI maintenance. Load the `qwik-security-review` skill and pause for a focused security pass when
-a change touches:
-
-- authentication, authorization, sessions, cookies, redirects, URL parsing, filesystem paths, SSR,
-  serialization, HTML/script output, request handling, or server adapters
-- dependency versions, lockfiles, package manager settings, release scripts, publishing scripts, or
-  build tooling
-- GitHub Actions, reusable workflows, workflow permissions, tokens, secrets, cache keys, artifact
-  upload/download, or deployment credentials
+Prettier and ESLint define style.
 
 ### Test Driven Development
 
@@ -267,10 +240,6 @@ Use test-driven development for behavior changes and bug fixes.
 5. Rerun the focused test and keep iterating until it passes.
 6. Run any broader verification required by the touched surface, such as API docs, optimizer
    snapshots, build output, or e2e coverage.
-
-#### Test Selection
-
-Pick, name, group and place tests with the `qwik-test-coverage` skill.
 
 #### Exceptions
 

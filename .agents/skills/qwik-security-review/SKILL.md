@@ -1,9 +1,11 @@
 ---
 name: qwik-security-review
-description: Use when a change touches authentication, authorization, sessions, cookies, redirects, URL or filesystem path parsing, SSR, serialization, HTML/script output, request handling, server adapters, dependencies, lockfiles, release or build tooling, GitHub Actions, tokens, secrets, caches, or artifacts.
+description: Use when a change touches authentication, authorization, sessions, cookies, redirects, URL or filesystem path parsing, SSR, serialization, HTML/script output, request handling, server adapters, dependencies, lockfiles, package manager settings, release or build tooling, GitHub Actions, tokens, secrets, deployment credentials, caches, or artifacts.
 ---
 
 # Qwik Security Review
+
+Treat these changes as behavior changes, even when they look like config, dependency or CI maintenance.
 
 Use the changed diff as the starting point. Check directly supporting files when needed, but do not
 turn a small change into a repository-wide security scan unless the user asks.

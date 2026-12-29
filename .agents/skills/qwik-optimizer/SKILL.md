@@ -15,7 +15,7 @@ Both optimizers must emit the same output.
   - Published apps use it unless they set `tsOptimizer: true`, so a bug fixed only in TypeScript still
     reaches users.
   - The TypeScript convergence suite compares its output with the Rust snapshots.
-  - CI runs e2e suites on both.
+  - CI runs e2e suites on both, with `QWIK_OPTIMIZER=rust` or `ts`, which overrides `tsOptimizer`.
 
 So put a behavior change in both, and pin it with one Rust snapshot. When only one optimizer is wrong,
 fix that one, and add the snapshot if none covers the case.

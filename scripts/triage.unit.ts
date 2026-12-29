@@ -39,6 +39,7 @@ globalThis.fetch = async (url, init) => {
 const triage = (options: {
   labels: string[];
   needsReproduction: boolean;
+  body?: string;
   comment?: string;
   labeledBy?: 'Bot' | 'User';
 }) => {
@@ -46,7 +47,7 @@ const triage = (options: {
     number: 1,
     state: 'OPEN',
     title: 'A bug',
-    body: 'It fails.',
+    body: options.body ?? 'It fails.',
     url: 'https://github.com/QwikDev/qwik/issues/1',
     createdAt: new Date().toISOString(),
     author: { login: 'reporter' },
@@ -103,6 +104,17 @@ describe('GIVEN a bug labeled `needs reproduction`', () => {
     const actions = await triage({
       labels,
       needsReproduction: false,
+      comment: 'the reporter wrote this',
+    });
+
+    expect(actions).toEqual(['ask with the comment', 'remove needs reproduction']);
+  });
+
+  test('WHEN its body is very long and the reporter comments with code snippets and steps THEN the label is removed', async () => {
+    const actions = await triage({
+      labels,
+      needsReproduction: false,
+      body: 'x'.repeat(25_000),
       comment: 'the reporter wrote this',
     });
 

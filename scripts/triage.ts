@@ -162,6 +162,11 @@ const repoLabels = new Set<string>(
   )
 );
 
+const keepStartAndEnd = (text: string) =>
+  text.length > MAX_TEXT_CHARS
+    ? `${text.slice(0, MAX_TEXT_CHARS / 2)}\n[…]\n${text.slice(-MAX_TEXT_CHARS / 2)}`
+    : text;
+
 const ask = async (facts: string[], text: string): Promise<Verdict> => {
   const fence = randomUUID();
   const prompt = [
@@ -170,7 +175,7 @@ const ask = async (facts: string[], text: string): Promise<Verdict> => {
     `priority, and any priority its author suggests.`,
     fence,
     ...facts,
-    text.slice(0, MAX_TEXT_CHARS),
+    keepStartAndEnd(text),
     fence,
   ].join('\n');
   const response = await fetch('https://api.anthropic.com/v1/messages', {

@@ -159,6 +159,7 @@ describe('skills', () => {
           .replace(/\s+/g, ' ')
           .matchAll(/\b[Tt]he ([A-Z][^.,;:`]*) section of the `(qwik-[a-z0-9-]+)` skill/g),
         ...read(path).matchAll(/^#+ (.+)\n\nSee `(qwik-[a-z0-9-]+)`\.$/gm),
+        ...read(path).matchAll(/\bFor the ([^.,`]+), see `(qwik-[a-z0-9-]+)`/g),
       ].map(([, section, skill]) => ({ path, section, skill }))
     );
     const headings = (skill: string) =>
@@ -166,10 +167,12 @@ describe('skills', () => {
         ...read(`.agents/skills/${skill}/SKILL.md`)
           .replace(/^(`{3,})[\s\S]*?^\1$/gm, '')
           .matchAll(/^#+ (?:\d+\. )?(.+)$/gm),
-      ].map((match) => match[1]);
+      ].map((match) => match[1].toLowerCase());
 
     expect(pointers).not.toEqual([]);
-    expect(pointers.filter(({ section, skill }) => !headings(skill).includes(section))).toEqual([]);
+    expect(
+      pointers.filter(({ section, skill }) => !headings(skill).includes(section.toLowerCase()))
+    ).toEqual([]);
   });
 
   test('GIVEN `scripts/triage.ts` THEN the `qwik-triage` skill it reads has both rule headings', () => {

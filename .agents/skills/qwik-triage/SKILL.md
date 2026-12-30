@@ -10,7 +10,7 @@ For maintainers only: outside contributors can't label issues or PRs.
 Label an issue or PR with the rules below when you open it, update it, or are asked to triage it:
 
 - Add only the labels it's missing (`gh issue edit <n> --add-label …`, or `gh pr edit`). Never change
-  a priority it already has.
+  a priority it already has, except on the user's own PR when its scope changed: then tell them.
 - Always give it a priority. The triage workflow skips every issue and PR that has one, so a priority
   keeps it from adding labels of its own. Its automatic runs also skip issues that maintainers open;
   runs started by hand from the Actions tab don't.

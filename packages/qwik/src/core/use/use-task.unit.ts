@@ -289,14 +289,14 @@ describe('runTask', () => {
     }
   });
 
-  it("a task whose component was removed while it waited doesn't run", async () => {
+  it("a rerun whose component was removed while it waited doesn't run", async () => {
     const container = createMockContainer();
     const computed = createComputedQrl(inlinedQrl(() => 1, 's_computed'));
     const release = holdPreloadOf(computed);
     const taskFn = vi.fn();
     const host = vnode_newVirtual();
     const task = new Task(
-      TaskFlags.DIRTY | TaskFlags.TASK,
+      TaskFlags.DIRTY | TaskFlags.TASK | TaskFlags.EXECUTED,
       0,
       host,
       inlinedQrl(taskFn, 's_task', [computed]) as QRLInternal<unknown>,

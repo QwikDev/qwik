@@ -3,7 +3,7 @@ name: qwik-test-coverage
 description:
   Use when planning, writing, naming, grouping or reviewing tests in the Qwik repo, including
   picking a test's level, covering a feature's UX, DX, AX and performance, and writing describe and
-  test titles, or when measuring whether a change makes Qwik slower or bigger.
+  test titles.
 ---
 
 # Qwik Test Coverage
@@ -95,20 +95,6 @@ Test at the lowest level that can see the behavior.
   - **Round trips and long tasks:** `e2e/preloader-e2e`.
   - **Core, preloader and qwikloader sizes:** `ssg-snapshot.e2e.ts`.
   - **Core's speed and memory:** `pnpm test.bench`.
-
-### Measuring Performance
-
-- **Compare `main` and your branch on the same machine,** by turns, several times each. A difference smaller
-  than the one between two runs of `main` is noise.
-- **`pnpm test.bench` can pass on a slowdown:** it lets a scenario take 1.5 to 3 times as long as the stored
-  result. Compare the `factor` that it prints for each scenario on both branches.
-- **Count bytes** on the first load, on an SPA navigation, and on a second visit.
-- **Grow the input,** such as rows, listeners, or routes for a build. Its time may not grow faster than the
-  input.
-- **Look for what it costs elsewhere.** Fewer round trips can mean over-preloading, and a faster first click a
-  slower FCP. Put every number that moves in one table. When some get worse, the user decides.
-- **Find the cause before you fix a slowdown.** Profile it, such as with `node --cpu-prof`, then measure the
-  fix too.
 
 ## 3. Grouping
 

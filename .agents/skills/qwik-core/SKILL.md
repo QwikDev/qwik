@@ -56,58 +56,6 @@ it('GIVEN X THEN Y', async () => {
 });
 ```
 
-## Performance
-
-Keep these true when you write or review a change, and measure as the Measuring Performance section of the
-`qwik-test-coverage` skill says.
-
-### Reactivity
-
-- **One write runs only what reads the changed value.** Count the runs of each component, computed and task
-  that the change can reach.
-- **It runs once,** even after two writes in a row, or when a computed reads two signals that changed.
-- **What goes away unsubscribes.** Re-render, re-run, replace a signal and unmount 100 times: neither the
-  subscriptions nor the memory may grow.
-- **Code that runs for each node, signal or subscription stays cheap:** no new array, `Set` or closure, no
-  walk of the whole tree, and the cheap checks before the costly ones.
-- **No long task:** work that grows with the page or its state runs in slices.
-
-### Preloading
-
-- **No waterfall.** The Preloader e2e section of the `qwik-e2e` skill says how many round trips a click may
-  take. Look for code that the bundle graph can't link to the click, such as a QRL passed as a prop, or a
-  computed that reads another one.
-- **The prioritized queue goes first.** What the click or the navigation needs never waits for an idle
-  preload, even when it was already in the idle queue. Before that, no preload competes with the CSS or the
-  LCP image.
-- **No over-preloading.** Compare the chunks fetched before and after the change, and name what runs each new
-  one. The usual extra ones are the branch that doesn't render, the handlers of a component that just
-  rendered, and core on a page that never runs it.
-- **No under-preloading:** a warm click sends no request.
-
-### SSR
-
-- **Nothing holds back the stream.** Whatever the server waits for before its first bytes delays the FCP.
-- **Each row costs little.** Render 10 then 1,000 rows, and compare the SSR time.
-- **What stays the same for a whole build** is computed once, not on each request.
-
-### Bytes
-
-Count everything that goes over the wire, compressed: the HTML and its serialized state as much as the JS.
-
-- **What few apps use stays out of the others' bundles.** It lives in module functions reached through
-  `isDev` or `__EXPERIMENTAL__.flag && …` checks, not in class methods: bundlers drop unused functions but
-  keep every method of a class. To check, build the SSG snapshot app and search its default build for a
-  string unique to that code.
-- **A new import brings only what runs.** Look in the client build for server code, the serializer or a whole
-  dependency.
-- **What every app needs to be interactive belongs in core's chunk;** what only some apps use is its own
-  segment. Tiny chunks that always load together are one chunk. An `import()` inside core is a cut point the
-  preloads don't follow, so don't split code every interaction needs behind one: measured on the preloader
-  app, re-render code in its own chunk cost more bytes than it saved and didn't change first-click latency.
-- **Each row adds little HTML.** Compare 10 rows with 1,000, for the markup and for the serialized state.
-  State that the browser never reads isn't serialized.
-
 ## Computed Invalidation Invariants
 
 Derived signals (`ComputedSignalImpl`, `WrappedSignalImpl`) are glitch-free through three states
@@ -215,6 +163,11 @@ resolved to another variant would bundle a second core (the browser imports the 
 the router). `core-hoisting.unit.ts` checks both. Their `.prod` files
 keep importing `isDev` from `@qwik.dev/core/build` and only get `$props$` mangled, because apps
 decide those (the qwik e2e server runs core.prod with `isDev` true); only core's chunks bake them in.
+
+Code that only one experimental flag needs, such as the binary state writer, lives in module
+functions reached through `__EXPERIMENTAL__.flag && …` checks, not in class methods: bundlers drop
+unused functions but keep every method of a class. To check, build the SSG snapshot app and search
+its default-build serializer chunk for a string unique to that code.
 
 For AsyncSignal fields, inspect the serdes tests that deserialize async signals and verify
 concurrency, timeout, stale value, and error/loading state behavior.
@@ -324,6 +277,10 @@ Out-of-order (OOOS) invariants:
   `ssrPreloads` (0 by default) only adds the first bundles the client queue would fetch, ranked on
   the server with `getPreloadOrder` (same probabilities, shared preloader state reset per call).
   The preloader e2e suite counts the round trips that depend on this.
+- What every app needs to be interactive belongs in core's chunk; what only some apps use is its
+  own segment. An `import()` inside core is a cut point the preloads don't follow, so don't split
+  code every interaction needs behind one: measured on the preloader app, re-render code in its own
+  chunk cost more bytes than it saved and didn't change first-click latency.
 
 ## Catch (experimental `catchBoundary`)
 

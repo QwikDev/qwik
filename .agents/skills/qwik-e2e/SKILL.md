@@ -11,14 +11,14 @@ description: Use when creating, modifying, debugging, or running Qwik Playwright
 pnpm playwright test <file> --config e2e/<suite>/playwright.config.ts <browser>
 ```
 
-| Suite            | Covers                                                                                                      | Browser              | Build first                                                   | Port |
-| ---------------- | ----------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------- | ---- |
-| `qwik-e2e`       | Core, and the Router in `tests/qwikrouter/`                                                                 | `--browser=chromium` | `pnpm build.core.dev`                                         | 3301 |
-| `adapters-e2e`   | The Express adapter; Bun and Deno have their own `playwright.bun.config.ts` and `playwright.deno.config.ts` | `--project=chromium` | `pnpm build.core.dev`                                         | 3000 |
-| `qwik-react-e2e` | Qwik React                                                                                                  | `--project=chromium` | `pnpm build.full`                                             | 3000 |
-| `docs-e2e`       | The docs site                                                                                               | `--project=chromium` | `pnpm build.full`, and `pnpm build.packages.docs` with `CI=1` | 3000 |
-| `preloader-e2e`  | What the preloader fetches, and when                                                                        |                      | `pnpm build.core`                                             | 4318 |
-| `qwik-cli-e2e`   | The starters, and the CLI that creates them                                                                 | see CLI e2e below    | `pnpm build.full`                                             |      |
+| Suite            | Covers                                                                                                      | Browser              | Build first                                                                     | Port |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------- | ---- |
+| `qwik-e2e`       | Core, and the Router in `tests/qwikrouter/`                                                                 | `--browser=chromium` | `pnpm build.core.dev`                                                           | 3301 |
+| `adapters-e2e`   | The Express adapter; Bun and Deno have their own `playwright.bun.config.ts` and `playwright.deno.config.ts` | `--project=chromium` | `pnpm build.core.dev`                                                           | 3000 |
+| `qwik-react-e2e` | Qwik React                                                                                                  | `--project=chromium` | `pnpm build.full`                                                               | 3000 |
+| `docs-e2e`       | The docs site                                                                                               | `--project=chromium` | `pnpm build.full`, then `pnpm build.packages.docs` if the tests run with `CI=1` | 3000 |
+| `preloader-e2e`  | What the preloader fetches, and when                                                                        |                      | `pnpm build.core`                                                               | 4318 |
+| `qwik-cli-e2e`   | The starters, and the CLI that creates them                                                                 | see CLI e2e below    | `pnpm build.full`                                                               |      |
 
 - **Check that nothing listens on the suite's port first.** Playwright reuses a server left over from an
   earlier run, which serves the old bundles, so a test can pass here and fail in CI. Stop that server only if

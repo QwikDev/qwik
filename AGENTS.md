@@ -136,6 +136,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`       | Opening/updating a PR: checks, changeset, description, labels              |
+| `qwik-code-review`        | Reviewing a PR or a branch, or measuring a change's performance            |
 | `qwik-security-review`    | Touching auth, redirects, paths, SSR, serialization, dependencies or CI    |
 | `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 

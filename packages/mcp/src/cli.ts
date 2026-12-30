@@ -19,7 +19,8 @@ import { isLiveDiscoveryFile, selectDevServer, selectPageServer } from './dev-se
 const root = resolve(process.argv[2] ?? process.cwd());
 const directories = projectDirectories(root);
 async function readProjectInfo() {
-  const require = createRequire(join(root, 'package.json'));
+  // Inside node_modules, since Node would otherwise fail on an unreadable parent package.json.
+  const require = createRequire(join(root, 'node_modules/package.json'));
   const version = async (name: string) =>
     JSON.parse(await readFile(require.resolve(`${name}/package.json`), 'utf8')).version as string;
   let qwikVersion: string;

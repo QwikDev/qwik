@@ -5,98 +5,103 @@ description: Plan a change for my review. Use when I ask for a plan, in a senten
 
 # Qwik Plan
 
-Draft in the chat until step 4, then write the plan in plan mode's plan file, which the plan pane
-shows (in tools without plan mode, in `.claude/plans/<topic>.md`). Never commit the plan,
-`.claude/poc/` or `.claude/other-libs/`. Apart from POCs, don't edit project files until I approve
-the plan.
+Load the `qwik-prose` skill now.
 
-A forked session starts a fresh plan.
+- **Draft in one file** from step 1, `.claude/drafts/<topic>.md` in this session's folder. Each time it
+  changes, link it in the chat, and send it when your tools can send files. In the chat, only write what
+  changed and your questions.
+- **Never commit** the draft, `.claude/poc/` or `.claude/other-libs/`.
+- **Don't edit project files** until I approve the plan, apart from POCs.
+- **In a forked session,** start a fresh plan.
 
 ## Steps
 
-1. **Pin down the issue.** Read enough code to explain it, draft the Issue, Related issues and Goal
-   sections in the chat, with your questions (AskUserQuestion). Don't research solutions until I
-   confirm them.
-2. **Research.** Read how the code works today. When it's worth it, ask me in one short question
-   (AskUserQuestion) which of these to run, naming each library and POC and the folder it will go
-   in, with no method, cost or caveats, and start them only on my yes:
-   - **Other libraries**, when the general problem is likely solved elsewhere: one subagent per
-     library (`researcher` when defined), each in its own `.claude/other-libs/<name>/` folder in
-     this session's folder.
-   - **POCs**, when a specific solution needs checking in this repo: one subagent per POC
-     (`researcher` when defined), each in its own `.claude/poc/<name>/` folder in this session's
-     folder.
+1. **Pin down the issue.** Read enough code to explain it, draft Issue, Related Issues, Goal and Out of
+   Scope, then ask me your questions (AskUserQuestion). Don't research solutions until I confirm these
+   sections.
+2. **Research.** Read how the code works today, then ask me as Research below says.
+3. **Offer a comparative analysis** when the design holds several separate choices, or one that needs
+   careful trade-offs. On my yes, read
+   [references/comparative-analysis.md](references/comparative-analysis.md) in full and follow it.
+4. **Find the tests.** Load the `qwik-test-coverage` skill and follow its steps in the draft, but stop
+   before Test Bodies. Ask me about the behaviors to confirm now, since my answer can rule out a solution.
+5. **Write the plan.** Finish it in the draft file, then ask me to approve it. Don't use plan mode.
 
-   Start all of them at once, in parallel.
+## Research
 
-3. **Offer a comparative analysis when it's worth it.** When the design holds several separate
-   choices, or a choice needs careful trade-offs, offer a comparative analysis laid out as in
-   [references/comparative-analysis.md](references/comparative-analysis.md). Start it only on my
-   yes.
-4. **Write the plan.** Enter plan mode, write the whole plan to its plan file, then call
-   ExitPlanMode for my review.
+Study a library when the general problem is likely solved elsewhere. Write a POC when a solution needs
+checking in this repo. On my yes, start them all at once, one subagent each (`researcher` when defined),
+in this session's folder.
 
-On feedback, edit the plan in place and list what changed at the top. Write in plain English and the
-project's words.
+```md
+// One question (AskUserQuestion), with no method, cost or caveats
+Which of these should I run?
 
-## Sections
-
-1. **Issue**: the problem from the user's or the developer's side, explained from scratch, in two
-   sub-sections:
-   - **Problem space**: the general problem, outside this codebase.
-   - **Current state**: how the code handles it today and where it fails. A minimal repro code
-     example if applicable.
-2. **Related issues**: other problems that touch this one, each with a line on how, when there are
-   any. When one should be fixed first, ask me; on my yes, start a session to fix it in its own
-   worktree: a fork when it needs this conversation (it gets its own worktree only when this session
-   runs in one), otherwise a fresh session with `use_worktree: true`.
-3. **Goal**: one or two sentences on what's true once we're done. Then **Non-goals**: what this work
-   leaves out on purpose.
-4. **Solutions and risks**: the approaches worth weighing, lettered A, B, C. Under each, its risks
-   numbered A1, A2: how it could break things compared with today. With a comparative analysis, the
-   analysis takes this section's place.
-5. **Target design**: the chosen solution and why. When several real use cases matter, give each a
-   short subsection with a code example, comparing the choice with the others.
-6. **Plan**: the steps, with every test of the target design grouped in `describe` blocks, as a tree
-   per test file in a code block: `✓` existing, `+` added, `~` changed, `-` removed. Existing tests
-   keep their real names unless a plain-English rename reads clearer (mark it `~`); new tests get
-   plain-English names that state the rule, then its most common concrete case, a named input and
-   what it gives: `keeps running after a failure: runAll([ok, throws, ok]) runs the third task`. A
-   test name stands on its own: it never points at another test
-   (`those chunks`, `them`, `also`). When tests share a subject, put them in a `describe` block that
-   names it. Write a changed test as `~ previous name -> new name`, or `~ name` when only its body
-   changes. A change may also regroup the file's old tests into more logical `describe`
-   blocks: do it in its own commit, before the change, without touching the test bodies, and write
-   a moved test as `~ name (moved from <where it was>)`. Each risk of the chosen solution gets at
-   least one test, tagged with its ID.
-   So does another solution's risk that could hit the chosen one too, or that a later change could
-   bring back. With a comparative analysis, each use case the chosen options pass that a test can
-   check, tagged with its ID (D1.2). Approving the plan approves these tests.
-7. **Follow-ups**: small, clear TODOs found along the way that this work doesn't need.
-8. **Further exploration**: questions not clear enough to plan yet; they need research first.
-
-Mark with ⚠ any risk, use case or test that could let a bug through unless I review it closely:
-you're unsure the design handles it, unsure the test would catch it, or a mistake would break
-behavior users rely on. Put it right after the ID on risks and use cases (`B2⚠`, `D1.2⚠`), and
-right after the `+`/`~`/`-` symbol on tests (`+⚠`). Give a few words on why next to each marked
-risk or use case, and next to a test only when the test itself is the doubt. List every marked item
-in a **Review first** line under the plan's title. Keep them few: if everything is marked, nothing
-is.
-
-Test tree example, with B chosen:
-
-```
-src/queue.unit.ts
-describe('runAll')
-  ✓ runs every task
-  ~ waits for tasks -> waits for every task, even after one fails
-  ~ stops when the queue is empty (moved from the top level)
-  + keeps the count right when a task throws: runAll([ok, throws]) counts 2 run and 1 failed (B1)
-  +⚠ runs tasks queued while running: a task queues another, runAll runs both (B2)
-  describe('a task that fails')
-    + returns its error: runAll([ok, throws, ok]) returns the second task's error (A1)
-    + keeps running: runAll([ok, throws, ok]) runs the third task
+- **Library X**, in `.claude/other-libs/x/`
+- **POC Y**, in `.claude/poc/y/`
 ```
 
-Keep the trees in code blocks in the plan file. On GitHub, fold them as the `qwik-pull-request`
-skill's Test Trees section says.
+## The Plan
+
+Write these sections in this order. Several of them use
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now.
+
+### Issue
+
+Read [issue.md](../qwik-prose/references/issue.md) in full now, and write its Problem space, Current state and
+Reproduction.
+
+### Related Issues
+
+When one should be fixed first, ask me. On my yes, start a session to fix it in its own worktree: a fork
+when it needs this conversation and this session runs in a worktree, otherwise a fresh session with
+`use_worktree: true`.
+
+```md
+- #1234: X also does Y, because of Z. // how it touches this issue
+```
+
+### Goal
+
+```md
+When A, end-users/developers can do X.
+```
+
+### 🤔 Behavior to confirm
+
+See [Behavior to confirm](../qwik-prose/references/points-to-review.md#behavior-to-confirm).
+
+### Solutions
+
+See [Solutions](../qwik-prose/references/issue.md#solutions). A comparative analysis takes this section's
+place.
+
+### Target Design
+
+````md
+**A. Make X do Y**, because of Z.
+
+#### Use case X // only when several real ones matter
+
+```tsx
+const withA = codeSnippet;
+const withB = codeSnippet;
+```
+````
+
+### Plan
+
+Approving the plan approves its commits and tests. Split the work into as many commits as can each be
+reviewed, and pass the tests, on their own. Order them as the Commits section of `AGENTS.md` says.
+
+```md
+1. `refactor: move X out of Y`: `file.ts`. // no change in behavior
+2. `fix: X does Y' instead of Y`: `file.ts`.
+3. `feat: add X`: `file.ts`, `other-file.ts`.
+
+[test trees] // with a comparative analysis, each test of a use case starts with its ID: D1.2
+```
+
+### Out of Scope
+
+See [Out of Scope](../qwik-prose/references/points-to-review.md#out-of-scope).

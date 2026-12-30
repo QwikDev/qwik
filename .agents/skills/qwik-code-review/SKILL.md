@@ -51,12 +51,13 @@ tests. Then look in the diff for these, which past PRs got wrong:
 
 ## 3. Tests
 
-- **Without the fix, the new tests fail,** each for the expected reason. Name those that pass anyway. Rebuild
-  first when they read the build:
+- **Without the fix, the new tests fail,** each for the expected reason. Name those that pass anyway. On your
+  own branch, commit first, since `git restore` drops what isn't committed:
 
   ```bash
   git diff origin/main...HEAD -- <source files> | git apply -R
-  pnpm vitest run <test file>
+  # when the test reads the build, rebuild here, and again after the restore
+  pnpm vitest run <test file> # or its suite's command, from the `qwik-e2e` skill
   git restore <source files>
   ```
 

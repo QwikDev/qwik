@@ -21,9 +21,9 @@ Run the test many times, on your branch and on `main`:
 
 ```bash
 # e2e: as CI does, without `slowMo` and retries
-GITHUB_ACTIONS=true pnpm playwright test <file> -g "<title>" --config e2e/<suite>/playwright.config.ts <browser> --retries=0 --repeat-each=100
+CI=1 GITHUB_ACTIONS=true pnpm playwright test <file> -g "<title>" --config e2e/<suite>/playwright.config.ts <browser> --retries=0 --repeat-each=100
 
-# unit and spec
+# unit and spec; the CLI suite has its own command, in the `qwik-e2e` skill
 pnpm vitest run <file> -t "<title>" --repeats=100
 
 # when it only fails beside other tests

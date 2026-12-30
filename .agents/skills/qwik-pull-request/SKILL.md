@@ -226,7 +226,7 @@ For maintainers only:
   them:
 
   ```bash
-  gh api repos/QwikDev/qwik/actions/runs/<run-id>/logs > /tmp/ci.zip && unzip -p /tmp/ci.zip | grep -A9 '[0-9] flaky'
+  gh api repos/QwikDev/qwik/actions/runs/<run-id>/logs > /tmp/ci.zip && unzip -p /tmp/ci.zip | sed -n '/[0-9] flaky/,/[0-9] passed/p'
   ```
 
 ### Review Comments

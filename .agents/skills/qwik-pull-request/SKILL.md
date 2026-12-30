@@ -1,96 +1,162 @@
 ---
 name: qwik-pull-request
-description: Use when opening or updating a QwikDev/qwik pull request, writing or rewriting its description, or deciding its assignee and priority label.
+description: Use when opening or updating a QwikDev/qwik pull request, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
 ---
 
 # Qwik Pull Request
 
-Fill the repo's PR template (`.github/PULL_REQUEST_TEMPLATE.md`), starting with its Summary.
-Rewrite the whole description, Summary included, each time the PR changes; never append to it.
+Load the `qwik-prose` skill now.
 
-## Issue First
+## Before You Open The PR
 
-A maintainer's `P1`, `P2` or `P3` PR starts from an issue that holds the why: reuse the one that
-covers the problem, or open one, following the `qwik-issues` skill. A `P4` PR (docs, chores, typos)
-doesn't need one. A security problem never goes in a public PR description either: it goes through
-a private security advisory, as `SECURITY.md` says.
+### Issue First
 
-Link the issue from the PR with `fixes #1234`. Link related issues with a plain reference
-(`related to #1234`): a closing keyword would close them on merge. A PR from a branch of this repo
-that fixes a `P1` or `P2` issue takes over that issue's card on the project board.
+- **A maintainer's `P1`, `P2` or `P3` PR** starts from an issue that holds the why. Load the `qwik-issues`
+  skill to reuse one or open one. When the PR fixes a case that the issue doesn't show, add it to the
+  issue's Reproduction.
+- **A `P4` PR** doesn't need one.
+- **When you find another problem along the way,** list it in the PR's Out of Scope. Also add it as a comment
+  on the PR's issue, or file an issue of its own if it's unrelated.
+- **A security problem:** stop and follow the Security Problems section of the `qwik-issues` skill.
 
-## Summary
+### Outside Contributors
 
-Three sentences, in this order:
-
-1. The issue: `Fixes #1234:` and, in a few words, what goes wrong or is missing. A `P4` PR with no
-   issue says what's wrong in plain words.
-2. The fix: what the PR changes, in plain words.
-3. The impact and risks: who notices the change, and what could break.
-
-Add a small table or code snippet only when it shows the change better than words: a performance
-change, or the code users or agents write before and after (DX/AX). Numbers come only from
-measurements made for this PR, with the command under the table; without one, leave the table out.
-
-An example, with made-up numbers:
+When their change would be `P1` or `P2` by the PR lines of `.github/priority-labels.md`, warn them before
+starting the work, and open the PR only if they still want it:
 
 ```md
-# Summary
-
-A click whose handler imports a lazy chunk waits for a second round trip before the handler runs.
-The preloader now fetches that chunk together with the handler.
-Such clicks respond one round trip sooner; pages preload a few more kilobytes up front.
-
-| Click to handler run, Slow 4G | before | after  |
-| ----------------------------- | ------ | ------ |
-| lazy chunk in handler         | 820 ms | 410 ms |
-
-Measured with `pnpm playwright test e2e/preloader-e2e --config e2e/preloader-e2e/playwright.config.ts`.
+The team will likely close or redo this PR. Do you want me to draft an issue instead?
 ```
+
+### Checks
+
+```bash
+# for type-level verification when no focused test covers the change
+pnpm tsc.check
+
+# Lint and check formatting, as CI's Lint Package job does; it needs the built ESLint plugin
+pnpm build.eslint
+pnpm lint
+
+# update the API reports; never edit an `*.api.md` file by hand
+pnpm api.update
+
+# Verify the build passes
+pnpm build.core
+
+# Verify unit tests pass
+pnpm test.unit
+
+# Verify the E2Es pass
+pnpm test.e2e.chromium
+
+# In case of html output change, update the ssg snapshot
+pnpm test.e2e.router.ssg.update
+
+# In case of a new feature, run the test.bench
+pnpm test.bench
+
+# In case of qwikloader changes
+pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
+```
+
+If any of those fail, fix and push your changes.
+
+### Changeset
+
+When a change affects published packages, add a changeset under `.changeset/`, one per patch,
+minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
+never the internals.
+
+- Use `patch` for bug fixes: focus on the issue rather than the solution.
+- `minor` for new features: explain the new feature.
+- `major` for API removal: may also include a new feature, but it must remove or break a public API.
+- Write the changeset summary in lowercase (e.g. `fix:`)
 
 ## Description
 
-Every PR gets, under Description:
+Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now. Keep the order of the
+sections. Rewrite the whole description each time the PR changes; never append to it.
 
-- a minimal code example of the change when it applies, and always for optimizer PRs: the smallest
-  input, and the output or behavior before and after;
-- a **Risks** paragraph, only for big risks of the chosen solution that the issue's Solutions and
-  risks section doesn't already cover, in two or three plain sentences, never a list; leave it out
-  when none is left;
-- the tests that cover it, as a tree per test file in the format of the Plan section of the
-  `qwik-plan` skill, folded as described under Test Trees.
+### Summary
 
-The problem space, the current state and the solutions weighed live in the issue, not in the PR.
+One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
+there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when core doesn't change, and
+the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
-## Test Trees
+```md
+- **Issue:** When A, `API` / logic X does Y because of Z.
+- **Goal:** fix #1234 // only when the PR addresses it in full, otherwise: When A, end-users/developers can do X.
+- **Change:** `API` / logic X now does Y' instead.
+- 🤔 **To confirm:** When B, it does X'.
+- ⚠️ **Risks:** When C, it could do Z'.
+- **Out of scope:** `API` / logic X still does Y when Z.
 
-On GitHub, a test tree folds like code in an editor: each test file and `describe` block opens and
-closes, and a bar marks each level's indent. Write the trees in the `qwik-plan` format, code fences
-included, into a file, then turn them into that HTML:
+**Core size:** X -> Y bytes // `core_json brotli` in CI's `E2E Tests (ts, ubuntu-latest, chromium, …)` logs, on `main` and on the PR
+
+|        | before | after |
+| ------ | ------ | ----- |
+| Case A | X      | Y     |
+
+Measured with `command`.
+```
+
+When the PR fixes several issues, or goes further than the one it fixes, list them under the goal. Repeat
+`fix` on each line: GitHub closes only the issues that have the keyword right before their number. Leave out
+an issue that the PR only touches: it would close on merge.
+
+```md
+- **Goal:** When A, end-users/developers can do X. // leave the sentence out when the issues say it all
+  - fix #1234
+  - fix #2345
+```
+
+### Changes
+
+Leave it out when the PR makes a single change, which the Summary already says. Otherwise, go through
+the commits: each fix and feature that the reader would notice has its line, even when the Summary
+names it. Then read the diff for results that no commit names: they go in Changes or in Behavior to
+confirm.
+
+```md
+The commits are easier to review one by one. // only when there are many
+
+// Fixes and features first, then refactors
+
+- **`API` X**
+  - **`option`** (new): does Y.
+  - **Case A:** does Y instead of Z.
+- **Logic X':** does Y' instead of Z'.
+- **Refactors:** X does Y and Z in one place.
+```
+
+### Test Trees
+
+Write the trees as the Tree section of the `qwik-test-coverage` skill says, with their code fences, into a
+file. List only the tests that the PR adds, changes or removes, and keep "(today, X)" only on those marked
+❌. This turns the trees into HTML that folds on GitHub:
 
 ```bash
 node .agents/skills/qwik-pull-request/scripts/test-tree.mjs trees.md
 ```
 
-Paste what it prints under Description, with a blank line before and after it. Don't write the HTML
-by hand.
+Paste what it prints under Tests, with a blank line before and after it. Don't write the HTML by hand.
 
-GitHub caps a description, and each comment, at 65,536 characters. When the description would pass
-60,000, post the trees as the PR's first comment instead, and link that comment from the
-Description. Each time the description changes, edit that comment rather than posting a new one.
-Split trees that pass 60,000 characters on their own across several comments, by test file.
+```md
+The new tests fail on `main`, except X. // only when the PR fixes something
+
+[test trees]
+```
+
+- **When the description would pass 60,000 characters,** post the trees as the PR's first comment, and link
+  it from Tests. GitHub caps each one at 65,536. Later, edit that comment rather than posting a new one.
+- **When the trees alone pass 60,000,** split them across several comments, by test file.
 
 ## Assignee And Priority
 
-Maintainers (`gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`) open their PRs with
-`--assignee @me` and label each PR following the `qwik-triage` skill, with exactly one priority from
-the PR lines of `.github/priority-labels.md`. Each time they update the description, they check the label, and add
-themselves as assignee (`gh pr edit --add-assignee @me`) if nobody is assigned. Other contributors
-skip both steps.
+For maintainers only:
 
-## Outside Contributors
-
-When the user has no write access and the change would be `P1` or `P2` by the PR lines of
-`.github/priority-labels.md`, warn them before opening the PR: the team will likely close or redo
-it. Offer to draft an issue instead, following the `qwik-issues` skill, and open the PR only if the
-user still wants it.
+- **When you open the PR,** add `--assignee @me`, and label it as the `qwik-triage` skill says.
+- **When you update the description,** check the label, and run `gh pr edit --add-assignee @me` if nobody is
+  assigned.

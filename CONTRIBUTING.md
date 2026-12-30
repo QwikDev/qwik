@@ -1,278 +1,81 @@
 # Contributing to Qwik
 
-Thank you for taking an interest in contributing to Qwik! We appreciate you! 🫶🏽
+Thank you for contributing to Qwik! 🫶🏽 Ask your questions in the #contributors channel on [Discord](https://qwik.dev/chat).
 
-Below are the guidelines on how to help in the best possible way.
+## Working with agents
 
-## Submitting an Issue
+Start your agent in [your clone of Qwik](#set-up), even if you only want to report a bug: there it finds [AGENTS.md](./AGENTS.md) and our [skills](./.agents/skills/), which cover the issue, the fix and the PR. Before you post, read what it wrote and follow the steps yourself.
 
-Before creating a new issue, please search through open issues using the [GitHub issue search bar](https://docs.github.com/en/issues/tracking-your-work-with-issues/filtering-and-searching-issues-and-pull-requests). You might find the solution to your problem, or can verify that it is an already known issue.
+On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you clone, or Claude Code won't find the skills.
 
-We want a bug-free and best-performing project. That's why we take all reported issues to heart. But please be aware that if we can't reproduce the problem, we won't have a way of locating and adequately fixing it.
+## Reporting issues
 
-A minimal reproduction, a repository or a [qwik.new](https://qwik.new) playground with the least code that shows the error, helps us most. If you can't make one, describe the problem clearly, with the code and steps that trigger it. If we then can't reproduce it ourselves, we'll ask you for one.
+A good issue can help us more than a PR, especially for a [`P1` or `P2`](./.github/priority-labels.md) problem: we will likely close or redo a PR at these levels ourselves.
 
-## Triaging
+1. Search the [open issues](https://github.com/QwikDev/qwik/issues) first.
+2. Reproduce the problem in a fresh app. Without `@rc`, you get Qwik v1:
 
-A GitHub workflow triages new issues as they come in, and PRs from forks every hour, with [`scripts/triage.ts`](./scripts/triage.ts): a model with no tools suggests labels and a priority from the rules in the [`qwik-triage`](./.agents/skills/qwik-triage/SKILL.md) skill, and the script applies them and asks for a reproduction when a bug lacks one. It skips anything that already has a priority label. Maintainers can also run it from the Actions tab, on everything without a priority or on one number, as a dry run by default.
+   ```shell
+   pnpm create qwik@rc empty my-repro
+   ```
 
-## Priority Labels
+3. Fill in the [bug form](https://github.com/QwikDev/qwik/issues/new?template=bug.yaml) with the least code that shows the problem, then the steps to follow. When pasting that code into a fresh app isn't enough, link your app's repository too. See [how we write a reproduction](./.agents/skills/qwik-prose/references/issue.md#reproduction).
 
-Maintainers give each issue and PR a priority label, `P1` to `P4`, as defined in [.github/priority-labels.md](./.github/priority-labels.md). `P1` and `P2` items go on the [Qwik Development board](https://github.com/orgs/QwikDev/projects/1).
+Never report a security problem in a public issue: follow [SECURITY.md](./SECURITY.md).
 
-### `P1` and `P2` work
+## Making a pull request
 
-For a `P1` or `P2` change, open an issue first with the bug template. Explain the problem space and the current state, link a minimal reproduction if you can (a repository or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full), and pick the priority you'd give it. We will likely close or redo a PR at these levels ourselves, so a clear issue helps us most. You can still open a PR.
+1. Pick a [`good first issue`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), or one labeled [`PR welcomed`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22PR+welcomed%22), [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4). A `P1` or `P2` change needs a design discussion on an issue first.
+2. Comment on the issue, so we can tell you if it's still relevant and nobody else does the same work.
+3. [Set up](#set-up) the repository, and branch from `main`.
+4. Write the code and its [tests](./.agents/skills/qwik-test-coverage/SKILL.md), as [Code Quality](./AGENTS.md#code-quality) says. The words to use are in the [glossary](./.agents/glossary/).
+5. Commit as [Commits](./AGENTS.md#commits) says. Otherwise, we squash the PR. Each commit lists what you add that already exists elsewhere: to turn that off, run `git config qwik.findDuplicates false`.
+6. Run the [checks](./.agents/skills/qwik-pull-request/SKILL.md#checks), and add a [changeset](./.agents/skills/qwik-pull-request/SKILL.md#changeset) with `pnpm change`. This [video](https://go.screenpal.com/watch/cZivIcVPJQV) shows how.
+7. Open the PR and fill in its template. Open it as a draft if it isn't ready.
 
-## Submitting a Pull Request (PR)
+If CI fails on something you didn't touch, merge `main` into your branch: CI runs on your PR merged with `main`.
 
-### Branch Organization
+## Set up
 
-We adopt [trunk-based development](https://trunkbaseddevelopment.com/) therefore all Pull Requests are made against the main branch.
-Before releasing, we merge `main` into a release branch, for testing purposes.
-
-### Picking an issue
-
-Issues labeled [`good first issue`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good starting point to get to know the project, and issues labeled [`PR welcomed`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22PR+welcomed%22) are ones we'd like the community to take on.
-
-Start with [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4) issues: they're smaller, and easier for us to review and merge. `P1` and `P2` issues usually need a design discussion with the team first.
-
-Before solving the problem, please check with the maintainers that the issue is still relevant. Feel free to leave a comment on the issue, or reach out in the #contributors channel on [Discord](https://qwik.dev/chat), to communicate your intention to work on it and prevent other people from unintentionally duplicating your effort.
-
-### Sending a Pull Request
-
-Before submitting a pull request, consider the following guidelines:
-
-- Fork the repository into your own account.
-- In your forked repository, create a new branch: `git checkout -b my-branch main`
-- Make your changes/fixes.
-- Run `pnpm fmt` to format the code.
-- Add a changeset with `pnpm change` if needed ([follow this tutorial](https://go.screenpal.com/watch/cZivIcVPJQV))
-- Push your branch to GitHub: `git push origin my-branch`
-- In GitHub, send a pull request to `QwikDev:main`, link the issue it fixes with `fixes #1234`, and fill in the PR template, starting with its Summary.
-
-> If you aren't sure your PR is ready, open it as a [draft](https://github.blog/2019-02-14-introducing-draft-pull-requests/) to make it clear to the maintainer.
-
-### ⚠ Troubleshooting PR build issues on CI
-
-Every PR is being automatically merged with `main` before the CI Github actions run.
-That's why if the CI checks aren't passing your PR branch is probably not up to date.
-
-**For non documentation PRs please do the following:**
-
-1. Merge `main` into your PR branch
-2. Run `pnpm api.update`
-3. Run `pnpm build.full`
-4. Commit and push any changes as a result of the above steps
-
-### Coding conventions
-
-Write code that is clean, simple and easy to understand. Complicated one-liners are generally frowned upon, unless they are for performance reasons and are clearly marked as such with a comment and explanation.
-
-When code does something unexpected, add a comment explaining why.
-
-When a comment is longer, prefer using `/** */` JSDoc comments as that will be auto-formatted as Markdown.
-JSDoc comments will also become part of the API documentation when they apply to exports, so write them as such.
-
-`pnpm fmt` is your friend, and we recommend setting up Prettier and using format-on-save in your editor.
-
-### Commit conventions
-
-If you don't follow these commit conventions, your PR will be squashed. This means your local branch will not be part of the commit history of the target branch.
-For larger PRs, it would really help if you follow these guidelines.
-
-- Create a commit for each logical unit and make sure it passes linting.
-- Keep your commits focused and atomic. Each commit should represent a single, coherent change.
-- Each commit formats your files and lists what you add that already exists elsewhere. When you can reuse it, amend your commit. To turn the list off for your own commits, run `git config qwik.findDuplicates false`. To list the duplicates a folder already has, run `pnpm find.duplicates packages/qwik-router`.
-- If you have commits like `wip lol` or `fixup`, squash them. Use `git rebase -i`.
-- Commits must follow the format: `type(scope): description`
-  For example: `feat(qwik-router): confetti animations` or `chore: pnpm api.update`
-
-  Common types include:
-  - feat: A new feature
-  - fix: A bug fix
-  - docs: Documentation only changes
-  - lint: Changes that do not affect the meaning of the code (white-space, formatting, etc)
-  - refactor: A code change that neither fixes a bug nor adds a feature
-  - perf: A code change that improves performance
-  - test: Adding missing tests or correcting existing tests
-  - chore: Changes to the build process or auxiliary tools and libraries such as documentation generation
-
-  The `scope` is optional and should be a short identifier for the changed part of the code.
-
-- Use the imperative mood in the description. For example, use "add" instead of "added" or "adds".
-- For consistency, there should not be a period at the end of the commit message's summary line (the first line of the commit message).
-
-### Writing good commit messages
-
-In addition to writing properly formatted commit messages, it's important to include relevant information so other developers can later understand _why_ a change was made. While this information usually can be found by digging into the code, pull request discussions or upstream changes, it may require a lot of work.
-
-- Be clear and concise in your commit messages.
-- Explain the reason for the change, not just what was changed.
-- If the commit fixes a specific issue, reference it in the commit message (e.g., "Fixes #123").
-
-### Adding a changeset
-
-Whenever you make a change that requires mentioning in the changelog, you should add a changeset. This will automatically generate meaningful release notes and changelog files.
-
-You can add multiple changesets in a PR, for example because you implement different features for different packages, or because you have multiple noteworthy commits.
-
-You create a new changeset file by running:
+You need [Node](https://nodejs.org) 22.18+ (`.nvmrc` pins 24) and [pnpm](https://pnpm.io/installation) 11.22+. Fork the repository, clone your fork, then run in its root:
 
 ```shell
-pnpm change
-```
-
-This will ask you which packages should be included in the changeset, and if the changes require a new version bump. Generally you should not select `major`, and you should only select `minor` if there are new features or significant improvements. If you don't select either it will become `patch`.
-
-For your convenience, we prepared a video tutorial that covers the process of adding a changeset:
-
-[📽 TUTORIAL: Adding a changeset](https://go.screenpal.com/watch/cZivIcVPJQV)
-
-## Local development
-
-You need [Node](https://nodejs.org) 22.18+ (`.nvmrc` pins 24) and [pnpm](https://pnpm.io/installation) 11.22+. Then run `pnpm install` in the project root, and do a [full build](#full-build).
-
-That's all most work needs, agents included. The Rust toolchain is only needed for the Rust optimizer.
-
-### Optional: Nix
-
-[Nix](https://nixos.org/download.html) works on macOS and Linux and gives you every tool listed in `flake.nix`, without installing anything outside `/nix`. Install it with flakes enabled (the [DetSys installer](https://github.com/DeterminateSystems/nix-installer) makes that easy), then run `nix develop` in the project root. With [direnv](https://direnv.net/), run `direnv allow` once and the tools load whenever you `cd` into the project.
-
-### Optional: Dev Container
-
-The `.devcontainer` folder describes a container with every tool installed. Open the project in it with the VSCode [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension, or run `devcontainer up --workspace-folder .` with the [devcontainer CLI](https://github.com/devcontainers/cli). It may not work on Windows, because of how Windows handles volume permissions.
-
-### AI Assistants
-
-The repo-wide agent guidance lives in [AGENTS.md](./AGENTS.md); `CLAUDE.md` only imports it. Task
-skills live in [.agents/skills/](./.agents/skills/), where Codex reads them, and `.claude/skills`
-is a symlink to that folder for Claude Code. Edit these files by hand; nothing is generated.
-
-On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you
-clone, so the `.claude/skills` symlink works.
-
-### Full build
-
-Start with a full build. It builds **everything** with the TypeScript optimizer, so it doesn't need Rust; only the Rust optimizer bindings are left out (see [Rust optimizer build](#rust-optimizer-build)).
-
-- Builds each submodule
-- Generates bundled `.d.ts` files for each submodule with [API Extractor](https://api-extractor.com/)
-- Checks the public API hasn't changed
-- Builds a minified `core.min.mjs` file
-- Generates the publishing `package.json`
-
-```shell
+pnpm install
 pnpm build.full
 ```
 
-The build output will be written to `packages/qwik/dist`, which will be the directory that is published to [@qwik.dev/core](https://www.npmjs.com/package/@qwik.dev/core).
+If Git then shows changes in API files, run `pnpm api.update`.
 
-> [!NOTE]
-> After running `build.full`, you may see Git diffs for API-related files and `JSXNode`. Run `pnpm api.update` to resolve them.
+Optional:
 
-### Fast build
+- **[Nix](https://nixos.org/download.html):** with flakes enabled, `nix develop` gives you every tool, on macOS and Linux.
+- **Dev container:** open the project with the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension. It may not work on Windows.
 
-After a full build, rebuild Qwik and Qwik Router in dev mode, types included, after each change:
-
-```shell
-pnpm build.core.dev
-```
-
-`pnpm build.core` does a production build of Qwik and Qwik Router instead. Once `build.full` has run, it's usually enough to run the docs site.
-
-### Rust optimizer build
-
-The Rust optimizer (`@qwik.dev/optimizer`) is kept for parity comparison and is still what published apps use by default. It is built separately, and only this step needs the Rust toolchain and `wasm-pack`.
-
-Install [Rust](https://www.rust-lang.org/tools/install) and [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) (`cargo install wasm-pack`) first. On Windows, Rust also needs the [C++ build tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), or _Desktop development with C++_ when you install Visual Studio.
+## Build and test
 
 ```shell
-pnpm build.rust
+pnpm build.core.dev         # rebuild Qwik and Qwik Router after a change
+pnpm build.core             # build them for production
+pnpm vitest run <file>      # run one unit test file
+pnpm test.unit              # run all the unit tests
+pnpm test.e2e.chromium      # run the e2e tests, on the last build
 ```
 
-> First build might be very slow. Use `pnpm build.rust.dev` for a faster unoptimized build.
-
-This writes the native and WASM bindings to `packages/optimizer/bindings`. Alternatively, `pnpm build.platform.copy` downloads the published bindings instead of compiling them. The bindings are only needed by projects that use the Rust optimizer, such as the starters exercised by `pnpm test.e2e.cli`.
-
-Rust-specific commands: `pnpm lint.rust`, `pnpm test.rust`, and `pnpm test.rust.update` to update the Rust test snapshots after you've made changes to the Rust code.
-
-To run the e2e suites against the Rust optimizer once the bindings exist, set `QWIK_OPTIMIZER=rust`; it overrides the `tsOptimizer` option everywhere (`QWIK_OPTIMIZER=ts` does the reverse). CI runs the qwik, adapters and React e2e suites on both optimizers.
+[Setup And Iteration Loop](./AGENTS.md#setup-and-iteration-loop) lists the others. The [Rust optimizer](./packages/optimizer/README.md) and the [`create-qwik` CLI](./starters/README.md) have their own guide.
 
 ### Run in your own app
 
-Say you made changes to the repo and you want to try them out in your app. Once built, all the Qwik packages are directly usable in your project by using the linking in your package manager.
+Apps use the Rust optimizer by default. After a build, download it once, in your clone:
 
-This is very easy to do with `pnpm`:
-Assuming qwik is in `../qwik`, run this inside the root of your app:
+```shell
+pnpm build.platform.copy
+```
+
+Then run this in your app, with Qwik cloned in `../qwik`:
 
 ```shell
 pnpm link ../qwik/packages/qwik
 pnpm link ../qwik/packages/qwik-router
 ```
 
-Other package managers probably need to first be told about the packages. For example, with `bun` you need to `cd ../qwik/packages/qwik` and `bun link`, repeat for `qwik-router`. Then in your app run `bun link @qwik.dev/core @qwik.dev/router`.
-
-If you can't use package linking, just copy the contents of `packages/qwik` into your projects' `node_modules/@qwik.dev/core` folder, and/or the contents of `packages/qwik-router` into your projects' `node_modules/@qwik.dev/router` folder.
-
-### Working on the docs site
-
-At the root of the Qwik repo folder run:
-
-```shell
-pnpm docs.dev
-```
-
-### To open the test apps for debugging run
-
-```shell
-pnpm serve
-```
-
-### Unit Tests Only
-
-Unit tests use [vitest](https://vitest.dev)
-
-```shell
-pnpm test.unit
-```
-
-### E2E Tests Only
-
-E2E tests use [Playwright](https://playwright.dev/).
-
-To run the Playwright tests headless, from start to finish, run:
-
-```shell
-pnpm test.e2e.chromium
-```
-
-The preloader suite builds its own app and counts the network round trips each click waits for. Its
-round-trip counts assume a production core build, so run `pnpm build.core` first:
-
-```shell
-pnpm build.core
-pnpm test.e2e.preloader
-```
-
-Finally, you can use `pnpm --filter` command to run packages' commands, for example:
-
-```shell
-pnpm --filter qwik-docs start
-```
-
-More commands can be found in each package's package.json scripts section.
-
-### Updating dependencies
-
-To update all dependencies, run:
-
-```shell
-pnpm deps
-```
-
-This will show an interactive UI to update all dependencies. Be careful about performing major updates, especially for the docs site, since not all functionality has test coverage there. Be sure to test thoroughly.
-
-## Starter CLI `create-qwik`
-
-- [Starter CLI](https://github.com/QwikDev/qwik/blob/main/starters/README.md)
+If your package manager can't link, copy the contents of these two folders into your app's `node_modules/@qwik.dev/core` and `node_modules/@qwik.dev/router`.

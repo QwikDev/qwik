@@ -40,7 +40,7 @@ on:
 env:
   # Disable incremental build, speeds up CI
   CARGO_INCREMENTAL: 0
-  CI_NODE_VERSION: 24.15.0
+  CI_NODE_VERSION: 24.24.0
   CI_NODE_VERSION_E2E: 22.22.2
   # Absolute docs URLs (canonical, social images) must match the host deploy-docs.yml publishes to.
   QWIK_DOCS_ORIGIN: ${{ github.event_name == 'pull_request' && format('https://pr-{0}.qwik-8nx.pages.dev', github.event.pull_request.number) || 'https://next.qwik.dev' }}
@@ -176,7 +176,7 @@ jobs:
             packages/devtools/dist
             packages/mcp/dist
           # note that all inputs need to be listed here, including qwik, for correct cache invalidation
-          key: ${{ hashfiles('qwik-key.txt', 'rust-key.txt', 'packages/qwik-router/**/*', 'packages/qwik-react/**/*', 'packages/qwik-utils/**/*', 'packages/eslint-plugin-qwik/**/*', 'packages/create-qwik/**/*', 'packages/devtools/**/*', 'packages/mcp/**/*', 'packages/docs/scripts/generate-llms.ts', 'packages/docs/src/routes/**/*', 'packages/docs/src/components/glossary/**/*', 'starters/apps/**/*', 'e2e/qwik-e2e/apps/**/*', '!**/*.unit.*') }}
+          key: ${{ hashfiles('qwik-key.txt', 'rust-key.txt', 'packages/qwik-router/**/*', 'packages/qwik-react/**/*', 'packages/qwik-utils/**/*', 'packages/eslint-plugin-qwik/**/*', 'packages/create-qwik/**/*', 'packages/devtools/**/*', 'packages/mcp/**/*', 'packages/docs/scripts/generate-llms.ts', 'packages/docs/src/routes/**/*', 'starters/apps/**/*', 'e2e/qwik-e2e/apps/**/*', '!**/*.unit.*') }}
       - run: 'echo ${{ steps.cache-others.outputs.cache-primary-key }} > others-key.txt'
       - name: 'check cache: docs'
         id: cache-docs
@@ -200,7 +200,7 @@ jobs:
         with:
           lookup-only: true
           path: unit-tests-completed.txt
-          key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
+          key: ${{ hashfiles('others-key.txt', 'packages/**/*.unit.*', 'packages/**/*.spec.*', 'eslint-rules/**/*', '.agents/**/*', 'AGENTS.md', 'CONTRIBUTING.md', 'scripts/**/*.unit.*', 'scripts/find-duplicates.mjs', 'scripts/triage.ts', 'package.json', 'vitest.config.ts', 'vitest-setup.ts') }}
       - name: 'check cache: benchmarks'
         id: cache-bench
         uses: actions/cache/restore@v5

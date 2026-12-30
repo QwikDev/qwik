@@ -115,6 +115,12 @@ test.describe('router ssg snapshot', () => {
     expect(normalizedConfig).toEqual(expectedConfig);
   });
 
+  test('mixed-case route directories keep their original spelling in the output path', async () => {
+    const html = await readFile(resolve(distDir, 'api', 'AnySchema', 'index.html'), 'utf-8');
+    expect(html).toContain('AnySchema');
+    expect(html).toContain('href="https://snapshot.qwik.dev/api/AnySchema/"');
+  });
+
   test('a 404.tsx boundary prerenders <dir>/404.html inside its layout', async () => {
     // sub/ has a layout + 404 (no index): the boundary is force-prerendered to sub/404.html,
     // wrapping the 404 page in sub/layout.tsx — proves the SSG miss-render + layout inheritance.

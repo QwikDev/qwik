@@ -382,6 +382,7 @@ test("settles a submission superseded while the route's module loads", async ({ 
     await expect(page.locator('#outcome')).toHaveText('pending');
     await expect.poll(() => routeModuleRequests).toBeGreaterThan(0);
     await page.locator('#reload').click();
+    await expect(page.locator('#programmatic-submit')).toHaveAttribute('data-rejected');
     release();
     await expect(page.locator('#outcome')).toHaveText('rejected');
     await expect(page.locator('#is-running')).toHaveText('false');

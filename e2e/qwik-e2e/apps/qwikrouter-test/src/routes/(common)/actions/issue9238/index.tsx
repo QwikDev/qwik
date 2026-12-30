@@ -37,7 +37,7 @@ export default component$(() => {
     <>
       <button
         id="programmatic-submit"
-        onClick$={async () => {
+        onClick$={async (_, button) => {
           await save.submit.resolve();
           outcome.value = 'pending';
           const pending = save.submit();
@@ -47,6 +47,8 @@ export default component$(() => {
             outcome.value = 'resolved';
           } catch {
             outcome.value = 'rejected';
+            // Shows before the render, which waits for the route's module
+            button.setAttribute('data-rejected', 'true');
           }
         }}
       >

@@ -38,11 +38,11 @@ Give each measured number its own line, with its current value and the PR's.
 
 ## 🤔 Behavior to confirm
 
-<!-- Results of this change that may be wrong for users or developers. -->
+<!-- Tested results that could hurt users or developers, when another one is viable too. -->
 
 ## ⚠️ Risks
 
-<!-- Only severe ones that no test can reliably catch. -->
+<!-- Only severe problems that aren't easy to test. -->
 
 ## Tests
 

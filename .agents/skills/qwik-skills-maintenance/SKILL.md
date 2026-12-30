@@ -5,13 +5,13 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
 
 # Qwik Skills Maintenance
 
-- **Prefer a test to a template, and a template to a rule.** Tests go in `.agents/guidance.unit.ts` and
-  `eslint-rules/`.
+- **Prefer a test to a template, and a template to a rule.** Tests go in `.agents/guidance.unit.ts`,
+  `scripts/workflows.unit.ts` and `eslint-rules/`.
 - **When the user corrects a text,** fix the template or the rule that let it through, in the same turn.
 - **Write each rule once,** in the skill and the section it's about, and never repeat `AGENTS.md` in a
   skill. Make it general: what only fits one PR belongs in that PR's code and tests.
 - **Before you finish,** keep only the lines that change what an agent does, then run
-  `pnpm vitest run .agents eslint-rules`.
+  `pnpm vitest run .agents eslint-rules scripts`.
 
 ## Where It Goes
 

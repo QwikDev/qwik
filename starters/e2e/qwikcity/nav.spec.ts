@@ -23,6 +23,23 @@ test.describe("actions", () => {
   });
 
   function spaOnlyTests() {
+    test("nav() refreshes loader data after prefetching the current page", async ({
+      page,
+    }) => {
+      const prefetch = page.waitForResponse("**/issue9810/q-data.json");
+      await page.goto("/qwikcity-test/issue9810/");
+      const message = page.locator("#message");
+      await expect(message).toHaveText("before");
+      await page.getByRole("link", { name: "Prefetch this page" }).hover();
+      await (await prefetch).finished();
+
+      await page.evaluate(() => {
+        document.cookie = "message=after";
+      });
+      await page.getByRole("button", { name: "Reload" }).click();
+      await expect(message).toHaveText("after");
+    });
+
     test("issue4100", async ({ page }) => {
       await page.goto("/qwikcity-test/issue4100/");
       const increment = page.locator("button");

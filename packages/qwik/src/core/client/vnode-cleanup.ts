@@ -105,6 +105,8 @@ export function cleanup(
               const objIsTask = isTask(obj);
               if (objIsTask) {
                 clearAllEffects(container, obj);
+                // A pending run would otherwise track again after the await
+                obj.$interruptRun$?.();
                 if (obj.$flags$ & TaskFlags.VISIBLE_TASK) {
                   obj.$flags$ |= TaskFlags.NEEDS_CLEANUP;
                   markVNodeDirty(container, vCursor, ChoreBits.CLEANUP, cursorRoot);

@@ -85,9 +85,10 @@ pnpm -C packages/ts-optimizer typecheck
 SNAP=example_1 pnpm -C packages/ts-optimizer exec vitest run tests/zz-debug-compare.test.ts --silent=false
 ```
 
-- **Run them yourself.** The root Vitest config only collects `*.unit.*` and `*.spec.*` files, so
-  neither `pnpm test.unit` nor CI runs these `*.test.ts` files. When one fails, check whether it also
-  fails on `main`.
+- **`pnpm test.unit` skips them:** the root Vitest config only collects `*.unit.*` and `*.spec.*` files.
+  CI runs `pnpm -C packages/ts-optimizer test`, but not `typecheck`.
+- **A difference from Rust that doesn't change what the code does** can go in `KNOWN_DIFFERENCES` of the
+  convergence suite, with its reason.
 - **`SNAP`** takes a snapshot name without `qwik_core__test__`, and prints the expected and actual code
   of each module that differs. It passes even when they differ.
 

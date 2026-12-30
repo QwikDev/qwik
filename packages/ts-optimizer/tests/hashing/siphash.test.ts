@@ -52,6 +52,8 @@ describe('qwikHash', () => {
       'qwik_core__test__example_strip_server_code.snap',
       'qwik_core__test__relative_paths.snap',
       'qwik_core__test__should_preserve_non_ident_explicit_captures.snap',
+      'qwik_core__test__example_reexport_imported_styles.snap',
+      'qwik_core__test__migrated_qrl_pure.snap',
     ]);
 
     for (const file of snapFiles) {

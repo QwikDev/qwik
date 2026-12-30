@@ -216,7 +216,7 @@ export const runTask = (
     const taskFn = task.$qrl$.getFn(
       iCtx,
       () => {
-        if (!isCurrent()) {
+        if (invalidated || (isRerun && vnode_isDeleted(host))) {
           return false;
         }
         clearAllEffects(container, task);

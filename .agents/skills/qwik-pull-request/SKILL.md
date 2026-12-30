@@ -126,8 +126,8 @@ never append to it.
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
-there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when core doesn't change, and
-the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
+there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when it changes by 250 bytes
+or less, and the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
 ```md
 - **Issue:** When A, `API` / logic X does Y because of Z.

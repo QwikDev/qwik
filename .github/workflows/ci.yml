@@ -964,6 +964,10 @@ jobs:
       - name: Unit Tests
         run: pnpm run test.unit
 
+      - name: TypeScript optimizer tests
+        if: matrix.settings.host == 'ubuntu-latest'
+        run: pnpm -C packages/ts-optimizer test
+
       - name: Unit Tests on binary state
         if: matrix.settings.host == 'ubuntu-latest'
         env:

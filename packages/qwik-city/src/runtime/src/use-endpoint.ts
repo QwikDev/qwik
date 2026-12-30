@@ -10,6 +10,7 @@ export const loadClientData = async (
   opts?: {
     action?: RouteActionValue;
     clearCache?: boolean;
+    forceReload?: boolean;
     preloadRouteBundles?: boolean;
     isPrefetch?: boolean;
   }
@@ -18,7 +19,8 @@ export const loadClientData = async (
   const pageSearch = url.search;
   const clientDataPath = getClientDataPath(pagePathname, pageSearch, opts?.action);
   let qData: Promise<ClientPageData | undefined> | undefined;
-  if (!opts?.action) {
+  // A forced navigation replaces any prefetch so the route task can reuse the fresh request.
+  if (!opts?.action && !opts?.forceReload) {
     qData = CLIENT_DATA_CACHE.get(clientDataPath);
   }
 
@@ -28,7 +30,7 @@ export const loadClientData = async (
   let resolveFn: () => void | undefined;
 
   if (!qData) {
-    const fetchOptions = getFetchOptions(opts?.action, opts?.clearCache);
+    const fetchOptions = getFetchOptions(opts?.action, opts?.clearCache || opts?.forceReload);
     if (opts?.action) {
       opts.action.data = undefined;
     }

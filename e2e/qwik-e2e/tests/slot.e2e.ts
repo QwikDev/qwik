@@ -1,4 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+/** This visible task adds content above the buttons: a click that it lands in is lost. */
+const waitForStableLayout = (page: Page) =>
+  expect(page.locator('#issue-4283-result')).toBeVisible();
 
 test.describe('slot', () => {
   function tests() {
@@ -343,6 +347,7 @@ test.describe('slot', () => {
       }
     });
     await expect.poll(() => page.evaluate(() => !!(window as any)._qwikEv?.roots)).toBe(true);
+    await waitForStableLayout(page);
   });
 
   tests();
@@ -357,6 +362,7 @@ test.describe('slot', () => {
       await toggleRender.click();
       await expect(page.locator('#slot-render-count')).toHaveText('2');
       await expect(rendered).toBeVisible();
+      await waitForStableLayout(page);
     });
     tests();
   });

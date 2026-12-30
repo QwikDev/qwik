@@ -88,7 +88,10 @@ API docs page:
  */
 ````
 
-Then update the docs page that covers it, or add one, following the `qwik-docs` skill.
+### Docs
+
+When a change makes a docs page wrong, even one that explains internals, or adds a public API, update the
+page or add one, following the `qwik-docs` skill. Search `packages/docs` for the old behavior.
 
 ### Changeset
 

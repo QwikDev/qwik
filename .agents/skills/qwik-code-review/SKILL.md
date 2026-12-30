@@ -88,7 +88,7 @@ The Levels section of the `qwik-test-coverage` skill names the command for each 
   breaking change.
 - **An app that works today still works,** even when it customizes its Vite config, or the changeset is `major`
   and says what to write instead.
-- **Changeset, JSDoc and docs** follow the Public API and the Changeset sections of the `qwik-pull-request`
+- **JSDoc, docs and changeset** follow the Public API, Docs and Changeset sections of the `qwik-pull-request`
   skill. Run the code samples, and check each claim against the code.
 - **Nothing unrelated:** no comment, test or lockfile change that the goal doesn't explain.
 

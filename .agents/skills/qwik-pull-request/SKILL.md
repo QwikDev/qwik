@@ -201,5 +201,5 @@ The new tests fail on `main`, except X. // only when the PR fixes something
 For maintainers only:
 
 - **When you open the PR,** add `--assignee @me`, and label it as the `qwik-triage` skill says.
-- **When you update the description,** check the label, and run `gh pr edit --add-assignee @me` if nobody is
-  assigned.
+- **When you update the description,** check that its priority still fits, and run
+  `gh pr edit --add-assignee @me` if nobody is assigned.

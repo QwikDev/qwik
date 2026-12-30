@@ -1,6 +1,6 @@
 ---
 name: qwik-pull-request
-description: Use when opening or updating a QwikDev/qwik pull request, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
+description: Use when opening, updating, pushing to or stacking a QwikDev/qwik pull request, fixing its review comments, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
 ---
 
 # Qwik Pull Request
@@ -130,6 +130,8 @@ Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
 diff for what fits it. Keep the order of the sections. Rewrite the whole description each time the PR changes;
 never append to it.
 
+Open the PR as a draft, with `gh pr create --draft`. The user marks it ready once they have read it.
+
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
@@ -210,3 +212,26 @@ For maintainers only:
 - **When you open the PR,** add `--assignee @me`, and label it as the `qwik-triage` skill says.
 - **When you update the description,** check that its priority still fits, and run
   `gh pr edit --add-assignee @me` if nobody is assigned.
+
+## Updating The PR
+
+- **Before you push,** run `gh pr view`. When the PR is merged, start a new branch from the latest `main`.
+- **Force-push** only the user's own branch, with `--force-with-lease=<branch>:<old sha>`. Do it without asking
+  only for a small fix-up or an amend. Ask before you squash, split or reorder commits.
+- **After a rebase or a merge of `main`,** resolve the conflicts and push without running the tests: CI does.
+  Then fix what it reports.
+
+### Review Comments
+
+- **To fix one,** add a commit on top, and never amend or force-push it, so the reviewer sees only what changed.
+  Reply with a link to the commit, and the tests you added, changed or removed, as a tree.
+- **When one asks for the opposite of what the user decided, or you see a better way to fix it,** don't change
+  the code. Tell the user, and wait for their answer.
+
+### Stacked PRs
+
+For maintainers only, since GitHub doesn't support stacks across forks:
+
+- **Use the `gh stack` extension** (`link`, `unstack`, `rebase`), and never edit a base by hand.
+- **Put the foundation first,** so that each PR builds only on the ones below it. A PR that applies without them
+  goes in its own stack.

@@ -1,4 +1,5 @@
 import { Brand, brandClass } from '../../utils/brand';
+import type { VNode } from '../vnode';
 export type VNodeOperation =
   | DeleteOperation
   | RemoveAllChildrenOperation
@@ -28,7 +29,8 @@ export class InsertOrMoveOperation {
   constructor(
     public target: Element | Text,
     public parent: Element,
-    public beforeTarget: Element | Text | null
+    public beforeTarget: Element | Text | null,
+    public placement?: VNode
   ) {}
 }
 brandClass(InsertOrMoveOperation, Brand.InsertOrMoveOperation);
@@ -57,8 +59,9 @@ export const createSetTextOperation = (target: Text, text: string): SetTextOpera
 export const createInsertOrMoveOperation = (
   target: Element | Text,
   parent: Element,
-  beforeTarget: Element | Text | null
-): InsertOrMoveOperation => new InsertOrMoveOperation(target, parent, beforeTarget);
+  beforeTarget: Element | Text | null,
+  placement?: VNode
+): InsertOrMoveOperation => new InsertOrMoveOperation(target, parent, beforeTarget, placement);
 
 export const createSetAttributeOperation = (
   target: Element,

@@ -64,7 +64,7 @@ describe('GitHub workflows', () => {
       [...`${run}\n${input?.script}`.matchAll(/\$\{\{[^}]*\}\}/g)]
         .map(([expression]) => expression)
         .filter((expression) =>
-          /head_ref|ref_name|event\.(?!inputs\.|repository\.)/.test(expression)
+          /head_ref|ref_name|github\.ref\b|event\.(?!inputs\.|repository\.)/.test(expression)
         )
         .map((expression) => `${file}: ${expression}`)
     );

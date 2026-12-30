@@ -218,6 +218,8 @@ For maintainers only:
 - **Before you push,** run `gh pr view`. When the PR is merged, start a new branch from the latest `main`.
 - **Force-push** only the user's own branch, with `--force-with-lease=<branch>:<old sha>`. Do it without asking
   only for a small fix-up or an amend. Ask before you squash, split or reorder commits.
+- **After a big refactor of the PR,** such as another way to fix the issue, do the Self-Review section again
+  before you push.
 - **After a rebase or a merge of `main`,** resolve the conflicts and push without running the tests: CI does.
   Then fix what it reports.
 

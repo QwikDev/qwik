@@ -1756,7 +1756,7 @@ describe('shared-serialization', () => {
       const objs = await serialize(new Task(TaskFlags.TASK, 0, shared1 as any, qrl, null));
       const [task] = deserialize(objs) as Task[];
       expect(task.$qrl$.$symbol$).toEqual(qrl.$symbol$);
-      expect(task.$el$).toEqual(shared1);
+      expect(task.$hostElement$).toEqual(shared1);
     });
     it(title(TypeIds.Component), async () => {
       const Cmp = componentQrl(inlinedQrl(() => 'hi', 'repeated_component'));

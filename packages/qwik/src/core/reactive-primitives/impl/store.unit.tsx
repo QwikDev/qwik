@@ -81,6 +81,19 @@ describe('v2/store', () => {
     });
   });
 
+  it('updates array readers when truncating removes a tracked index', async () => {
+    await withContainer(async () => {
+      const items = getOrCreateStore([1, 2], StoreFlags.NONE, container);
+      const log: (number | undefined)[] = [];
+      effect$(() => {
+        log.push(items[1]);
+      });
+      items.length = 1;
+      await flushSignals();
+      expect(log).toEqual([2, undefined]);
+    });
+  });
+
   function withContainer<T>(fn: () => T): T {
     const ctx = newInvokeContext();
     ctx.$container$ = container;

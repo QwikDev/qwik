@@ -32,6 +32,11 @@ describe('plugin redirects', () => {
     });
   });
 
+  it('GIVEN a saved link to the old glossary page THEN it redirects to the docs', () => {
+    expect(runRedirect('/docs/glossary')).toEqual({ status: 308, location: '/docs/' });
+    expect(runRedirect('/docs/glossary/')).toEqual({ status: 308, location: '/docs/' });
+  });
+
   it('redirects chat without leading whitespace in the target URL', () => {
     expect(runRedirect('/chat')).toEqual({
       status: 307,

@@ -104,21 +104,27 @@ Go through the sub-sections that the diff touches, then measure as Measuring say
   rendered, the page that the user left, and core on a page that never runs it.
 - **Is there under-preloading?** A warm click sends no request.
 
-### Server Rendering
+### SSR
 
 - **What holds back the stream?** Whatever the server waits for before its first bytes delays the FCP.
-- **What does each row add?** Render 10 then 1,000 rows, and compare the SSR time, the HTML size and the state
-  size. State that the browser never reads isn't serialized.
+- **What does each row cost?** Render 10 then 1,000 rows, and compare the SSR time.
 - **Is it computed on each request?** What stays the same for a whole build is computed once.
 
-### Code Size
+### Bytes
 
-- **Who pays?** What few apps use stays out of the others' bundles: behind an experimental flag or `isDev`, or
-  in a function, since bundlers keep every method of a class.
-- **What does a new import bring?** Look in the client build for server code, the serializer or a whole
+Count what goes over the wire, compressed: on the first load, on an SPA navigation, and on a second visit.
+
+- **JS: who pays?** What few apps use stays out of the others' bundles: behind an experimental flag or
+  `isDev`, or in a function, since bundlers keep every method of a class.
+- **JS: what does a new import bring?** Look in the client build for server code, the serializer or a whole
   dependency.
-- **How is it split?** A chunk that every page loads holds only what every page runs, and tiny chunks that
+- **JS: how is it split?** A chunk that every page loads holds only what every page runs, and tiny chunks that
   always load together are one chunk.
+- **HTML: what does each row add?** Compare 10 rows with 1,000, for the markup and for the serialized state.
+  State that the browser never reads isn't serialized.
+- **Data: what does each answer hold?** A `q-loader` or `server$` answer sends only what the page reads.
+- **Is it compressed, and sent only once?** Check the `Content-Encoding` and `Cache-Control` headers of each
+  new kind of response. What didn't change comes from the cache, or as a 304.
 
 ### Measuring
 

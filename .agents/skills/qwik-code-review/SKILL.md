@@ -25,7 +25,6 @@ Load the `qwik-prose` and `qwik-test-coverage` skills now.
 Read the issue, the description and the earlier reviews. When an answer is no, report it first: the rest of
 the code may change.
 
-- **Is the problem real?** The issue's reproduction fails on `main`, and only uses public APIs as documented.
 - **Is it fixed at its cause?** A guard where the problem shows leaves the other callers broken. Look for
   them.
 - **Is it the simplest way?** Look for a helper, an option or a web API that already does it.

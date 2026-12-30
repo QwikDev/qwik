@@ -183,7 +183,8 @@ export const useTaskQrl = (qrl: QRL<TaskFn>, opts?: TaskOptions): void => {
 export const runTask = (
   task: Task,
   container: Container,
-  host: HostElement
+  host: HostElement,
+  isRetry = false
 ): ValueOrPromise<void> => {
   const pendingTask = task.$taskPromise$;
   if (pendingTask) {
@@ -195,9 +196,12 @@ export const runTask = (
     container.handleError(reason, host, CatchPhase.Hook);
   };
 
+  const isRemoved = () => vnode_isVNode(host) && !!(host.flags & VNodeFlags.Deleted);
+
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
-    if (vnode_isVNode(host) && host.flags & VNodeFlags.Deleted) {
+    const isRerun = !isRetry && task.$flags$ & TaskFlags.EXECUTED;
+    if (isRerun && isRemoved()) {
       return;
     }
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
@@ -206,7 +210,7 @@ export const runTask = (
     const iCtx = newInvokeContext(container.$locale$, host, TaskEvent);
     iCtx.$container$ = container;
     let invalidated = false;
-    const isCurrent = () => !invalidated;
+    const isCurrent = () => !invalidated && !isRemoved();
     const handleRunError = (error: unknown) => {
       if (isCurrent()) {
         handleError(error);
@@ -230,10 +234,10 @@ export const runTask = (
         // If a Promise is thrown, that means we need to re-run the task.
         if (isPromise(err)) {
           return err.then(() => {
-            if (isCurrent() && task.$taskPromise$ === taskPromise) {
+            if (!invalidated && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
-              return runTask(task, container, host);
+              return runTask(task, container, host, true);
             }
           }, handleRunError);
         } else {
@@ -241,8 +245,13 @@ export const runTask = (
         }
       }
     );
-    if (!isPromise(bodyResult) || isServerPlatform()) {
-      return bodyResult;
+    const runResult = maybeThen(bodyResult, () => {
+      if (isRemoved()) {
+        return cleanupAsyncDestroyable(task, handleError);
+      }
+    });
+    if (!isPromise(runResult) || isServerPlatform()) {
+      return runResult;
     }
     registerDestroy();
     return new Promise<void>((resolve, reject) => {
@@ -252,7 +261,7 @@ export const runTask = (
           queueMicrotask(resolve);
         }
       };
-      bodyResult.then(resolve, reject);
+      runResult.then(resolve, reject);
       if (task.$flags$ & TaskFlags.DIRTY) {
         task.$interruptRun$();
       }

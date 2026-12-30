@@ -26,19 +26,19 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 <!--
 One sentence each. Keep `fix #1234` as the goal only when the PR addresses the issue in full.
-Otherwise, say what users or developers can do once it's merged.
+Otherwise, say what end-users or developers can do once it's merged.
 With several issues, give each one its own sub-bullet, with `fix` before its number.
 Delete the last three when there are none.
-Give each measured number its own line, with its current value and the PR's.
+Put measured numbers in a table, with a before and an after column.
 -->
 
 ## Changes
 
-<!-- What differs for users and developers. Code examples go in the issue. -->
+<!-- What differs for end-users and developers. Code examples go in the issue. -->
 
 ## 🤔 Behavior to confirm
 
-<!-- Tested results that could hurt users or developers, when another one is viable too. -->
+<!-- Tested results that could hurt end-users or developers, when another one is viable too. -->
 
 ## ⚠️ Risks
 

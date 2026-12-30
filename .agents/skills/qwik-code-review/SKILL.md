@@ -153,17 +153,17 @@ The Levels section of the `qwik-test-coverage` skill names the command for each 
 ## 6. The Review
 
 First try to prove each finding wrong: read the callers, the guards before it and the tests. Drop those that
-don't hold. Then give the user the review, with what hurts end-users or developers most first:
+don't hold. Give each one the priority that its issue would have if the PR shipped as is, by the issue lines of
+`.github/priority-labels.md`. A `P1` or a `P2` blocks the merge. Then give the user the review, with the most
+urgent findings first:
 
 ```md
 // The direction, then what you ran and what you didn't
 X is the right fix, because of Y. I built `<commit>` and ran Z. I didn't try Z'.
 
-## To fix before merging
+## Findings
 
-1. **When A, `API` / logic X does Y.** On `main`, it does Z. `file.ts:12` // then the steps or the failing test, and a fix
-
-## Smaller points
+1. **`P2` When A, `API` / logic X does Y.** On `main`, it does Z. `file.ts:12` // then the steps or the failing test, and a fix
 
 ## Tests to add
 
@@ -176,7 +176,7 @@ until they submit it. Write each inline comment as the A Review Comment section 
 ```bash
 # without an `event`, the review stays pending
 gh api repos/QwikDev/qwik/pulls/<n>/reviews --input - <<'JSON'
-{ "body": "X", "comments": [{ "path": "file.ts", "line": 12, "side": "RIGHT", "body": "Y" }] }
+{ "body": "X", "comments": [{ "path": "file.ts", "line": 12, "side": "RIGHT", "body": "**`P2`** Y" }] }
 JSON
 ```
 

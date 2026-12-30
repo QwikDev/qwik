@@ -133,11 +133,11 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-skills-maintenance` | Editing `AGENTS.md`, skills or the glossary, or stale guidance             |
 | `qwik-prose`              | Writing any text that people read, from a PR to an error message           |
 | `qwik-plan`               | The user asks for a plan                                                   |
-| `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
+| `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or measuring performance    |
 | `qwik-flaky-tests`        | A test passes on a retry, or fails on a change that can't have caused it   |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`       | Opening/updating a PR: checks, changeset, description, labels              |
-| `qwik-code-review`        | Reviewing a PR or a branch, or measuring a change's performance            |
+| `qwik-code-review`        | Reviewing a PR or a branch                                                 |
 | `qwik-security-review`    | Touching auth, redirects, paths, SSR, serialization, dependencies or CI    |
 | `qwik-triage`             | Labeling an issue or PR as a maintainer: type, areas, priority             |
 

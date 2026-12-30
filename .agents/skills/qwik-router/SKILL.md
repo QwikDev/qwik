@@ -51,6 +51,32 @@ An endpoint skips `serverErrorMiddleware()` and step 4, and ends at step 6. Its 
 
 After each `await`, compare `internalState.navCount` with its value from before: a newer navigation wins.
 
+## Performance
+
+Follow the Performance section of the `qwik-core` skill too, which covers the rest, such as round trips and
+reactivity.
+
+### Data Fetching
+
+- **No waterfall.** Requests that don't need each other's answer start together. Hold each one with
+  `holdRequest()`, and see which others wait for it: the `q-route.json` request, each `q-loader` request and
+  the route's bundles.
+- **Nothing is fetched twice.** Hover a link ten times then click it, navigate between two pages of one
+  layout, and submit an action. A prefetch and its navigation must send the same URL.
+- **Only what can have changed is fetched.** `search`, `eTag` and `cacheControl()` still avoid requests, and
+  no page shows stale data.
+- **A streamed loader holds back only what reads it.**
+
+### Preloading
+
+- **The bundles of the page to render go first,** ahead of those of the page that the user left.
+
+### Bytes
+
+- **A `q-loader` or `server$` answer holds only what the page reads.**
+- **Each new kind of response is compressed, and sent only once.** Check its `Content-Encoding` and
+  `Cache-Control` headers. What didn't change comes from the cache, or as a 304.
+
 ## Builds
 
 - The client build puts the router's runtime in one `qwik-router` chunk

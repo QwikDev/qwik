@@ -1,6 +1,6 @@
 ---
 name: qwik-code-review
-description: Use when reviewing a QwikDev/qwik pull request, or a branch before its PR, for its purpose, correctness, tests, performance and public API, or when checking whether a change makes Qwik slower or bigger.
+description: Use when reviewing a QwikDev/qwik pull request, or a branch before its PR, for its purpose, correctness, tests, performance and public API.
 ---
 
 # Qwik Code Review
@@ -66,80 +66,7 @@ tests. Then look in the diff for these, which past PRs got wrong:
 
 ## 4. Performance
 
-Go through the sub-sections that the diff touches, then measure as Measuring says.
-
-### Reactivity
-
-- **How much runs for one write?** Only what reads the changed value. Count the runs of each component,
-  computed and task that the change can reach.
-- **Does it run once?** Two writes in a row, or a computed that reads two signals that changed, still give one
-  run.
-- **Does what goes away unsubscribe?** Re-render, re-run, replace a signal and unmount 100 times: neither the
-  subscriptions nor the memory may grow.
-- **What does each node, signal or subscription cost?** In code that runs for each of them, look for a new
-  array, `Set` or closure, a walk of the whole tree, and a costly check before a cheap one.
-- **Can it make a long task?** Work that grows with the page or its state runs in slices.
-
-### Data Fetching
-
-- **Is there a waterfall?** Requests that don't need each other's answer start together. Hold each one with
-  `holdRequest()`, and see which others wait for it: the `q-route.json` request, each `q-loader` request and
-  the route's bundles.
-- **Is anything fetched twice?** Hover a link ten times then click it, navigate between two pages of one
-  layout, and submit an action. A prefetch and its navigation must send the same URL.
-- **Does it fetch only what can have changed?** `search`, `eTag` and `cacheControl()` still avoid requests,
-  and no page shows stale data.
-- **What waits for the data?** A streamed loader holds back only what reads it.
-
-### Preloading
-
-- **Is there a waterfall?** The Preloader e2e section of the `qwik-e2e` skill says how many round trips a
-  click may take. Look for code that the bundle graph can't link to the click, such as a QRL passed as a prop,
-  or a computed that reads another one.
-- **Does the prioritized queue go first?** What the click or the navigation needs never waits for an idle
-  preload, even when it was already in the idle queue. Before that, no preload competes with the CSS or the
-  LCP image.
-- **Is there over-preloading?** Compare the chunks that `main` and the PR fetch, and name what runs each new
-  one. The usual extra ones are the branch that doesn't render, the handlers of a component that just
-  rendered, the page that the user left, and core on a page that never runs it.
-- **Is there under-preloading?** A warm click sends no request.
-
-### SSR
-
-- **What holds back the stream?** Whatever the server waits for before its first bytes delays the FCP.
-- **What does each row cost?** Render 10 then 1,000 rows, and compare the SSR time.
-- **Is it computed on each request?** What stays the same for a whole build is computed once.
-
-### Bytes
-
-Count what goes over the wire, compressed: on the first load, on an SPA navigation, and on a second visit.
-
-- **JS: who pays?** What few apps use stays out of the others' bundles: behind an experimental flag or
-  `isDev`, or in a function, since bundlers keep every method of a class.
-- **JS: what does a new import bring?** Look in the client build for server code, the serializer or a whole
-  dependency.
-- **JS: how is it split?** A chunk that every page loads holds only what every page runs, and tiny chunks that
-  always load together are one chunk.
-- **HTML: what does each row add?** Compare 10 rows with 1,000, for the markup and for the serialized state.
-  State that the browser never reads isn't serialized.
-- **Data: what does each answer hold?** A `q-loader` or `server$` answer sends only what the page reads.
-- **Is it compressed, and sent only once?** Check the `Content-Encoding` and `Cache-Control` headers of each
-  new kind of response. What didn't change comes from the cache, or as a 304.
-
-### Measuring
-
-The Levels section of the `qwik-test-coverage` skill names the command for each cost.
-
-- **Compare `main` and the PR on the same machine,** by turns, several times each. A difference smaller than
-  the one between two runs of `main` is noise.
-- **`pnpm test.bench` can pass on a slowdown:** it lets a scenario take 1.5 to 3 times as long as the stored
-  result. Compare the `factor` that it prints for each scenario on `main` and on the PR.
-- **Grow the input,** such as rows, listeners, or routes for a build. Time that grows faster than the input is
-  a finding.
-- **What does it cost elsewhere?** Fewer round trips can mean over-preloading, and a faster first click a
-  slower FCP. Put every number that moves in one table. When some get worse, the user decides.
-- **Find the cause before you suggest a fix.** Profile it, such as with `node --cpu-prof`, then measure your
-  fix too.
+Load the `qwik-core` and `qwik-router` skills, and check the PR against the Performance section of each.
 
 ## 5. What Ships
 

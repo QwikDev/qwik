@@ -21,6 +21,8 @@ import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handli
 
 /** Settles once every handler that waited for its chunk has started. */
 let lastTurn: Promise<void> | undefined;
+/** The latest turn of each handler that has yet to start. */
+const pendingTurns = new Map<QRLInternal, Promise<void>>();
 
 /** Chunks can load in any order, but their handlers start in the order the events fired. */
 const startInEventOrder = <T>(
@@ -29,14 +31,28 @@ const startInEventOrder = <T>(
   container: Container,
   start: () => ValueOrPromise<T>
 ): ValueOrPromise<T> => {
-  // Lifecycle events (`qvisible`, ...) must not delay the user's events.
-  if (handler.resolved || isSyncQrl(handler) || event.type.charAt(0) === 'q') {
+  if (
+    // Lifecycle events (`qvisible`, ...) must not delay the user's events.
+    event.type.charAt(0) === 'q' ||
+    ((handler.resolved || isSyncQrl(handler)) && !pendingTurns.has(handler))
+  ) {
     return start();
   }
-  // A failed import is reported when the handler starts.
-  const loaded = handler.resolve(container).catch(() => {});
-  lastTurn = Promise.all([loaded, lastTurn]).then(() => {});
-  return lastTurn.then(start);
+  let failure: { error: unknown } | undefined;
+  const loaded = handler.resolve(container).catch((error) => {
+    failure = { error };
+  });
+  const turn = (lastTurn = Promise.all([loaded, lastTurn]).then(() => {}));
+  pendingTurns.set(handler, turn);
+  return turn.then(() => {
+    if (pendingTurns.get(handler) === turn) {
+      pendingTurns.delete(handler);
+    }
+    if (failure) {
+      throw failure.error;
+    }
+    return start();
+  });
 };
 
 /**

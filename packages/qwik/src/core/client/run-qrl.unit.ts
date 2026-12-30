@@ -461,7 +461,28 @@ describe('runEventHandlerQRL', () => {
 
       await expect(brokenRun).rejects.toThrow('offline');
       await nextRun;
+      expect(broken.load).toHaveBeenCalledTimes(1);
       expect(logs).toEqual(['next']);
+    });
+
+    it("GIVEN an earlier event whose chunk is loading WHEN the same handler's event fires again after its chunk loaded THEN its two runs stay in order", async () => {
+      const logs: string[] = [];
+      const slow = createLazyHandler('slow', []);
+      const repeated = createLazyHandler('repeated', []);
+      vi.mocked(useCore.invokeApply).mockImplementation((_context, callback, args) => {
+        callback?.(...args!);
+        logs.push((args![0] as Event).type);
+      });
+      const run = (qrl: typeof slow.qrl, type: string) =>
+        runEventHandlerQRL(qrl, new Event(type), mockElement, mockContext);
+
+      const runs = [run(slow.qrl, 'click'), run(repeated.qrl, 'first')];
+      repeated.finish();
+      await repeated.qrl.resolve();
+      runs.push(run(repeated.qrl, 'second'));
+      slow.finish();
+      await Promise.all(runs);
+      expect(logs).toEqual(['click', 'first', 'second']);
     });
 
     it('GIVEN a handler still running WHEN a later event fires THEN its handler does not wait for the first to finish', async () => {

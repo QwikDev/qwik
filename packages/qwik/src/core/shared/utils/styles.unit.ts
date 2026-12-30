@@ -205,6 +205,19 @@ suite('stringifyStyle', () => {
         assert.equal(stringifyStyle({ lineHeight: 1.5 }), 'line-height:1.5');
       });
 
+      test('should not add "px" to SVG properties that never take a length: { fillOpacity: 0.5 } gives fill-opacity:0.5', () => {
+        assert.equal(
+          stringifyStyle({
+            fillOpacity: 0.5,
+            floodOpacity: 0.4,
+            stopOpacity: 0.3,
+            strokeMiterlimit: 4,
+            strokeOpacity: 0.2,
+          }),
+          'fill-opacity:0.5;flood-opacity:0.4;stop-opacity:0.3;stroke-miterlimit:4;stroke-opacity:0.2'
+        );
+      });
+
       test('should stringify properties that start with two dashes', () => {
         assert.equal(stringifyStyle({ '--foo': 'bar' }), '--foo:bar');
       });

@@ -206,7 +206,8 @@ const resolveHandler = (
     return handler as Handler | undefined;
   }
 
-  const key = `${symbol}|${qBase}|${chunk}`;
+  // `_run` serves many handlers, each with its own chunk to wait for
+  const key = `${symbol}|${qBase}|${chunk}|${otherChunks}`;
   const handler = symbols.get(key);
   if (handler) {
     return handler;
@@ -226,13 +227,13 @@ const resolveHandler = (
   }
 
   const href = new URL(chunk, base).href;
-  const module = import(/* @vite-ignore */ href);
+  const imports: Promise<any>[] = [import(/* @vite-ignore */ href)];
   for (let i = 1; i < chunks.length; i++) {
-    // Only starts the download, whoever needs the chunk imports it and reports failures
-    import(/* @vite-ignore */ new URL(chunks[i], base).href).catch(() => {});
+    // Whoever needs the chunk imports it again and reports failures
+    imports.push(import(/* @vite-ignore */ new URL(chunks[i], base).href).catch(() => {}));
   }
-  return module.then(
-    (module) => {
+  return Promise.all(imports).then(
+    ([module]) => {
       const handler = module[symbol] as Handler | undefined;
       if (!handler) {
         reportImportError('no-symbol', new Error(`${symbol} not in ${href}`));

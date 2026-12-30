@@ -729,7 +729,7 @@ describe('qwikloader behavior', () => {
     });
   });
 
-  test('runs an already imported handler at once when only its other chunks differ', async () => {
+  test('runs a handler at once when it and its other chunks are already imported', async () => {
     const { doc } = createLoaderEnvironment(['e:click']);
     const logs: string[] = [];
     const previousLogs = (globalThis as any).__qwikLoaderChunkLogs;
@@ -739,12 +739,9 @@ describe('qwikloader behavior', () => {
       'export const handler = () => globalThis.__qwikLoaderChunkLogs.push("ran");//cached'
     );
     const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
-    const firstButton = createMockElement(container, {
-      'q-e:click': `${runner}#handler##${chunk('//first')}`,
-    });
-    const secondButton = createMockElement(container, {
-      'q-e:click': `${runner}#handler##${chunk('//second')}`,
-    });
+    const attributes = { 'q-e:click': `${runner}#handler##${chunk('//other')}` };
+    const firstButton = createMockElement(container, attributes);
+    const secondButton = createMockElement(container, attributes);
 
     (globalThis as any).__qwikLoaderChunkLogs = logs;
     try {
@@ -1082,6 +1079,47 @@ describe('qwikloader behavior', () => {
     finishLeave();
     await vi.waitFor(() => expect(logs).toEqual(['leave', 'over', 'finished']));
   });
+
+  test.each([{ isCoreLoaded: false }, { isCoreLoaded: true }])(
+    "GIVEN two handlers that core runs (core already loaded: $isCoreLoaded) WHEN the second event's chunk loads first THEN they still run in event order",
+    async ({ isCoreLoaded }) => {
+      const logs: string[] = [];
+      let loadLeave!: () => void;
+      const leave = new Promise<void>((resolve) => (loadLeave = resolve));
+      const load = vi.fn(async (href: string) => {
+        if (href.endsWith('leave.js')) {
+          await leave;
+        }
+        return {
+          _run(this: string) {
+            logs.push(this);
+          },
+        };
+      });
+      const { doc } = createLoaderEnvironment(['e:click', 'e:mouseleave', 'e:mouseover'], load);
+      const container = createMockElement(null, { 'q:container': 'resumed', 'q:base': './' });
+      const red = createMockElement(container, {
+        'q-e:mouseleave': 'core.js#_run#leave#leave.js',
+      });
+      const blue = createMockElement(container, {
+        'q-e:mouseover': 'core.js#_run#over#over.js',
+      });
+      if (isCoreLoaded) {
+        const button = createMockElement(container, { 'q-e:click': 'core.js#_run#click' });
+        getSingleListener(doc, 'click').handler(createMockEvent(button));
+        await vi.waitFor(() => expect(logs.splice(0)).toEqual(['click']));
+      }
+
+      getSingleListener(doc, 'mouseleave').handler(createMockEvent(red, 'mouseleave'));
+      getSingleListener(doc, 'mouseover').handler(createMockEvent(blue, 'mouseover'));
+      await flushQueuedTasks();
+      expect(load).toHaveBeenCalledWith(expect.stringContaining('over.js'));
+      expect(logs).toEqual([]);
+
+      loadLeave();
+      await vi.waitFor(() => expect(logs).toEqual(['leave', 'over']));
+    }
+  );
 
   test('a second click on the same button can finish before the first click', async () => {
     const { doc } = createLoaderEnvironment(['e:click']);

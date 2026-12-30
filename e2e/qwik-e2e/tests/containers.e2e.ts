@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('container', () => {
   test.beforeEach(async ({ page }) => {
@@ -9,6 +10,7 @@ test.describe('container', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   test('should handle counter', async ({ page }) => {

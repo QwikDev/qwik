@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 const getRenderIds = async (selector: string, page: Page) => {
   return page.locator(`${selector} [data-render-id]`).evaluateAll((nodes) => {
@@ -20,6 +21,7 @@ test.describe('each', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   function tests() {

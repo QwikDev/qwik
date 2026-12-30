@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('computed', () => {
   function tests() {
@@ -109,6 +110,7 @@ test.describe('computed', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   tests();

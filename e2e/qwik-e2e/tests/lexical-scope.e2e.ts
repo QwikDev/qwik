@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('lexical-scope', () => {
   test.beforeEach(async ({ page }) => {
@@ -9,6 +10,7 @@ test.describe('lexical-scope', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   test('should rerender without changes', async ({ page }) => {

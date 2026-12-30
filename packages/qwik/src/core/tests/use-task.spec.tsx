@@ -25,6 +25,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
 import { delay } from '../shared/utils/promises';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { whenContainerDataReady } from '../client/dom-container';
 
@@ -1391,4 +1392,63 @@ describe.each([
       vi.useRealTimers();
     }
   });
+});
+
+describe('useTask of an unmounted component', () => {
+  it.each(['useTask$', 'useVisibleTask$'])(
+    'does not run a %s that was waiting for its previous cleanup at the unmount',
+    async (hook) => {
+      const visible = hook === 'useVisibleTask$';
+      const run = {
+        runs: 0,
+        finishCleanup: null as null | (() => void),
+        tracked: null as SignalImpl<number> | null,
+      };
+      (globalThis as any).unmountCleanup = run;
+      const Child = component$(() => {
+        const step = useSignal(0);
+        const task = $<TaskFn>(({ track, cleanup }) => {
+          const run = (globalThis as any).unmountCleanup;
+          if (track(step) === 0) {
+            cleanup(() => new Promise<void>((resolve) => (run.finishCleanup = resolve)));
+            return;
+          }
+          run.runs++;
+          track(run.tracked);
+        });
+        visible ? useVisibleTaskQrl(task) : useTaskQrl(task, { deferUpdates: false });
+        return <button id="step" onClick$={() => step.value++}></button>;
+      });
+      const Parent = component$(() => {
+        const show = useSignal(true);
+        (globalThis as any).unmountCleanup.tracked = useSignal(0);
+        return (
+          <>
+            <button id="toggle" onClick$={() => (show.value = !show.value)}></button>
+            {show.value ? <Child /> : null}
+          </>
+        );
+      });
+
+      const { document, container } = await domRender(<Parent />);
+      try {
+        if (visible) {
+          await trigger(document.body, '#step', 'qvisible');
+        }
+        // The rerun starts and waits for the cleanup of the first run.
+        await trigger(document.body, '#step', 'click', {}, { waitForIdle: false });
+        await vi.waitFor(() => expect(run.finishCleanup).not.toBe(null));
+        await trigger(document.body, '#toggle', 'click', {}, { waitForIdle: false });
+        run.finishCleanup!();
+        await delay(10);
+        await waitForDrain(container);
+        expect(run.runs).toBe(0);
+        expect(run.tracked!.$effects$?.size ?? 0).toBe(0);
+      } finally {
+        run.finishCleanup?.();
+        await waitForDrain(container);
+        delete (globalThis as any).unmountCleanup;
+      }
+    }
+  );
 });

@@ -60,7 +60,8 @@ pnpm test.bench
 pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 ```
 
-If any of those fail, fix and push your changes.
+If any of those fail, fix and push your changes. When your change can't have caused the failure, load the
+`qwik-flaky-tests` skill.
 
 ### Public API
 

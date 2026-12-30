@@ -134,6 +134,7 @@ PR or its description. Small changes count: a one-line fix in `packages/qwik` st
 | `qwik-prose`              | Writing any text that people read, from a PR to an error message           |
 | `qwik-plan`               | The user asks for a plan                                                   |
 | `qwik-test-coverage`      | Planning, naming, grouping or reviewing tests, or picking their level      |
+| `qwik-flaky-tests`        | A test passes on a retry, or fails on a change that can't have caused it   |
 | `qwik-issues`             | Opening, updating or commenting on an issue or a tracker                   |
 | `qwik-pull-request`       | Opening/updating a PR: checks, changeset, description, labels              |
 | `qwik-code-review`        | Reviewing a PR or a branch, or measuring a change's performance            |

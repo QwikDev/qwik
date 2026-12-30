@@ -23,8 +23,7 @@ pnpm playwright test <file> --config e2e/<suite>/playwright.config.ts <browser>
 - **Check that nothing listens on the suite's port first.** Playwright reuses a server left over from an
   earlier run, which serves the old bundles, so a test can pass here and fail in CI. Stop that server only if
   you started it, otherwise ask the user.
-- **To look for a race in `qwik-e2e`,** set `GITHUB_ACTIONS=true`, which turns off the local `slowMo: 100`, and
-  pass `--retries=0`.
+- **A test that only fails sometimes,** or a race to look for: load the `qwik-flaky-tests` skill.
 
 ## Writing A Test
 

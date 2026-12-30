@@ -12,8 +12,8 @@
 <h1 align="center">Instant-loading web apps, without effort</h1>
 
 <b>
-  This is the branch for Qwik v2, currently in beta. For v1, see the `v1`
-  branch.
+  This is the branch for Qwik v2, currently a release candidate. For v1, see the
+  `v1` branch.
 </b>
 
 Qwik offers the fastest possible page load times - regardless of the complexity of your website. Qwik is so fast because it allows fully interactive sites to load with almost no JavaScript and [pick up from where the server left off](https://next.qwik.dev/docs/concepts/resumable/).
@@ -23,13 +23,13 @@ As users interact with the site, only the necessary parts of the site load on-de
 ## Getting Started
 
 ```sh
-npm create qwik@beta
+npm create qwik@rc
 # or
-pnpm create qwik@beta
+pnpm create qwik@rc
 # or
-yarn create qwik@beta
+yarn create qwik@rc
 # or
-bun create qwik@beta
+bun create qwik@rc
 ```
 
 - Understand the difference between [resumable and replayable](https://next.qwik.dev/docs/concepts/resumable/) applications.
@@ -37,12 +37,14 @@ bun create qwik@beta
 
 ## Nightlies
 
-We use pkg.pr.new to make packages available for each PR and for the branches. Use these URLs instead of versions to get the latest build:
+We use pkg.pr.new to make packages available for each PR and for the branches. To get the latest build, run this in your app, with the packages it uses. To try a PR, write its number instead of `main`:
 
-- https://pkg.pr.new/QwikDev/qwik/@qwik.dev/core@main
-- https://pkg.pr.new/QwikDev/qwik/@qwik.dev/router@main
-- https://pkg.pr.new/QwikDev/qwik/@qwik.dev/react@main
-- https://pkg.pr.new/QwikDev/qwik/@qwik.dev/devtools@main
+```sh
+pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/core@main
+pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/router@main
+pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/utils@main
+pnpm add https://pkg.pr.new/QwikDev/qwik/@qwik.dev/devtools@main
+```
 
 ## Resources
 

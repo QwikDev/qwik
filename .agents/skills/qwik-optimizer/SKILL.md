@@ -1,61 +1,130 @@
 ---
-name: qwik-optimizer-development
-description: Use when modifying or reviewing the Qwik optimizer under packages/optimizer, Rust transform code, WASM/NAPI bindings, optimizer snapshots, or optimizer-facing runtime behavior.
+name: qwik-optimizer
+description: Use when modifying or reviewing either Qwik optimizer, the TypeScript one under packages/ts-optimizer or the Rust one under packages/optimizer, including WASM/NAPI bindings, optimizer snapshots, the convergence suite, or optimizer-facing runtime behavior.
 ---
 
 # Qwik Optimizer Development
 
-Use this skill for `packages/optimizer/**` and Rust optimizer work. Keep the repo-wide rules from
-`AGENTS.md` in force.
+## Which Optimizer
 
-## Fast Path
+Both optimizers must emit the same output.
 
-1. Identify whether the change is Rust transform logic, snapshots, WASM bindings, NAPI bindings, or
-   TypeScript optimizer-facing integration.
-2. Read the closest Rust source, fixture, snapshot, and runtime helper that consumes the emitted
-   shape before editing.
-3. Keep transform behavior deterministic: prefer explicit parser/AST cases and stable ordering over
-   source-text heuristics.
-4. Use Rust-focused verification first; use `pnpm build.rust` only when a full binding/WASM rebuild
-   is required. It is the only build step that needs the Rust toolchain and `wasm-pack`.
-5. If a runtime/core change is also involved, load `qwik-core-development` for that slice.
+- **TypeScript, in `packages/ts-optimizer`:** builds this repo and runs its unit tests and most of its
+  e2e suites.
+- **Rust, in `packages/optimizer`:** still matters for three reasons.
+  - Published apps use it unless they set `tsOptimizer: true`, so a bug fixed only in TypeScript still
+    reaches users.
+  - The TypeScript convergence suite compares its output with the Rust snapshots.
+  - CI runs e2e suites on both, with `QWIK_OPTIMIZER=rust` or `ts`, which overrides `tsOptimizer`.
+
+So put a behavior change in both, with one fixture. When only one optimizer is wrong, fix that one, and add
+the fixture if none covers the case.
+
+Decide from the AST, never from the source text. When the output changes shape, such as an attribute, an
+import, a segment or its captures, read the runtime code that uses it too.
 
 ## Source Map
 
+- TypeScript optimizer: `packages/ts-optimizer/src/`. `transformModule` in
+  `optimizer/transform/index.ts` runs the phases, listed under How it works in the package's
+  `README.md`.
+- TypeScript tests: `packages/ts-optimizer/tests/`, which mirrors `src/`
+- Convergence suite: `packages/ts-optimizer/tests/optimizer/convergence.test.ts`, with the options of
+  each snapshot in `snapshot-options.ts` beside it
 - Rust optimizer core: `packages/optimizer/core/src/`
-- Rust fixtures: `packages/optimizer/core/src/fixtures/`
-- Rust snapshots: `packages/optimizer/core/src/snapshots/`
+- Rust fixtures: `packages/optimizer/core/src/test.rs`, with large inputs in `fixtures/` and the snapshots in
+  `snapshots/` beside it
 - WASM bindings: `packages/optimizer/wasm/`
 - NAPI bindings: `packages/optimizer/napi/`
 - Optimizer package entry points: `packages/optimizer/src/`
 - Vite/Rollup integration: `packages/qwik-vite/src/`
 
+## Fixture
+
+Each behavior change gets a fixture, and so does a case that the transform must leave alone. It's a Rust test
+whose snapshot both optimizers must match:
+
+```rust
+// packages/optimizer/core/src/test.rs
+#[test]
+fn x_does_y() {
+	test_input!(TestInput {
+		code: r#"
+import { component$ } from '@qwik.dev/core';
+export const X = component$(() => <div>{codeSnippet}</div>);
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+```
+
+```ts
+// packages/ts-optimizer/tests/optimizer/snapshot-options.ts, only for options that differ from the defaults
+x_does_y: { transpileTs: true, transpileJsx: true },
+```
+
+Write the snapshot with `pnpm test.rust.update`, read it, then run the convergence suite, which compares
+the TypeScript output with it. The suite reports its mismatches in its last test, `convergence summary`, so
+a `-t` filter that skips that test passes for the wrong reason.
+
 ## Verification
 
-Use the smallest command that covers the change:
+### TypeScript optimizer
+
+These read the TypeScript sources and the Rust snapshots in place, so they need no build and no Rust
+toolchain:
+
+```bash
+pnpm -C packages/ts-optimizer exec vitest run tests/optimizer/convergence.test.ts
+pnpm -C packages/ts-optimizer exec vitest run tests/optimizer/jsx
+pnpm -C packages/ts-optimizer test
+pnpm -C packages/ts-optimizer typecheck
+SNAP=example_1 pnpm -C packages/ts-optimizer exec vitest run tests/zz-debug-compare.test.ts --silent=false
+```
+
+- **Run them yourself.** The root Vitest config only collects `*.unit.*` and `*.spec.*` files, so
+  neither `pnpm test.unit` nor CI runs these `*.test.ts` files. When one fails, check whether it also
+  fails on `main`.
+- **`SNAP`** takes a snapshot name without `qwik_core__test__`, and prints the expected and actual code
+  of each module that differs. It passes even when they differ.
+
+Then rebuild the bundle that the core specs load, and run the closest one from the repo root:
+
+```bash
+pnpm build --optimizer --dev
+pnpm vitest run packages/qwik/src/core/tests/use-task.spec.tsx
+```
+
+### Rust optimizer
 
 ```bash
 pnpm lint.rust
 pnpm test.rust
 pnpm test.rust.update
-pnpm build.rust
+pnpm build --optimizer --platform-binding --dev # the native binding
+pnpm build.rust # with WASM too, when you need it
+```
+
+- **To run a spec on the Rust optimizer,** rebuild the native binding, then run the spec with
+  `QWIK_OPTIMIZER=rust`. CI runs core specs on the TypeScript optimizer only.
+
+### Vite integration
+
+```bash
 pnpm vitest run packages/qwik-vite/src/plugins/plugin.unit.ts
 ```
 
-`pnpm test.rust` maps to `make test`, which runs Cargo tests for
-`packages/optimizer/core/Cargo.toml`. Use `pnpm test.rust.update` only when snapshot updates are
-intentional. The repo's own scripts and tests run on the TypeScript optimizer, and CI runs core
-specs only there. To run a focused spec on the Rust optimizer, rebuild the native binding
-(`pnpm build.rust.dev`; `scripts/index.ts --optimizer --platform-binding --dev` skips WASM) and
-rerun the spec with `QWIK_OPTIMIZER=rust`.
+It needs the native Rust binding, from the command above or from `pnpm build.platform.copy`.
 
 ## Baselining a TypeScript optimizer failure
 
-The repo's unit and e2e suites run on the TypeScript optimizer, so a parity bug shows up as a
-failing core test rather than a snapshot diff. To tell a TS-only bug from a pre-existing failure:
+A parity bug shows up as a failing core test rather than a snapshot diff. To tell a TS-only bug from a pre-existing failure:
 
 1. `pnpm build.platform.copy` downloads the published Rust bindings (no toolchain needed).
-2. Rerun the failing file with `QWIK_OPTIMIZER=rust`, which overrides `tsOptimizer` for the run.
+2. Rerun the failing file with `QWIK_OPTIMIZER=rust`.
 3. Transform the failing source with both `createOptimizer`s (`packages/optimizer/dist/index.mjs`
    and `packages/qwik/dist/ts-optimizer.mjs`) using the plugin's options (server: `hoist`,
    `minify: 'simplify'`, plus the client `stripCtxName`/`stripExports` and server
@@ -69,8 +138,7 @@ failing core test rather than a snapshot diff. To tell a TS-only bug from a pre-
    only as a different bundle count in the app's `q-manifest.json`, never as a failing test.
    The router SSG snapshot e2e runs on both optimizers in CI, so any output difference between
    them fails there; keep it that way instead of skipping one leg.
-4. Rebuild the bundle with `pnpm build --optimizer --dev` before rerunning core tests; vitest loads
-   `packages/qwik/dist/ts-optimizer.mjs`, not the optimizer source.
+4. Rebuild the bundle with `pnpm build --optimizer --dev` before rerunning core tests.
 
 ## TypeScript-only syntax
 
@@ -125,9 +193,9 @@ built bundle instead: `pnpm build --optimizer`, then a Node script that imports
 `packages/qwik/dist/ts-optimizer.mjs`, runs a few transforms, and reads `VmData` from
 `/proc/self/status` before spawning a child process. fork() fails with ENOMEM when one mapping
 exceeds RAM plus swap, and the raw-transfer buffers of several threads in one process coalesce into
-one mapping (three workers made an 18 GB mapping on a 16 GB host), so keep raw-transfer parsing
-and other multi-gigabyte reservations out of the workers. `QWIK_TS_OPTIMIZER_RAW_TRANSFER=0` turns
-raw transfer off in the host as well when a spawn still fails with ENOMEM.
+one mapping, so keep raw-transfer parsing and other multi-gigabyte reservations out of the workers.
+`QWIK_TS_OPTIMIZER_RAW_TRANSFER=0` turns raw transfer off in the host as well when a spawn still
+fails with ENOMEM.
 
 ## Generated Binding Names
 
@@ -147,21 +215,3 @@ Neither gets a scope-correct rename for free, so name uniqueness is the transfor
 - Props objects (`_rawProps`) follow Rust hygiene: each takes the lowest `_rawProps{n}` not held by
   a props object bound beside it, in emission order. A segment file is its own module; inline `.s()`
   bodies share one, so never hardcode a suffix — go through `rawPropsBindingNames`.
-
-Pin cross-optimizer behavior with a Rust `test_input!` snapshot registered in
-`packages/ts-optimizer/tests/optimizer/snapshot-options.ts`, not with string asserts in a TS test:
-only the convergence suite catches parity drift. Its mismatches fail in the final
-`convergence summary` test, so a `-t` filter that skips it reports a false pass.
-
-## Hard Rules
-
-- Do not hand-edit generated optimizer build output in `dist/`, `lib/`, or `target/`.
-- Do not update snapshots without understanding the transform behavior change.
-- Add or update a transform fixture/snapshot for every optimizer behavior change, including negative
-  cases where the transform must not run.
-- Keep optimizer output and runtime JSX/QRL/loader semantics in sync. If a transform changes an
-  emitted attribute, import, segment, or capture shape, inspect the runtime consumer too.
-- After touching `packages/optimizer/core/`, do not claim verification without Rust test/build
-  evidence or a recorded blocker.
-- If this skill becomes stale after source inspection, update it before finishing or record why
-  guidance edits were out of scope.

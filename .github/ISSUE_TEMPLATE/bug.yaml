@@ -17,6 +17,7 @@ body:
         - SSR
         - Router
         - Optimizer
+        - ESLint
         - Preloader
         - Styling
         - Types
@@ -55,21 +56,18 @@ body:
     validations:
       required: true
 
-  - type: input
+  - type: textarea
     id: reproduction
     attributes:
-      label: Minimal reproduction
-      description: A link to a repo or a [qwik.new](https://qwik.new) playground with only the code needed to reproduce the problem, in full. It helps us most. If you can't make one, put the code and steps in "Steps to reproduce".
-      placeholder: Reproduction URL
-    validations:
-      required: false
+      label: Reproduction
+      description: The least code that shows the problem, with its imports, then the steps to follow. When pasting that code into a fresh app isn't enough, also link your app's repo or a [qwik.new](https://qwik.new) playground.
+      placeholder: |
+        ```tsx
+        import { component$ } from '@qwik.dev/core';
+        ```
 
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to reproduce
-      description: What to run and do to see the problem, in the reproduction or in your own code.
-      placeholder: Run `pnpm install` then `pnpm dev`, open /, click ...
+        1. Click ...
+        2. It shows ... instead of ...
     validations:
       required: true
 

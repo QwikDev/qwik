@@ -1,21 +1,9 @@
-# Qwik Core Notes
+---
+name: qwik-core
+description: Use when modifying or reviewing Qwik core package code under packages/qwik, especially reactive primitives, signals, VNodes, cursor behavior, QRLs, optimizer-facing runtime behavior, or Qwik core tests.
+---
 
-Use this reference only after loading `qwik-core-development` and only for core runtime work that
-needs more detail than the skill body. Keep it current when source changes make a note stale.
-
-## Maintainer Bias From History
-
-Recent core work by Varixo and Wout tends to:
-
-- isolate the broken invariant before changing code;
-- keep producer and consumer protocol changes together;
-- add focused regression tests beside the changed behavior;
-- preserve compatibility paths deliberately and test them;
-- extract small semantic helpers when they make ownership or ordering clearer;
-- leave comments only for non-obvious runtime encodings, lifecycle ordering, or compatibility
-  constraints.
-
-Use that style for core work. Avoid broad rewrites, unexplained fallbacks, and temporary debug code.
+# Qwik Core Development
 
 ## Source Map
 
@@ -33,6 +21,40 @@ packages/qwik/src/serializer/ the writer, shipped as `@qwik.dev/core/internal/se
 ```
 
 Closest tests are usually in the same subtree and named `*.unit.ts(x)` or `*.spec.ts(x)`.
+
+## Tests
+
+- **After you edit `packages/qwik/src/testing/`,** run `pnpm build.core.dev` before the Router's tests: core's
+  tests read the source, but the Router's read the last build.
+- **Write `$()` where the code under test expects a QRL.** To count its calls, change a property of an object:
+  the optimizer can turn a captured `let` into a constant.
+- **Vitest does not check `expectTypeOf`,** and `pnpm tsc.check` excludes `packages/qwik/src`. Check type tests
+  there with `pnpm exec tsc --noEmit -p packages/qwik/tsconfig.json`.
+
+The first read of an async signal can throw its promise, so read it in `retryOnPromise()`:
+
+```ts
+// `withContainer()` and `effect$()` are at the end of the unit tests in `reactive-primitives/impl/`
+it('GIVEN X THEN Y', async () => {
+  await withContainer(async () => {
+    const ref = { calls: 0 };
+    const signal = createAsyncQrl(
+      $(async () => {
+        ref.calls++;
+        return 'Y';
+      })
+    ) as AsyncSignalImpl<string>;
+
+    await retryOnPromise(() => {
+      effect$(() => signal.value);
+    });
+    await signal.promise();
+
+    expect(signal.value).toBe('Y');
+    expect(ref.calls).toBe(1);
+  });
+});
+```
 
 ## Computed Invalidation Invariants
 
@@ -91,8 +113,9 @@ Current API and implementation facts:
 - Signals have no built-in polling or expiration. Polling lives in `usePoll(signal, expires)` from
   `@qwik.dev/utils`: an interval-based visible task (document-idle) that calls `invalidate()` and
   resets on the `pending` flip. There is no `expires`/`poll`/`interval` option or property.
-- `invalidate()` keeps the previous value readable while recomputing; `clear()` drops the value
-  first so readers suspend (the old `allowStale: false` behavior, now explicit and one-shot).
+- `invalidate()` keeps the previous value readable while recomputing in the browser; on the server,
+  reading an async signal while it recomputes throws the promise. `clear()` drops the value first, so
+  readers suspend.
 - `clientOnly` skips server computation and computes on first client read.
 - `eagerCleanup` schedules cleanup after subscribers drop to zero.
 
@@ -108,8 +131,7 @@ When changing AsyncSignal behavior, inspect:
 
 ## AsyncSignal Invariants
 
-- A first unresolved read may throw the compute promise; tests should use `retryOnPromise()` when
-  exercising first-read behavior.
+- A first unresolved read may throw the compute promise.
 - `.value`, `.loading`, and `.error` have separate subscriber sets. Subscriber-sensitive logic must
   account for all three.
 - `invalidate(info)` records the latest info and increments the info version.
@@ -122,38 +144,6 @@ When changing AsyncSignal behavior, inspect:
 - Timeout IDs must be cleared in invalidation, destroy, and reschedule paths.
 - Browser timers must not run during SSR. Current code uses `isServer` plus the test platform check.
 - Node timers that can keep the process alive should use `.unref?.()`.
-
-## AsyncSignal Test Patterns
-
-Use the current test helpers already present in nearby tests:
-
-```typescript
-await withContainer(async () => {
-  const signal = createAsyncQrl($(async () => 42)) as AsyncSignalImpl<number>;
-
-  await retryOnPromise(() => {
-    effect$(() => signal.value);
-  });
-
-  await signal.promise();
-  expect(signal.value).toBe(42);
-});
-```
-
-For mutable counters captured by `$()` closures, use an object ref:
-
-```typescript
-const ref = { calls: 0 };
-const signal = createAsyncQrl(
-  $(async () => {
-    ref.calls++;
-    return ref.calls;
-  })
-);
-```
-
-Do not capture and mutate primitive `let` bindings from `$()` tests; optimizer serialization can
-turn the binding into a const-like captured value.
 
 ## Serialization And Inflation
 
@@ -189,7 +179,8 @@ Core rendering changes often cross multiple boundaries:
 - SSR emits HTML, VNode data, event data, state, and sometimes streamed patches.
 - Client startup materializes VNodes lazily from DOM plus `qwik/vnode` data.
 - Cursor work must preserve render promise resolution and not orphan paused cursors.
-- Qwikloader changes need behavior tests because they run outside normal framework code.
+- Qwikloader changes need tests in `packages/qwik/src/qwikloader.behavior.unit.ts`, because they run
+  outside normal framework code.
 
 When touching these areas:
 
@@ -237,12 +228,10 @@ Out-of-order (OOOS) invariants:
 - Across package boundaries, inspect core values through helpers exported from `@qwik.dev/core/internal`;
   production builds mangle `$...$` properties inside core, so external packages cannot read them
   directly. Verify these integrations after a production build, including client-rendered elements.
-- Use `$`-suffixed APIs and `$()` in tests when a QRL boundary is expected.
-- Avoid manual QRL construction unless nearby tests already use it for the same reason.
 - If runtime behavior relies on optimizer output, inspect the optimizer transform and snapshot too.
-- Const props are trusted to never change, so their reads never subscribe. A child computed or task
-  stuck on an old prop value while the render shows the new one usually means an optimizer put a
-  render-varying value in the const bag (see the optimizer skill's "Const prop bag").
+- A child computed or task stuck on an old prop value while the render shows the new one usually means
+  an optimizer put a render-varying value in the const bag, as the Const prop bag section of the
+  `qwik-optimizer` skill explains.
 - For event or JSX attribute changes, keep `event-names`, JSX runtime, qwikloader, and optimizer
   behavior aligned.
 - Core ships as a Qwik library: `dist/core*.qwik.mjs`, which app optimizers transform. They declare
@@ -349,24 +338,6 @@ A handler, a task and a component's diff run only once the logic they can reach 
 - In development, `shared/qrl/double-run.ts` logs an error when a handler or a task starts again
   because a computed's code was missing. Treat that error as a bug in the search or the restore path.
 
-## Focused Verification
-
-Use the closest command first:
-
-```bash
-pnpm vitest run packages/qwik/src/core/reactive-primitives/impl/async-signal.unit.tsx
-pnpm vitest run packages/qwik/src/core/shared/serdes/serdes.unit.ts
-pnpm vitest run packages/qwik/src/qwikloader.behavior.unit.ts
-pnpm build.core.dev
-pnpm api.update
-```
-
-Use e2e only when unit/spec tests cannot cover the behavior, such as real browser event timing,
-streaming, navigation, or integration with fixture apps. For Qwik e2e, load
-`qwik-e2e-verification`.
-
-Reserve `pnpm test.unit` for the PR checks in `AGENTS.md`.
-
 ## Catch (experimental `catchBoundary`)
 
 Keep error state non-enumerable and out of serialized state. Store the raw throw and project it only
@@ -383,20 +354,31 @@ normal diffing recreates emptied projected content without projection-wide sched
 A Qwik library kept external on the server evaluates its own copy of `@qwik.dev/core`, and it
 evaluates before the app bundle (ESM hoists external imports). `e2e/qwik-e2e/tests/external-library.e2e.ts`
 renders such a library; `packages/qwik/src/core/shared/singletons.unit.ts` loads core twice in vitest.
-Keep these invariants so both keep passing:
+Declare what the copies share with the helpers of `shared/singletons.ts` and `shared/utils/brand.ts`. Mark a
+call `/*#__PURE__*/` when you use what it returns, so that bundlers can drop it once nothing does. Never mark
+one that you call only for its effect, such as `brandClass()`, or a registration that only `getSingleton()`
+reads: they would drop it.
 
-- Mutable module-level state that another copy may read goes through `registerSingleton` in
-  `shared/singletons.ts`; never a `let` binding or a module-level `Map`/`WeakMap`. The one
-  exception is the platform: each app render installs a platform carrying its own manifest, so it
-  stays per bundle (the `multi-container` error-handling e2e renders two apps in one process).
-- Marker symbols come from `qwikSymbol(name)` in `shared/singletons.ts`, typed `: unique symbol`;
-  a plain `Symbol()` is invisible to the other copy, and a bare `Symbol.for('qwik.…')` would also
-  match another Qwik version on the same page. The server allows one version per process
-  (`shared/duplicate-core.ts` throws Q30 otherwise); the client keeps a registry per version,
-  since every container may come from a different build.
-- A class that is checked with `instanceof` gets `brandClass(Class, Brand.X)` right after its
-  declaration (`shared/utils/brand.ts`); the serializer's unknown-type error (Q20) is the usual sign
-  of an unbranded class.
+```ts
+// State that another copy may read: never a `let` or a module-level `Map`
+const stateX = /*#__PURE__*/ registerSingleton('stateX', () => new Map());
+
+// A marker: never a plain `Symbol()`
+export const MARKER_Y: unique symbol = /*#__PURE__*/ qwikSymbol('markerY');
+
+// A class checked with `instanceof`, with a new bit in the `Brand` enum
+export class ClassZ {}
+brandClass(ClassZ, Brand.ClassZ);
+```
+
+Keep these invariants so that both tests keep passing:
+
+- The platform is the one exception to shared state: each app render installs a platform carrying its own
+  manifest, so it stays per bundle (the `multi-container` error-handling e2e renders two apps in one process).
+- A bare `Symbol.for('qwik.…')` would also match another Qwik version on the same page. The server allows
+  one version per process (`shared/duplicate-core.ts` throws Q30 otherwise); the client keeps a registry
+  per version, since every container may come from a different build.
+- The serializer's unknown-type error (Q20) is the usual sign of an unbranded class.
 - A component the renderer recognizes by identity (`Slot`, `Fragment`, `SSRComment`, `SSRRaw`,
   `SSRStream`, `SSRStreamBlock`) is created through `registerSingleton`; a library's `<Slot>`
   from its own copy of core otherwise renders as a plain component and its projected children lose
@@ -429,22 +411,11 @@ Keep these invariants so both keep passing:
   server and builds with `NODE_ENV` other than `production` bundle every library: they bundle the
   development core, whose `$…$` property names differ from the production core Node resolves for
   an external library, and the dev server's SSR maps a QRL to a segment URL through its parent
-  module, which a raw library cannot provide. The in-repo e2e server passes its own conditions,
-  so only the CLI suite's `external-library.spec.ts` exercises a real starter's builds. The router runtime must keep
+  module, which a raw library cannot provide. Only the CLI suite
+  exercises this, as the CLI e2e section of the `qwik-e2e` skill says. The router runtime must keep
   evaluating without the app build: it reads its config through `getRouterConfig()` in
   `packages/qwik-router/src/runtime/src/router-config.ts`, never through a static
   `@qwik-router-config` import, which only the app build resolves. The router plugin appends that
   import to the server entries so the config registers up front; `getRouterConfig()` falls back to
   a dynamic import. The config stays per bundle like the platform, since the e2e dev server hosts
   several apps in one process.
-
-## Keep This Reference Fresh
-
-Before finishing a core task, ask:
-
-1. Did current source contradict anything in this reference?
-2. Did the task teach a durable pattern that future core work should reuse?
-3. Is the lesson specific enough to belong here rather than in `AGENTS.md`?
-
-If yes, update this file in the same task when scope allows it. Prefer replacing stale text over
-appending another long lesson.

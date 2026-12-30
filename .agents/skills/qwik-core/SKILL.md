@@ -363,3 +363,49 @@ Keep these invariants so that both tests keep passing:
   import to the server entries so the config registers up front; `getRouterConfig()` falls back to
   a dynamic import. The config stays per bundle like the platform, since the e2e dev server hosts
   several apps in one process.
+
+## Review
+
+- **Is it the same everywhere?** After SSR and resume, on a client render, with SSG, in dev and in production.
+
+### Reactivity
+
+- **How much runs for one write?** Only what reads the changed value. Count the runs of each component,
+  computed and task that the change can reach.
+- **Does it run once?** Two writes in a row, or a computed that reads two signals that changed, still give one
+  run.
+- **Does what goes away unsubscribe?** Re-render, re-run, replace a signal and unmount 100 times: neither the
+  subscriptions nor the memory may grow.
+- **What does each node, signal or subscription cost?** In code that runs for each of them, look for a new
+  array, `Set` or closure, a walk of the whole tree, and a costly check before a cheap one.
+- **Can it make a long task?** Work that grows with the page or its state runs in slices.
+
+### Preloading
+
+- **Is there a waterfall?** The Preloader e2e section of the `qwik-e2e` skill says how many round trips a
+  click may take. Look for code that the bundle graph can't link to the click, such as a QRL passed as a prop,
+  or a computed that reads another one.
+- **Does the prioritized queue go first?** What the click or the navigation needs never waits for an idle
+  preload, even when it was already in the idle queue. Before that, no preload competes with the CSS or the
+  LCP image.
+- **Is there over-preloading?** Compare the chunks that `main` and the PR fetch, and name what runs each new
+  one. The usual extra ones are the branch that doesn't render, the handlers of a component that just
+  rendered, the page that the user left, and core on a page that never runs it.
+- **Is there under-preloading?** A warm click sends no request.
+
+### SSR
+
+- **What holds back the stream?** Whatever the server waits for before its first bytes delays the FCP.
+- **What does each row cost?** Render 10 then 1,000 rows, and compare the SSR time.
+- **Is it computed on each request?** What stays the same for a whole build is computed once.
+
+### Bytes
+
+Count what goes over the wire, compressed: on the first load, on an SPA navigation, and on a second visit.
+
+- **JS: who pays?** What few apps use stays out of the others' bundles, and what few pages run out of the
+  chunks that every page loads. Tiny chunks that always load together are one chunk.
+- **JS: what does a new import bring?** Look in the client build for server code, the serializer or a whole
+  dependency.
+- **HTML: what does each row add?** Compare 10 rows with 1,000, for the markup and for the serialized state.
+  State that the browser never reads isn't serialized.

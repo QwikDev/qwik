@@ -186,6 +186,7 @@
     "vitest": "5.1.0",
     "watchlist": "0.3.1",
     "which-pm-runs": "1.1.0",
+    "yaml": "2.9.1",
     "zod": "3.25.48"
   },
   "engines": {
@@ -294,8 +295,8 @@
     "test.rust": "make test",
     "test.rust.bench": "make benchmark",
     "test.rust.update": "make test-update",
-    "test.unit": "vitest packages scripts",
-    "test.unit.debug": "vitest --inspect-brk packages scripts",
+    "test.unit": "vitest packages eslint-rules .agents scripts",
+    "test.unit.debug": "vitest --inspect-brk packages eslint-rules .agents scripts",
     "test.vite": "playwright test e2e/qwik-e2e/tests/qwikrouter --browser=chromium --config e2e/qwik-e2e/playwright.config.ts",
     "tsc.check": "tsc --noEmit",
     "tsc.trace": "tsc -p tsconfig.json --traceResolution > tsc.log",

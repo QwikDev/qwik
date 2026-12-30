@@ -15,29 +15,39 @@ Also make sure your PR follows all the guidelines in the [CONTRIBUTING.md](./CON
 
 -->
 
-# Summary
+## Summary
+
+- **Issue:**
+- **Goal:** fix #
+- **Change:**
+- 🤔 **To confirm:**
+- ⚠️ **Risks:**
+- **Out of scope:**
 
 <!--
-One sentence each: the issue, the fix, and its impact and risks.
-Add a small table or code snippet when it shows the change better: a measured performance change, or the code users write before and after.
+One sentence each. Keep `fix #1234` as the goal only when the PR addresses the issue in full.
+Otherwise, say what users or developers can do once it's merged.
+With several issues, give each one its own sub-bullet, with `fix` before its number.
+Delete the last three when there are none.
+Give each measured number its own line, with its current value and the PR's.
 -->
 
-# Description
+## Changes
 
-<!--
-* A minimal code example of the change, and the tests that cover it
-* Link the issues it fixes with `fixes #1234`
--->
+<!-- What differs for users and developers. Code examples go in the issue. -->
 
-# Checklist
+## 🤔 Behavior to confirm
 
-<!--
-* delete the items that are not relevant, so it's easy to tell if the PR is ready to be merged
-* add items that are relevant and need to be done before merging
--->
+<!-- Results of this change that may be wrong for users or developers. -->
 
-- [ ] My code follows the [developer guidelines of this project](https://github.com/QwikDev/qwik/blob/main/CONTRIBUTING.md)
-- [ ] I performed a self-review of my own code
-- [ ] I added a changeset with `pnpm change`
-- [ ] I made corresponding changes to the Qwik docs
-- [ ] I added new tests to cover the fix / functionality
+## ⚠️ Risks
+
+<!-- Only severe ones that no test can reliably catch. -->
+
+## Tests
+
+## Out of Scope
+
+<!-- Problems that this PR leaves alone. -->
+
+<!-- Delete the sections that have nothing to say. -->

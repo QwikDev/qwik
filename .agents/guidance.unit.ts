@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
@@ -128,6 +128,43 @@ const publicExportReports = trackedFiles
     ),
   ])
   .filter((match) => match[1].includes('@public'));
+const ENTRIES_WITHOUT_A_REPORT = [
+  'packages/devtools/plugin/src/plugin/index.ts',
+  'packages/mcp/src/index.ts',
+  'packages/qwik-react/src/index.qwik.ts',
+  'packages/qwik-react/src/vite.ts',
+  'packages/qwik-utils/src/index.qwik.ts',
+];
+const undescribedExports = (entry: string): string[] =>
+  ts
+    .createSourceFile(entry, read(entry), ts.ScriptTarget.Latest, true)
+    .statements.flatMap((node) => {
+      if (
+        ts.isExportDeclaration(node) &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause)
+      ) {
+        const names = node.exportClause.elements.map((element) => element.name.text);
+        const module = posix.join(dirname(entry), (node.moduleSpecifier as ts.StringLiteral).text);
+        const source = [`${module}.ts`, `${module}.tsx`].find((path) => repoFiles.includes(path))!;
+        return node.isTypeOnly
+          ? []
+          : undescribedExports(source).filter((name) => names.includes(name));
+      }
+      const isExported =
+        ts.canHaveModifiers(node) &&
+        ts.getModifiers(node)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+      const isDescribed = ts
+        .getJSDocCommentsAndTags(node)
+        .some((doc) => doc.comment && ts.isJSDoc(doc));
+      if (!isExported || isDescribed) {
+        return [];
+      }
+      if (ts.isVariableStatement(node)) {
+        return node.declarationList.declarations.map(({ name }) => name.getText());
+      }
+      return ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? [node.name!.text] : [];
+    });
 const publicExports = new Set(publicExportReports.map((match) => match[2]));
 
 const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
@@ -153,9 +190,10 @@ const EXPORTS_WITHOUT_A_DESCRIPTION = `
   SSRStreamBlock ServerError Show SkipRender azureSwaAdapter cloudRunAdapter
   cloudflarePagesAdapter createOptimizer createQwikRouter domRender emulateExecutionOfQwikFuncs
   event$ expectDOM extendConfig getErrorHtml getParentDir getTestPlatform globalAction$ isSignal
-  mergeHeadersCookies netlifyEdgeAdapter qwikRolldown qwikRouter server$ setServerPlatform
-  ssgAdapter ssrRenderToDom useContent useHttpStatus useId useLocation useNavigate validator$
-  vercelEdgeAdapter versions viteAdapter vnode_fromJSX walkJSX worker$ workerQrl zod$
+  mergeHeadersCookies netlifyEdgeAdapter qwikReact qwikRolldown qwikRouter qwikify$ qwikifyQrl
+  server$ setServerPlatform ssgAdapter ssrRenderToDom useContent useHttpStatus useId useLocation
+  useNavigate validator$ vercelEdgeAdapter versions viteAdapter vnode_fromJSX walkJSX worker$
+  workerQrl zod$
 `
   .trim()
   .split(/\s+/);
@@ -312,16 +350,16 @@ describe('names in the guidance', () => {
     const packages = repoFiles
       .filter((path) => /(^|\/)package\.json$/.test(path))
       .map((path) => ({ folder: dirname(path), ...JSON.parse(read(path)) }));
-    const scriptsOf = (scope = '.') =>
-      packages.find(({ folder, name }) => folder === scope || name === scope)?.scripts ?? {};
+    const isKnown = (command: string, scope = '.') => {
+      const target = packages.find(({ folder, name }) => folder === scope || name === scope);
+      return target && (PNPM_COMMANDS.includes(command) || command in (target.scripts ?? {}));
+    };
     const commands = guidance.flatMap((path) => [
       ...codeIn(path).matchAll(/\bpnpm (?:(?:-C|--filter) (\S+) )?([a-z][\w.:-]*)/g),
     ]);
 
     expect(
-      commands
-        .filter(([, scope, name]) => !PNPM_COMMANDS.includes(name) && !(name in scriptsOf(scope)))
-        .map(([command]) => command)
+      commands.filter(([, scope, command]) => !isKnown(command, scope)).map(([command]) => command)
     ).toEqual([]);
   });
 
@@ -360,7 +398,8 @@ describe('names in the guidance', () => {
 test('GIVEN a public function, component or class THEN its JSDoc describes it, unless it is listed as missing one', () => {
   const undescribed = publicExportReports
     .filter(([, tags]) => tags.includes('(undocumented)') && !tags.includes('@deprecated'))
-    .map(([, , name]) => name);
+    .map(([, , name]) => name)
+    .concat(ENTRIES_WITHOUT_A_REPORT.flatMap(undescribedExports));
 
   expect([...new Set(undescribed)].sort()).toEqual(EXPORTS_WITHOUT_A_DESCRIPTION);
 });

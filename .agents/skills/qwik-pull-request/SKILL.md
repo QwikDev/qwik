@@ -86,7 +86,8 @@ Then update the docs page that covers it, or add one, following the `qwik-docs` 
 ### Changeset
 
 When a change affects published packages, add a changeset under `.changeset/`, one per patch, minor or major
-change. Write one or two short sentences, never the internals:
+change. Its header names each package that the change affects. Write one or two short sentences, never the
+internals:
 
 ```md
 ---

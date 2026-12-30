@@ -299,8 +299,9 @@ A Qwik library kept external on the server evaluates its own copy of `@qwik.dev/
 evaluates before the app bundle (ESM hoists external imports). `e2e/qwik-e2e/tests/external-library.e2e.ts`
 renders such a library; `packages/qwik/src/core/shared/singletons.unit.ts` loads core twice in vitest.
 Declare what the copies share with the helpers of `shared/singletons.ts` and `shared/utils/brand.ts`. Mark a
-call that returns what you declare `/*#__PURE__*/`, so that bundlers can drop an unused one, but never
-`brandClass()`: they would drop the brand of a class in use.
+call `/*#__PURE__*/` when you use what it returns, so that bundlers can drop it once nothing does. Never mark
+one that you call only for its effect, such as `brandClass()`, or a registration that only `getSingleton()`
+reads: they would drop it.
 
 ```ts
 // State that another copy may read: never a `let` or a module-level `Map`

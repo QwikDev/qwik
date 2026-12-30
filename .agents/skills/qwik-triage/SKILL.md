@@ -1,12 +1,11 @@
 ---
 name: qwik-triage
-description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens, to pick its type, areas, version and priority, or to ask for a reproduction. Its rules sections also feed the triage workflow.
+description: Use when a QwikDev/qwik maintainer's agent labels an issue or pull request, including one it opens, to pick its type, areas, version and priority. Its rules sections also feed the triage workflow.
 ---
 
 # Qwik Triage
 
-For maintainers only: `gh api repos/QwikDev/qwik --jq .permissions.push` prints `true`. Other
-contributors can't label issues or PRs.
+For maintainers only: outside contributors can't label issues or PRs.
 
 Label an issue or PR with the rules below when you open it, update it, or are asked to triage it:
 
@@ -17,14 +16,14 @@ Label an issue or PR with the rules below when you open it, update it, or are as
   runs started by hand from the Actions tab don't.
 - Judge the priority from what you can check: read the code involved, run the reproduction, and look
   for related issues and PRs.
-- Ask the user before posting a reproduction request or any other comment: it goes out under their
-  name.
-- Then check whether an issue belongs on a tracker (`qwik-issues`, Trackers).
+- Then check whether an issue belongs on a tracker, as the Trackers section of the `qwik-issues` skill
+  says.
 
 The triage workflow (`.github/workflows/triage.yml`) labels the issues and PRs from forks that have
 no priority. It sends the matching rules section below, with `.github/priority-labels.md`, to a model
-with no tools, and it removes `needs reproduction` once the reporter links one. `scripts/triage.ts`
-finds the sections by their headings, so keep both headings and keep each section self-contained.
+with no tools. It also asks the reporter of a new bug for a missing reproduction, and removes
+`needs reproduction` once they add one, unless a maintainer added the label. `scripts/triage.ts` finds
+the sections by their headings, so keep both headings and keep each section self-contained.
 
 ## Issue Rules
 
@@ -37,9 +36,10 @@ finds the sections by their headings, so keep both headings and keep each sectio
 - Priority, exactly one, from the issue lines of `.github/priority-labels.md`. Give `P1` very
   sparingly. Judge it from the problem and the reproduction alone: the bug form's "Priority you'd
   give it" answer is the reporter's guess, so don't let it sway you either way.
-- Needs reproduction: a bug without a link to a runnable minimal reproduction, such as a repository,
-  StackBlitz or `qwik.new` link. The label only asks for one: an issue that describes the problem
-  clearly stays open and gets triaged like any other.
+- Needs reproduction: a bug with neither code snippets and the steps to follow, nor a link to a
+  runnable minimal reproduction, such as a repository, StackBlitz or `qwik.new` link. The label only
+  asks for one: an issue that describes the problem clearly stays open and gets triaged like any
+  other.
 
 ## PR Rules
 

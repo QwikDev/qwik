@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { withoutNote } from '../../qwik-test-coverage/scripts/tree-lines.mjs';
 
 const input = readFileSync(process.argv[2] ?? 0, 'utf8');
-const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escape = (text) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
 const output = [];
 const openDepths = [];
 let tests = [];
@@ -22,12 +28,13 @@ const closeTo = (depth) => {
 };
 
 for (const line of input.split('\n')) {
-  const text = line.trim();
+  const text = withoutNote(line).trim();
   if (!text || text.startsWith('```')) {
     continue;
   }
   const depth = (line.length - line.trimStart().length) / 2;
-  const describe = text.match(/^describe\((['"`])(.*)\1\)(.*)$/);
+  const describe =
+    text.match(/^describe\((['"`])(.*)\1\)(.*)$/) ?? text.match(/^()()(for \(const .*\))$/);
   const isFile = depth === 0 && !describe && !/^[✓✅+~-]/.test(text);
   if (!describe && !isFile) {
     closeTo(depth);

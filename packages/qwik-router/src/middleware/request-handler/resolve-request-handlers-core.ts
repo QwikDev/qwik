@@ -582,6 +582,11 @@ function createResolveRequestHandlers() {
       ev.request.headers.get('Content-Type') === 'application/qwik-json'
     ) {
       ev.exit();
+      try {
+        await inlinedQrl(null, serverFnHash).resolve();
+      } catch {
+        throw ev.error(500, 'Invalid request');
+      }
       const data = (await ev.parseBody()) as
         | [args?: unknown[] | undefined, ...captured: unknown[]]
         | undefined;

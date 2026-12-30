@@ -81,12 +81,14 @@ const toRootIndex = (property: PropertyKey): number => {
 };
 
 class DeserializationHandler implements ProxyHandler<object> {
-  $failedRoots$?: Map<number, unknown>;
+  declare $container$: DomContainer;
+  declare $data$: unknown[];
+  declare $failedRoots$?: Map<number, unknown>;
 
-  constructor(
-    public $container$: DomContainer,
-    public $data$: unknown[]
-  ) {}
+  constructor($container$: DomContainer, $data$: unknown[]) {
+    this.$container$ = $container$;
+    this.$data$ = $data$;
+  }
 
   get(target: unknown[], property: PropertyKey, receiver: object) {
     if (property === SERIALIZER_PROXY_UNWRAP) {

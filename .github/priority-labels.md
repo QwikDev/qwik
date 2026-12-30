@@ -8,6 +8,7 @@ Maintainers give each issue and PR one priority label. `P1` and `P2` items go on
 - **`P2` Important**
   - Issue: a regression in a released version, a crash or data loss, a core feature broken with no workaround, or a bug or missing feature that many users hit.
   - PR: it matters, and a normal review is enough. A `minor` changeset, or 2000+ added or removed lines of lower-risk code such as tooling, lockfile and generated files aside.
+  - Issue or PR: a substantial change to how the team works with agents in this repo, even as docs or a chore, such as a new skill or a new step in every plan or PR. It sets how fast the core team works, which affects every consumer, so maintainers want to discuss it. A fix or a few more rules in existing guidance don't count.
 - **`P3` Minor**
   - Issue: a bug or request with limited reach.
   - PR: any other fix or feature, including a small fix in one of the areas above.

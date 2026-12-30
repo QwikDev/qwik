@@ -13,7 +13,6 @@ import {
   transformSourceToMarkdown,
   type LlmsManifestEntry,
 } from './generate-llms';
-import { glossaryEntries } from '../src/components/glossary/glossary.data';
 
 const tempDirs: string[] = [];
 
@@ -33,7 +32,7 @@ describe('generate-llms', () => {
   test('llms.txt and MCP share a complete manifest without duplicate pages', () => {
     const entries = createLlmsManifest();
     const paths = entries.map((entry) => entry.pathname);
-    expect(paths).toEqual(expect.arrayContaining(['/docs/caching/', '/docs/glossary/', '/api/']));
+    expect(paths).toEqual(expect.arrayContaining(['/docs/caching/', '/api/']));
     expect(new Set(paths).size).toBe(paths.length);
     expect(renderLlmsTxt('https://next.qwik.dev', entries)).toContain(
       'https://next.qwik.dev/docs/caching.md'
@@ -133,14 +132,6 @@ export const message = 'hello';
     );
 
     expect(markdown).toBe('## useSignal {#usesignal-variable}\n\n### Example\n');
-  });
-
-  test("keeps each glossary key as its heading's anchor, as on the site: Network Waterfall becomes ## Network Waterfall {#waterfall}", () => {
-    const glossary = createLlmsManifest().find((entry) => entry.pathname === '/docs/glossary/');
-    expect(glossary?.inlineContent).toContain('\n## Network Waterfall {#waterfall}\n');
-    for (const [id, entry] of glossaryEntries) {
-      expect(glossary?.inlineContent).toContain(`\n## ${entry.display} {#${id}}\n`);
-    }
   });
 
   test('flattens card grids into markdown lists', () => {

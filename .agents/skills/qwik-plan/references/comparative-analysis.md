@@ -30,7 +30,7 @@ sits in each, with an ID in each. When you add, drop or move a use case, renumbe
 only, and update every reference to the IDs that changed, in this doc and in the docs that cite it.
 Cite another doc's use case with its path: `(*router/navigation.md*, D2.3)`.
 
-Lay the analysis out in this order. Leave out Given or Out of scope when it has nothing to list.
+Lay the analysis out in this order. Leave out Given or Left undecided when it has nothing to list.
 
 ## Given
 
@@ -38,10 +38,9 @@ One bullet per rule the use cases rely on and this analysis doesn't decide, with
 decides it. Keep each to one line: point to that doc, don't retell it, and leave out a rule no use
 case relies on. A report the scores rely on, such as a dev warning, is listed here too.
 
-## Out of scope
+## Left undecided
 
-One bullet per topic this analysis leaves undecided, with the doc that owns it, and what is left for
-later.
+One bullet per topic this analysis doesn't decide, with the doc that owns it when there is one.
 
 ## Summary
 

@@ -81,8 +81,8 @@ test.describe('events', () => {
     await expect(page.locator('#hover-order-log')).toHaveText('red mouse out|blue mouse in');
   });
 
-  test(`GIVEN "stoppropagation" is set as a attribute 
-        THEN it should stop propagation`, async ({ page }) => {
+  test(`GIVEN 'stoppropagation' is set as a attribute
+        THEN it stops propagation`, async ({ page }) => {
     const stoppedPropagationButton = page.locator('#stop-propagation');
 
     const countPropagation = page.locator('#count-propagation');

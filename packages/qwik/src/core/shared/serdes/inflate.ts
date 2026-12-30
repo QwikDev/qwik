@@ -84,6 +84,9 @@ const isSafeObjectKV = (key: unknown, value: unknown): key is string | number =>
   );
 };
 
+const isWellFormedString = (value: unknown): value is string =>
+  typeof value === 'string' && (value as any).isWellFormed?.() !== false;
+
 export const inflate = (
   container: DeserializeContainer,
   target: unknown,
@@ -337,7 +340,7 @@ function* inflateRestoredIterator(
       task.$qrl$ = v[0];
       task.$flags$ = v[1];
       task.$index$ = v[2];
-      task.$el$ = v[3] as HostElement;
+      task.$hostElement$ = v[3] as HostElement;
       if (qTest ? !isServerPlatform() : !isServer) {
         preloadTaskChain(container, task);
       }
@@ -397,6 +400,10 @@ function* inflateRestoredIterator(
       }
 
       asyncSignal.$flags$ = (d[5] as number) ?? 0;
+      if (container.$isRequestData$) {
+        asyncSignal.$disposed$ = true;
+        asyncSignal.$flags$ &= ~ComputedSignalFlags.DIRTY_FLAGS;
+      }
 
       if (asyncSignal.$flags$ & AsyncSignalFlags.CLIENT_ONLY) {
         // If it's client only, it was serialized because it pretended to be loading
@@ -443,10 +450,14 @@ function* inflateRestoredIterator(
        * the resolve promise. To prevent that we load it now and qrls wait for the loading to
        * finish.
        */
-      const p = computed.$computeQrl$.resolve(container as any).catch(() => {
-        // ignore preload errors
-      });
-      loadingHolder.p = loadingHolder.p.finally(() => p);
+      if (container.$isRequestData$) {
+        computed.$disposed$ = true;
+      } else {
+        const p = computed.$computeQrl$.resolve(container as any).catch(() => {
+          // ignore preload errors
+        });
+        loadingHolder.p = loadingHolder.p.finally(() => p);
+      }
       if (d[1]) {
         computed.$effects$ = new Set(d[1]);
       }
@@ -472,8 +483,8 @@ function* inflateRestoredIterator(
       for (let i = 0; i < d.length; i += 2) {
         const name = d[i];
         const value = d[i + 1];
-        // Anything else is turned into a string by append, at a cost the input does not show.
-        if (typeof name !== 'string' || typeof value !== 'string') {
+        // Append copies anything else, at a cost the input does not show.
+        if (!isWellFormedString(name) || !isWellFormedString(value)) {
           throw new Error('Invalid FormData payload');
         }
         formData.append(name, value);

@@ -30,39 +30,22 @@ So this started as a rewrite of the serialization mechanism of Qwik. But then it
 
 ## Contributing
 
-As of right now, the code base is mostly separate from the v1 codebase. There is no way to just run the application in v2 mode. Instead, we are focusing on creating featured base tests which will be used to drive the development of the v2 codebase.
+To set up the repo and open a pull request, see [CONTRIBUTING.md](../../../../../CONTRIBUTING.md).
 
 In the current directory, you will find files such as `projection.spec.tsx`, `use-signal.spec.tsx`, and so on. Each of these tests is meant to fully describe a feature of the framework. These tests typically run in both pure CSR as well as SSR -> CSR resume mode to demonstrate that the feature works in both modes.
 
-### How to contribute
-
-Here are ways to contribute in the order of time commitment:
-
-1. Review the existing code and point out what is not clear or needs more documentation.
-2. Create small fixes against the `main` branch.
-3. Add missing tests to the `main` branch showcasing the missing features.
-4. Attempt to implement the features in the `main` branch.
-
-**IMPORTANT START HERE:** We have created a special unit test: [`README.spec.tsx`](./README.spec.tsx). The purpose of this unit test is to:
-
-1. Explain how to run tests
-2. Explain how to debug tests
-3. Explain how v2 serializes data into HTML.
-
-Starts by playing with these tests to better understand the system. Then move on to other tests.
+**Start with [`README.spec.tsx`](./README.spec.tsx).** It explains how to run and debug tests, and how v2 serializes data into HTML.
 
 ### How to run the tests
 
-To run all tests:
+Run these in the root of the repo, after a [build](../../../../../CONTRIBUTING.md#set-up):
 
 ```bash
-npm run vitest packages/qwik/src/core/v2
-```
+# all of them
+pnpm vitest run packages/qwik/src/core/tests
 
-To run specific test:
-
-```bash
-npm run vitest packages/qwik/src/core/v2/README.spec.tsx
+# one file
+pnpm vitest run packages/qwik/src/core/tests/README.spec.tsx
 ```
 
 ## Architecture

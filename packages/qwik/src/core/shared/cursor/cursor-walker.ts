@@ -44,7 +44,6 @@ import { isDev, isServer } from '@qwik.dev/core/build';
 import {
   addCursorBoundary,
   clearCursorBoundary,
-  clearNearestCursorBoundary,
   getOwnCursorBoundary,
   resolveCursorBoundaries,
 } from '../../use/use-cursor-boundary';
@@ -56,18 +55,10 @@ const nextMicroTask = createMicroTask(processCursorQueue);
 const nextMacroTask = createMacroTask(processCursorQueue);
 const cursorTick = /*#__PURE__*/ registerSingleton('cursorTick', () => ({ isScheduled: false }));
 
-export function triggerCursors(): void {
+export function triggerCursors(schedule = nextMicroTask): void {
   if (!cursorTick.isScheduled) {
     cursorTick.isScheduled = true;
-    nextMicroTask();
-  }
-}
-
-/** Schedule continuation as macrotask to yield to browser (for time-slicing) */
-function scheduleYield(): void {
-  if (!cursorTick.isScheduled) {
-    cursorTick.isScheduled = true;
-    nextMacroTask();
+    schedule();
   }
 }
 
@@ -85,7 +76,7 @@ export function processCursorQueue(): void {
     if (walkCursor(cursor, yieldTime)) {
       // Cursor overran time budget, yield to browser
       // Note that each tick we process at least one thing
-      scheduleYield();
+      triggerCursors(nextMacroTask);
       return;
     }
   }
@@ -117,11 +108,11 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
   const cursorData = getCursorData(cursor)!;
 
   // Check if cursor is blocked by a promise
-  if (cursorData.promise) {
+  if (cursorData.$promise$) {
     return;
   }
 
-  const container = cursorData.container;
+  const container = cursorData.$container$;
   isDev && assertDefined(container, 'Cursor container not found');
 
   // Check if cursor is already complete
@@ -130,13 +121,13 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
     return;
   }
 
-  const journal = (cursorData.journal ||= []);
+  const journal = (cursorData.$journal$ ||= []);
 
   // Get starting position (resume from last position or start at root)
   let currentVNode: VNode | null = null;
 
   let count = 0;
-  while ((currentVNode = cursorData.position)) {
+  while ((currentVNode = cursorData.$position$)) {
     DEBUG && console.warn('walkCursor', currentVNode.toString());
     if (DEBUG && count++ > 1000) {
       throw new Error('Infinite loop detected in cursor walker');
@@ -144,7 +135,6 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
     // Skip if the vNode is not dirty
     if (!(currentVNode.dirty & ChoreBits.DIRTY_MASK)) {
       // Move to next node
-      __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(currentVNode);
       setCursorPosition(container, cursorData, getNextVNode(currentVNode, cursor, container));
       continue;
     }
@@ -208,21 +198,21 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
       addCursorBoundary(cursorData, currentVNode);
       // Store promise on cursor and pause
       const blockingPromise = result;
-      cursorData.promise = blockingPromise;
+      cursorData.$promise$ = blockingPromise;
       pauseCursor(cursor, container);
 
       const host = currentVNode;
       blockingPromise
         .catch((error) => {
-          if (cursorData.promise === blockingPromise) {
+          if (cursorData.$promise$ === blockingPromise) {
             container.handleError(error, host);
           }
         })
         .finally(() => {
-          if (cursorData.promise !== blockingPromise) {
+          if (cursorData.$promise$ !== blockingPromise) {
             return;
           }
-          cursorData.promise = null;
+          cursorData.$promise$ = null;
           if (journal.length > journalSizeAtWait && host.dirty & ChoreBits.DIRTY_MASK) {
             blockEarlyCommit(cursorData, host);
           }
@@ -243,7 +233,7 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
   }
   isDev &&
     assertFalse(
-      !!(cursor.dirty & ChoreBits.DIRTY_MASK && !cursorData.position),
+      !!(cursor.dirty & ChoreBits.DIRTY_MASK && !cursorData.$position$),
       'Cursor is still dirty and position is not set after walking'
     );
   finishWalk(container, cursor, cursorData, isRunningOnServer);
@@ -261,15 +251,15 @@ function finishWalk(
     if (!isServer) {
       executeFlushPhase(cursor, container);
       // Cursor data outlives the walk; it must not keep vNodes alive.
-      cursorData.journal = null;
+      cursorData.$journal$ = null;
       cursorData.$commitBlockers$ = null;
     }
 
     resolveCursorBoundaries(cursorData);
     clearCursorBoundary(cursor);
 
-    if (cursorData.extraPromises) {
-      Promise.all(cursorData.extraPromises).then(() => {
+    if (cursorData.$extraPromises$) {
+      Promise.all(cursorData.$extraPromises$).then(() => {
         resolveCursor(container);
       });
       return;
@@ -297,7 +287,6 @@ export function tryDescendDirtyChildren(
   const dirtyChildren = currentVNode.dirtyChildren;
   if (!dirtyChildren || dirtyChildren.length === 0) {
     currentVNode.dirty &= ~ChoreBits.CHILDREN;
-    clearNearestCursorBoundary(currentVNode);
     return null;
   }
   partitionDirtyChildren(dirtyChildren, currentVNode);
@@ -329,49 +318,36 @@ export function partitionDirtyChildren(dirtyChildren: VNode[], parent: VNode): v
 
 /** @returns Next vNode to process, or null if traversal is complete */
 export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container): VNode | null {
-  if (vNode === cursor) {
-    return cursor.dirty & ChoreBits.DIRTY_MASK ? cursor : null;
-  }
-  // Prefer slotParent (logical owner) for Projections, fall back to parent
-  let parent: VNode | null = null;
-  if (vNode.slotParent && vNode.slotParent.dirty & ChoreBits.CHILDREN) {
-    parent = vNode.slotParent;
-  } else if (vNode.parent && vNode.parent.dirty & ChoreBits.CHILDREN) {
-    parent = vNode.parent;
-  }
-
-  if (!parent) {
-    return cursor.dirty & ChoreBits.DIRTY_MASK ? cursor : null;
-  }
-  const dirtyChildren = parent.dirtyChildren!;
-  let index = parent.nextDirtyChildIndex;
-
-  const len = dirtyChildren!.length;
-  let count = len;
-  while (count-- > 0) {
-    const nextVNode = dirtyChildren[index];
-    if (nextVNode.dirty & ChoreBits.DIRTY_MASK) {
-      if (container && splitCursorBoundary(container, nextVNode)) {
-        index++;
-        if (index === len) {
-          index = 0;
-        }
-        continue;
+  while (vNode !== cursor) {
+    const slot = vNode.slotParent;
+    const parent = slot && slot.dirty & ChoreBits.CHILDREN ? slot : vNode.parent;
+    if (!parent || !(parent.dirty & ChoreBits.CHILDREN)) {
+      break;
+    }
+    const children = parent.dirtyChildren!;
+    let index = parent.nextDirtyChildIndex;
+    for (let count = children.length; count; count--) {
+      const next = children[index];
+      index = (index + 1) % children.length;
+      if (
+        next.dirty & ChoreBits.DIRTY_MASK &&
+        !(container && (isWaitingCursor(next) || splitCursorBoundary(container, next)))
+      ) {
+        parent.nextDirtyChildIndex = index;
+        return next;
       }
-      parent.nextDirtyChildIndex = (index + 1) % len;
-      return nextVNode;
     }
-    index++;
-    if (index === len) {
-      index = 0;
-    }
+    parent.dirty &= ~ChoreBits.CHILDREN;
+    parent.dirtyChildren = null;
+    parent.nextDirtyChildIndex = 0;
+    vNode = parent;
   }
-  // all array items checked, children are no longer dirty
-  parent!.dirty &= ~ChoreBits.CHILDREN;
-  parent!.dirtyChildren = null;
-  parent!.nextDirtyChildIndex = 0;
-  __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(parent!);
-  return getNextVNode(parent!, cursor, container);
+  return cursor.dirty & ChoreBits.DIRTY_MASK ? cursor : null;
+}
+
+/** Its unfinished render still writes to its own journal. */
+function isWaitingCursor(vNode: VNode): boolean {
+  return isCursor(vNode) && !!getCursorData(vNode)!.$promise$;
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {

@@ -1063,6 +1063,9 @@ export class Serializer {
   }
 
   private getForwardRefsPayload(): Array<number | string | number[]> | null {
+    if (this.$serializationContext$.$keepUnresolvedForwardRefs$ && this.$forwardRefs$.length > 0) {
+      return this.$forwardRefs$;
+    }
     let lastIdx = this.$forwardRefs$.length - 1;
     while (lastIdx >= 0 && this.$forwardRefs$[lastIdx] === -1) {
       lastIdx--;

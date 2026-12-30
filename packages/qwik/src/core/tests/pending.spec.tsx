@@ -1692,7 +1692,9 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
       );
       expect(rootStateScript).not.toBeNull();
       expect(segmentStateScript).not.toBeNull();
-      expect(parseStateScript(rootStateScript!) as unknown[]).toContain(TypeIds.ForwardRefs);
+      const rootState = parseStateScript(rootStateScript!) as unknown[];
+      expect(rootState.at(-2)).toBe(TypeIds.ForwardRefs);
+      const firstSegmentForwardRef = (rootState.at(-1) as unknown[]).length;
       const segmentPatch = parseStateScript(segmentStateScript!) as unknown[];
       const segmentRoots = segmentPatch[1] as unknown[];
       const segmentForwardRefs = segmentPatch[2] as unknown[];
@@ -1700,7 +1702,8 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
         Array.isArray(value) &&
         value.some(
           (item, index) =>
-            (item === TypeIds.ForwardRef && value[index + 1] === 1) || hasForwardRef(item)
+            (item === TypeIds.ForwardRef && value[index + 1] === firstSegmentForwardRef) ||
+            hasForwardRef(item)
         );
       expect(segmentForwardRefs.length).toBe(1);
       expect(hasForwardRef(segmentRoots)).toBe(true);
@@ -3499,4 +3502,63 @@ describe('Pending before its SSR segment arrives', () => {
       }
     }
   );
+});
+
+// https://github.com/QwikDev/qwik/issues/9854
+describe('ssrRenderToDom: promise in an out-of-order Pending', () => {
+  const Player = component$<{ name: string }>((props) => {
+    const clicked = useSignal('');
+    return (
+      <button id="player" onClick$={() => (clicked.value = props.name)}>
+        {clicked.value}
+      </button>
+    );
+  });
+
+  const Segment = component$(() => {
+    const loaded = useSignal(() => Promise.resolve('loaded'));
+    const clicked = useSignal('');
+    return (
+      <button id="segment" onClick$={async () => (clicked.value = await loaded.value)}>
+        {clicked.value}
+      </button>
+    );
+  });
+
+  const expectClicks = async (jsx: JSXOutput) => {
+    const { document } = await ssrRenderToDom(jsx, {
+      debug,
+      streaming: { inOrder: { strategy: 'disabled' }, outOfOrder: true },
+    });
+
+    await trigger(document.body, '#player', 'click');
+    await trigger(document.body, '#segment', 'click');
+
+    expect(document.querySelector('#player')?.textContent).toBe('First');
+    expect(document.querySelector('#segment')?.textContent).toBe('loaded');
+  };
+
+  it('should keep the props of a component in the shell', async () => {
+    await expectClicks(
+      <>
+        <Player name="First" />
+        <Pending fallback$={() => <i>Waiting</i>}>
+          <Segment />
+        </Pending>
+      </>
+    );
+  });
+
+  it('should keep the props of a component in an earlier segment', async () => {
+    await expectClicks(
+      <>
+        <Pending fallback$={() => <i>Waiting</i>}>
+          <Player name="First" />
+        </Pending>
+        <Pending fallback$={() => <i>Waiting</i>}>
+          <Segment />
+        </Pending>
+      </>
+    );
+  });
 });

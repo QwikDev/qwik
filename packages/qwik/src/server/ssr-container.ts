@@ -1690,6 +1690,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     const attrs = this.stateScriptAttrs();
     if (__EXPERIMENTAL__.pendingBoundary && this.outOfOrderStreaming && this.outOfOrderUsed) {
       attrs[QStateStreamAttr] = true;
+      this.serializationCtx.$keepUnresolvedForwardRefs$ = true;
     }
 
     this.openScript(attrs);
@@ -2318,6 +2319,7 @@ export class SSRSegmentContainer extends SSRContainer implements ISSRSegmentCont
         rootReadyAtSegment &&
         (commit.newRootLocalIds.length > 0 || subscriptionPatchRootId !== undefined)
       ) {
+        segmentSerializationCtx.$keepUnresolvedForwardRefs$ = true;
         segmentSerializationCtx.$forwardRefOffset$ =
           rootContainer.serializationCtx.$serializedForwardRefCount$;
         await this.emitStatePatchData(

@@ -207,6 +207,8 @@ When the user only asks for the tests, give them these, in this order:
 In a unit test:
 
 ```ts
+import { describe, expect, it } from 'vitest';
+
 describe('functionX', () => {
   it.each([
     { input: 'X', result: 'Y' }, // each case beside its result
@@ -226,6 +228,7 @@ In a spec test:
 ```tsx
 import { Fragment as Component, Fragment as Signal, component$, useSignal } from '@qwik.dev/core';
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
+import { describe, expect, it } from 'vitest';
 
 // Both renders: SSR then resume, and a client render
 describe.each([{ render: ssrRenderToDom }, { render: domRender }])(
@@ -255,9 +258,10 @@ describe.each([{ render: ssrRenderToDom }, { render: domRender }])(
 In an e2e test:
 
 ```ts
+import { expect, test } from '@playwright/test';
 import { holdRequest, waitForQwikloader } from './e2e-helpers';
 
-test.describe('WHEN the user navigates from `/A/` to `/B/`', () => {
+test.describe('GIVEN `/B/` renders the value of its `routeLoader$` WHEN the user navigates from `/A/` to `/B/`', () => {
   test('WHEN the `q-loader` request for `/B/` is in-flight THEN `/A/` stays on screen until it answers', async ({
     page,
   }) => {

@@ -19,7 +19,7 @@ description: Use when modifying or reviewing Qwik Router code under packages/qwi
 
 `resolveRequestHandlers()` runs a page's handlers in this order:
 
-1. `checkCSRF()`, on a POST, PUT, PATCH or DELETE request.
+1. `checkCSRF()`, on a POST, PUT, PATCH or DELETE request, unless the app sets `checkOrigin: false`.
 2. `jsonRequestWrapper()` and `serverErrorMiddleware()`, which catch what the later steps throw. The first
    answers a loader request with JSON, the second renders `error.tsx`.
 3. Each plugin's middleware: `onRequest`, then `onGet`, `onPost`…

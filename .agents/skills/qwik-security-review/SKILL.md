@@ -22,16 +22,16 @@ it instead of writing another one.
 
 Under `packages/qwik-router/src/`:
 
-| The change touches                        | Qwik's guard                                                                                                                                            | In                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| A request's URL                           | `normalizeRequestUrl()` keeps `//x.com` on the server's own origin                                                                                      | `shared/url.ts`                    |
-| A POST, PUT, PATCH or DELETE request      | `checkCSRF()` compares its `Origin` header with the server's origin                                                                                     | `resolve-request-handlers-core.ts` |
-| A request's body                          | Over `requestBodyLimit`, 10 MB by default, the server answers with a 413                                                                                | `request-body-limit.ts`            |
-| Form data                                 | `isDangerousKey()` skips fields named after `__proto__`, `constructor` or `prototype`                                                                   | `request-event-core.ts`            |
-| A `server$` call                          | `runServerFunction()` only runs functions that the build registered. Layouts' middleware never runs for it: check access in the function or in a plugin | `resolve-request-handlers-core.ts` |
-| The page path that a loader request names | `resolveValidInternalFullPathname()` only accepts a path under the loader's own                                                                         | `request-path.ts`                  |
-| A redirect that the client follows        | `toSafeRedirectUrl()` only accepts `http:` and `https:`, not `javascript:`                                                                              | `runtime/src/utils.ts`             |
-| A static file                             | `isStaticPath()` only accepts the build's folders and the files that the build listed                                                                   | `static-paths.ts`                  |
+| The change touches                        | Qwik's guard                                                                                                                                            | In                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| A request's URL                           | `normalizeRequestUrl()` keeps `//x.com` on the server's own origin                                                                                      | `middleware/shared/url.ts`                                    |
+| A POST, PUT, PATCH or DELETE request      | `checkCSRF()` compares its `Origin` header with the server's origin, unless the app sets `checkOrigin: false`                                           | `middleware/request-handler/resolve-request-handlers-core.ts` |
+| A request's body                          | Over `requestBodyLimit`, 10 MB by default, the server answers with a 413                                                                                | `middleware/request-handler/request-body-limit.ts`            |
+| Form data                                 | `isDangerousKey()` skips fields named after `__proto__`, `constructor` or `prototype`                                                                   | `middleware/request-handler/request-event-core.ts`            |
+| A `server$` call                          | `runServerFunction()` only runs functions that the build registered. Layouts' middleware never runs for it: check access in the function or in a plugin | `middleware/request-handler/resolve-request-handlers-core.ts` |
+| The page path that a loader request names | `resolveValidInternalFullPathname()` only accepts a path under the loader's own                                                                         | `middleware/request-handler/request-path.ts`                  |
+| A redirect that the client follows        | `toSafeRedirectUrl()` only accepts `http:` and `https:`, not `javascript:`                                                                              | `runtime/src/utils.ts`                                        |
+| A static file                             | `isStaticPath()` only accepts the build's folders and the files that the build listed                                                                   | `middleware/request-handler/static-paths.ts`                  |
 
 ### Core
 
@@ -41,8 +41,8 @@ Under `packages/qwik/src/`:
 | ----------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------- |
 | Text, attributes or tag names in the HTML | `escapeHTML()`, `isSSRUnsafeAttr()` and `VALID_ELEMENT_NAME`                  | `server/ssr-container.ts`                           |
 | A value in an inline script               | `<` becomes `\u003C`, so that the value can't close the script                | `serializer/serialize.ts`, `server/preload-impl.ts` |
-| Serialized state                          | `isSafeObjectKV()` drops `__proto__`, and functions under keys such as `then` | `serdes/inflate.ts`                                 |
-| An error that an end-user sees            | `redactBoundaryErrorForDisplay()` hides its message in production             | `error/error-handling.ts`                           |
+| Serialized state                          | `isSafeObjectKV()` drops `__proto__`, and functions under keys such as `then` | `core/shared/serdes/inflate.ts`                     |
+| An error that an end-user sees            | `redactBoundaryErrorForDisplay()` hides its message in production             | `core/shared/error/error-handling.ts`               |
 
 ### Dependencies And Workflows
 

@@ -98,8 +98,8 @@ HTTPS (HTTP/2).
 `qwikrouter-ssg-snapshot` app:
 
 - **The serialized output,** against `expected.state.txt` and `expected.ssg.html`. After a change you meant to
-  make, or a rebase that conflicts in them, write both again with `pnpm test.e2e.router.ssg.update`, then check
-  them with `pnpm test.e2e.router.ssg`.
+  make, or a rebase that conflicts in them, run `pnpm build.core`, write both again with
+  `pnpm test.e2e.router.ssg.update`, then check them with `pnpm test.e2e.router.ssg`.
 - **The Brotli sizes,** against `CORE_BROTLI_BUDGET`, `PRELOADER_BROTLI_BUDGET` and
   `QWIKLOADER_BROTLI_BUDGET` in that file. Measure on `pnpm build.core`: `build.core.dev` doesn't minify core,
   which puts it about 4% over. When you meant to add the code, raise the constant by hand: the update command

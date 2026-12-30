@@ -95,9 +95,21 @@ change. Write one or two short sentences, never the internals:
 
 // patch, for a bug: what went wrong, not how you fixed it
 fix: `API` X no longer does Y when A
+```
+
+```md
+---
+'@qwik.dev/core': minor
+---
 
 // minor, for a feature
 feat: `API` X does Y, so developers can do Z
+```
+
+```md
+---
+'@qwik.dev/core': major
+---
 
 // major, for what breaks a public API: what to write instead
 BREAKING: `API` X is gone, use `API` Y instead

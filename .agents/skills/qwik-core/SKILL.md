@@ -113,8 +113,9 @@ Current API and implementation facts:
 - Signals have no built-in polling or expiration. Polling lives in `usePoll(signal, expires)` from
   `@qwik.dev/utils`: an interval-based visible task (document-idle) that calls `invalidate()` and
   resets on the `pending` flip. There is no `expires`/`poll`/`interval` option or property.
-- `invalidate()` keeps the previous value readable while recomputing; `clear()` drops the value
-  first, so readers suspend.
+- `invalidate()` keeps the previous value readable while recomputing in the browser; on the server,
+  reading an async signal while it recomputes throws the promise. `clear()` drops the value first, so
+  readers suspend.
 - `clientOnly` skips server computation and computes on first client read.
 - `eagerCleanup` schedules cleanup after subscribers drop to zero.
 
@@ -297,8 +298,9 @@ normal diffing recreates emptied projected content without projection-wide sched
 A Qwik library kept external on the server evaluates its own copy of `@qwik.dev/core`, and it
 evaluates before the app bundle (ESM hoists external imports). `e2e/qwik-e2e/tests/external-library.e2e.ts`
 renders such a library; `packages/qwik/src/core/shared/singletons.unit.ts` loads core twice in vitest.
-Declare what the copies share with the helpers of `shared/singletons.ts` and `shared/utils/brand.ts`, and mark
-the calls `/*#__PURE__*/` so that bundlers can drop an unused one:
+Declare what the copies share with the helpers of `shared/singletons.ts` and `shared/utils/brand.ts`. Mark a
+call that returns what you declare `/*#__PURE__*/`, so that bundlers can drop an unused one, but never
+`brandClass()`: they would drop the brand of a class in use.
 
 ```ts
 // State that another copy may read: never a `let` or a module-level `Map`

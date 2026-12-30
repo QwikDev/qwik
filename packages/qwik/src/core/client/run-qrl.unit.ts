@@ -424,7 +424,7 @@ describe('runEventHandlerQRL', () => {
 
     beforeEach(() => {
       vi.mocked(useCore.invokeApply).mockImplementation((_context, callback, args) =>
-        callback?.(...args!)
+        callback?.(...(args ?? []))
       );
     });
 
@@ -470,8 +470,9 @@ describe('runEventHandlerQRL', () => {
       const slow = createLazyHandler('slow', []);
       const repeated = createLazyHandler('repeated', []);
       vi.mocked(useCore.invokeApply).mockImplementation((_context, callback, args) => {
-        callback?.(...args!);
-        logs.push((args![0] as Event).type);
+        const result = callback?.(...(args ?? []));
+        args && logs.push((args[0] as Event).type);
+        return result;
       });
       const run = (qrl: typeof slow.qrl, type: string) =>
         runEventHandlerQRL(qrl, new Event(type), mockElement, mockContext);
@@ -483,6 +484,29 @@ describe('runEventHandlerQRL', () => {
       slow.finish();
       await Promise.all(runs);
       expect(logs).toEqual(['click', 'first', 'second']);
+    });
+
+    it("GIVEN a handler that is not loaded WHEN its event fires THEN its chunk loads within the event's context", async () => {
+      let context: unknown;
+      vi.mocked(useCore.invokeApply).mockImplementation((ctx, callback, args) => {
+        context = ctx;
+        const result = callback?.(...(args ?? []));
+        context = undefined;
+        return result;
+      });
+      const lazy = createLazyHandler('lazy', []);
+      let loadContext: unknown;
+      const load = lazy.load.getMockImplementation()!;
+      lazy.load.mockImplementation(() => {
+        loadContext = context;
+        return load();
+      });
+
+      const run = runEventHandlerQRL(lazy.qrl, mockEvent, mockElement, mockContext);
+      expect(loadContext).toBe(mockContext);
+
+      lazy.finish();
+      await run;
     });
 
     it('GIVEN a handler still running WHEN a later event fires THEN its handler does not wait for the first to finish', async () => {

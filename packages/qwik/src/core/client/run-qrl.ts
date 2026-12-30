@@ -10,7 +10,6 @@ import { assertQrl, isSyncQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
 import { ITERATION_ITEM_MULTI, ITERATION_ITEM_SINGLE } from '../shared/utils/markers';
 import { retryOnPromise } from '../shared/utils/promises';
-import type { Container } from '../shared/types';
 import type { ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { invokeApply, newInvokeContextFromDOM, type InvokeContext } from '../use/use-core';
@@ -28,7 +27,7 @@ const pendingTurns = new Map<QRLInternal, Promise<void>>();
 const startInEventOrder = <T>(
   handler: QRLInternal,
   event: Event,
-  container: Container,
+  ctx: InvokeContext,
   start: () => ValueOrPromise<T>
 ): ValueOrPromise<T> => {
   if (
@@ -39,7 +38,8 @@ const startInEventOrder = <T>(
     return start();
   }
   let failure: { error: unknown } | undefined;
-  const loaded = handler.resolve(container).catch((error) => {
+  // The `qsymbol` event reads its element from the context
+  const loaded = invokeApply(ctx, () => handler.resolve()).catch((error) => {
     failure = { error };
   });
   const turn = (lastTurn = Promise.all([loaded, lastTurn]).then(() => {}));
@@ -112,7 +112,7 @@ export function runEventHandlerQRL(
     () => {
       // Check if the host element was deleted while waiting for the promise to resolve
       if (!(hostElement.flags & VNodeFlags.Deleted)) {
-        return startInEventOrder(handler as QRLInternal, event, container, () =>
+        return startInEventOrder(handler as QRLInternal, event, ctx, () =>
           invokeApply(ctx, realHandler, [event, element])
         );
       }

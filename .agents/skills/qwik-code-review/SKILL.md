@@ -16,7 +16,8 @@ Load the `qwik-prose` and `qwik-test-coverage` skills now.
 - **Then check it out in its own worktree,** which this command also installs and builds:
   `git fetch origin pull/<n>/head:pr-<n> && pnpm worktree add pr-<n>`.
 - **Leave out** what the linters or an open comment already say. A problem that `main` has too, security
-  included, goes where the Issue First section of the `qwik-pull-request` skill says.
+  included, goes where the Issue First section of the `qwik-pull-request` skill says, unless the PR claims to fix
+  it.
 - **On the user's own branch,** fix what you find instead of writing a review.
 
 ## 1. Purpose

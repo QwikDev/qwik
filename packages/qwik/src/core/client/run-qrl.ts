@@ -10,6 +10,7 @@ import { assertQrl, isSyncQrl } from '../shared/qrl/qrl-utils';
 import type { QRL } from '../shared/qrl/qrl.public';
 import { ITERATION_ITEM_MULTI, ITERATION_ITEM_SINGLE } from '../shared/utils/markers';
 import { retryOnPromise } from '../shared/utils/promises';
+import type { Container } from '../shared/types';
 import type { ValueOrPromise } from '../shared/utils/types';
 import type { ElementVNode } from '../shared/vnode/element-vnode';
 import { invokeApply, newInvokeContextFromDOM, type InvokeContext } from '../use/use-core';
@@ -17,6 +18,26 @@ import { getDomContainer, whenContainerDataReady } from './dom-container';
 import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
+
+/** Settles once every handler that waited for its chunk has started. */
+let lastTurn: Promise<void> | undefined;
+
+/** Chunks can load in any order, but their handlers start in the order the events fired. */
+const startInEventOrder = <T>(
+  handler: QRLInternal,
+  event: Event,
+  container: Container,
+  start: () => ValueOrPromise<T>
+): ValueOrPromise<T> => {
+  // Lifecycle events (`qvisible`, ...) must not delay the user's events.
+  if (handler.resolved || isSyncQrl(handler) || event.type.charAt(0) === 'q') {
+    return start();
+  }
+  // A failed import is reported when the handler starts.
+  const loaded = handler.resolve(container).catch(() => {});
+  lastTurn = Promise.all([loaded, lastTurn]).then(() => {});
+  return lastTurn.then(start);
+};
 
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
@@ -75,7 +96,9 @@ export function runEventHandlerQRL(
     () => {
       // Check if the host element was deleted while waiting for the promise to resolve
       if (!(hostElement.flags & VNodeFlags.Deleted)) {
-        return invokeApply(ctx, realHandler, [event, element]);
+        return startInEventOrder(handler as QRLInternal, event, container, () =>
+          invokeApply(ctx, realHandler, [event, element])
+        );
       }
     },
     (err) => {

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 import { parseDocument } from 'yaml';
 import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs';
@@ -9,6 +10,23 @@ import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const identifiers = (text: string) => text.match(/[A-Za-z_$][\w$]*/g) ?? [];
+const codeNames = (path: string) => {
+  const text = read(path);
+  if (!/\.[cm]?[jt]sx?$/.test(path)) {
+    return identifiers(path.endsWith('.rs') ? text.replace(/\/\/.*/g, '') : text);
+  }
+  const names: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+      names.push(node.text);
+    } else if (ts.isStringLiteralLike(node) && /^[\w$.]+$/.test(node.text)) {
+      names.push(...identifiers(node.text));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest));
+  return names;
+};
 const codeSpans = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
 const codeIn = (path: string) =>
   [...read(path).matchAll(/(`+)([\s\S]+?)\1/g)].map((match) => match[2]).join('\n');
@@ -164,6 +182,7 @@ const NAMES_FROM_ELSEWHERE: Record<string, string[]> = {
     'withB',
     'x_does_y',
   ],
+  'shapes of generated names': ['$props$', 'q_qrl_', 'x$'],
   "an agent's own tools": ['AskUserQuestion', 'use_worktree'],
   'pnpm and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData'],
 };
@@ -289,17 +308,21 @@ describe('names in the guidance', () => {
     ).toEqual(listed(PATHS_FROM_ELSEWHERE));
   });
 
-  test('GIVEN a `pnpm` script THEN a `package.json` has it', () => {
-    const scripts = repoFiles
+  test('GIVEN a `pnpm` script THEN the root `package.json` has it, or the one that `-C` or `--filter` names', () => {
+    const packages = repoFiles
       .filter((path) => /(^|\/)package\.json$/.test(path))
-      .flatMap((path) => Object.keys(JSON.parse(read(path)).scripts ?? {}));
-    const commands = guidance.flatMap((path) =>
-      [...codeIn(path).matchAll(/\bpnpm (?:(?:-C|--filter) \S+ )?([a-z][\w.:-]*)/g)].map(
-        (match) => match[1]
-      )
-    );
+      .map((path) => ({ folder: dirname(path), ...JSON.parse(read(path)) }));
+    const scriptsOf = (scope = '.') =>
+      packages.find(({ folder, name }) => folder === scope || name === scope)?.scripts ?? {};
+    const commands = guidance.flatMap((path) => [
+      ...codeIn(path).matchAll(/\bpnpm (?:(?:-C|--filter) (\S+) )?([a-z][\w.:-]*)/g),
+    ]);
 
-    expect(unknown(commands, (name) => [...scripts, ...PNPM_COMMANDS].includes(name))).toEqual([]);
+    expect(
+      commands
+        .filter(([, scope, name]) => !PNPM_COMMANDS.includes(name) && !(name in scriptsOf(scope)))
+        .map(([command]) => command)
+    ).toEqual([]);
   });
 
   test('GIVEN a code name THEN the source has it, unless it is listed as from elsewhere', () => {
@@ -310,7 +333,7 @@ describe('names in the guidance', () => {
             /\.(tsx?|mts|mjs|cjs|jsx?|rs|json|ya?ml)$/.test(path) &&
             !/^\.agents\/|snapshots\//.test(path)
         )
-        .flatMap((path) => identifiers(read(path)))
+        .flatMap(codeNames)
     );
     const names = guidance
       .flatMap((path) =>

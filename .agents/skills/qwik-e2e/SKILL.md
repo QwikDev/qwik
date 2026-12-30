@@ -81,7 +81,7 @@ HTTPS (HTTP/2).
   click, warm click); prefix tests of the gate itself with `gate:`.
 - Count round trips with the request gate in `utils/gate.ts`. It holds responses, so the count is
   exact on localhost, where timing would show no waterfall.
-- Fixtures come from the app's `scripts/generate.ts` (`pnpm generate` in the app). Edit the script,
+- Fixtures come from the app's `scripts/generate.ts` (`pnpm -C e2e/qwik-e2e/apps/preloader-test generate`). Edit the script,
   not the generated files.
 - Every cold click expects exactly 2 round trips, and a warm click none. `ROUND_TRIPS_ON_MAIN` in
   `utils/fixtures.ts` lists the cold clicks that main does differently, each with a reason; a fix fails

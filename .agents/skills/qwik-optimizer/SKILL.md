@@ -74,15 +74,15 @@ a `-t` filter that skips that test passes for the wrong reason.
 
 ### TypeScript optimizer
 
-Run these in `packages/ts-optimizer`. They read the TypeScript sources and the Rust snapshots in place,
-so they need no build and no Rust toolchain:
+These read the TypeScript sources and the Rust snapshots in place, so they need no build and no Rust
+toolchain:
 
 ```bash
-pnpm vitest run tests/optimizer/convergence.test.ts
-pnpm vitest run tests/optimizer/jsx
-pnpm test
-pnpm typecheck
-SNAP=example_1 pnpm vitest run tests/zz-debug-compare.test.ts --silent=false
+pnpm -C packages/ts-optimizer exec vitest run tests/optimizer/convergence.test.ts
+pnpm -C packages/ts-optimizer exec vitest run tests/optimizer/jsx
+pnpm -C packages/ts-optimizer test
+pnpm -C packages/ts-optimizer typecheck
+SNAP=example_1 pnpm -C packages/ts-optimizer exec vitest run tests/zz-debug-compare.test.ts --silent=false
 ```
 
 - **Run them yourself.** The root Vitest config only collects `*.unit.*` and `*.spec.*` files, so

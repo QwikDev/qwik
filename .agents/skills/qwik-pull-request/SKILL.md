@@ -126,8 +126,8 @@ never append to it.
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
-there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when core doesn't change, and
-the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
+there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when it changes by 250 bytes
+or less, and the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
 ```md
 - **Issue:** When A, `API` / logic X does Y because of Z.
@@ -201,5 +201,5 @@ The new tests fail on `main`, except X. // only when the PR fixes something
 For maintainers only:
 
 - **When you open the PR,** add `--assignee @me`, and label it as the `qwik-triage` skill says.
-- **When you update the description,** check the label, and run `gh pr edit --add-assignee @me` if nobody is
-  assigned.
+- **When you update the description,** check that its priority still fits, and run
+  `gh pr edit --add-assignee @me` if nobody is assigned.

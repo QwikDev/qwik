@@ -25,6 +25,8 @@ const STYLE_RED = `.container {background-color: red;}`;
 const STYLE_BLUE = `.container {background-color: blue;}`;
 const STYLE = `.container{color: blue;}`;
 
+const useSharedStyles = () => useStyles$(STYLE_RED);
+
 describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
@@ -194,6 +196,28 @@ describe.each([
     );
     const qStyles = container.document.querySelectorAll(QStyleSelector);
     expect(qStyles).toHaveLength(2);
+  });
+  it('should add a style once when a shared hook runs at different hook positions', async () => {
+    const First = component$(() => {
+      useSharedStyles();
+      return <div class="container">first</div>;
+    });
+    const Second = component$(() => {
+      useSignal(0);
+      useSharedStyles();
+      return <div class="container">second</div>;
+    });
+
+    const { container } = await render(
+      <div>
+        <First />
+        <Second />
+      </div>,
+      { debug }
+    );
+
+    const styles = Array.from(container.document.querySelectorAll(QStyleSelector));
+    expect(styles.map((style) => style.textContent)).toEqual([STYLE_RED]);
   });
   it.skipIf(render !== domRender)('should update style content on HMR re-render', async () => {
     const INITIAL_CSS = `.hmr-test { color: red; }`;

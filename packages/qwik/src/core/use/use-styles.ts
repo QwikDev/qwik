@@ -110,7 +110,7 @@ const _useStyles = (
           val = set([val, 0]);
         }
         (val as [string, number])[1] = doc.__hmrT!;
-        const styleId = styleKey(styleQrl, i);
+        const styleId = styleKey(styleQrl, scoped ? i : undefined);
 
         const update = (content: string) => {
           const newContent = transform(content, styleId);
@@ -130,7 +130,7 @@ const _useStyles = (
     }
     return liveUpdate ? val[0] : (val as string);
   }
-  const styleId = styleKey(styleQrl, i);
+  const styleId = styleKey(styleQrl, scoped ? i : undefined);
   const host = iCtx.$hostElement$;
   set(liveUpdate && doc ? [styleId, doc.__hmrT!] : styleId);
 

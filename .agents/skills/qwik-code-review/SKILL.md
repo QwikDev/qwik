@@ -55,9 +55,9 @@ tests. Then look in the diff for these, which past PRs got wrong:
   own branch, commit first, since `git restore` drops what isn't committed:
 
   ```bash
-  git diff origin/main...HEAD -- <source files> | git apply -R
-  # when the test reads the build, rebuild here, and again after the restore
-  pnpm vitest run <test file> # or its suite's command, from the `qwik-e2e` skill
+  git diff origin/main...HEAD -- <source files> | git apply -R &&
+    # when the test reads the build, rebuild here, and again after the restore
+    pnpm vitest run <test file> # or its suite's command, from the `qwik-e2e` skill
   git restore <source files>
   ```
 

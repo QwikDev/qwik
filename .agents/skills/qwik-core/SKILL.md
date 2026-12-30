@@ -372,8 +372,8 @@ Keep these invariants so that both tests keep passing:
 
 - **How much runs for one write?** Only what reads the changed value. Count the runs of each component,
   computed and task that the change can reach.
-- **Does it run once?** After two writes in a row, each component and task runs once. After one write, so does a
-  computed that reads the signal through two others.
+- **Does it run once?** In the browser, after two writes in a row, each component and task runs once. After one
+  write, so does a computed that reads the signal through two others.
 - **Does what goes away unsubscribe?** Re-render, re-run, replace a signal and unmount 100 times: neither the
   subscriptions nor the memory may grow.
 - **What does each node, signal or subscription cost?** In code that runs for each of them, look for a new

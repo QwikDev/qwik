@@ -1,7 +1,6 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { qTest } from './utils/qdev';
-import { VNodeFlags } from '../client/types';
-import { vnode_isVNode } from '../client/vnode-utils';
+import { vnode_isDeleted, vnode_isVNode } from '../client/vnode-utils';
 import { isSignal } from '../reactive-primitives/utils';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
 import { invokeApply, newRenderInvokeContext, type RenderInvokeContext } from '../use/use-core';
@@ -139,7 +138,7 @@ export const executeComponent = (
       (err) => {
         if (isPromise(err) && retryCount < MAX_RETRY_ON_PROMISE_COUNT) {
           return err.then(() =>
-            vnode_isVNode(renderHost) && renderHost.flags & VNodeFlags.Deleted
+            vnode_isDeleted(renderHost)
               ? null
               : executeComponentWithPromiseExceptionRetry(++retryCount)
           ) as Promise<JSXOutput>;

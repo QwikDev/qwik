@@ -1,6 +1,5 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
-import { VNodeFlags } from '../client/types';
-import { vnode_isVNode } from '../client/vnode-utils';
+import { vnode_isDeleted } from '../client/vnode-utils';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -196,12 +195,10 @@ export const runTask = (
     container.handleError(reason, host, CatchPhase.Hook);
   };
 
-  const isRemoved = () => vnode_isVNode(host) && !!(host.flags & VNodeFlags.Deleted);
-
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
     const isRerun = !isRetry && task.$flags$ & TaskFlags.EXECUTED;
-    if (isRerun && isRemoved()) {
+    if (isRerun && vnode_isDeleted(host)) {
       return;
     }
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
@@ -210,7 +207,7 @@ export const runTask = (
     const iCtx = newInvokeContext(container.$locale$, host, TaskEvent);
     iCtx.$container$ = container;
     let invalidated = false;
-    const isCurrent = () => !invalidated && !isRemoved();
+    const isCurrent = () => !invalidated && !vnode_isDeleted(host);
     const handleRunError = (error: unknown) => {
       if (isCurrent()) {
         handleError(error);
@@ -246,7 +243,7 @@ export const runTask = (
       }
     );
     const runResult = maybeThen(bodyResult, () => {
-      if (isRemoved()) {
+      if (vnode_isDeleted(host)) {
         return cleanupAsyncDestroyable(task, handleError);
       }
     });

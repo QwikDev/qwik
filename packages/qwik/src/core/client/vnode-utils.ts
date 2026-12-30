@@ -323,6 +323,11 @@ export const vnode_isVNode = (vNode: any): vNode is VNode => {
   return vNode instanceof VNode;
 };
 
+/** `false` on the server, where a host is not a VNode. */
+export const vnode_isDeleted = (host: any): host is VNode => {
+  return vnode_isVNode(host) && (host.flags & VNodeFlags.Deleted) !== 0;
+};
+
 /** @internal */
 export const vnode_isElementVNode = (vNode: VNode): vNode is ElementVNode => {
   return (vNode.flags & VNodeFlags.Element) === VNodeFlags.Element;

@@ -1,6 +1,6 @@
 ---
 name: qwik-pull-request
-description: Use when opening or updating a QwikDev/qwik pull request, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
+description: Use when opening, updating, pushing to or stacking a QwikDev/qwik pull request, fixing its review comments, running its checks, adding its changeset, writing or rewriting its description, or deciding its assignee and priority label.
 ---
 
 # Qwik Pull Request
@@ -62,28 +62,74 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
+### Public API
+
+When you add or change a public export or one of its options, describe it in its JSDoc, which becomes its
+API docs page:
+
+````ts
+/**
+ * Does Y when A. // one sentence on what developers get, then what they must know to use it
+ *
+ * ### Example
+ *
+ * ```tsx
+ * codeSnippet;
+ * ```
+ *
+ * @public
+ */
+````
+
+Then update the docs page that covers it, or add one, following the `qwik-docs` skill.
+
 ### Changeset
 
-When a change affects published packages, add a changeset under `.changeset/`, one per patch,
-minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
-never the internals.
+When a change affects published packages, add a changeset under `.changeset/`, one per patch, minor or major
+change. Its header names each package that the change affects. Write one or two short sentences, never the
+internals:
 
-- Use `patch` for bug fixes: focus on the issue rather than the solution.
-- `minor` for new features: explain the new feature.
-- `major` for API removal: may also include a new feature, but it must remove or break a public API.
-- Write the changeset summary in lowercase (e.g. `fix:`)
+```md
+---
+'@qwik.dev/core': patch
+---
+
+// patch, for a bug: what went wrong, not how you fixed it
+fix: `API` X no longer does Y when A
+```
+
+```md
+---
+'@qwik.dev/core': minor
+---
+
+// minor, for a feature
+feat: `API` X does Y, so developers can do Z
+```
+
+```md
+---
+'@qwik.dev/core': major
+---
+
+// major, for what breaks a public API: what to write instead
+BREAKING: `API` X is gone, use `API` Y instead
+```
 
 ## Description
 
 Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
-[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now. Keep the order of the
-sections. Rewrite the whole description each time the PR changes; never append to it.
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now, then go through the
+diff for what fits it. Keep the order of the sections. Rewrite the whole description each time the PR changes;
+never append to it.
+
+Open the PR as a draft, with `gh pr create --draft`. The user marks it ready once they have read it.
 
 ### Summary
 
 One sentence each. Always write the goal: reviewers judge what is in scope by it. Copy it from the plan when
-there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when core doesn't change, and
-the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
+there is one. Leave out 🤔, ⚠️ and Out of scope when there are none, Core size when it changes by 250 bytes
+or less, and the table when the PR doesn't rest on a measurement, such as a flaky test's failures.
 
 ```md
 - **Issue:** When A, `API` / logic X does Y because of Z.
@@ -116,8 +162,7 @@ an issue that the PR only touches: it would close on merge.
 
 Leave it out when the PR makes a single change, which the Summary already says. Otherwise, go through
 the commits: each fix and feature that the reader would notice has its line, even when the Summary
-names it. Then read the diff for results that no commit names: they go in Changes or in Behavior to
-confirm.
+names it. Then read the diff for results that no commit names, and add them.
 
 ```md
 The commits are easier to review one by one. // only when there are many
@@ -158,5 +203,28 @@ The new tests fail on `main`, except X. // only when the PR fixes something
 For maintainers only:
 
 - **When you open the PR,** add `--assignee @me`, and label it as the `qwik-triage` skill says.
-- **When you update the description,** check the label, and run `gh pr edit --add-assignee @me` if nobody is
-  assigned.
+- **When you update the description,** check that its priority still fits, and run
+  `gh pr edit --add-assignee @me` if nobody is assigned.
+
+## Updating The PR
+
+- **Before you push,** run `gh pr view`. When the PR is merged, start a new branch from the latest `main`.
+- **Force-push** only the user's own branch, with `--force-with-lease=<branch>:<old sha>`. Do it without asking
+  only for a small fix-up or an amend. Ask before you squash, split or reorder commits.
+- **After a rebase or a merge of `main`,** resolve the conflicts and push without running the tests: CI does.
+  Then fix what it reports.
+
+### Review Comments
+
+- **To fix one,** add a commit on top, and never amend or force-push it, so the reviewer sees only what changed.
+  Reply with a link to the commit, and the tests you added, changed or removed, as a tree.
+- **When one asks for the opposite of what the user decided, or you see a better way to fix it,** don't change
+  the code. Tell the user, and wait for their answer.
+
+### Stacked PRs
+
+For maintainers only, since GitHub doesn't support stacks across forks:
+
+- **Use the `gh stack` extension** (`link`, `unstack`, `rebase`), and never edit a base by hand.
+- **Put the foundation first,** so that each PR builds only on the ones below it. A PR that applies without them
+  goes in its own stack.

@@ -59,6 +59,11 @@ const waiting = {
   user: null as ComputedSignalImpl<number> | null,
 };
 
+const InlineTotal = ({ id, data }: { id: SignalType<number>; data: ComputedSignal<number> }) => {
+  const total = data.value + id.value;
+  return <p>{total}</p>;
+};
+
 describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
@@ -1782,6 +1787,47 @@ describe.each([
         component$<ReaderProps>(({ id, data }) => <p title={(id.value + data!.value) as any} />),
         true
       );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN an inline component that waits WHEN the user leaves THEN no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => <InlineTotal id={id} data={data!} />),
+        true
+      );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN the component waits between two `useTask$` WHEN the user leaves THEN the second one still runs, and no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => {
+          useTask$(() => void waiting.log.push('saving'));
+          const value = data!.value + id.value;
+          useTask$(({ track }) => void waiting.log.push(`saved ${value}, ${track(id)}`));
+          return <p>{value}</p>;
+        }),
+        true
+      );
+      expect(waiting.log).toEqual(['saving', 'saved 9, 2']);
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN the component waits twice between two `useTask$` WHEN the user leaves during the first wait THEN no signal keeps a subscriber during the second one, and the second `useTask$` still runs', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => {
+          useTask$(() => void waiting.log.push('saving'));
+          const value = data!.value + id.value;
+          const next = useComputed$(() => waiting.load());
+          const total = value + next.value;
+          useTask$(() => void waiting.log.push(`saved ${total}`));
+          return <p>{total}</p>;
+        }),
+        true
+      );
+      expect(waiting.log).toEqual(['saving']);
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+      waiting.finish();
+      await vi.waitFor(() => expect(waiting.log).toEqual(['saving', 'saved 16']));
       expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
     });
 

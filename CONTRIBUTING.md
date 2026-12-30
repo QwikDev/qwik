@@ -25,6 +25,8 @@ Never report a security problem in a public issue: follow [SECURITY.md](./SECURI
 
 ## Making a pull request
 
+To fix a docs page, click "Edit this page" beside it: GitHub opens its file, and makes the PR for you. For anything else:
+
 1. Pick a [`good first issue`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), or one labeled [`PR welcomed`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3A%22PR+welcomed%22), [`P3`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP3) or [`P4`](https://github.com/QwikDev/qwik/issues?q=is%3Aissue+is%3Aopen+label%3AP4). A `P1` or `P2` change needs a design discussion on an issue first.
 2. Comment on the issue, so we can tell you if it's still relevant and nobody else does the same work.
 3. [Set up](#set-up) the repository, and branch from `main`.
@@ -65,7 +67,9 @@ pnpm test.e2e.chromium      # run the e2e tests, on the last build
 
 ### Run in your own app
 
-Apps use the Rust optimizer by default. After a build, download it once, in your clone:
+To try `main` or a PR, you don't need a clone: install its [nightly packages](./README.md#nightlies).
+
+To try your own changes, first build them. Apps use the Rust optimizer by default, so download it once, in your clone:
 
 ```shell
 pnpm build.platform.copy

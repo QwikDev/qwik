@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-fix: prevent async tasks from resubscribing after their component is removed.
+fix: a task that is still running or due to run when its component goes away no longer stays subscribed, and its `cleanup()` is called.

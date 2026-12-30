@@ -89,7 +89,7 @@ describe('moved-helper QRL binding ownership', () => {
     expect(parent.code).not.toMatch(/const q_useMockRouter_goto_\w+/);
     expect(parent.code).not.toMatch(/const q_useMockRouter_useTask_\w+/);
 
-    const bareQrls = parent.code.match(/^qrl\(\(\)\s*=>\s*import\(/gm) ?? [];
+    const bareQrls = parent.code.match(/^\/\*#__PURE__\*\/ qrl\(\(\)\s*=>\s*import\(/gm) ?? [];
     expect(bareQrls.length).toBe(2);
 
     expect(parent.code).not.toContain('const useMockRouter');
@@ -118,7 +118,7 @@ describe('moved-helper QRL binding ownership', () => {
   it('dev mode: moved non-marker helper QRL declarations use qrlDEV and import it', () => {
     const { parent, provider } = run('dev');
 
-    expect(parent.code).not.toMatch(/^qrl\(\(\)\s*=>\s*import\(/m);
+    expect(parent.code).not.toMatch(/^\/\*#__PURE__\*\/ qrl\(\(\)\s*=>\s*import\(/m);
     expect(parent.code).not.toMatch(/[^.\w]qrl\(/);
 
     expect(provider.code).toMatch(/const q_useMockRouter_useTask_\w+ = .*qrlDEV\(/);
@@ -132,7 +132,7 @@ describe('moved marker-decl QRL binding ownership (Widget → Panel)', () => {
     const { parent, panel } = runChildMove('dev');
 
     expect(parent.code).toMatch(/const q_Widget_component_\w+ = .*qrlDEV\(/);
-    expect(parent.code).not.toMatch(/^qrl\(\(\)\s*=>\s*import\(/m);
+    expect(parent.code).not.toMatch(/^\/\*#__PURE__\*\/ qrl\(\(\)\s*=>\s*import\(/m);
     expect(parent.code).not.toMatch(/[^.\w]qrl\(/);
 
     expect(panel.code).toMatch(/const q_Widget_component_\w+ = .*qrlDEV\(/);
@@ -145,7 +145,7 @@ describe('moved marker-decl QRL binding ownership (Widget → Panel)', () => {
   it('prod mode: parent demotes to bare qrl(); segment imports qrl + componentQrl', () => {
     const { parent, panel } = runChildMove('test');
 
-    expect(parent.code).toMatch(/^qrl\(\(\)\s*=>\s*import\(/m);
+    expect(parent.code).toMatch(/^\/\*#__PURE__\*\/ qrl\(\(\)\s*=>\s*import\(/m);
 
     expect(panel.code).toMatch(/const q_Widget_component_\w+ = .*qrl\(\(\)\s*=>\s*import\(/);
     expect(panel.code).toContain('const Widget = /*#__PURE__*/ componentQrl(q_Widget_component_');

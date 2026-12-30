@@ -5,13 +5,6 @@ description: Use when writing, modifying, or reviewing Qwik docs content or docs
 
 # Qwik Docs Development
 
-## Fast Path
-
-- For docs content, follow A Concept Page below before changing site mechanics.
-- When editing docs scripts, keep generation deterministic and add focused unit coverage for parser,
-  path, URL, or output-shape behavior.
-- Prefer docs-specific commands from `packages/docs/package.json`.
-
 ## A Concept Page
 
 Write for readers who are learning the concept while solving a concrete task. Use this shape unless the page
@@ -106,15 +99,10 @@ landing pages.
 ## Verification
 
 ```bash
-pnpm -C packages/docs generate.llms
-pnpm -C packages/docs build
+pnpm -C packages/docs generate.llms # after a change to the LLM outputs
+pnpm -C packages/docs build         # after a change to the routes or the static output
 ```
 
 To run the docs e2e tests, see the Commands section of the `qwik-e2e` skill.
 
 Set `QWIK_LLMS_BASE_URL` only when intentionally testing alternate generated links.
-
-## Stop Conditions
-
-- Stop and run or request the relevant docs build when route generation or static output behavior is
-  changed.

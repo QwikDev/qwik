@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 import { parseDocument } from 'yaml';
 import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs';
@@ -9,7 +10,26 @@ import { WORDS_TO_AVOID } from '../eslint-rules/test-conventions/title-words.mjs
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const identifiers = (text: string) => text.match(/[A-Za-z_$][\w$]*/g) ?? [];
+const codeNames = (path: string) => {
+  const text = read(path);
+  if (!/\.[cm]?[jt]sx?$/.test(path)) {
+    return identifiers(path.endsWith('.rs') ? text.replace(/\/\/.*/g, '') : text);
+  }
+  const names: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+      names.push(node.text);
+    } else if (ts.isStringLiteralLike(node) && /^[\w$.]+$/.test(node.text)) {
+      names.push(...identifiers(node.text));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest));
+  return names;
+};
 const codeSpans = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+const codeIn = (path: string) =>
+  [...read(path).matchAll(/(`+)([\s\S]+?)\1/g)].map((match) => match[2]).join('\n');
 const headings = (path: string) =>
   [
     ...read(path)
@@ -31,7 +51,7 @@ const guidanceFiles = [
   'CONTRIBUTING.md',
   'packages/optimizer/README.md',
   ...readdirSync(join(root, '.agents'), { recursive: true })
-    .map((path) => `.agents/${path}`)
+    .map((path) => `.agents/${path}`.replaceAll('\\', '/'))
     .filter((path) => path.endsWith('.md')),
 ];
 
@@ -89,25 +109,63 @@ const namesWithAnEntry = (glossary: Required<Bullet>[]) =>
   );
 const glossaryNames = namesWithAnEntry(entries);
 
-const trackedFiles = execFileSync('git', ['ls-files', 'packages', 'starters'], {
+const repoFiles = execFileSync('git', ['ls-files'], {
   cwd: root,
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
 })
   .split('\n')
-  .filter((path) => path && !path.startsWith('packages/docs/'));
-
-const publicExports = new Set(
-  trackedFiles
-    .filter((path) => path.endsWith('.api.md'))
-    .flatMap((path) => [
-      ...read(path).matchAll(
-        /((?:\/\/[^\n]*\n)+)export (?:declare )?(?:const|function|class) (?!enum\b|_)([A-Za-z_$][\w$]*)/g
-      ),
-    ])
-    .filter((match) => match[1].includes('@public'))
-    .map((match) => match[2])
+  .filter(Boolean);
+const trackedFiles = repoFiles.filter(
+  (path) => /^(packages|starters)\//.test(path) && !path.startsWith('packages/docs/')
 );
+
+const publicExportReports = trackedFiles
+  .filter((path) => path.endsWith('.api.md'))
+  .flatMap((path) => [
+    ...read(path).matchAll(
+      /((?:\/\/[^\n]*\n)+)export (?:declare )?(?:const|function|class) (?!enum\b|_)([A-Za-z_$][\w$]*)/g
+    ),
+  ])
+  .filter((match) => match[1].includes('@public'));
+const ENTRIES_WITHOUT_A_REPORT = [
+  'packages/devtools/plugin/src/plugin/index.ts',
+  'packages/mcp/src/index.ts',
+  'packages/qwik-react/src/index.qwik.ts',
+  'packages/qwik-react/src/vite.ts',
+  'packages/qwik-utils/src/index.qwik.ts',
+];
+const undescribedExports = (entry: string): string[] =>
+  ts
+    .createSourceFile(entry, read(entry), ts.ScriptTarget.Latest, true)
+    .statements.flatMap((node) => {
+      if (
+        ts.isExportDeclaration(node) &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause)
+      ) {
+        const names = node.exportClause.elements.map((element) => element.name.text);
+        const module = posix.join(dirname(entry), (node.moduleSpecifier as ts.StringLiteral).text);
+        const source = [`${module}.ts`, `${module}.tsx`].find((path) => repoFiles.includes(path))!;
+        return node.isTypeOnly
+          ? []
+          : undescribedExports(source).filter((name) => names.includes(name));
+      }
+      const isExported =
+        ts.canHaveModifiers(node) &&
+        ts.getModifiers(node)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+      const isDescribed = ts
+        .getJSDocCommentsAndTags(node)
+        .some((doc) => doc.comment && ts.isJSDoc(doc));
+      if (!isExported || isDescribed) {
+        return [];
+      }
+      if (ts.isVariableStatement(node)) {
+        return node.declarationList.declarations.map(({ name }) => name.getText());
+      }
+      return ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? [node.name!.text] : [];
+    });
+const publicExports = new Set(publicExportReports.map((match) => match[2]));
 
 const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'the JSX runtime, since authors write JSX': ['Fragment', 'jsx', 'jsxDEV', 'jsxs'],
@@ -125,6 +183,53 @@ const EXPORTS_WITHOUT_AN_ENTRY: Record<string, string[]> = {
   'helpers with no word to avoid': ['getParentDir', 'version', 'versions'],
 };
 const exportsWithoutAnEntry = Object.values(EXPORTS_WITHOUT_AN_ENTRY).flat();
+
+const EXPORTS_WITHOUT_A_DESCRIPTION = `
+  AbortMessage Each Form Fragment Link Pending QWIK_ROUTER_SCROLLER Q_ROUTE QwikRouterMockProvider
+  RedirectMessage RenderOnce Reveal RewriteMessage RouterOutlet SSRComment SSRRaw SSRStream
+  SSRStreamBlock ServerError Show SkipRender azureSwaAdapter cloudRunAdapter
+  cloudflarePagesAdapter createOptimizer createQwikRouter domRender emulateExecutionOfQwikFuncs
+  event$ expectDOM extendConfig getErrorHtml getParentDir getTestPlatform globalAction$ isSignal
+  mergeHeadersCookies netlifyEdgeAdapter qwikReact qwikRolldown qwikRouter qwikify$ qwikifyQrl
+  server$ setServerPlatform ssgAdapter ssrRenderToDom useContent useHttpStatus useId useLocation
+  useNavigate validator$ vercelEdgeAdapter versions viteAdapter vnode_fromJSX walkJSX worker$
+  workerQrl zod$
+`
+  .trim()
+  .split(/\s+/);
+
+const PNPM_COMMANDS = ['add', 'create', 'exec', 'i', 'install', 'link', 'playwright', 'vitest'];
+const PATHS_FROM_ELSEWHERE: Record<string, string[]> = {
+  'names used in a template': [
+    'file.ts',
+    'file.unit.ts',
+    'other-file.ts',
+    'references/x.md',
+    'router/navigation.md',
+    'trees.md',
+  ],
+  'made by a build or a request': ['llms.txt', 'q-manifest.json', 'q-route.json'],
+};
+const NAMES_FROM_ELSEWHERE: Record<string, string[]> = {
+  'names used in a template': [
+    'codeSnippet',
+    'fooQrl',
+    'minimalReproduction',
+    'requestOrBundle',
+    'withA',
+    'withB',
+    'x_does_y',
+  ],
+  'shapes of generated names': ['$props$', 'q_qrl_', 'x$'],
+  "an agent's own tools": ['AskUserQuestion', 'use_worktree'],
+  'pnpm and Linux': ['ERR_PNPM_IGNORED_BUILDS', 'VmData'],
+};
+
+const PATH = /(?<![\w@$./-])[\w@$.()[\]-]+(?:\/[\w@$.()[\]-]+)*/g;
+const isRepoPath = (path: string) =>
+  !/(^|\/)(dist|bindings)(\/|$)/.test(path) &&
+  (/^(packages|e2e|scripts|starters|eslint-rules|\.agents|\.changeset|\.github)\//.test(path) ||
+    /^\w.*\.(tsx?|mjs|rs|mdx?|ya?ml|json|txt|html)$/.test(path));
 
 describe('skills', () => {
   test('GIVEN a folder in `.agents/skills` THEN its `SKILL.md` is named after it, with the `qwik-` prefix', () => {
@@ -157,17 +262,6 @@ describe('skills', () => {
     );
 
     expect(unknown).toEqual([]);
-  });
-
-  test('GIVEN a file of `.agents` named in the guidance THEN that file exists', () => {
-    const missing = guidanceFiles.flatMap((path) =>
-      [...read(path).matchAll(/\.agents\/[\w./-]+\.\w+/g)]
-        .map(([file]) => file)
-        .filter((file) => !existsSync(join(root, file)))
-        .map((file) => ({ path, file }))
-    );
-
-    expect(missing).toEqual([]);
   });
 
   test('GIVEN a section of a `qwik-` skill named in the guidance THEN that skill has the section', () => {
@@ -233,6 +327,81 @@ describe('skills', () => {
     expect(skill).toContain('\n## Issue Rules\n');
     expect(skill).toContain('\n## PR Rules\n');
   });
+});
+
+describe('names in the guidance', () => {
+  const guidance = guidanceFiles.filter((path) => !path.startsWith('.agents/glossary/'));
+  const unknown = (names: string[], isKnown: (name: string) => boolean) =>
+    [...new Set(names)].filter((name) => !isKnown(name)).sort();
+  const listed = (names: Record<string, string[]>) => Object.values(names).flat().sort();
+
+  test('GIVEN a path THEN the repo has it, unless it is listed as from elsewhere', () => {
+    const paths = guidance
+      .flatMap((path) => codeIn(path).match(PATH) ?? [])
+      .map((path) => path.replace(/^(\.\.?\/)+|\.$/g, ''))
+      .filter(isRepoPath);
+
+    expect(
+      unknown(paths, (path) => repoFiles.some((file) => `/${file}/`.includes(`/${path}/`)))
+    ).toEqual(listed(PATHS_FROM_ELSEWHERE));
+  });
+
+  test('GIVEN a `pnpm` script THEN the root `package.json` has it, or the one that `-C` or `--filter` names', () => {
+    const packages = repoFiles
+      .filter((path) => /(^|\/)package\.json$/.test(path))
+      .map((path) => ({ folder: dirname(path), ...JSON.parse(read(path)) }));
+    const isKnown = (command: string, scope = '.') => {
+      const target = packages.find(({ folder, name }) => folder === scope || name === scope);
+      return target && (PNPM_COMMANDS.includes(command) || command in (target.scripts ?? {}));
+    };
+    const commands = guidance.flatMap((path) => [
+      ...codeIn(path).matchAll(/\bpnpm (?:(?:-C|--filter) (\S+) )?([a-z][\w.:-]*)/g),
+    ]);
+
+    expect(
+      commands.filter(([, scope, command]) => !isKnown(command, scope)).map(([command]) => command)
+    ).toEqual([]);
+  });
+
+  test('GIVEN a code name THEN the source has it, unless it is listed as from elsewhere', () => {
+    const source = new Set(
+      repoFiles
+        .filter(
+          (path) =>
+            /\.(tsx?|mts|mjs|cjs|jsx?|rs|json|ya?ml)$/.test(path) &&
+            !/^\.agents\/|snapshots\//.test(path)
+        )
+        .flatMap(codeNames)
+    );
+    const names = guidance
+      .flatMap((path) =>
+        identifiers(codeIn(path).replace(PATH, (word) => (isRepoPath(word) ? '' : word)))
+      )
+      .filter((name) => /[a-z][A-Z]|\w_|\w\$/.test(name) && !/[XYZ]$/.test(name));
+
+    expect(unknown(names, (name) => source.has(name))).toEqual(listed(NAMES_FROM_ELSEWHERE));
+  });
+
+  test('GIVEN a package THEN the Monorepo Map of `AGENTS.md` lists its name and its folder', () => {
+    const map = read('AGENTS.md').split('## Monorepo Map')[1].split('\n## ')[0];
+    const rows = [...map.matchAll(/^\| `([^`]+)` +\| `(packages\/[^`]+)`/gm)].map(
+      ([, name, folder]) => `${folder}: ${name}`
+    );
+    const packages = repoFiles
+      .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
+      .map((path) => `${dirname(path)}: ${JSON.parse(read(path)).name}`);
+
+    expect(rows.sort()).toEqual(packages.sort());
+  });
+});
+
+test('GIVEN a public function, component or class THEN its JSDoc describes it, unless it is listed as missing one', () => {
+  const undescribed = publicExportReports
+    .filter(([, tags]) => tags.includes('(undocumented)') && !tags.includes('@deprecated'))
+    .map(([, , name]) => name)
+    .concat(ENTRIES_WITHOUT_A_REPORT.flatMap(undescribedExports));
+
+  expect([...new Set(undescribed)].sort()).toEqual(EXPORTS_WITHOUT_A_DESCRIPTION);
 });
 
 describe('glossary', () => {

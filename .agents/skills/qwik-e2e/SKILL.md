@@ -5,25 +5,31 @@ description: Use when creating, modifying, debugging, or running Qwik Playwright
 
 # Qwik E2E Verification
 
-## Fast Path
+## Commands
 
-- Use the suite's Playwright config and the browser-selection style that config expects.
-- When debugging app fixtures, inspect the matching `e2e/*/apps/` source before changing tests.
-- Turn a failing behavior into the smallest deterministic regression. Avoid sleeps and broad
-  assertions when a route, marker, event, or serialized state check can prove the behavior.
+```bash
+pnpm playwright test <file> --config e2e/<suite>/playwright.config.ts <browser>
+```
 
-## Suites
+| Suite            | Covers                                                                                                      | Browser              | Build first           | Port |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | -------------------- | --------------------- | ---- |
+| `qwik-e2e`       | Core, and the Router in `tests/qwikrouter/`                                                                 | `--browser=chromium` | `pnpm build.core.dev` | 3301 |
+| `adapters-e2e`   | The Express adapter; Bun and Deno have their own `playwright.bun.config.ts` and `playwright.deno.config.ts` | `--project=chromium` | `pnpm build.core.dev` | 3000 |
+| `qwik-react-e2e` | Qwik React                                                                                                  | `--project=chromium` | `pnpm build.full`     | 3000 |
+| `docs-e2e`       | The docs site                                                                                               | `--project=chromium` | `pnpm build.full`     | 3000 |
+| `preloader-e2e`  | What the preloader fetches, and when                                                                        |                      | `pnpm build.core`     | 4318 |
+| `qwik-cli-e2e`   | The starters, and the CLI that creates them                                                                 | see CLI e2e below    | `pnpm build.full`     |      |
 
-- Main Qwik e2e: `e2e/qwik-e2e/tests/`
-- Router e2e: `e2e/qwik-e2e/tests/qwikrouter/`
-- Adapter e2e: `e2e/adapters-e2e/tests/`
-- Docs e2e: `e2e/docs-e2e/tests/`
-- CLI e2e: `e2e/qwik-cli-e2e/tests/`
-- React integration e2e: `e2e/qwik-react-e2e/tests/`
-- Preloader e2e: `e2e/preloader-e2e/tests/` (own config, see Preloader e2e below)
+- **Check that nothing listens on the suite's port first.** Playwright reuses a server left over from an
+  earlier run, which serves the old bundles, so a test can pass here and fail in CI. Stop that server only if
+  you started it, otherwise ask the user.
+- **To look for a race in `qwik-e2e`,** set `GITHUB_ACTIONS=true`, which turns off the local `slowMo: 100`, and
+  pass `--retries=0`.
 
-New router e2e tests go in one file per problem, as the Grouping section of the `qwik-test-coverage`
-skill says. First look for tests of the same problem in the older files, such as `nav.e2e.ts`,
+## Writing A Test
+
+New Router tests go in one file per problem, as the Grouping section of the `qwik-test-coverage` skill
+says. First look for tests of the same problem in the older files, such as `nav.e2e.ts`,
 `loaders.e2e.ts` and `actions.e2e.ts`. Create the file when it's missing, and add a problem when a
 test fits none of these:
 
@@ -36,66 +42,34 @@ test fits none of these:
 | `data-fetching`   | "The data is old, missing or slow"              |
 | `forms`           | "I submitted my form, and it went wrong"        |
 
-Apps whose directory names contain `.prod` run in production mode under the shared Qwik dev server.
-Keep exact production-only assertions in those fixtures; regular fixtures must pass after either
-`build.core.dev` or `build.core`.
+- **Before the first click,** `await waitForQwikloader(page)` from `e2e/qwik-e2e/tests/e2e-helpers.ts`. The
+  HTML can show before the qwikloader listens, and neither `commit` nor `load` waits for it. WebKit can starve
+  `page.waitForFunction` while a stream is held.
+- **After a lazy handler,** wait for something that only its result shows. A finished click doesn't prove that
+  the handler ran.
+- **An app whose folder name contains `.prod`** runs in production mode. Put what only holds in production
+  there: the other apps must pass on both `build.core.dev` and `build.core`.
+- **`/<app>/q-manifest.json`** only exists once a test has opened a page of that app, since the server builds
+  an app on its first request.
+- **To test the HTTP cache,** open a new `launchPersistentContext()` profile per test and remove it once the
+  context is closed: WebKit's default context has no disk cache. Don't route requests in these tests, since
+  Playwright turns off the HTTP cache when it intercepts them.
 
-## Commands
+## CLI e2e
 
-Main Qwik e2e config uses `--browser`, not Playwright projects:
-
-```bash
-pnpm playwright test e2e/qwik-e2e/tests/qwikrouter/nav.e2e.ts --browser=chromium --config e2e/qwik-e2e/playwright.config.ts
-```
-
-For timing-sensitive regressions, prefix the command with `GITHUB_ACTIONS=true` and use
-`--retries=0` to disable local `slowMo: 100` and expose races. Wait for a fresh completion marker
-after lazy handlers; a completed click or previously populated output does not prove completion.
-
-SSR content can appear before the dynamically imported qwikloader registers listeners. Before
-testing client handlers, `await waitForQwikloader(page)` from `e2e/qwik-e2e/tests/e2e-helpers.ts`;
-neither `commit` nor `load` guarantees that the dynamic import has finished. Use the helper instead
-of `page.waitForFunction`, whose rAF polling WebKit can starve while a stream is held.
-
-The shared Qwik dev server builds an app on its first page request, so `/<app>/q-manifest.json`
-does not exist until a test has called `page.goto()` on that app. A manifest-only test that skips the
-visit passes or fails depending on which worker ran first.
-
-Put preload and round-trip assertions in `e2e/preloader-e2e` (see Preloader e2e below), not in the
-shared Qwik e2e apps.
-
-Playwright's `reuseExistingServer: !CI` means a dev server left over from an earlier run serves
-stale bundles, so a local pass can hide a build break that CI catches. After optimizer or bundler
-changes, check that nothing listens on port 3301 before you run the suite. Stop a server there only if you
-started it, otherwise ask the user.
-
-The CLI e2e scaffolds starters with `create-qwik` and runs their own `npm run dev`/`build` scripts,
-so it is the only suite that exercises a real starter's Vite dev server and production builds; the
-shared Qwik dev server above passes its own resolve conditions. Run it locally with `CI=1` so the
-scaffolds land inside the workspace, where pnpm's `allowBuilds` lets `sharp` build (a `/tmp`
-scaffold fails with `ERR_PNPM_IGNORED_BUILDS`), and after `pnpm build.platform.copy` if
-`packages/optimizer/bindings` is missing. It scaffolds from `packages/create-qwik/dist`, so run
-`pnpm build.cli` after editing `starters/`, or the suite silently tests the previous starters:
+It creates apps from the starters and runs their own `npm run dev` and `build` scripts, so it's the only suite
+that tests a real starter's dev server and builds:
 
 ```bash
 CI=1 pnpm --filter qwik-cli-e2e exec vitest run --config=vite.config.ts tests/external-library.spec.ts
 ```
 
-Commands the CLI e2e spawns inherit Vitest's `NODE_ENV=test`, which Vite treats as a development
-build; pass `NODE_ENV` explicitly through `runCommandUntil` when a test depends on the build mode.
-
-For HTTP cache assertions, use a fresh `launchPersistentContext()` profile per test and remove
-it after closing the context. WebKit's default ephemeral context has no network disk cache, so
-`fetch()` may hit the server despite a fresh `Cache-Control` response. Keep request routing off
-for cache tests: Playwright interception disables HTTP caching.
-
-Other suites may use named Playwright projects:
-
-```bash
-pnpm playwright test e2e/docs-e2e/tests/docs-smoke.spec.ts --config e2e/docs-e2e/playwright.config.ts --project chromium
-pnpm playwright test e2e/adapters-e2e/tests/adapters.spec.ts --project=chromium --config e2e/adapters-e2e/playwright.config.ts
-pnpm playwright test e2e/qwik-react-e2e/tests/reactify.spec.ts --project=chromium --config e2e/qwik-react-e2e/playwright.config.ts
-```
+- **`CI=1`** creates the apps inside the workspace, where pnpm's `allowBuilds` lets `sharp` build. In `/tmp`,
+  the install fails with `ERR_PNPM_IGNORED_BUILDS`.
+- **Run `pnpm build.cli` again after you edit `starters/`,** or the suite tests the previous starters. Run
+  `pnpm build.platform.copy` when `packages/optimizer/bindings` is missing.
+- **Pass `NODE_ENV` through `runCommandUntil`** when a test depends on the build mode: the commands inherit
+  Vitest's `NODE_ENV=test`, which Vite treats as a development build.
 
 ## Preloader e2e
 
@@ -107,43 +81,26 @@ HTTPS (HTTP/2).
   click, warm click); prefix tests of the gate itself with `gate:`.
 - Count round trips with the request gate in `utils/gate.ts`. It holds responses, so the count is
   exact on localhost, where timing would show no waterfall.
-- Fixtures come from the app's `scripts/generate.ts` (`pnpm generate` in the app). Edit the script,
+- Fixtures come from the app's `scripts/generate.ts` (`pnpm -C e2e/qwik-e2e/apps/preloader-test generate`). Edit the script,
   not the generated files.
-- Every click expects exactly 2 round trips (none when warm). `ROUND_TRIPS_ON_MAIN` and
-  `NOT_READY_WHEN_WARM` in `utils/fixtures.ts` list the clicks main does differently, each with a
-  reason; a fix fails the test until its entry is updated.
-  Each click's chunks are attached to the report.
+- Every cold click expects exactly 2 round trips, and a warm click none. `ROUND_TRIPS_ON_MAIN` in
+  `utils/fixtures.ts` lists the cold clicks that main does differently, each with a reason; a fix fails
+  the test until its entry is updated. Each click's chunks are attached to the report.
 - A chain of visible tasks starts from the visible task, not from a click: its fixture has no
   trigger and sits a screen below the fold, and the test scrolls it into view
   (`startsWhenVisible`).
-- The counts assume a production core build, as in CI: `build.core.dev` splits core into other chunks
-  and changes the round trips.
-
-```bash
-pnpm build.core
-pnpm test.e2e.preloader
-```
+- Run it on `pnpm build.core`, as CI does: `build.core.dev` splits core into other chunks, which changes the
+  counts.
 
 ## SSG snapshot suite
 
-`e2e/qwik-e2e/tests/qwikrouter/ssg-snapshot.e2e.ts` asserts two independent things against the built
+`e2e/qwik-e2e/tests/qwikrouter/ssg-snapshot.e2e.ts` checks two things in the built
 `qwikrouter-ssg-snapshot` app:
 
-- **Serialized output goldens** — `expected.state.txt` and `expected.ssg.html`. Regenerate after an
-  intentional serialization or SSR output change with `pnpm test.e2e.router.ssg.update`.
-- **Brotli size budgets** — `CORE_BROTLI_BUDGET` / `PRELOADER_BROTLI_BUDGET` /
-  `QWIKLOADER_BROTLI_BUDGET` constants in that spec. A core change that grows a bundle fails with the
-  exact over-budget byte count; bump the matching constant when the growth is intentional.
-
-Traps:
-
-- The budgets measure the built core chunk, and also run after dev builds. `build.core.dev` leaves
-  core unminified and blows the budget by ~4%: before believing a failure, rebuild with
-  `pnpm build.core` and re-run `pnpm test.e2e.router.ssg`.
-- `test.e2e.router.ssg.update` regenerates the goldens only; it never touches the budgets, so a
-  budget breach survives the update.
-- The update run can exit non-zero because a sibling budget assertion failed, not the golden. "N
-  passed" with exit 1 usually means a budget breach — read the failing assertion instead of assuming
-  the golden is stale.
-- After rebasing onto a moved base the golden conflicts; regenerate it rather than hand-merging, then
-  re-run `pnpm test.e2e.router.ssg` (no update flag) to confirm it passes deterministically.
+- **The serialized output,** against `expected.state.txt` and `expected.ssg.html`. After a change you meant to
+  make, or a rebase that conflicts in them, run `pnpm build.core`, write both again with
+  `pnpm test.e2e.router.ssg.update`, then check them with `pnpm test.e2e.router.ssg`.
+- **The Brotli sizes,** against `CORE_BROTLI_BUDGET`, `PRELOADER_BROTLI_BUDGET` and
+  `QWIKLOADER_BROTLI_BUDGET` in that file. Measure on `pnpm build.core`: `build.core.dev` doesn't minify core,
+  which puts it about 4% over. When you meant to add the code, raise the constant by hand: the update command
+  leaves it alone, so that command can also fail after it wrote the output.

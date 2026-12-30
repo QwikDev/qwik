@@ -34,7 +34,7 @@ const debug = false; //true;
 Error.stackTraceLimit = 100;
 
 const waiting = {
-  finish: () => {},
+  finish: null as (() => void) | null,
   log: [] as string[],
   id: null as SignalImpl<number> | null,
 };
@@ -43,7 +43,7 @@ describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
 ])('$render.name: useTask', ({ render }) => {
-  beforeEach(() => Object.assign(waiting, { finish: () => {}, log: [], id: null }));
+  beforeEach(() => Object.assign(waiting, { finish: null, log: [], id: null }));
 
   it('should execute task', async () => {
     const Counter = component$(() => {
@@ -1407,6 +1407,7 @@ describe.each([
       const user = useSignal<string>();
       useTask$(async () => {
         await new Promise<void>((resolve) => (waiting.finish = resolve));
+        waiting.log.push('first');
         user.value = 'Ann';
       });
       useTask$(() => {
@@ -1434,14 +1435,14 @@ describe.each([
     });
     const { document, container } = await render(<Page />, { debug });
     await trigger(document.body, '#open', 'click', undefined, { waitForIdle: false });
-    await delay(10);
+    await vi.waitFor(() => expect(waiting.finish).not.toBeNull());
     await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
-    await delay(10);
-    expect(document.querySelector('section')).toBeFalsy();
-    waiting.finish();
+    await vi.waitFor(() => expect(document.querySelector('section')).toBeFalsy());
+    waiting.finish!();
+    await vi.waitFor(() => expect(waiting.log).toContain('first'));
     await delay(10);
     await waitForDrain(container);
-    expect(waiting.log).toEqual([]);
+    expect(waiting.log).toEqual(['first']);
   });
 
   it('GIVEN a `useTask$` whose async `cleanup()` still runs WHEN its component goes away THEN the task does not run again, and no signal keeps a subscriber', async () => {
@@ -1475,11 +1476,11 @@ describe.each([
     });
     const { document, container } = await render(<Page />, { debug });
     await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
-    await delay(10);
+    await vi.waitFor(() => expect(waiting.finish).not.toBeNull());
     await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
-    await delay(10);
+    await vi.waitFor(() => expect(document.querySelector('p')).toBeFalsy());
     const runs = [...waiting.log];
-    waiting.finish();
+    waiting.finish!();
     await delay(10);
     await waitForDrain(container);
     expect(waiting.log).toEqual(runs);
@@ -1490,7 +1491,10 @@ describe.each([
 it('leaves no subscriber behind when a component goes away while its task waits before tracking', async () => {
   const step = createSignal(1);
   const id = createSignal(1);
-  const wait = ((globalThis as any).taskWait = { release: () => {}, tracked: 0 });
+  const wait = ((globalThis as any).taskWait = {
+    release: null as (() => void) | null,
+    tracked: 0,
+  });
   const Child = component$(() => {
     useTask$(
       async ({ track }) => {
@@ -1521,15 +1525,13 @@ it('leaves no subscriber behind when a component goes away while its task waits 
   const { document, container } = await domRender(<Parent />);
   expect(document.getElementById('result')).not.toBeNull();
   step.value = 2;
-  await delay(10);
+  await vi.waitFor(() => expect(wait.release).not.toBeNull());
   await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
-  await delay(10);
-  expect(document.getElementById('result')).toBeNull();
+  await vi.waitFor(() => expect(document.getElementById('result')).toBeNull());
 
-  wait.release();
-  await delay(10);
+  wait.release!();
+  await vi.waitFor(() => expect(wait.tracked).toBe(1));
   await waitForDrain(container);
-  expect(wait.tracked).toBe(1);
   expect((id as SignalImpl<number>).$effects$?.size ?? 0).toBe(0);
   delete (globalThis as any).taskWait;
 });

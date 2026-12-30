@@ -269,6 +269,23 @@ describe('signal', () => {
         expect(log).toEqual([1, 2]);
       });
     });
+    it('keeps a manually set value when its source changed before the set', async () => {
+      await withContainer(async () => {
+        const quantity = createSignal(1);
+        const price = createComputed$(() => quantity.value * 2);
+        const total = createComputed$(() => price.value + 1);
+        expect(total.value).toBe(3);
+        quantity.value++;
+        total.value = 100;
+        expect(total.value).toBe(100);
+        // Reading the intermediate computed must not undo the manual set either.
+        expect(price.value).toBe(4);
+        expect(total.value).toBe(100);
+        // The next source change recomputes as usual.
+        quantity.value++;
+        expect(total.value).toBe(7);
+      });
+    });
     describe('diamond', () => {
       it('recomputes each node once and never with stale sources', async () => {
         await withContainer(async () => {

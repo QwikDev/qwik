@@ -2507,9 +2507,7 @@ export const enum _VNodeFlags {
 // Warning: (ae-forgotten-export) The symbol "VNodeOperation" needs to be exported by the entry point index.d.ts
 //
 // @internal (undocumented)
-export type _VNodeJournal = Array<VNodeOperation> & {
-    $mergedInto$?: _VNodeJournal;
-};
+export type _VNodeJournal = Array<VNodeOperation>;
 
 // @internal (undocumented)
 export const _waitOn: (promise: Promise<unknown>) => void;

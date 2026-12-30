@@ -14,9 +14,6 @@ export const HOST_SIGNAL = ':signal';
 export const INLINE_COMPONENT_DATA_KEY = ':inlineComponentData';
 
 export function queueQwikLoaderEvent(cursorData: CursorData, eventName: string) {
-  while (cursorData.$mergedInto$) {
-    cursorData = cursorData.$mergedInto$;
-  }
   (cursorData.$events$ ||= new Set()).add(eventName);
 }
 
@@ -43,8 +40,6 @@ export interface CursorData {
   $priority$: number;
   $promise$: Promise<void> | null;
   $boundaries$: CursorBoundary[] | null;
-  /** The cursor that commits what a render still queues here. */
-  $mergedInto$?: CursorData;
 }
 
 /**
@@ -90,12 +85,7 @@ export function mergeCursors(
     }
   }
   oldCursorData.$events$ = undefined;
-  oldCursorData.$mergedInto$ = newCursorData;
-  const oldJournal = oldCursorData.$journal$;
   mergeCursorJournalAndBoundaries(newCursorData, oldCursorData);
-  if (oldJournal && oldJournal !== newCursorData.$journal$) {
-    oldJournal.$mergedInto$ = newCursorData.$journal$ ||= [];
-  }
   blockEarlyCommit(newCursorData, oldCursor);
 }
 

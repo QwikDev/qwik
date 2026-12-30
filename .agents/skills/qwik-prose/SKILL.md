@@ -58,6 +58,13 @@ const minimalReproduction = codeSnippet; // inline comment
 ```
 ````
 
+## An Error Message
+
+```md
+// What failed and when, with the name or the value that caused it, then what the developer can do
+Cannot do X when A: `nameX` is Y. Do Z instead.
+```
+
 ## Shared Templates
 
 Read the one you need in full, when you write its part:

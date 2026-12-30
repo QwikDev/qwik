@@ -62,22 +62,66 @@ pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 
 If any of those fail, fix and push your changes.
 
+### Public API
+
+When you add or change a public export or one of its options, describe it in its JSDoc, which becomes its
+API docs page:
+
+````ts
+/**
+ * Does Y when A. // one sentence on what developers get, then what they must know to use it
+ *
+ * ### Example
+ *
+ * ```tsx
+ * codeSnippet;
+ * ```
+ *
+ * @public
+ */
+````
+
+Then update the docs page that covers it, or add one, following the `qwik-docs` skill.
+
 ### Changeset
 
-When a change affects published packages, add a changeset under `.changeset/`, one per patch,
-minor or major change, in one or two short sentences on the bug fix, feature or breaking change,
-never the internals.
+When a change affects published packages, add a changeset under `.changeset/`, one per patch, minor or major
+change. Its header names each package that the change affects. Write one or two short sentences, never the
+internals:
 
-- Use `patch` for bug fixes: focus on the issue rather than the solution.
-- `minor` for new features: explain the new feature.
-- `major` for API removal: may also include a new feature, but it must remove or break a public API.
-- Write the changeset summary in lowercase (e.g. `fix:`)
+```md
+---
+'@qwik.dev/core': patch
+---
+
+// patch, for a bug: what went wrong, not how you fixed it
+fix: `API` X no longer does Y when A
+```
+
+```md
+---
+'@qwik.dev/core': minor
+---
+
+// minor, for a feature
+feat: `API` X does Y, so developers can do Z
+```
+
+```md
+---
+'@qwik.dev/core': major
+---
+
+// major, for what breaks a public API: what to write instead
+BREAKING: `API` X is gone, use `API` Y instead
+```
 
 ## Description
 
 Fill `.github/PULL_REQUEST_TEMPLATE.md` with the templates below and those of
-[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now. Keep the order of the
-sections. Rewrite the whole description each time the PR changes; never append to it.
+[points-to-review.md](../qwik-prose/references/points-to-review.md): read it in full now, then go through the
+diff for what fits it. Keep the order of the sections. Rewrite the whole description each time the PR changes;
+never append to it.
 
 ### Summary
 
@@ -116,8 +160,7 @@ an issue that the PR only touches: it would close on merge.
 
 Leave it out when the PR makes a single change, which the Summary already says. Otherwise, go through
 the commits: each fix and feature that the reader would notice has its line, even when the Summary
-names it. Then read the diff for results that no commit names: they go in Changes or in Behavior to
-confirm.
+names it. Then read the diff for results that no commit names, and add them.
 
 ```md
 The commits are easier to review one by one. // only when there are many

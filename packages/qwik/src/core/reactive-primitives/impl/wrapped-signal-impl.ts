@@ -11,6 +11,7 @@ import { invalidateDerived, isSignal, pullSourcesIfCheck, scheduleEffects } from
 import { SignalImpl } from './signal-impl';
 import { markVNodeDirty } from '../../shared/vnode/vnode-dirty';
 import { _EFFECT_BACK_REF } from '../backref';
+import { clearAllEffects } from '../cleanup';
 import { HOST_SIGNAL } from '../../shared/cursor/cursor-props';
 import { isDev } from '@qwik.dev/core/build';
 import { Brand, brandClass } from '../../shared/utils/brand';
@@ -26,6 +27,7 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
   // important: don't use implemnets BackRef here
   // it causes v8 optimizations eager bailouts, because of not consistent class shape
   [_EFFECT_BACK_REF]: Map<EffectProperty | string, EffectSubscription> | undefined = undefined;
+  declare private $wait$?: Promise<unknown>;
 
   constructor(
     container: Container | null,
@@ -94,12 +96,20 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
     if (!(this.$flags$ & ComputedSignalFlags.INVALID)) {
       return;
     }
-    const untrackedValue = trackSignal(
-      () => this.$func$(...this.$args$),
-      this,
-      EffectProperty.VNODE,
-      this.$container$!
-    );
+    let untrackedValue: T;
+    try {
+      untrackedValue = trackSignal(
+        () => this.$func$(...this.$args$),
+        this,
+        EffectProperty.VNODE,
+        this.$container$!
+      );
+    } catch (err) {
+      if (isPromise(err) && !this.$effects$?.size) {
+        this.$releaseIfUnread$(err);
+      }
+      throw err;
+    }
     // A read-driven first compute (e.g. after resume) is not a change the subscribers can act on
     const shouldNotify =
       (this.$untrackedValue$ !== NEEDS_COMPUTATION ||
@@ -111,6 +121,18 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
     if (shouldNotify) {
       scheduleEffects(this.$container$, this, this.$effects$);
     }
+  }
+
+  /** The reader's retry runs first, and subscribes if the reader is still there. */
+  private $releaseIfUnread$(wait: Promise<unknown>) {
+    this.$wait$ = wait;
+    wait
+      .catch(() => {})
+      .then(() => {
+        if (this.$wait$ === wait && !this.$effects$?.size) {
+          clearAllEffects(this.$container$!, this);
+        }
+      });
   }
 
   $unwrapIfSignal$(): SignalImpl<T> | WrappedSignalImpl<T> {

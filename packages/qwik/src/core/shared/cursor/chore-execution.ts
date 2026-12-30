@@ -432,10 +432,14 @@ export function executeCompute(
   }
   const ctx = newInvokeContext();
   ctx.$container$ = container;
+  const hadReaders = target.$effects$?.size;
   // needed for computed signals and throwing QRLs; a changed value notifies its effects itself
-  return retryOnPromise(() =>
-    invoke.call(target, ctx, (target as WrappedSignalImpl<unknown>).$computeIfNeeded$)
-  );
+  return retryOnPromise(() => {
+    // Readers cleaned up during the wait must not be resubscribed
+    if (!hadReaders || target.$effects$?.size) {
+      return invoke.call(target, ctx, target.$computeIfNeeded$);
+    }
+  });
 }
 
 /**

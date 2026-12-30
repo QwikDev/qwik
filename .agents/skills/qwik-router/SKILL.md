@@ -32,8 +32,8 @@ description: Use when modifying or reviewing Qwik Router code under packages/qwi
 8. `actionsMiddleware()`, then `loadersMiddleware()`, which starts every loader at once.
 9. `eTagMiddleware()`, then the render.
 
-An endpoint skips step 4 and ends at step 6. Its `onGet`, `onPost`… don't run for a `q-route.json` or a
-loader request.
+An endpoint skips `serverErrorMiddleware()` and step 4, and ends at step 6. Its `onGet`,
+`onPost`… don't run for a `q-route.json` or a loader request.
 
 ## SPA Navigation Order
 

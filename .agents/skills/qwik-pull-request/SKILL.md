@@ -222,6 +222,12 @@ For maintainers only:
   before you push.
 - **After a rebase or a merge of `main`,** resolve the conflicts and push without running the tests: CI does.
   Then fix what it reports.
+- **Once CI is green,** look for the tests that only passed on a retry, and load the `qwik-flaky-tests` skill for
+  them:
+
+  ```bash
+  gh api repos/QwikDev/qwik/actions/runs/<run-id>/logs > /tmp/ci.zip && unzip -p /tmp/ci.zip | grep -A9 '[0-9] flaky'
+  ```
 
 ### Review Comments
 

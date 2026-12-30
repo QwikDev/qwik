@@ -568,8 +568,8 @@ export function partsHaveImport(parts: string[], symbol: string): boolean {
       p.includes(`{ ${symbol},`) ||
       p.includes(`, ${symbol} }`) ||
       p.includes(`, ${symbol},`) ||
-      p.includes(`as ${symbol}`) ||
-      p.includes(`* as ${symbol}`) ||
+      p.includes(`as ${symbol} `) ||
+      p.includes(`as ${symbol},`) ||
       // Default import — binds the name just as much as a named one.
       p.startsWith(`import ${symbol} from`) ||
       p.startsWith(`import ${symbol},`)

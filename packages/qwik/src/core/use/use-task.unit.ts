@@ -5,7 +5,7 @@ import { component$ } from '../shared/component.public';
 import { getPlatform, setPlatform } from '../shared/platform/platform';
 import { createQRL, type QRLInternal } from '../shared/qrl/qrl-class';
 import type { Container, HostElement } from '../shared/types';
-import type { VNode } from '../shared/vnode/vnode';
+import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { useResource$ } from './use-resource-dollar';
 import { useSignal } from './use-signal';
 import { useStore } from './use-store.public';
@@ -235,7 +235,7 @@ describe('runTask waiting for code in the browser', () => {
     let arrive!: () => void;
     const arrived = new Promise<void>((resolve) => (arrive = resolve));
     const code = createQRL(null, symbol, null, () => arrived.then(() => ({ [symbol]: () => {} })));
-    const host = { flags: 0 } as unknown as HostElement;
+    const host = new VirtualVNode(null, VNodeFlags.Virtual, null, null, null, null, null, null);
     const task = new Task(
       TaskFlags.DIRTY | TaskFlags.TASK,
       0,
@@ -251,16 +251,31 @@ describe('runTask waiting for code in the browser', () => {
     return { host, task, arrive };
   };
 
-  it('skips a task whose host was removed while it waited: the host is deleted before the code arrives, the task never runs', async () => {
-    const taskFn = vi.fn();
-    const { host, task, arrive } = createTaskWaitingFor('s_removed', taskFn);
+  describe("WHEN the task's host is removed while the task waits for code", () => {
+    it('THEN its first run still happens once the code arrives', async () => {
+      const taskFn = vi.fn();
+      const { host, task, arrive } = createTaskWaitingFor('s_removed', taskFn);
 
-    const waiting = runTask(task, createMockContainer(), host);
-    (host as VNode).flags |= VNodeFlags.Deleted;
-    arrive();
-    await waiting;
+      const waiting = runTask(task, createMockContainer(), host);
+      host.flags |= VNodeFlags.Deleted;
+      arrive();
+      await waiting;
 
-    expect(taskFn).not.toHaveBeenCalled();
+      expect(taskFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('GIVEN a task that already ran THEN it does not run again', async () => {
+      const taskFn = vi.fn();
+      const { host, task, arrive } = createTaskWaitingFor('s_removed_rerun', taskFn);
+      task.$flags$ |= TaskFlags.EXECUTED;
+
+      const waiting = runTask(task, createMockContainer(), host);
+      host.flags |= VNodeFlags.Deleted;
+      arrive();
+      await waiting;
+
+      expect(taskFn).not.toHaveBeenCalled();
+    });
   });
 
   it('runs a task again after its wait stalled: the code arrives after 10 s, the next run calls the task once', async () => {
@@ -286,7 +301,7 @@ describe('runTask waiting for code in the browser', () => {
     const { host, task } = createTaskWaitingFor('s_removed_stalled', vi.fn());
 
     const stalled = runTask(task, container, host);
-    (host as VNode).flags |= VNodeFlags.Deleted;
+    host.flags |= VNodeFlags.Deleted;
     await vi.advanceTimersByTimeAsync(10_000);
     await stalled;
 

@@ -1,5 +1,5 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
-import { VNodeFlags } from '../client/types';
+import { vnode_isDeleted } from '../client/vnode-utils';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -21,7 +21,6 @@ import { qTest } from '../shared/utils/qdev';
 import { isPromise, maybeThen, safeCall } from '../shared/utils/promises';
 import { type ValueOrPromise } from '../shared/utils/types';
 import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
-import type { VNode } from '../shared/vnode/vnode';
 import { markVNodeDirty } from '../shared/vnode/vnode-dirty';
 import { newInvokeContext } from './use-core';
 import { useSequentialScope } from './use-sequential-scope';
@@ -201,19 +200,16 @@ export const runTask = (
       task.$taskPromise$ = null;
     }
   };
-  const isHostRemoved = () => (host as VNode).flags & VNodeFlags.Deleted;
   waiting = whenCodeReady(
     container,
     codeStartOf(container, task.$qrl$ as QRLInternal),
     () => {
       endWait();
-      if (!isHostRemoved()) {
-        return runTaskNow(task, container, host);
-      }
+      return runTaskNow(task, container, host);
     },
     (error) => {
       endWait();
-      if (!isHostRemoved()) {
+      if (!vnode_isDeleted(host)) {
         container.handleError(error, host, CatchPhase.Hook);
       }
     }
@@ -224,7 +220,12 @@ export const runTask = (
   return waiting;
 };
 
-const runTaskNow = (task: Task, container: Container, host: HostElement): ValueOrPromise<void> => {
+const runTaskNow = (
+  task: Task,
+  container: Container,
+  host: HostElement,
+  isRetry = false
+): ValueOrPromise<void> => {
   const handleError = (reason: unknown) => {
     tagErrorPhase(reason, CatchPhase.Hook);
     container.handleError(reason, host, CatchPhase.Hook);
@@ -232,13 +233,17 @@ const runTaskNow = (task: Task, container: Container, host: HostElement): ValueO
 
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
+    const isRerun = !isRetry && task.$flags$ & TaskFlags.EXECUTED;
+    if (isRerun && vnode_isDeleted(host)) {
+      return;
+    }
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
     // during the new run trigger a reschedule.
     task.$flags$ = (task.$flags$ & ~TaskFlags.DIRTY) | TaskFlags.EXECUTED;
     const iCtx = newInvokeContext(container.$locale$, host, TaskEvent);
     iCtx.$container$ = container;
     let invalidated = false;
-    const isCurrent = () => !invalidated;
+    const isCurrent = () => !invalidated && !vnode_isDeleted(host);
     const handleRunError = (error: unknown) => {
       if (isCurrent()) {
         handleError(error);
@@ -262,11 +267,11 @@ const runTaskNow = (task: Task, container: Container, host: HostElement): ValueO
         // If a Promise is thrown, that means we need to re-run the task.
         if (isPromise(err)) {
           return err.then(() => {
-            if (isCurrent() && task.$taskPromise$ === taskPromise) {
+            if (!invalidated && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
               isDev && !isServerPlatform() && logDoubleRun(err, task.$qrl$);
-              return runTaskNow(task, container, host);
+              return runTaskNow(task, container, host, true);
             }
           }, handleRunError);
         } else {
@@ -274,8 +279,13 @@ const runTaskNow = (task: Task, container: Container, host: HostElement): ValueO
         }
       }
     );
-    if (!isPromise(bodyResult) || isServerPlatform()) {
-      return bodyResult;
+    const runResult = maybeThen(bodyResult, () => {
+      if (vnode_isDeleted(host)) {
+        return cleanupAsyncDestroyable(task, handleError);
+      }
+    });
+    if (!isPromise(runResult) || isServerPlatform()) {
+      return runResult;
     }
     registerDestroy();
     return new Promise<void>((resolve, reject) => {
@@ -285,7 +295,7 @@ const runTaskNow = (task: Task, container: Container, host: HostElement): ValueO
           queueMicrotask(resolve);
         }
       };
-      bodyResult.then(resolve, reject);
+      runResult.then(resolve, reject);
       if (task.$flags$ & TaskFlags.DIRTY) {
         task.$interruptRun$();
       }

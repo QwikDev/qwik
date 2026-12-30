@@ -351,7 +351,7 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
   while (count-- > 0) {
     const nextVNode = dirtyChildren[index];
     if (nextVNode.dirty & ChoreBits.DIRTY_MASK) {
-      if (container && splitCursorBoundary(container, nextVNode)) {
+      if (container && (isWaitingCursor(nextVNode) || splitCursorBoundary(container, nextVNode))) {
         index++;
         if (index === len) {
           index = 0;
@@ -372,6 +372,11 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
   parent!.nextDirtyChildIndex = 0;
   __EXPERIMENTAL__.pendingBoundary && clearNearestCursorBoundary(parent!);
   return getNextVNode(parent!, cursor, container);
+}
+
+/** Its unfinished render still writes to its own journal. */
+function isWaitingCursor(vNode: VNode): boolean {
+  return isCursor(vNode) && !!getCursorData(vNode)!.promise;
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {

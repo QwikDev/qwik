@@ -455,12 +455,7 @@ function diff(
               descend(
                 diffContext,
                 resolveSignalAndDescend(diffContext, () =>
-                  trackSignalAndAssignHost(
-                    unwrappedSignal,
-                    vHost,
-                    EffectProperty.VNODE,
-                    diffContext.$container$
-                  )
+                  readSignal(diffContext.$container$, vHost, EffectProperty.VNODE, unwrappedSignal)
                 ),
                 true
               );
@@ -499,6 +494,19 @@ function clearBinding(diffContext: DiffContext, vnode: VNode, property: string) 
   } else {
     getNodePropData(vnode)?.delete(property);
   }
+}
+
+/** A retry after a wait must not subscribe a removed host again. */
+function readSignal(
+  container: ClientContainer,
+  vHost: VNode,
+  key: string,
+  signal: Signal<unknown>,
+  subscriptionData?: SubscriptionData
+): unknown {
+  return vHost.flags & VNodeFlags.Deleted
+    ? null
+    : trackSignalAndAssignHost(signal, vHost, key, container, subscriptionData);
 }
 
 function resolveSignalAndDescend(
@@ -1058,9 +1066,7 @@ function resolveSignalValue(
   signal: Signal<unknown>,
   subscriptionData: SubscriptionData
 ): unknown {
-  return retryOnPromise(() =>
-    trackSignalAndAssignHost(signal, vHost, key, container, subscriptionData)
-  );
+  return retryOnPromise(() => readSignal(container, vHost, key, signal, subscriptionData));
 }
 
 function queueConstAttributePromise(

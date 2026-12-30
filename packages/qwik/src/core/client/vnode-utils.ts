@@ -323,6 +323,11 @@ export const vnode_isVNode = (vNode: any): vNode is VNode => {
   return vNode instanceof VNode;
 };
 
+/** `false` on the server, where a host is not a VNode. */
+export const vnode_isDeleted = (host: any): host is VNode => {
+  return vnode_isVNode(host) && (host.flags & VNodeFlags.Deleted) !== 0;
+};
+
 /** @internal */
 export const vnode_isElementVNode = (vNode: VNode): vNode is ElementVNode => {
   return (vNode.flags & VNodeFlags.Element) === VNodeFlags.Element;
@@ -648,6 +653,9 @@ export function vnode_getDOMContainer(vNode: VNode): ClientContainer | null {
   return null;
 }
 
+/** The DOM of such a node is not between the DOM of its siblings. */
+const hasOwnTarget = (vNode: VNode): boolean => !!(vNode.flags & VNodeFlags.HasTargetElement);
+
 /**
  * Returns the previous/next sibling but from the point of view of the DOM.
  *
@@ -682,8 +690,11 @@ const vnode_getDomSibling = (
   descend: boolean
 ): ElementVNode | TextVNode | null => {
   let cursor: VNode | null = vNode;
+  if (!descend && hasOwnTarget(vNode)) {
+    return null;
+  }
   // first make sure we have a DOM node or no children.
-  while (descend && cursor && vnode_isVirtualVNode(cursor)) {
+  while (descend && cursor && vnode_isVirtualVNode(cursor) && !hasOwnTarget(cursor)) {
     const child: VNode | null | undefined = nextDirection ? cursor.firstChild : cursor.lastChild;
     if (!child) {
       break;
@@ -704,7 +715,7 @@ const vnode_getDomSibling = (
     } else if (!sibling) {
       // If we don't have a sibling than walk up the tree until you find one.
       let virtual: VNode | null | undefined = cursor.parent;
-      if (virtual && !vnode_isVirtualVNode(virtual)) {
+      if (virtual && (!vnode_isVirtualVNode(virtual) || hasOwnTarget(virtual))) {
         return null;
       }
       while (
@@ -713,7 +724,7 @@ const vnode_getDomSibling = (
       ) {
         virtual = virtual.parent;
 
-        if (virtual && !vnode_isVirtualVNode(virtual)) {
+        if (virtual && (!vnode_isVirtualVNode(virtual) || hasOwnTarget(virtual))) {
           // the parent node is not virtual, so we are done here.
           return null;
         }
@@ -736,9 +747,11 @@ const vnode_getDomSibling = (
         // zero length and which does not have a representation in the DOM.
         return cursor as ElementVNode | TextVNode;
       }
-      sibling = nextDirection
-        ? (cursor as VirtualVNode).firstChild
-        : (cursor as VirtualVNode).lastChild;
+      sibling = hasOwnTarget(cursor)
+        ? null
+        : nextDirection
+          ? (cursor as VirtualVNode).firstChild
+          : (cursor as VirtualVNode).lastChild;
     }
     // If we are here we did not find anything and we need to go up the tree again.
   }
@@ -1134,16 +1147,12 @@ export const vnode_insertVirtualBefore = (
   vnode_unlinkFromOldParent(journal, newChildCurrentParent, parent, newChild);
 
   const parentIsDeleted = parent.flags & VNodeFlags.Deleted;
-  const targetEl =
-    !parentIsElement && parent.flags & VNodeFlags.HasTargetElement
-      ? (parent.props?.[QTargetElement] as Element)
-      : null;
-  const domParentVNode = targetEl
-    ? null
-    : parentIsElement
-      ? parent
+  const domParentVNode = parentIsElement
+    ? parent
+    : hasOwnTarget(parent)
+      ? null
       : vnode_getDomParentVNode(parent, false);
-  const parentNode = targetEl || domParentVNode?.node;
+  const parentNode = vnode_getDomParent(parent, false);
   const adjustedInsertBefore = vnode_findInsertBefore(journal, parent, insertBefore);
   const adjustedInsertBeforeNode = adjustedInsertBefore?.node ?? null;
   const isProjection = vnode_isProjection(newChild);

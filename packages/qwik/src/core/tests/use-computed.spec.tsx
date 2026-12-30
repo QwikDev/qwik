@@ -1927,8 +1927,10 @@ describe.each([
     });
 
     describe('WHEN its parent changes a prop that it has not read yet, while it waits', () => {
+      const Sibling = component$<{ label: string }>((props) => <b>{props.label}</b>);
       const changePropDuringWait = async (
-        Child: ComponentType<{ id: SignalType<number>; label: string }>
+        Child: ComponentType<{ id: SignalType<number>; label: string }>,
+        { hasSibling = false } = {}
       ) => {
         const Parent = component$(() => {
           const id = useSignal(1);
@@ -1938,6 +1940,7 @@ describe.each([
             <main>
               <button id="next" onClick$={() => id.value++} />
               <button id="label" onClick$={() => (label.value = 'new')} />
+              {hasSibling && <Sibling label={current} />}
               <Child id={id} label={current} />
             </main>
           );
@@ -1963,6 +1966,24 @@ describe.each([
         );
         await waitForDrain(container);
         expect(document.querySelector('p')!.textContent).toBe('7 new');
+      });
+
+      it('GIVEN a sibling with the same prop, and only a `useTask$` that tracks it WHEN the wait ends THEN the value renders', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$((props) => {
+            useTask$(({ track }) => {
+              waiting.log.push(track(() => props.label));
+            });
+            const data = useComputed$(() => waiting.load());
+            const text = props.id.value > 1 ? `${data.value}` : 'nothing';
+            return <p>{text}</p>;
+          }),
+          { hasSibling: true }
+        );
+        expect(document.querySelector('p')!.textContent).toBe('7');
+        expect(document.querySelector('b')!.textContent).toBe('new');
+        expect(waiting.log).toEqual(['old', 'new']);
+        await waitForDrain(container);
       });
 
       it('GIVEN content with `onQVisible$` that shows after the wait THEN qwikloader is told to look for it', async () => {

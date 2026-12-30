@@ -213,8 +213,5 @@ export function markVNodeDirty(
 }
 
 export function addVNodeOperation(journal: VNodeJournal, operation: VNodeOperation): void {
-  while (journal.$mergedInto$) {
-    journal = journal.$mergedInto$;
-  }
   journal.push(operation);
 }

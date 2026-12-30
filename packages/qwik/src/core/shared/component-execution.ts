@@ -147,7 +147,7 @@ export const executeComponent = (
             if (!vnode_isDeleted(renderHost)) {
               return retry();
             }
-            if (vnode_getFirstChild(renderHost)) {
+            if (isInlineComponent || vnode_getFirstChild(renderHost)) {
               return null;
             }
             // Finish its first render: a next task may complete what the page shows.

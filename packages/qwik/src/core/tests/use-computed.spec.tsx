@@ -58,6 +58,11 @@ const waiting = {
   id: null as SignalImpl<number> | null,
 };
 
+const InlineTotal = ({ id, data }: { id: SignalType<number>; data: ComputedSignal<number> }) => {
+  const total = data.value + id.value;
+  return <p>{total}</p>;
+};
+
 describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
@@ -1779,6 +1784,14 @@ describe.each([
     it('WHEN the user leaves while its attribute waits THEN no signal keeps a subscriber', async () => {
       await openThenLeave(
         component$<ReaderProps>(({ id, data }) => <p title={(id.value + data!.value) as any} />),
+        true
+      );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN an inline component that waits WHEN the user leaves THEN no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => <InlineTotal id={id} data={data!} />),
         true
       );
       expect(waiting.id!.$effects$?.size ?? 0).toBe(0);

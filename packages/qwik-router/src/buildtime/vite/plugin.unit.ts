@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -172,6 +173,53 @@ describe('qwikRouter plugin', () => {
 
     it("leaves a server build's outputs as they are: the hook returns nothing for { dir: 'server' }", () => {
       expect(outputOptions('server', { dir: 'server' })).toBeNull();
+    });
+  });
+
+  describe('closeBundle', () => {
+    // Vitest runs the app Vite config without building and points
+    // build.outDir at a placeholder folder; closing that server must
+    // not write a server package.json into the project (#9873).
+    const closeBundle = async (mode: 'dev' | 'build') => {
+      const dir = await mkdtemp(join(tmpdir(), 'qwik-router-'));
+      try {
+        await mkdir(join(dir, 'src/routes'), { recursive: true });
+        const outDir = join(dir, 'dummy-non-existing-folder');
+        const plugin = qwikRouter()[0] as any;
+        await plugin.configResolved({
+          root: dir,
+          base: '/',
+          mode: 'test',
+          build: { outDir },
+          plugins: [
+            {
+              name: 'vite-plugin-qwik',
+              api: {
+                onSegment: () => {},
+                getOptions: () => ({}),
+                registerBundleGraphAdder: () => {},
+                _oldDevSsrServer: () => false,
+              },
+            },
+          ],
+        });
+        await plugin.closeBundle.handler.call({
+          environment: { mode, config: { consumer: 'server' } },
+        });
+        return existsSync(join(outDir, 'package.json'))
+          ? JSON.parse(await readFile(join(outDir, 'package.json'), 'utf-8'))
+          : null;
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('writes no server package.json when no build happened', async () => {
+      await expect(closeBundle('dev')).resolves.toBeNull();
+    });
+
+    it('writes the server package.json after a server build', async () => {
+      await expect(closeBundle('build')).resolves.toEqual({ type: 'module' });
     });
   });
 

@@ -27,11 +27,11 @@ calls `requestHandler(serverRequestEv, opts)`.
 | serverErrorMiddleware   | catches ServerError, swaps to error module, re-renders    |
 | csrfCheck               | POST/PUT/PATCH/DELETE origin check                        |
 | serverPlugins.onRequest | global plugin middleware                                  |
+| runServerFunction       | handles ?qfunc= RPC calls (server$)                       |
+| fixTrailingSlash        | enforces trailing slash policy                            |
 | routeModules.onRequest  | per-route middleware (layouts + page)                     |
 | loaderHandler           | serves individual loader JSON (q-loader-\*.json requests) |
 | actionHandler           | processes ?qaction= JSON requests                         |
-| runServerFunction       | handles ?qfunc= RPC calls (server$)                       |
-| fixTrailingSlash        | enforces trailing slash policy                            |
 | actionsMiddleware       | runs action for form POST (progressive enhancement)       |
 | loadersMiddleware       | runs ALL loaders in parallel via Promise.all              |
 | eTagMiddleware          | checks/sets ETag, returns 304 if matched                  |

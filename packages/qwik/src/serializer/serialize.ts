@@ -752,7 +752,9 @@ export class Serializer {
           (isAsync &&
             value.$flags$ &
               ~(
-                SerializationSignalFlags.SERIALIZATION_ALL_STRATEGIES | ComputedSignalFlags.CHECK
+                SerializationSignalFlags.SERIALIZATION_ALL_STRATEGIES |
+                ComputedSignalFlags.CHECK |
+                ComputedSignalFlags.PULL_FAILED
               )) ||
           undefined;
 

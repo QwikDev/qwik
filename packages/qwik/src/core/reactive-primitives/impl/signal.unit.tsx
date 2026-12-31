@@ -7,7 +7,7 @@ import { JSXNodeImpl } from '../../shared/jsx/jsx-node';
 import { createPropsProxy } from '../../shared/jsx/props-proxy';
 import { implicit$FirstArg } from '../../shared/qrl/implicit_dollar';
 import { inlinedQrl } from '../../shared/qrl/qrl';
-import { type QRLInternal } from '../../shared/qrl/qrl-class';
+import { createQRL, type QRLInternal } from '../../shared/qrl/qrl-class';
 import { type QRL } from '../../shared/qrl/qrl.public';
 import type { Container, HostElement } from '../../shared/types';
 import { ELEMENT_SEQ } from '../../shared/utils/markers';
@@ -499,6 +499,54 @@ describe('signal', () => {
           expect(consumers).not.toContain(wrapped);
         });
       });
+    });
+    describe('computed whose source computed fails to load', () => {
+      it.each([
+        { failedWrites: 1, depth: 1 },
+        { failedWrites: 2, depth: 1 },
+        { failedWrites: 2, depth: 2 },
+      ])(
+        'GIVEN $depth computed(s) after it WHEN the load fails for $failedWrites write(s) THEN the next write updates the last one',
+        async ({ failedWrites, depth }) => {
+          await withContainer(async () => {
+            const errors: unknown[] = [];
+            container.handleError = (error) => errors.push(error);
+            const network = { online: true };
+            const source = createSignal(1);
+            const load = async () => {
+              if (!network.online) {
+                throw new Error('offline');
+              }
+              return { price: () => source.value * 2 };
+            };
+            const priceQrl = createQRL('price.js', 'price', null, load);
+            const price = createComputedQrl(priceQrl as any) as ComputedSignalImpl<number>;
+            let last = price;
+            for (let i = 0; i < depth; i++) {
+              const previous = last;
+              last = createComputed$(() => previous.value + 1) as ComputedSignalImpl<number>;
+            }
+            await retryOnPromise(() => {
+              effect$(() => last.value);
+            });
+            // drop the code, as on a resumed page
+            priceQrl.resolved = undefined;
+            priceQrl.$lazy$.$ref$ = null;
+
+            network.online = false;
+            for (let i = 0; i < failedWrites; i++) {
+              source.value++;
+              await delay(1);
+            }
+            expect(errors).toHaveLength(failedWrites);
+
+            network.online = true;
+            source.value++;
+            await delay(1);
+            expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + depth);
+          });
+        }
+      );
     });
     // Async signal tests are in async-signal.unit.tsx
   });

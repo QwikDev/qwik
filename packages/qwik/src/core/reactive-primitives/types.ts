@@ -108,8 +108,10 @@ export const enum ComputedSignalFlags {
   SOURCE_CHANGED = 2,
   /** A transitive source changed: pull sources before deciding to recompute (maybe dirty) */
   CHECK = 128,
+  /** The code of a source failed to load, so the next change must walk this CHECK node again */
+  PULL_FAILED = 256,
   /** Runtime dirty state; never serialized */
-  DIRTY_FLAGS = INVALID | SOURCE_CHANGED | CHECK,
+  DIRTY_FLAGS = INVALID | SOURCE_CHANGED | CHECK | PULL_FAILED,
 }
 
 export const enum SerializationSignalFlags {

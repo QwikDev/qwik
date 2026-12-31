@@ -214,11 +214,15 @@ const markCheck = (
   signal: DerivedSignal,
   toPull: DerivedSignal[] | undefined
 ): DerivedSignal[] | undefined => {
-  // CHECK only ever means "walked this round"; INVALID can be left over from resume or a cleared
-  // subscription, so such a node still has to be pulled for its effects
-  if (signal.$flags$ & ComputedSignalFlags.CHECK) {
+  // CHECK means "walked this round", unless its pull failed; INVALID can be left over from resume or
+  // a cleared subscription, so such a node still has to be pulled for its effects
+  if (
+    (signal.$flags$ & (ComputedSignalFlags.CHECK | ComputedSignalFlags.PULL_FAILED)) ===
+    ComputedSignalFlags.CHECK
+  ) {
     return toPull;
   }
+  signal.$flags$ &= ~ComputedSignalFlags.PULL_FAILED;
   if (!(signal.$flags$ & ComputedSignalFlags.INVALID)) {
     signal.$flags$ |= ComputedSignalFlags.CHECK;
   } else if (!(signal instanceof ComputedSignalImpl)) {
@@ -302,7 +306,15 @@ export const pullSourcesIfCheck = (signal: DerivedSignal) => {
             source.$pull$();
           }
         } else {
-          source.$computeIfNeeded$();
+          try {
+            source.$computeIfNeeded$();
+          } catch (error) {
+            // a thrown promise loads the source's code
+            if (isPromise(error)) {
+              error.then(undefined, () => (signal.$flags$ |= ComputedSignalFlags.PULL_FAILED));
+            }
+            throw error;
+          }
         }
       }
       if (signal.$flags$ & ComputedSignalFlags.INVALID) {

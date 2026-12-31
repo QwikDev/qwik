@@ -67,6 +67,8 @@ in `$flags$`: clean, `CHECK` (a transitive source changed) and `INVALID` (a dire
   not-yet-marked node.
 - `CHECK` is the only "walked this round" marker. `INVALID` can be left over from resume or a
   cleared subscription, so an `INVALID` node is still walked and still pulled for its effects.
+- A source whose code fails to load leaves `CHECK` nodes `PULL_FAILED`, so the next round walks them
+  again.
 - Pull only the derived signals that have task/vnode (or pending/error) subscribers; everything
   else stays lazy until read. A node's non-derived effects run only when its value changed, so a
   `CHECK` node must never dispatch them during marking.

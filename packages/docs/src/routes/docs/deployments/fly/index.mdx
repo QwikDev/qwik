@@ -1,0 +1,106 @@
+---
+title: Fly.io | Deployments
+contributors:
+  - alexleventer
+updated_at: '2026-12-31T00:00:00Z'
+created_at: '2026-12-31T00:00:00Z'
+---
+
+import PackageManagerTabs from '~/components/package-manager-tabs/index.tsx';
+
+# Fly.io
+
+[Fly.io](https://fly.io) runs Docker images on virtual machines in the regions you pick. Your Qwik Router app runs there as a Node server, so server-side rendering, `routeLoader$` and `routeAction$` all work.
+
+## Installation
+
+Add the Node server adapter with the `add` command:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run qwik add node-server
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run qwik add node-server
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run qwik add node-server
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run qwik add node-server
+```
+</span>
+</PackageManagerTabs>
+
+Then [install flyctl](https://docs.fly.io/flyctl/install), the Fly.io CLI, and log in:
+
+```shell
+fly auth login
+```
+
+## Dockerfile
+
+Create a `Dockerfile` in the root of your project. This one uses npm, so change the `npm` commands if you use another package manager:
+
+```docker title="Dockerfile"
+FROM node:24-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/server ./server
+COPY --from=build /app/dist ./dist
+EXPOSE 3000
+CMD ["node", "server/entry.node-server.js"]
+```
+
+Add a `.dockerignore` next to it:
+
+```txt title=".dockerignore"
+node_modules
+dist
+server
+.git
+.env*
+```
+
+## Production deploy
+
+Pick a name for your app. It has to be unique on Fly.io, and it becomes your URL. Use it in both places here:
+
+```shell
+fly launch --name my-qwik-app --env ORIGIN=https://my-qwik-app.fly.dev
+```
+
+This writes a `fly.toml` file, builds the image and deploys it. Your app is then at `https://my-qwik-app.fly.dev`.
+
+If `ORIGIN` doesn't match the URL in the browser, Qwik Router answers forms and `routeAction$` submissions with a `403`. When you add a custom domain, change `ORIGIN` under `[env]` in `fly.toml`. The [Origin section](/docs/deployments/index.mdx#origin) of the deployments overview explains what it is used for.
+
+After each change, deploy again:
+
+```shell
+fly deploy
+```
+
+## Environment variables
+
+Set passwords and API keys as secrets, so they stay out of `fly.toml`:
+
+```shell
+fly secrets set API_KEY=your-key
+```
+
+Your app reads them on the server, with `env.get('API_KEY')` in a `routeLoader$` for example.

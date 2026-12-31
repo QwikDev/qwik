@@ -47,7 +47,7 @@ fly auth login
 
 ## Dockerfile
 
-Create a `Dockerfile` in the root of your project. This one uses npm, so change the `npm` commands if you use another package manager:
+Create a `Dockerfile` in the root of your project. This one uses npm. For another package manager, change `package-lock.json` to its lockfile and swap the `npm` commands:
 
 ```docker title="Dockerfile"
 FROM node:24-slim AS build

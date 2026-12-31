@@ -1,0 +1,139 @@
+---
+title: Simafri | Deployments
+contributors:
+  - simon-vasconcelos-lee
+updated_at: '2026-12-31T00:00:00Z'
+created_at: '2026-12-31T00:00:00Z'
+---
+
+import PackageManagerTabs from '~/components/package-manager-tabs/index.tsx';
+
+# Simafri
+
+[Simafri](https://www.simafri.com/en/managed-vps/) hosts managed VPS: Linux servers that its team updates and monitors, and that you reach over SSH. Your Qwik Router app runs there as one Node.js process in a container, so it keeps server-side rendering, `routeLoader$`, `routeAction$` and `server$`. You add the Node server adapter, build an image on the server, and put [Caddy](https://caddyserver.com/) in front of it for HTTPS.
+
+## Installation
+
+Add the Node server adapter with the `add` command:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run qwik add node-server
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run qwik add node-server
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run qwik add node-server
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run qwik add node-server
+```
+</span>
+</PackageManagerTabs>
+
+## Container
+
+Create three files in the root of your project. The `Dockerfile` builds the app in a first stage. The second stage keeps the `dist` and `server` folders and your production dependencies, because the built server already contains Qwik. These commands use npm; with another package manager, change the lockfile and the two install lines:
+
+```docker title="Dockerfile"
+FROM node:26-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:26-alpine
+ENV NODE_ENV=production PORT=3000
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server ./server
+USER node
+CMD ["node", "server/entry.node-server.js"]
+```
+
+`.dockerignore` keeps local builds and secrets out of the image:
+
+```text title=".dockerignore"
+.git
+.env
+node_modules
+dist
+server
+```
+
+`compose.yaml` runs the image. The port is open to the server itself only, `network: host` gives the build the DNS servers of the host, and `init: true` lets the container stop as soon as Docker asks for it:
+
+```yaml title="compose.yaml"
+services:
+  app:
+    build:
+      context: .
+      network: host
+    init: true
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:3000:3000
+    env_file: .env
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      start_period: 30s
+      start_interval: 1s
+```
+
+## Origin
+
+Caddy handles HTTPS in front of the app, which receives plain HTTP. Create a `.env` file on the server, next to `compose.yaml`, with the public address of your site:
+
+```shell title=".env"
+ORIGIN=https://example.com
+```
+
+Without it, the server works out an `http://` origin for itself. Qwik Router then answers every form and `routeAction$` submission with a `403` response, and `useLocation()` reports `http://` addresses, which end up in the canonical link of the starters. The [Origin section](/docs/deployments/index.mdx#origin) of the deployments overview explains what the origin is used for.
+
+If one app serves several domains, set `PROTOCOL_HEADER=x-forwarded-proto` instead. Write the header name in lowercase, as Node.js does: `X-Forwarded-Proto` is not found, and the `403` stays.
+
+## HTTPS
+
+Point your domain to the server, then add it to Caddy, which obtains and renews the certificate:
+
+```text title="/etc/caddy/Caddyfile"
+example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000 {
+		health_uri /favicon.svg
+		health_interval 1s
+		lb_try_duration 10s
+	}
+}
+```
+
+The three lines inside `reverse_proxy` make Caddy hold page requests for a few seconds while the container restarts, instead of answering with an error.
+
+## Webhooks
+
+Services that call an `onPost` endpoint, such as a payment provider, send no `Origin` header, so they receive a `403` response as well. Let Caddy add the header for that route only, and check the signature of the sender in your handler:
+
+```text
+	request_header /api/hook* Origin https://example.com
+```
+
+## Production deploy
+
+Copy your project to the server, with `git clone` for example. Then build and start it, now and after each change:
+
+```shell
+docker compose up -d --build --wait
+```
+
+The [Simafri guide for Qwik](https://www.simafri.com/en/guides/deploy-qwik-on-a-vps/) continues with rollbacks, backups, and the JavaScript files that tabs opened before an update still ask for.

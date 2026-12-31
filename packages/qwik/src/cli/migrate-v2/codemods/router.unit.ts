@@ -197,6 +197,30 @@ describe('keepLoaderRequestsUncached', () => {
     );
   });
 
+  test('guards cacheControl destructured from the event in the handler body', () => {
+    expect(
+      run(
+        keepLoaderRequestsUncached,
+        [
+          `export const onRequest: RequestHandler = async (ev) => {`,
+          `  const { cacheControl } = ev;`,
+          `  cacheControl({ public: true, maxAge: 300 });`,
+          `};`,
+        ].join('\n'),
+        'src/routes/layout.tsx'
+      ).text
+    ).toBe(
+      [
+        `export const onRequest: RequestHandler = async (ev) => {`,
+        `  const { cacheControl } = ev;`,
+        `  if (ev.internalRequest !== 'loader') {`,
+        `    cacheControl({ public: true, maxAge: 300 });`,
+        `  }`,
+        `};`,
+      ].join('\n')
+    );
+  });
+
   test('ignores handlers without cacheControl and files outside routes', () => {
     for (const [code, path] of [
       [`export const onGet = ({ json }) => { json(200, {}); };`, 'src/routes/index.ts'],

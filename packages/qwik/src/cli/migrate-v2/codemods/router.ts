@@ -188,7 +188,22 @@ export const keepLoaderRequestsUncached = (file: SourceFile) => {
     let isCacheControl: (callee: string) => boolean;
     if (Node.isIdentifier(param)) {
       condition = `${param.getText()}.internalRequest !== 'loader'`;
-      isCacheControl = (callee) => callee === `${param.getText()}.cacheControl`;
+      const locals = new Set([`${param.getText()}.cacheControl`]);
+      for (const v of handler.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
+        const name = v.getNameNode();
+        if (
+          v.getInitializer()?.getText() !== param.getText() ||
+          !Node.isObjectBindingPattern(name)
+        ) {
+          continue;
+        }
+        for (const e of name.getElements()) {
+          if ((e.getPropertyNameNode() ?? e.getNameNode()).getText() === 'cacheControl') {
+            locals.add(e.getNameNode().getText());
+          }
+        }
+      }
+      isCacheControl = (callee) => locals.has(callee);
     } else if (Node.isObjectBindingPattern(param)) {
       const element = param
         .getElements()

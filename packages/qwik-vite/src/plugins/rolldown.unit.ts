@@ -609,7 +609,7 @@ describe('debug chunk names', () => {
   );
 
   test.each([true, false])(
-    "keeps the smart chunk's name when a visible task's entry chunk also holds a dependency (tsOptimizer: %s)",
+    "keeps the smart chunk's name and groups a visible task's dependency into it (tsOptimizer: %s)",
     async (tsOptimizer) => {
       const { chunks, segmentChunks } = await buildSmartDebugClient(
         tsOptimizer,
@@ -628,12 +628,23 @@ describe('debug chunk names', () => {
       const { segment, fileName } = segmentChunks.find(
         ({ segment }) => segment.ctxName === 'useVisibleTask$'
       )!;
-      const entry = chunks.find(
-        (chunk) => chunk.fileName === `build/${segment.canonicalFilename}-entry.js`
-      );
+      // The dependency joins the group chunk (issue #9882): left to the bundler it lands in the
+      // segment's entry chunk, which cycles with the group chunk.
+      const segmentChunk = chunks.find((chunk) =>
+        Object.keys(chunk.modules).some(
+          (id) => path.basename(id) === `${segment.canonicalFilename}.js`
+        )
+      )!;
 
       expect(fileName).toBe('build/routes-page.tsx_entry_Page.js');
-      expect(Object.keys(entry!.modules).map((id) => path.basename(id))).toEqual(['confetti']);
+      expect(
+        Object.keys(segmentChunk.modules)
+          .map((id) => path.basename(id))
+          .sort()
+      ).toEqual([segment.canonicalFilename + '.js', 'confetti'].sort());
+      expect(
+        chunks.find((chunk) => chunk.fileName === `build/${segment.canonicalFilename}-entry.js`)
+      ).toBeUndefined();
     }
   );
 

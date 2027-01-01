@@ -1438,24 +1438,46 @@ export const isDev = ${JSON.stringify(isDev)};
         (opts.entryStrategy as SmartEntryStrategy).manual?.[segment.hash] || segment.entry;
       return chunkName ? sanitizeChunkGroupName(chunkName) : null;
     };
-    // A styles value that isn't a plain re-export (`useStyles$(`${a}${b}`)`) reads its imports
-    // on load. Left to the bundler, they land in the segment's entry chunk, which cycles with the
-    // group chunk and is read before it runs. So they join the styles segments' group.
-    const getValueImportGroupName = (info: ModuleInfo, ctx: ChunkingContext) => {
+    // Left to the bundler, a module whose importers are all one entry group's segments lands in
+    // the segment's entry chunk, so the group chunk evaluates before the module and any load-time
+    // read of it fails. So it joins the group.
+    const getExclusiveImportersGroupName = (
+      info: ModuleInfo,
+      ctx: ChunkingContext,
+      visiting: Set<string>
+    ): string | null => {
       if (info.isEntry || info.dynamicImporters.length || !info.importers.length) {
         return null;
       }
       const groupNames = new Set<string | null>();
       for (const importer of info.importers) {
-        const importerInfo = ctx.getModuleInfo(importer);
-        const segment = importerInfo?.meta.segment as SegmentAnalysis | undefined;
-        if (!segment || !isStylesValueSegment(segment, importerInfo!.code)) {
-          return null;
-        }
-        groupNames.add(getSegmentGroupName(segment));
+        groupNames.add(importerGroupName(importer, ctx, visiting));
       }
       const [groupName] = groupNames;
       return groupNames.size === 1 ? groupName : null;
+    };
+    const importerGroupNameCache = new Map<string, string | null>();
+    const importerGroupName = (
+      id: string,
+      ctx: ChunkingContext,
+      visiting: Set<string>
+    ): string | null => {
+      const importerInfo = ctx.getModuleInfo(id);
+      const segment = importerInfo?.meta.segment as SegmentAnalysis | undefined;
+      if (segment) {
+        return getSegmentGroupName(segment);
+      }
+      if (!importerInfo || visiting.has(id)) {
+        return null;
+      }
+      let groupName = importerGroupNameCache.get(id);
+      if (groupName === undefined) {
+        visiting.add(id);
+        groupName = getExclusiveImportersGroupName(importerInfo, ctx, visiting);
+        visiting.delete(id);
+        importerGroupNameCache.set(id, groupName);
+      }
+      return groupName;
     };
     const getGroupName = (id: string, ctx: ChunkingContext): string | null => {
       const info = ctx?.getModuleInfo(id);
@@ -1463,7 +1485,9 @@ export const isDev = ${JSON.stringify(isDev)};
         return null;
       }
       const segment = info.meta.segment as SegmentAnalysis | undefined;
-      return segment ? getSegmentGroupName(segment) : getValueImportGroupName(info, ctx);
+      return segment
+        ? getSegmentGroupName(segment)
+        : getExclusiveImportersGroupName(info, ctx, new Set([id]));
     };
     return {
       groups: [
@@ -1757,8 +1781,6 @@ export type QwikBuildMode = 'production' | 'development';
 
 const globalManifestKey = '__QWIK_MANIFEST__';
 
-const STYLES_CTX_NAMES = new Set(['useStyles$', 'useStylesScoped$']);
-
 /** A qrl of an imported binding, like `$(importedFn)`, compiles to a re-export without a value. */
 const isReExportSegment = (code: string) => !code.includes('export const ');
 
@@ -1771,7 +1793,3 @@ const QWIK_OWNED_GROUP = {
   maxSize: Infinity,
   maxModuleSize: Infinity,
 };
-
-/** Re-exported styles hold a live binding; only computed styles read imports on load. */
-const isStylesValueSegment = (segment: SegmentAnalysis, code: string | null) =>
-  STYLES_CTX_NAMES.has(segment.ctxName) && !!code && !isReExportSegment(code);

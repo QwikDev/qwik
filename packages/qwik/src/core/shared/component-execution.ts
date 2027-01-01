@@ -1,7 +1,8 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { qTest } from './utils/qdev';
-import { VNodeFlags } from '../client/types';
-import { vnode_isVNode } from '../client/vnode-utils';
+import type { ClientContainer } from '../client/types';
+import { cleanup } from '../client/vnode-cleanup';
+import { vnode_getFirstChild, vnode_isDeleted, vnode_isVNode } from '../client/vnode-utils';
 import { isSignal } from '../reactive-primitives/utils';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
 import { invokeApply, newRenderInvokeContext, type RenderInvokeContext } from '../use/use-core';
@@ -103,10 +104,6 @@ export const executeComponent = (
     safeCall<JSXOutput, JSXOutput, JSXOutput>(
       () => {
         if (retryCount > 0 && vnode_isVNode(renderHost)) {
-          // The component can be removed while it waits.
-          if (renderHost.flags & VNodeFlags.Deleted) {
-            return null;
-          }
           clearAllEffects(container, renderHost);
         }
         if (subscriptionHost) {
@@ -142,9 +139,24 @@ export const executeComponent = (
       },
       (err) => {
         if (isPromise(err) && retryCount < MAX_RETRY_ON_PROMISE_COUNT) {
-          return err.then(() =>
-            executeComponentWithPromiseExceptionRetry(++retryCount)
-          ) as Promise<JSXOutput>;
+          if (vnode_isDeleted(renderHost)) {
+            clearAllEffects(container, renderHost);
+          }
+          return err.then(() => {
+            const retry = () => executeComponentWithPromiseExceptionRetry(++retryCount);
+            if (!vnode_isDeleted(renderHost)) {
+              return retry();
+            }
+            if (isInlineComponent || vnode_getFirstChild(renderHost)) {
+              return null;
+            }
+            // Finish its first render: a next task may complete what the page shows.
+            const release = () => {
+              cleanup(container as ClientContainer, [], renderHost);
+              return null;
+            };
+            return safeCall(retry, release, release);
+          }) as Promise<JSXOutput>;
         } else {
           if (retryCount >= MAX_RETRY_ON_PROMISE_COUNT) {
             throw new Error(`Max retry count of component execution reached`);

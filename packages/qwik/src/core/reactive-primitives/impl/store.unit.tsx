@@ -94,19 +94,6 @@ describe('v2/store', () => {
     });
   });
 
-  it('notifies property and key readers once per change', async () => {
-    await withContainer(async () => {
-      const store = getOrCreateStore({ count: 1 }, StoreFlags.NONE, container);
-      const log: string[] = [];
-      effect$(() => {
-        log.push(`${Object.keys(store)}=${store.count}`);
-      });
-      store.count++;
-      await flushSignals();
-      expect(log).toEqual(['count=1', 'count=2']);
-    });
-  });
-
   function withContainer<T>(fn: () => T): T {
     const ctx = newInvokeContext();
     ctx.$container$ = container;

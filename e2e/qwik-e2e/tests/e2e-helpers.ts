@@ -66,6 +66,20 @@ export const releaseDeferred = async (page: Page, selector: string) => {
   expect(response.ok()).toBeTruthy();
 };
 
+/** Holds the requests for `url` until `release()`. `requested` resolves once the first is sent. */
+export const holdRequest = async (page: Page, url: string | RegExp) => {
+  let release!: () => void;
+  let markRequested!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const requested = new Promise<void>((resolve) => (markRequested = resolve));
+  await page.route(url, async (route) => {
+    markRequested();
+    await released;
+    await route.continue();
+  });
+  return { requested, release };
+};
+
 /**
  * Replaces a string inside a serialized response body. The body is read and written with the
  * serializer, because binary state stores string lengths and a text replace would corrupt it.

@@ -331,7 +331,7 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
       index = (index + 1) % children.length;
       if (
         next.dirty & ChoreBits.DIRTY_MASK &&
-        !(container && splitCursorBoundary(container, next))
+        !(container && (isWaitingCursor(next) || splitCursorBoundary(container, next)))
       ) {
         parent.nextDirtyChildIndex = index;
         return next;
@@ -343,6 +343,11 @@ export function getNextVNode(vNode: VNode, cursor: Cursor, container?: Container
     vNode = parent;
   }
   return cursor.dirty & ChoreBits.DIRTY_MASK ? cursor : null;
+}
+
+/** Its unfinished render still writes to its own journal. */
+function isWaitingCursor(vNode: VNode): boolean {
+  return isCursor(vNode) && !!getCursorData(vNode)!.$promise$;
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {

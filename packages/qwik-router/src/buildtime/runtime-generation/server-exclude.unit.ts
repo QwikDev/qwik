@@ -141,6 +141,20 @@ describe('server-exclude: getServerExcludedRoutes', () => {
     );
   });
 
+  test('matches include and exclude rules regardless of route casing', async () => {
+    const filePath = join(dir, routeNames.content);
+    const ctx = ctxWith([{ filePath, ext: '.mdx', pathname: '/api/AnySchema/' }]);
+
+    for (const include of ['/api/AnySchema/*', '/api/anyschema/*']) {
+      const excluded = await getServerExcludedRoutes(ctx, { include: [include] });
+      assert.isTrue(excluded.has(filePath), `include ${include} should prune the server route`);
+    }
+    for (const exclude of ['/api/AnySchema/*', '/api/anyschema/*']) {
+      const excluded = await getServerExcludedRoutes(ctx, { include: ['/*'], exclude: [exclude] });
+      assert.isFalse(excluded.has(filePath), `exclude ${exclude} should keep the server route`);
+    }
+  });
+
   test('keeps a server-free route whose layout has a non-GET handler', async () => {
     const ctx = ctxWith([
       {

@@ -1,5 +1,5 @@
-import { $, component$, useTask$ } from '@qwik.dev/core';
-import { domRender } from '@qwik.dev/core/testing';
+import { $, component$, useSignal, useTask$ } from '@qwik.dev/core';
+import { domRender, trigger } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
   _addProjection,
@@ -8,6 +8,7 @@ import {
   _removeProjection,
 } from '../internal';
 import { waitForDrain } from '../../testing/util';
+import { vnode_getFirstChild } from '../client/vnode-utils';
 
 const DEBUG = false;
 
@@ -53,6 +54,46 @@ describe('external-projection (CSR)', () => {
 
     // The child component should have rendered into the target element
     expect(targetEl.innerHTML).toContain('hello from projection');
+  });
+
+  it('GIVEN an element after the parent component WHEN the projected content gets a new element THEN all of it renders in the target element', async () => {
+    const childQrl = $(() => {
+      const more = useSignal(false);
+      return (
+        <>
+          <button onClick$={() => (more.value = true)}>projected</button>
+          {more.value && <b>more</b>}
+        </>
+      );
+    });
+    const Parent = component$(() => <i>parent content</i>);
+
+    const { document, container } = await domRender(
+      <main>
+        <Parent />
+        <p>after</p>
+      </main>,
+      { debug: DEBUG }
+    );
+    const main = document.querySelector('main')!;
+    const parentVNode = vnode_getFirstChild(container.vNodeLocate(main) as any);
+    const targetEl = document.createElement('div');
+    document.body.appendChild(targetEl);
+
+    const projectionVNode = _addProjection(
+      container,
+      parentVNode as any,
+      childQrl,
+      {},
+      '_rq:sibling-test'
+    );
+    _setProjectionTarget(projectionVNode, targetEl);
+    await waitForDrain(container);
+
+    expect(targetEl.textContent).toBe('projected');
+    await trigger(targetEl, 'button', 'click');
+    expect(targetEl.textContent).toBe('projectedmore');
+    expect(main.textContent).toBe('parent contentafter');
   });
 
   it('should update projection props', async () => {

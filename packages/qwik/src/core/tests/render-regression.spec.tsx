@@ -542,4 +542,46 @@ describe.each([
       expect(siblingsAfter.every((node, i) => node === siblingsBefore[i])).toBe(true);
     });
   });
+
+  describe('prop forwarded from a render-local array element', () => {
+    it('should update a grandchild computed and prop', async () => {
+      type Item = { id: number };
+      const Text = component$<{ id: number }>((props) => <p class="text">text {props.id}</p>);
+      const Inner = component$<{ item: Item }>((props) => {
+        const id = useComputed$(() => props.item.id);
+        return (
+          <>
+            <p class="computed">computed {id.value}</p>
+            <Text id={props.item.id} />
+          </>
+        );
+      });
+      const Middle = component$<{ item: Item }>((props) => (
+        <>
+          <p class="middle">middle {props.item.id}</p>
+          <Inner item={props.item} />
+        </>
+      ));
+      const Parent = component$(() => {
+        const count = useSignal(1);
+        const items = [{ id: count.value }];
+        return (
+          <>
+            <button onClick$={() => count.value++} />
+            <Middle item={items[0]} />
+          </>
+        );
+      });
+
+      const { container, document } = await render(<Parent />, { debug });
+      const text = (cls: string) => document.querySelector(cls)!.textContent;
+      await trigger(container.element, 'button', 'click');
+      // The resumed computed's QRL loads lazily, after the click has drained
+      await vi.waitFor(() => {
+        expect(text('.middle')).toBe('middle 2');
+        expect(text('.computed')).toBe('computed 2');
+        expect(text('.text')).toBe('text 2');
+      });
+    });
+  });
 });

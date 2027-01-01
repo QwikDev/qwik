@@ -74,8 +74,8 @@ export const _wrapProp = <T extends object, P extends keyof T>(
       // Const props don't need wrapping
       return constProps[prop as keyof typeof constProps] as WrappedProp<T, P>;
     } else if (Object.prototype.hasOwnProperty.call(varProps, prop)) {
-      const value = varProps[prop as keyof typeof varProps];
-      return wrapIfNotSignal(value as T[P], args);
+      // A var prop's signal can be replaced on a parent render, so wrap the prop itself.
+      return getWrapped(args) as WrappedProp<T, P>;
     }
   } else {
     const target = getStoreTarget(obj);

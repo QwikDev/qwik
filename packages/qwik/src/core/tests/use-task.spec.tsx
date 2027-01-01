@@ -480,6 +480,53 @@ describe.each([
         </Component>
       );
     });
+
+    it('should not run the next task while the previous async task is still running', async () => {
+      const Counter = component$(() => {
+        const count = useSignal(0);
+        const status = useSignal('');
+
+        useTask$(async ({ track }) => {
+          const value = track(count);
+          status.value = `loading ${value}`;
+          waiting.log.push(`${value}: first task starts`);
+          // Only reruns wait on the gate so the initial render completes on its own
+          if (value > 0) {
+            await waiting.wait();
+          }
+          status.value = `done ${value}`;
+          waiting.log.push(`${value}: first task ends`);
+        });
+
+        useTask$(({ track }) => {
+          waiting.log.push(`second task sees ${track(status)}`);
+        });
+
+        return <button onClick$={() => count.value++}>{count.value}</button>;
+      });
+
+      const { document } = await render(<Counter />, { debug });
+
+      for (const value of [1, 2]) {
+        await trigger(document.body, 'button', 'click', undefined, { waitForIdle: false });
+        await vi.waitFor(() => expect(waiting.log).toContain(`${value}: first task starts`));
+        expect(waiting.log).not.toContain(`second task sees loading ${value}`);
+        waiting.finish!();
+        await vi.waitFor(() => expect(waiting.log).toContain(`second task sees done ${value}`));
+      }
+
+      expect(waiting.log).toEqual([
+        '0: first task starts',
+        '0: first task ends',
+        'second task sees done 0',
+        '1: first task starts',
+        '1: first task ends',
+        'second task sees done 1',
+        '2: first task starts',
+        '2: first task ends',
+        'second task sees done 2',
+      ]);
+    });
   });
   describe('cleanup', () => {
     it.each(['useTask$', 'useVisibleTask$'])('reruns a pending %s on change', async (hook) => {

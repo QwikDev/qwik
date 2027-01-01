@@ -13,7 +13,6 @@ import {
   QErrorFallbackHost,
   QFallbackSlot,
   QSlot,
-  QPendingResolved,
   QPendingResultParent,
 } from '../utils/markers';
 import { qTest } from '../utils/qdev';
@@ -266,11 +265,10 @@ const SSRErrorFallbackRenderer = /*#__PURE__*/ createInternalServerComponent<
       // qErr hides the errored content host and strips its broadcast handlers.
       segment.container.$registerErrorSwap$(boundaryId);
       await ssr.$runQueuedRender$(() =>
-        finalizeAndSwapOutOfOrderSegment(ssr, boundaryId, segment, null)
+        finalizeAndSwapOutOfOrderSegment(ssr, boundaryId, segment, null, true)
       );
     };
     store.$emitFallback$ = noSerialize(streamFallback);
-    ssr.write(`<template ${QPendingResolved}="${boundaryId}"></template>`);
     if (store.error !== undefined) {
       return streamFallback(store.error);
     }
@@ -304,10 +302,13 @@ export const SSRErrorFallbackHost =
       enqueue(
         /*#__PURE__*/ _jsxSorted(
           'div',
-          {
-            [deliverLate ? QPendingResultParent : QErrorFallbackHost]: String(boundaryId),
-            style: 'display:none',
-          },
+          deliverLate
+            ? {
+                [QPendingResultParent]: String(boundaryId),
+                [QErrorFallbackHost]: String(boundaryId),
+                style: 'display:none',
+              }
+            : { [QErrorFallbackHost]: String(boundaryId), style: 'display:none' },
           null,
           /*#__PURE__*/ _jsxSorted(
             Slot,

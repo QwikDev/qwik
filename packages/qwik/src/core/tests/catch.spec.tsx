@@ -37,7 +37,12 @@ import {
 import { delay } from '../shared/utils/promises';
 import { isServerPlatform } from '../shared/platform/platform';
 import { resetCatch } from '../shared/error/catch';
-import { vnode_getFirstChild, vnode_isProjection } from '../client/vnode-utils';
+import {
+  vnode_getFirstChild,
+  vnode_getText,
+  vnode_isProjection,
+  vnode_isTextVNode,
+} from '../client/vnode-utils';
 import {
   ERROR_CONTEXT,
   getOwnCatchStore,
@@ -973,6 +978,161 @@ describe('Catch + fallback$', () => {
         expect(bare.html).toContain('qO(');
         const inOrder = await streamAndResume(tree(), IN_ORDER);
         expect(inOrder.html).not.toContain('qO(');
+      });
+
+      it('a Catch around Pending leaves no unresolved placeholders when nothing throws', async () => {
+        const Ready = component$<{ id: string }>((props) => {
+          const pending = delay(1).then(() => (
+            <span id={props.id}>ready</span>
+          )) as Promise<JSXOutput>;
+          return <>{pending}</>;
+        });
+        const { html, document } = await streamAndResume(
+          <main>
+            {[1, 2, 3].map((n) => (
+              <Catch fallback$={fb(`fb-${n}`)}>
+                <Pending fallback$={() => <span>loading</span>}>
+                  <Ready id={`ready-${n}`} />
+                </Pending>
+              </Catch>
+            ))}
+          </main>,
+          OOOS
+        );
+
+        expect(html).toContain('qO(');
+        for (let i = 0; i < 3; i++) {
+          const n = i + 1;
+          expect(document.querySelector(`#ready-${n}`)?.textContent).toBe('ready');
+        }
+        const domContainer = _getDomContainer(document.querySelector('[q\\:container]') as Element);
+        for (let i = 0; i < 3; i++) {
+          const readyVNode = domContainer.vNodeLocate(document.querySelector(`#ready-${i + 1}`)!);
+          const textVNode = vnode_getFirstChild(readyVNode);
+          expect(vnode_isTextVNode(textVNode!)).toBe(true);
+          if (vnode_isTextVNode(textVNode!)) {
+            expect(vnode_getText(textVNode)).toBe('ready');
+          }
+        }
+        expect(document.querySelectorAll('template[q\\:r]')).toHaveLength(0);
+      });
+
+      it('executes the compatibility placeholder script before the late fallback swap', async () => {
+        const chunks: string[] = [];
+        await ssrRenderToDom(
+          <main>
+            <Catch fallback$={fb()}>
+              <Pending fallback$={() => <span>loading</span>}>
+                <AsyncThrower />
+              </Pending>
+            </Catch>
+          </main>,
+          {
+            stream: {
+              write: (chunk: string) => {
+                chunks.push(chunk);
+              },
+            },
+            debug,
+            ...OOOS,
+          }
+        );
+
+        const document = createDocument({ html: chunks.join('') });
+        const script = Array.from(document.querySelectorAll('script[type="text/javascript"]')).find(
+          (candidate) => candidate.textContent?.includes("document.createElement('template')")
+        );
+        expect(script).toBeTruthy();
+        const catchHost = document.querySelector('[q\\:cf][q\\:rp]')!;
+        const boundaryId = catchHost.getAttribute('q:rp')!;
+        catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)?.remove();
+        expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).toBeFalsy();
+
+        Object.defineProperty(document, 'currentScript', {
+          configurable: true,
+          value: script,
+        });
+        // eslint-disable-next-line no-new-func
+        expect(() => new Function('document', script!.textContent!)(document)).not.toThrow();
+        Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
+
+        expect(catchHost.querySelector(`template[q\\:r="${boundaryId}"]`)).not.toBeNull();
+      });
+
+      it.each([
+        'container root',
+        'after a nested container',
+        'around a nested placeholder',
+        'outside a container',
+      ])('scopes a compatibility placeholder when the Catch host is %s', async (location) => {
+        const chunks: string[] = [];
+        await ssrRenderToDom(
+          <Catch fallback$={fb()}>
+            <Pending fallback$={() => <span>loading</span>}>
+              <AsyncThrower />
+            </Pending>
+          </Catch>,
+          {
+            stream: {
+              write: (chunk: string) => {
+                chunks.push(chunk);
+              },
+            },
+            debug,
+            ...OOOS,
+          }
+        );
+
+        const sourceDocument = createDocument({ html: chunks.join('') });
+        const script = Array.from(
+          sourceDocument.querySelectorAll('script[type="text/javascript"]')
+        ).find((candidate) =>
+          candidate.textContent?.includes("document.createElement('template')")
+        );
+        expect(script).toBeTruthy();
+
+        const document = createDocument();
+        const boundaryId = sourceDocument.querySelector('[q\\:cf][q\\:rp]')!.getAttribute('q:rp')!;
+        const placeholderSelector = `template[q\\:r="${boundaryId}"]`;
+        const outer = document.createElement('div');
+        if (location !== 'outside a container') {
+          outer.setAttribute('q:container', 'paused');
+        }
+        const host = location === 'container root' ? outer : document.createElement('section');
+        host.setAttribute('q:rp', boundaryId);
+        host.setAttribute('q:cf', '');
+        const inner = document.createElement('div');
+        inner.setAttribute('q:container', 'paused');
+        inner.setAttribute('q:rp', boundaryId);
+        inner.setAttribute('q:cf', '');
+        let nestedPlaceholder: Element | undefined;
+        if (location === 'around a nested placeholder') {
+          nestedPlaceholder = document.createElement('template');
+          nestedPlaceholder.setAttribute('q:r', boundaryId);
+          inner.appendChild(nestedPlaceholder);
+          host.appendChild(inner);
+        } else {
+          outer.appendChild(inner);
+        }
+        if (host !== outer) {
+          outer.appendChild(host);
+        }
+        const compatibilityScript = document.createElement('script');
+        compatibilityScript.textContent = script!.textContent;
+        outer.appendChild(compatibilityScript);
+        document.body.appendChild(outer);
+
+        Object.defineProperty(document, 'currentScript', {
+          configurable: true,
+          value: compatibilityScript,
+        });
+        // eslint-disable-next-line no-new-func
+        new Function('document', compatibilityScript.textContent!)(document);
+        Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
+
+        expect(host.querySelectorAll(placeholderSelector)).toHaveLength(nestedPlaceholder ? 2 : 1);
+        expect(host.lastElementChild?.matches(placeholderSelector)).toBe(true);
+        expect(inner.querySelector(placeholderSelector) ?? undefined).toBe(nestedPlaceholder);
       });
 
       it('two adjacent boundaries that both throw each swap in their own fallback', async () => {

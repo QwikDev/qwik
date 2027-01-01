@@ -11,7 +11,7 @@ import {
 } from '@qwik.dev/router/middleware/request-handler';
 import { MIME_TYPES } from '../request-handler/mime-types';
 import { limitRequestBody } from '../request-handler/request-body-limit';
-import { normalizeRequestUrl } from '../shared/url';
+import { normalizeRequestUrl, withPublicOrigin } from '../shared/url';
 import { getStaticFilePath } from '../shared/static-file';
 // @ts-ignore
 import { extname, fromFileUrl, join } from 'https://deno.land/std/path/mod.ts';
@@ -66,7 +66,7 @@ export function createQwikRouter(opts: QwikRouterDenoOptions): QwikRouterDenoMid
         url,
         // @ts-ignore
         env: Deno.env,
-        request: limitRequestBody(request, opts.requestBodyLimit),
+        request: limitRequestBody(withPublicOrigin(request, url), opts.requestBodyLimit),
         getWritableStream: (status, headers, cookies, resolve) => {
           const { readable, writable } = new TransformStream<Uint8Array>();
           const response = new Response(readable, {

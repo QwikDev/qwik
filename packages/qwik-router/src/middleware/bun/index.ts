@@ -15,7 +15,7 @@ import {
 import { extname, join } from 'node:path';
 import { MIME_TYPES } from '../request-handler/mime-types';
 import { limitRequestBody } from '../request-handler/request-body-limit';
-import { normalizeRequestUrl } from '../shared/url';
+import { normalizeRequestUrl, withPublicOrigin } from '../shared/url';
 import { getStaticFilePath } from '../shared/static-file';
 
 /** @public */
@@ -61,7 +61,7 @@ export function createQwikRouter(opts: QwikRouterBunOptions): QwikRouterBunMiddl
             return Bun.env[key];
           },
         },
-        request: limitRequestBody(request, opts.requestBodyLimit),
+        request: limitRequestBody(withPublicOrigin(request, url), opts.requestBodyLimit),
         getWritableStream: (status, headers, cookies, resolve) => {
           const { readable, writable } = new TransformStream<Uint8Array>();
           const response = new Response(readable, {

@@ -42,10 +42,10 @@ An endpoint skips `serverErrorMiddleware()` and step 4, and ends at step 6. Its 
 1. `beginNavigation()` drops a repeat of the in-flight navigation and calls the `usePreventNavigate$()`
    callbacks. It starts an MPA navigation to another origin, and only scrolls when the path and the query
    stay the same.
-2. `preparePageNavigation()` adds the history entry before any `await`, or Safari on iOS skips it on Back.
-   It renders `isNavigating`, then calls `prefetchRoute()`.
-3. `loadNavigation()` loads the route's bundles, and sends the `q-route.json` request when no route, or only
-   a dynamic one, matches. It submits the action, then starts the loaders without waiting for them.
+2. `preparePageNavigation()` starts the `q-route.json` request and updates the history entry for a link
+   before any `await`, or Safari on iOS skips it on Back. It sets `isNavigating` and prefetches bundles.
+3. `loadNavigation()` loads the route's modules and checks the server's answer for redirects and rewrites.
+   It waits for blocking loaders and the document head before showing the page.
 4. `commitNavigation()` updates the document head and renders the page, in a view transition when the
    browser has them, then scrolls. `isNavigating` ends once the loaders settle.
 

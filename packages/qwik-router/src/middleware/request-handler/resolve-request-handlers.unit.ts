@@ -195,7 +195,7 @@ describe('resolve-request-handler', () => {
 
       const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
 
-      await handlers[3]({
+      await handlers[4]({
         sharedMap: new Map([
           [IsQLoader, true],
           [QLoaderId, 'layout-loader'],
@@ -221,7 +221,7 @@ describe('resolve-request-handler', () => {
 
       const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
 
-      await handlers[3]({
+      await handlers[4]({
         sharedMap: new Map([
           [IsQLoader, true],
           [QLoaderId, 'page-loader'],
@@ -330,8 +330,8 @@ describe('resolve-request-handler', () => {
 
       expect(handlers[2]).toBe(serverPluginOnRequest);
       expect(handlers[3]).not.toBe(routeOnRequest);
-      expect(handlers[4]).not.toBe(routeOnRequest);
-      handlers[4]({ sharedMap: new Map() } as any);
+      expect(handlers[4]).toBe(fixTrailingSlash);
+      handlers[5]({ sharedMap: new Map() } as any);
       expect(routeOnRequest).toHaveBeenCalledTimes(1);
     });
   });
@@ -624,6 +624,105 @@ describe('resolve-request-handler', () => {
     });
   });
 
+  describe('trailing slash redirect order', () => {
+    const createRun = (
+      request: Request,
+      { notFound = false, noTrailingSlash = false, action }: any = {}
+    ) => {
+      globalThis.__NO_TRAILING_SLASH__ = noTrailingSlash;
+      const calls: string[] = [];
+      const route: LoadedRoute = {
+        $routeName$: '/account/',
+        $params$: {},
+        $notFound$: notFound,
+        $mods$: [
+          { onRequest: () => void calls.push('layout onRequest') },
+          {
+            default: () => 'page',
+            onGet: () => void calls.push('page onGet'),
+            useAction: action,
+          },
+        ] as any,
+      };
+      const plugin = { onRequest: () => void calls.push('plugin onRequest') } as RouteModule;
+      const handlers = resolveRequestHandlers(
+        [plugin],
+        route,
+        request.method,
+        false,
+        () => void calls.push('render')
+      );
+      const requestEv = createRequestEvent(
+        { ...createMockServerRequestEvent(request.url), request },
+        route,
+        handlers,
+        '/',
+        vi.fn()
+      );
+      return { calls, requestEv };
+    };
+
+    beforeEach(() => {
+      prerenderedPaths.clear();
+      return () => {
+        globalThis.__NO_TRAILING_SLASH__ = false;
+      };
+    });
+
+    it.each([
+      { noTrailingSlash: false, notFound: false, path: '/account?x=1', location: '/account/?x=1' },
+      { noTrailingSlash: true, notFound: false, path: '/account/?x=1', location: '/account?x=1' },
+      { noTrailingSlash: false, notFound: true, path: '/account?x=1', location: '/account/?x=1' },
+    ])(
+      'GIVEN noTrailingSlash=$noTrailingSlash and notFound=$notFound WHEN $path is requested THEN it redirects to $location before route middleware',
+      async ({ path, location, ...options }) => {
+        if (options.notFound) {
+          prerenderedPaths.add('/account/');
+        }
+        const { calls, requestEv } = createRun(
+          new Request(`http://localhost:3000${path}`),
+          options
+        );
+
+        await expect(requestEv.next()).rejects.toThrow(RedirectMessage);
+
+        expect(requestEv.status()).toBe(301);
+        expect(requestEv.headers.get('Location')).toBe(location);
+        expect(calls).toEqual(['plugin onRequest']);
+      }
+    );
+
+    it('GIVEN the canonical URL THEN route middleware and the render run', async () => {
+      const { calls, requestEv } = createRun(new Request('http://localhost:3000/account/?x=1'));
+
+      await requestEv.next();
+
+      expect(calls).toEqual(['plugin onRequest', 'layout onRequest', 'page onGet', 'render']);
+    });
+
+    it('GIVEN noTrailingSlash=true WHEN the client sends an action to `/account/` THEN the action runs without a redirect', async () => {
+      const runAction = vi.fn(() => 'saved');
+      const action = Object.assign(vi.fn(), {
+        __brand: 'server_action',
+        __id: 'save',
+        __qrl: { call: runAction, getHash: () => 'save' },
+      });
+      const { calls, requestEv } = createRun(
+        new Request('http://localhost:3000/account/?qaction=save', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: '{}',
+        }),
+        { action, noTrailingSlash: true }
+      );
+
+      await requestEv.next();
+
+      expect(runAction).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['plugin onRequest', 'layout onRequest']);
+    });
+  });
+
   describe('server error handling', () => {
     it('should catch public ServerError instances in page middleware', async () => {
       const route: LoadedRoute = {
@@ -644,7 +743,7 @@ describe('resolve-request-handler', () => {
       });
       const handlers = resolveRequestHandlers(undefined, route, 'GET', true, renderHandler);
       const requestEv = createRequestEvent(
-        createMockServerRequestEvent(),
+        createMockServerRequestEvent('http://localhost:3000/test/'),
         route,
         handlers,
         '/',

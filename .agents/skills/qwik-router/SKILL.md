@@ -24,15 +24,16 @@ description: Use when modifying or reviewing Qwik Router code under packages/qwi
    answers a loader request with JSON, the second renders `error.tsx`.
 3. Each plugin's middleware: `onRequest`, then `onGet`, `onPost`…
 4. `runServerFunction()`. A `server$` request ends here, so no layout's middleware runs for it.
-5. Each layout's middleware, then the page's. On a loader request, the page's only runs when the page has
+5. `fixTrailingSlash()`, before any layout's middleware. It skips loader requests and action requests that
+   want JSON.
+6. Each layout's middleware, then the page's. On a loader request, the page's only runs when the page has
    that loader.
-6. `routeResolveHandler()`, `loaderHandler()` and `actionHandler()`. A `q-route.json` request, a loader
+7. `routeResolveHandler()`, `loaderHandler()` and `actionHandler()`. A `q-route.json` request, a loader
    request and an action request that wants JSON end here.
-7. `fixTrailingSlash()`.
 8. `actionsMiddleware()`, then `loadersMiddleware()`, which starts every loader at once.
 9. `eTagMiddleware()`, then the render.
 
-An endpoint skips `serverErrorMiddleware()` and step 4, and ends at step 6. Its `onGet`,
+An endpoint skips `serverErrorMiddleware()` and steps 4 and 5, and ends at step 7. Its `onGet`,
 `onPost`… don't run for a `q-route.json` or a loader request.
 
 ## SPA Navigation Order

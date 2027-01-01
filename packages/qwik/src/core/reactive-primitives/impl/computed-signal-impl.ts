@@ -588,6 +588,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         ? getEffectSerializationContainer(tryGetInvokeContext()?.$container$, container)
         : container) || undefined;
     ctx.$effectSubscriber$ = subscriber;
+    const wasComputing = this.$flags$ & ComputedSignalFlags.COMPUTING;
     this.$flags$ |= ComputedSignalFlags.COMPUTING;
     let isLoading = false;
     try {
@@ -596,7 +597,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       isLoading = isPromise(err);
       throw err;
     } finally {
-      this.$flags$ &= ~ComputedSignalFlags.COMPUTING;
+      if (!wasComputing) {
+        this.$flags$ &= ~ComputedSignalFlags.COMPUTING;
+      }
       const lastRun = this[_EFFECT_BACK_REF]?.get(LAST_RUN);
       if (lastRun && container && !isLoading) {
         clearEffectSubscription(container, lastRun);
@@ -616,8 +619,13 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
     const subscriptions = this[_EFFECT_BACK_REF]!;
     const lastRun = subscriptions.get(LAST_RUN);
-    if (isOnServer || this.$flags$ & AsyncSignalFlags.ASYNC_MODE || lastRun?.backRef?.size) {
-      // Only the last complete run is kept, not a run that stopped
+    if (
+      isOnServer ||
+      this.$flags$ & (AsyncSignalFlags.ASYNC_MODE | ComputedSignalFlags.COMPUTING) ||
+      lastRun?.backRef?.size
+    ) {
+      // Only the last complete run is kept, not a run that stopped. A run that started this one by
+      // writing a signal goes on with the same subscription.
       clearEffectSubscription(container, subscriber);
       return subscriber;
     }

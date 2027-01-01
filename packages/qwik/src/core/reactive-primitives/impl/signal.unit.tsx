@@ -1,6 +1,6 @@
 import { $, _wrapProp, isBrowser } from '@qwik.dev/core';
 import { createDocument } from '@qwik.dev/core/testing';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { getDomContainer } from '../../client/dom-container';
 import { vnode_newVirtual, vnode_setProp } from '../../client/vnode-utils';
 import { JSXNodeImpl } from '../../shared/jsx/jsx-node';
@@ -533,26 +533,30 @@ describe('signal', () => {
         }
       );
 
-      it('GIVEN it writes two signals it read WHEN it is done THEN it is subscribed once to what it reads next', async () => {
+      it('GIVEN it writes two signals it read WHEN it then reads another one THEN that one updates it', async () => {
         await withContainer(async () => {
           const first = createSignal(1);
           const second = createSignal(0);
           const extra = createSignal(10) as SignalImpl<number>;
-          const sum = createComputed$(() => {
+          const other = createSignal(20);
+          const chosen = createComputed$(() => {
             const isNegative = first.value < 0;
             const previous = second.value;
             if (isNegative) {
               first.value = 0;
               second.value = previous + 1;
             }
-            return first.value + second.value + extra.value;
+            // The runs that the writes start only read `other`
+            return isNegative ? extra.value : other.value;
           }) as ComputedSignalImpl<number>;
           await retryOnPromise(() => {
-            effect$(() => sum.value);
+            effect$(() => chosen.value);
           });
           first.value = -1;
-          expect(sum.$untrackedValue$).toBe(11);
+          expect(chosen.$untrackedValue$).toBe(10);
           expect(extra.$effects$?.size).toBe(1);
+          extra.value = 11;
+          expect(chosen.value).toBe(20);
         });
       });
 
@@ -678,6 +682,29 @@ describe('signal', () => {
             });
           }
         );
+      });
+
+      it('GIVEN 2 computeds after it that read one signal WHEN it changes after the load failed THEN the last one is pulled once per source', async () => {
+        await withContainer(async () => {
+          const { source, price, network } = createLazyPrice();
+          const shipping = createSignal(10);
+          const total = createComputed$(() => shipping.value + price.value);
+          const last = createComputed$(
+            () => shipping.value + total.value
+          ) as ComputedSignalImpl<number>;
+          await watch(last);
+          network.goOffline();
+          source.value++;
+          await delay(1);
+          shipping.value++;
+          await delay(1);
+
+          // Once for `shipping` and once for `total`
+          const pull = vi.spyOn(last, '$pull$');
+          shipping.value++;
+          await delay(1);
+          expect(pull).toHaveBeenCalledTimes(2);
+        });
       });
 
       describe('GIVEN a computed that reads it only while a signal is true', () => {

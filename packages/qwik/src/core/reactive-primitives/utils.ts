@@ -107,9 +107,18 @@ const isDerivedConsumer = (consumer: Consumer): consumer is DerivedSignal =>
 const isDerivedSource = (source: EffectBackRef): source is DerivedSignal =>
   source instanceof ComputedSignalImpl || source instanceof WrappedSignalImpl;
 
-/** A running computed has yet to read what only its last run read, so a change there is not news. */
-const isPaused = (consumer: DerivedSignal, effect: EffectSubscription) =>
-  consumer.$flags$ & ComputedSignalFlags.COMPUTING && effect.property === LAST_RUN;
+/**
+ * A running computed has yet to read what only its last run read, so a change there is not news.
+ * After a run that stopped, a source can have both subscriptions, and one of them is enough.
+ */
+const isSkipped = (
+  consumer: DerivedSignal,
+  effect: EffectSubscription,
+  effects: Set<EffectSubscription>
+) =>
+  effect.property === LAST_RUN &&
+  (consumer.$flags$ & ComputedSignalFlags.COMPUTING ||
+    effects.has(consumer[_EFFECT_BACK_REF]!.get(EffectProperty.VNODE)!));
 
 /**
  * Notify the subscribers of a changed signal. First the whole derived closure is marked (direct
@@ -130,7 +139,7 @@ export const scheduleEffects = (
   for (const effectSubscription of effects) {
     const consumer = effectSubscription.consumer;
     if (isDerivedConsumer(consumer)) {
-      if (!isPaused(consumer, effectSubscription)) {
+      if (!isSkipped(consumer, effectSubscription, effects)) {
         toPull = markDirty(consumer, toPull);
       }
     } else {
@@ -265,7 +274,7 @@ const visitObservers = (
     for (const effectSubscription of effects) {
       const consumer = effectSubscription.consumer;
       if (isDerivedConsumer(consumer)) {
-        if (!isPaused(consumer, effectSubscription)) {
+        if (!isSkipped(consumer, effectSubscription, effects)) {
           toPull = markCheck(consumer, toPull);
         }
       } else {

@@ -735,7 +735,7 @@ function descendContentToProject(
     }
   }
 
-  if (projections.length === 0 && children == null) {
+  if (projections.length === 0 && (children == null || projectionChildren.length === 0)) {
     // We did not find any existing slots and we don't have any children to project.
     return;
   }

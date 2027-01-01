@@ -542,4 +542,31 @@ describe.each([
       expect(siblingsAfter.every((node, i) => node === siblingsBefore[i])).toBe(true);
     });
   });
+
+  it('should keep the content of a component whose only child is an empty list', async () => {
+    const Card = component$<{ title: string }>(({ title }) => <h2>{title}</h2>);
+    const Cards = component$(() => {
+      const count = useSignal(0);
+      const label = `count: ${count.value}`;
+      const items: string[] = [];
+      return (
+        <>
+          <button id="count" onClick$={() => count.value++}>
+            {label}
+          </button>
+          <Card title="Card title">
+            {items.map((item) => (
+              <p key={item}>{item}</p>
+            ))}
+          </Card>
+        </>
+      );
+    });
+
+    const { container, document } = await render(<Cards />, { debug });
+    await trigger(container.element, '#count', 'click');
+
+    expect(document.querySelector('#count')!.textContent).toBe('count: 1');
+    expect(document.querySelector('h2')?.textContent).toBe('Card title');
+  });
 });

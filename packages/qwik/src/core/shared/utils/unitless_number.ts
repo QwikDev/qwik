@@ -31,6 +31,11 @@ const unitlessNumbers = new Set([
   'widows',
   'zIndex',
   'zoom',
+  'fillOpacity', // SVG properties that never take a length
+  'floodOpacity',
+  'stopOpacity',
+  'strokeMiterlimit',
+  'strokeOpacity',
   'MozAnimationIterationCount', // Known Prefixed Properties
   'MozBoxFlex', // TODO: Remove these since they shouldn't be used in modern code
   'msFlex',

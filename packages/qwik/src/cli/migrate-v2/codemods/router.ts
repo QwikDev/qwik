@@ -223,7 +223,11 @@ export const keepLoaderRequestsUncached = (file: SourceFile) => {
       continue;
     }
     for (const statement of statements.reverse()) {
-      statement.replaceWithText(`if (${condition}) {\n  ${statement.getText()}\n}`);
+      // An unbraced branch body (`if (a) cc(); else b();`) needs a block, or a following `else` would bind to the guard.
+      const inBlock =
+        Node.isBlock(statement.getParent()) || Node.isSourceFile(statement.getParent());
+      const guarded = `if (${condition}) {\n  ${statement.getText()}\n}`;
+      statement.replaceWithText(inBlock ? guarded : `{\n${guarded.replace(/^/gm, '  ')}\n}`);
     }
     if (
       Node.isObjectBindingPattern(param) &&

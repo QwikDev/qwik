@@ -261,6 +261,32 @@ describe('keepLoaderRequestsUncached', () => {
     expect(takeWarnings()).toEqual([expect.stringContaining('uses `cacheControl`')]);
   });
 
+  test('keeps the else of an unbraced branch', () => {
+    expect(
+      run(
+        keepLoaderRequestsUncached,
+        [
+          `export const onRequest: RequestHandler = (ev) => {`,
+          `  if (enabled) ev.cacheControl('no-cache');`,
+          `  else fallback();`,
+          `};`,
+        ].join('\n'),
+        'src/routes/layout.tsx'
+      ).text
+    ).toBe(
+      [
+        `export const onRequest: RequestHandler = (ev) => {`,
+        `  if (enabled) {`,
+        `    if (ev.internalRequest !== 'loader') {`,
+        `      ev.cacheControl('no-cache');`,
+        `    }`,
+        `  }`,
+        `  else fallback();`,
+        `};`,
+      ].join('\n')
+    );
+  });
+
   test('ignores handlers without cacheControl and files outside routes', () => {
     for (const [code, path] of [
       [`export const onGet = ({ json }) => { json(200, {}); };`, 'src/routes/index.ts'],

@@ -8,7 +8,7 @@ import {
   parseRouteIndexName,
   removeExtension,
 } from '../../utils/fs';
-import { escapeStaticTrieKey } from '../../utils/route-trie-key';
+import { escapeStaticTrieKey, isInfixTrieKey } from '../../utils/route-trie-key';
 import type { BuildTrieNode, BuiltRoute, RoutingContext, RouteSourceFile } from '../types';
 import { getImportPath } from './utils';
 
@@ -19,9 +19,9 @@ function isGroupKey(key: string) {
   return key.charCodeAt(0) === 40 /* '(' */;
 }
 
-/** The runtime trie key for a build trie key; `_W`/`_A` are the only non-static ones. */
+/** Keep dynamic trie keys intact and escape static keys that resemble metadata. */
 function toRuntimeTrieKey(key: string) {
-  return key === '_W' || key === '_A' ? key : escapeStaticTrieKey(key);
+  return key === '_W' || key === '_A' || isInfixTrieKey(key) ? key : escapeStaticTrieKey(key);
 }
 
 /** A rewrite target or base path with each segment converted to its runtime trie key. */
@@ -368,6 +368,7 @@ function serializeBuildTrie(
     }
   }
 
+  const infixChildren: string[] = [];
   // Serialize regular children, skipping empty nodes
   for (const [key, child] of regularChildren) {
     const childStr = serializeBuildTrie(
@@ -384,8 +385,16 @@ function serializeBuildTrie(
     );
     if (childStr !== '{}') {
       const keyStr = JSON.stringify(toRuntimeTrieKey(key));
-      lines.push(`${nextIndent}${keyStr}: ${childStr},`);
+      const childEntry = `${keyStr}: ${childStr}`;
+      if (isInfixTrieKey(key)) {
+        infixChildren.push(childEntry);
+      } else {
+        lines.push(`${nextIndent}${childEntry},`);
+      }
     }
+  }
+  if (infixChildren.length > 0) {
+    lines.push(`${nextIndent}_V: { ${infixChildren.join(', ')} },`);
   }
 
   if (lines.length === 0) {

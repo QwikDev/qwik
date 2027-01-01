@@ -65,6 +65,33 @@ test('should only load the page module for dynamic routes', async () => {
   assert.deepEqual(result.staticPaths, ['/alpha']);
 });
 
+test('prerenders each infix sibling with its literal affixes', async () => {
+  const page = async () => ({
+    default: () => null as any,
+    onStaticGenerate: () => ({ params: [{ product: 'camera' }] }),
+  });
+  const sys = createSystem({
+    routes: {
+      _W: { _P: 'product', _I: page },
+      _V: {
+        '_V::-reviews': { _P: 'product', _9: '-reviews', _I: page },
+        '_V:compare-:': { _P: 'product', _0: 'compare-', _I: page, _4: page },
+        '_V:tag%23:%25': { _P: 'product', _0: 'tag#', _9: '%', _I: page },
+      },
+    },
+    render: async ({ pathname }) => createRenderResult(pathname),
+  });
+
+  const result = await mainThread(sys);
+
+  assert.sameMembers(result.staticPaths, [
+    '/camera',
+    '/camera-reviews',
+    '/compare-camera',
+    '/tag%23camera%25',
+  ]);
+});
+
 test('should not prefix the base pathname twice when reconstructing routes', async () => {
   const sys = createSystem({
     routes: {

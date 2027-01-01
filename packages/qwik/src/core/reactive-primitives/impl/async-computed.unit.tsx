@@ -14,6 +14,7 @@ import { AsyncSignalFlags, ComputedSignalFlags, EffectProperty } from '../types'
 import { createComputed$, createComputedQrl, createSignal } from '../signal.public';
 import { getSubscriber } from '../subscriber';
 import type { ComputedSignalImpl } from './computed-signal-impl';
+import { WrappedSignalImpl } from './wrapped-signal-impl';
 
 describe('async computed', () => {
   const log: any[] = [];
@@ -265,6 +266,44 @@ describe('async computed', () => {
       expect(signal.error).toBeInstanceOf(Error);
       expect(signal.error?.message).toBe('compute failed');
       expect(() => signal.untrackedValue).toThrow('compute failed');
+    });
+  });
+
+  it('should publish a retried value after a rejected computation', async () => {
+    await withContainer(async () => {
+      const attempt = createSignal(0);
+      const resource = createComputed$(async () => {
+        const current = attempt.value;
+        await delay(1);
+        if (current === 0) {
+          throw new Error('load failed');
+        }
+        return current;
+      }) as unknown as ComputedSignalImpl<number>;
+      const wrappedItems = new WrappedSignalImpl(
+        container,
+        (signal: ComputedSignalImpl<number>) => (signal.error ? [] : [signal.value]),
+        [resource],
+        null
+      );
+      const items = createComputed$(() => wrappedItems.value) as ComputedSignalImpl<number[]>;
+
+      await retryOnPromise(() => {
+        effect$(() => log.push(items.value));
+      });
+      await resource.promise();
+      await container.$renderPromise$;
+      expect(log).toEqual([[]]);
+
+      attempt.value = 1;
+      await delay(20);
+      await container.$renderPromise$;
+      await resource.promise();
+
+      expect(resource.error).toBeUndefined();
+      expect(resource.value).toBe(1);
+      expect(items.value).toEqual([1]);
+      expect(log).toEqual([[], [1]]);
     });
   });
 

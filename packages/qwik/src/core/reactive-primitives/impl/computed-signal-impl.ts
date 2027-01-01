@@ -306,6 +306,10 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       throw qError(QError.asyncClientOnlyValueDuringSSR);
     }
     if (this.$untrackedValue$ === NEEDS_COMPUTATION) {
+      // A disposed signal can never compute a value, so reading it is a real error, not a retry.
+      if (this.$disposed$) {
+        throw qError(QError.computedSignalDisposed);
+      }
       // Nothing can compute a value now, e.g. a cancelled loader or an input waiting for one.
       throw NOT_READY;
     }

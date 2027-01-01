@@ -1082,6 +1082,71 @@ describe.each([
       }
     );
 
+    it('runs a task cleanup that reads an unread computed', async () => {
+      (globalThis as any).unreadCleanupLog = [] as string[];
+      const Child = component$(() => {
+        const count = useSignal(1);
+        const double = useComputed$(() => count.value * 2);
+        useTask$(({ cleanup }) => {
+          cleanup(() => {
+            (globalThis as any).unreadCleanupLog.push('start');
+            (globalThis as any).unreadCleanupLog.push(`cleanup, double is ${double.value}`);
+            (globalThis as any).unreadCleanupLog.push('end');
+          });
+        });
+        return <p>Child</p>;
+      });
+      const Parent = component$(() => {
+        const mounted = useSignal(false);
+        return (
+          <section>
+            <button id="toggle" onClick$={() => (mounted.value = !mounted.value)}>
+              Toggle
+            </button>
+            {mounted.value && <Child />}
+          </section>
+        );
+      });
+      const { container } = await render(<Parent />, { debug });
+      await trigger(container.element, '#toggle', 'click');
+      await trigger(container.element, '#toggle', 'click');
+      expect((globalThis as any).unreadCleanupLog).toEqual([
+        'start',
+        'cleanup, double is 2',
+        'end',
+      ]);
+    });
+
+    it('errors when reading a removed computed that never computed', async () => {
+      const Child = component$(() => {
+        const computed = useComputed$(() => 1);
+        return (
+          <button
+            id="save-computed"
+            onClick$={() => ((globalThis as any).unreadComputed = computed)}
+          >
+            unused
+          </button>
+        );
+      });
+      const Parent = component$(() => {
+        const visible = useSignal(true);
+        return (
+          <>
+            <button id="remove-computed" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            {visible.value && <Child />}
+          </>
+        );
+      });
+      const { container } = await render(<Parent />, { debug });
+      await trigger(container.element, '#save-computed', 'click');
+      await trigger(container.element, '#remove-computed', 'click');
+      const computed = (globalThis as any).unreadComputed as ComputedSignalImpl<number>;
+      expect(() => computed.value).toThrowError('Computed signal was disposed');
+    });
+
     it('keeps a provided computed working after a context consumer is removed', async () => {
       const DoubledContext = createContextId<ComputedSignal<number>>('doubled');
       const GreetingContext = createContextId<ComputedSignal<string>>('greeting');

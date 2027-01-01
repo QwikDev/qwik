@@ -1143,14 +1143,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         internalState.currentTransition = transition;
         return ready.then(
           () => transition,
-          (reason) => {
+          () => {
             if (!didNavigate && nav.navCount === internalState.navCount) {
               return navigate().then(() => transition);
             }
-            if ((reason as Error)?.name === 'AbortError') {
-              return transition;
-            }
-            throw reason;
+            // A skipped animation is fine, only the update can fail.
+            return transition?.updateCallbackDone.then(() => transition);
           }
         );
       };

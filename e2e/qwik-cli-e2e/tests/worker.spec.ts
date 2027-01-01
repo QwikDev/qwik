@@ -54,6 +54,15 @@ describe('template: playground worker$', () => {
     });
   });
 
+  test('configures Qwik MCP for Claude Code', () => {
+    const config = JSON.parse(readFileSync(join(global.tmpDir, '.mcp.json'), 'utf-8'));
+    expect(config.mcpServers.qwik).toEqual({
+      type: 'stdio',
+      command: 'npx',
+      args: ['-y', '@qwik.dev/mcp', '.'],
+    });
+  });
+
   test('Should invoke worker$ in dev mode', { timeout: DEFAULT_TIMEOUT * 2 }, async () => {
     const workerRouteDir = join(global.tmpDir, 'src/routes/worker');
     mkdirSync(workerRouteDir, { recursive: true });

@@ -1221,4 +1221,31 @@ describe.each([
       );
     });
   });
+
+  it('GIVEN a component that reads `store.b`, and another that reads `Object.keys(store)` WHEN `store.b` is added THEN both update', async () => {
+    type Letters = { a: number; b?: number };
+    const Value = component$<{ store: Letters }>(({ store }) => {
+      const value = store.b ?? 'none';
+      return <b>{value}</b>;
+    });
+    const Keys = component$<{ store: Letters }>(({ store }) => {
+      const keys = Object.keys(store).join();
+      return <i>{keys}</i>;
+    });
+    const Page = component$(() => {
+      const store = useStore<Letters>({ a: 1 });
+      return (
+        <main>
+          <button onClick$={() => (store.b = 2)} />
+          <Value store={store} />
+          <Keys store={store} />
+        </main>
+      );
+    });
+
+    const { document } = await render(<Page />, { debug });
+    expect(document.querySelector('main')!.textContent).toBe('nonea');
+    await trigger(document.body, 'button', 'click');
+    expect(document.querySelector('main')!.textContent).toBe('2a,b');
+  });
 });

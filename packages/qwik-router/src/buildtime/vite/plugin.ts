@@ -712,7 +712,13 @@ function qwikRouterPlugin(
     closeBundle: {
       sequential: true,
       async handler() {
-        if (this.environment.config.consumer === 'server' && outDir) {
+        // Only a real server build writes into outDir: Vitest and the dev
+        // server also close bundles, with a placeholder outDir (#9873).
+        if (
+          this.environment.mode === 'build' &&
+          this.environment.config.consumer === 'server' &&
+          outDir
+        ) {
           await generateServerPackageJson(outDir);
         }
       },

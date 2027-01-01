@@ -1572,10 +1572,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
   protected getSubscriptionSegmentId(effect: EffectSubscription): number | undefined {
     const consumer = effect.consumer;
-    const signal = isSignal(consumer)
-      ? (consumer as SignalImpl & { $hostElement$?: HostElement })
-      : null;
-    const host = isTask(consumer) ? consumer.$el$ : signal ? signal.$hostElement$ : consumer;
+    const host = consumer.$hostElement$;
     if (host instanceof SsrNode) {
       const owner = this.getVNodeDataOwnerFromNodeId(host.id).owner;
       if (owner !== undefined) {
@@ -1586,7 +1583,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
         return Number(this.vnodeSegment);
       }
     }
-    const owner = signal?.$container$;
+    const owner = isSignal(consumer) ? consumer.$container$ : null;
     return owner instanceof SSRContainer && owner.vnodeSegment
       ? Number(owner.vnodeSegment)
       : undefined;

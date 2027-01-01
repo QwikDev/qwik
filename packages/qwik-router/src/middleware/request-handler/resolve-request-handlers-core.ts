@@ -113,6 +113,11 @@ function createResolveRequestHandlers() {
       requestHandlers.push(runServerFunction);
     }
 
+    if (isPageRoute) {
+      // Route middleware must not run for a URL that gets redirected.
+      requestHandlers.push(route.$notFound$ ? fixStaticTrailingSlash : fixTrailingSlash);
+    }
+
     const routeModules = route.$mods$;
     _resolveRequestHandlers(
       routeLoaders,
@@ -147,7 +152,6 @@ function createResolveRequestHandlers() {
       requestHandlers.push(loaderHandler(routeLoaders, route));
       // Per-action handler: returns JSON and exits if IsQAction + Accept: json
       requestHandlers.push(actionHandler(routeActions));
-      requestHandlers.push(route.$notFound$ ? fixStaticTrailingSlash : fixTrailingSlash);
     }
 
     if (isPageRoute) {
@@ -654,6 +658,10 @@ function createResolveRequestHandlers() {
   }
 
   function fixTrailingSlash(ev: RequestEvent) {
+    // Loader and action requests stay on the path the client sent.
+    if (ev.internalRequest) {
+      return;
+    }
     const { basePathname, originalUrl } = ev;
     const { pathname, search } = originalUrl;
 

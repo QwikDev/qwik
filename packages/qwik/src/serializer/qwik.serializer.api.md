@@ -101,6 +101,7 @@ export interface SerializationContext {
     //
     // (undocumented)
     $isSsrNode$: (obj: unknown) => obj is ISsrNode;
+    $keepUnresolvedForwardRefs$: boolean;
     $markSeen$: (obj: unknown, parent: SeenRef | undefined, index: number) => SeenRef;
     // (undocumented)
     $markSsrNodeForSerialization$: (node: ISsrNode, flags: number, isStateRoot?: boolean) => void;

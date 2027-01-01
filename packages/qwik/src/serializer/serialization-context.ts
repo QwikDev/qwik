@@ -97,6 +97,8 @@ export interface SerializationContext {
   $rootObjs$: unknown[];
   $onAddRoot$?: (id: number, root: unknown, obj: unknown) => void;
   $forwardRefOffset$: number;
+  /** Send unresolved forward refs too, because later state patches number theirs after them. */
+  $keepUnresolvedForwardRefs$: boolean;
   $serializedRootCount$: number;
   $serializedForwardRefCount$: number;
   $rootStateRootCount$: number;
@@ -136,6 +138,7 @@ class SerializationContextImpl implements SerializationContext {
   public $rootObjs$: unknown[] = [];
   public $onAddRoot$: ((id: number, root: unknown, obj: unknown) => void) | undefined;
   public $forwardRefOffset$ = 0;
+  public $keepUnresolvedForwardRefs$ = false;
   public $serializedRootCount$ = 0;
   public $serializedForwardRefCount$ = 0;
   public $rootStateRootCount$ = 0;

@@ -386,6 +386,11 @@ function augmentUndeclaredIdsForLoops(
   return result;
 }
 
+/** A rest parameter must stay last, so captures cannot be appended after it. */
+function handlerHasRestParam(closureNode: AstFunction): boolean {
+  return (closureNode.params ?? []).some((param) => param.type === 'RestElement');
+}
+
 /**
  * Event handlers in a loop need two positional slots for q:p delivery even with no captures.
  * Component event handlers (`onClick$` on `<MyComponent/>`) are plain props, so they're excepted.
@@ -587,7 +592,9 @@ export function promoteEventHandlerCaptures(
       allScopeEntries
     );
     if (undeclaredIds.length === 0) {
-      applyEmptyCaptureLoopPadding(extraction, extractionLoopMap);
+      if (!handlerHasRestParam(closureNode)) {
+        applyEmptyCaptureLoopPadding(extraction, extractionLoopMap);
+      }
       continue;
     }
 
@@ -609,7 +616,16 @@ export function promoteEventHandlerCaptures(
       (a, b) => (declPositions.get(a) ?? 0) - (declPositions.get(b) ?? 0)
     );
     if (uniqueCaptures.length === 0) {
-      applyEmptyCaptureLoopPadding(extraction, extractionLoopMap);
+      if (!handlerHasRestParam(closureNode)) {
+        applyEmptyCaptureLoopPadding(extraction, extractionLoopMap);
+      }
+      continue;
+    }
+
+    // Rest stays last, so these captures stay on the QRL instead of becoming params.
+    if (handlerHasRestParam(closureNode)) {
+      extraction.captureNames = [...uniqueCaptures].sort();
+      extraction.captures = extraction.captureNames.length > 0;
       continue;
     }
 

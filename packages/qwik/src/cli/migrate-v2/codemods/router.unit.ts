@@ -6,6 +6,7 @@ import {
   keepV1ViewTransitions,
   removeSetupServiceWorker,
 } from './router';
+import { takeWarnings } from '../report';
 import { createProject, type Codemod } from './run-codemods';
 
 const run = (codemod: Codemod, code: string, path = 'src/a.tsx') => {
@@ -219,6 +220,45 @@ describe('keepLoaderRequestsUncached', () => {
         `};`,
       ].join('\n')
     );
+  });
+
+  test('guards cacheControl when the event is also passed to another call', () => {
+    expect(
+      run(
+        keepLoaderRequestsUncached,
+        [
+          `export const onRequest: RequestHandler = async (ev) => {`,
+          `  const session = await getSession({ event: ev });`,
+          `  ev.cacheControl({ public: true, maxAge: 300 });`,
+          `};`,
+        ].join('\n'),
+        'src/routes/layout.tsx'
+      ).text
+    ).toBe(
+      [
+        `export const onRequest: RequestHandler = async (ev) => {`,
+        `  const session = await getSession({ event: ev });`,
+        `  if (ev.internalRequest !== 'loader') {`,
+        `    ev.cacheControl({ public: true, maxAge: 300 });`,
+        `  }`,
+        `};`,
+      ].join('\n')
+    );
+  });
+
+  test('warns when cacheControl is used but no call could be guarded', () => {
+    takeWarnings();
+    const code = [
+      `export const onRequest: RequestHandler = (ev) => {`,
+      `  const cc = ev.cacheControl;`,
+      `  cc({ public: true });`,
+      `};`,
+    ].join('\n');
+    expect(run(keepLoaderRequestsUncached, code, 'src/routes/layout.tsx')).toEqual({
+      changed: false,
+      text: code,
+    });
+    expect(takeWarnings()).toEqual([expect.stringContaining('uses `cacheControl`')]);
   });
 
   test('ignores handlers without cacheControl and files outside routes', () => {

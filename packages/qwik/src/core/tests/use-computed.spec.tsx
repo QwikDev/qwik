@@ -16,7 +16,9 @@ import {
   noSerialize,
   qrl,
   untrack,
+  getLocale,
   useComputed$,
+  useSerializer$,
   useComputedQrl,
   useContext,
   useContextProvider,
@@ -27,6 +29,7 @@ import {
   useVisibleTask$,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
+import { renderToString } from '@qwik.dev/core/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ComputedSignal,
@@ -2140,5 +2143,43 @@ describe.each([
       expect(document.querySelector('main')!.textContent).toBe('');
       expect(waiting.user!.$errorEffects$?.size ?? 0).toBe(0);
     });
+  });
+});
+
+describe('getLocale() during SSR', () => {
+  const renderText = async (Cmp: ComponentType) => {
+    const { html } = await renderToString(<Cmp />, {
+      containerTagName: 'div',
+      qwikLoader: 'never',
+      locale: 'fr',
+    });
+    return html.replace(/<!--[^>]*-->|<[^>]+>/g, '');
+  };
+
+  it('returns the request locale in useComputed$', async () => {
+    const Cmp = component$(() => {
+      const locale = useComputed$(() => getLocale('none'));
+      return <p>computed: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('computed: fr');
+  });
+
+  it('returns the request locale in useSerializer$', async () => {
+    const Cmp = component$(() => {
+      const locale = useSerializer$(() => ({ deserialize: () => getLocale('none') }));
+      return <p>serializer: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('serializer: fr');
+  });
+
+  it('returns the request locale in a track function', async () => {
+    const Cmp = component$(() => {
+      const locale = useSignal('');
+      useTask$(({ track }) => {
+        locale.value = track(() => getLocale('none'));
+      });
+      return <p>track: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('track: fr');
   });
 });

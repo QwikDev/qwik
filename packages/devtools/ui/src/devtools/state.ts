@@ -18,7 +18,8 @@ export type DevtoolsTabId =
   | 'codeBreak'
   | 'performance'
   | 'preloads'
-  | 'buildAnalysis';
+  | 'buildAnalysis'
+  | 'insights';
 
 export type DevtoolsRuntimeMode = 'overlay' | 'vite-iframe' | 'browser-extension';
 

@@ -14,7 +14,7 @@ import { limitRequestBody } from '../request-handler/request-body-limit';
 import { normalizeRequestUrl } from '../shared/url';
 import { getStaticFilePath } from '../shared/static-file';
 // @ts-ignore
-import { extname, fromFileUrl, join } from 'https://deno.land/std/path/mod.ts';
+import { extname, fromFileUrl, join } from 'jsr:@std/path@^1.1.6';
 import { isDev } from '@qwik.dev/core/build';
 
 // @qwik.dev/router/middleware/deno

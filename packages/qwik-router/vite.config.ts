@@ -51,7 +51,8 @@ export default defineConfig(() => {
           },
         ],
         external: [
-          /node:.*/,
+          /^node:/,
+          /^jsr:/,
           'fsevents',
           'zod',
           // The client runtime loads this chunk lazily; the app build resolves it.

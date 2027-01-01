@@ -21,7 +21,7 @@ export const useStylesQrl = (stylesQrl) => { globalThis.stylesQrl = stylesQrl; }
 export const useVisibleTaskQrl = () => {};
 export const loadStyles = () => loadQrl(globalThis.stylesQrl);
 export const qrl = (load, symbol) => ({ load, symbol });
-export const _jsxSorted = () => null;
+export const _jsxSorted = (tag, props, key, children) => ({ tag, children });
 `;
 
 const root = normalizePath(resolve(process.cwd(), 'segment-chunking-fixture'));
@@ -160,6 +160,43 @@ export const App = component$(() => {
           .toString()
           .trim();
         expect(styles).toBe('STYLES_TEXT');
+      }
+    )
+);
+
+// A module read on load, like the `const ITEM = make('hello')` of issue #9882, must run after the
+// module it reads. Left to the bundler, the module lands in the segment's entry chunk, which the
+// group chunk imports for the segment's own code, so the read happens before the module runs.
+test.each(optimizers)(
+  'a component with a module-level constant loads its helper before the segment reads it: importing the chunk that exports the symbol and calling it renders the constant (TS=%s)',
+  (tsOptimizer) =>
+    withBundledFixture(
+      {
+        tsOptimizer,
+        component: `import { component$ } from '@qwik.dev/core';
+import { make } from './make.ts';
+const ITEM = make('hello');
+export const Label = component$(() => {
+  return <p>{ITEM.label}</p>;
+});`,
+        entry: `export { Label } from '${componentId}';`,
+        files: { 'make.ts': `export const make = (label) => ({ label });` },
+      },
+      ({ outDir, chunks, segments }) => {
+        const [symbolName] = segments.map(([, segment]) => segment.name);
+        // The qwikloader imports the chunk that exports the symbol, whichever chunk it fronts.
+        const symbolChunk = chunks.find((chunk) => chunk.exports.includes(symbolName))!;
+        const toUrl = (fileName: string) =>
+          JSON.stringify(pathToFileURL(join(outDir, fileName)).href);
+        const rendered = execFileSync(process.execPath, [
+          '--input-type=module',
+          '-e',
+          `const m = await import(${toUrl(symbolChunk.fileName)});
+         console.log(m[${JSON.stringify(symbolName)}]().children);`,
+        ])
+          .toString()
+          .trim();
+        expect(rendered).toBe('hello');
       }
     )
 );

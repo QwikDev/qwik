@@ -111,7 +111,8 @@ export function isAriaAttribute(prop: string): boolean {
   return prop.startsWith('aria-');
 }
 
-export const styleKey = (qStyles: QRL<string>, index: number): string => {
+export const styleKey = (qStyles: QRL<string>, index?: number): string => {
   assertQrl(qStyles);
-  return `${hashCode(qStyles.$hash$)}-${index}`;
+  const hash = hashCode(qStyles.$hash$);
+  return index === undefined ? hash : `${hash}-${index}`;
 };

@@ -197,6 +197,215 @@ describe('processVnodeData', () => {
     });
   });
 
+  it('should continue walking when the current node is removed during a yield', async () => {
+    // Yielding samples every 32 steps: 1 (vnode script) + 1 (html) + 1 (head) + 29 (<link>) = 32.
+    const links = Array.from(
+      { length: 40 },
+      (_, i) => `<link rel="modulePreload" href="/chunk-${i}.js">`
+    ).join('');
+    const document = createDocument({
+      html: `<html q:container="paused"><head :>${links}</head><body :><div :>Hello</div>${encodeVNode(
+        {
+          2: '~FF',
+          3: '~GG',
+        }
+      )}</body></html>`,
+    }) as QDocument;
+
+    await withYieldingVNodeData(document, async (tasks) => {
+      const container = document.documentElement as ContainerElement;
+      processVNodeData(document);
+      const ready = whenVNodeDataReady(document, () => undefined);
+
+      // Run the first slice so the walker pauses on link #28 inside <head>.
+      runNextTask(tasks);
+      expect(document.qVNodeDataReady).not.toBe(true);
+
+      const headLinks = Array.from(document.head.querySelectorAll('link'));
+      headLinks[28].remove();
+
+      let chunks = 1;
+      while (!document.qVNodeDataReady) {
+        runNextTask(tasks);
+        chunks++;
+        expect(chunks).toBeLessThan(50);
+      }
+
+      await ready;
+      const div = document.body.querySelector('div')!;
+      expect(document.qVNodeData.get(document.body)).toBe('FF');
+      expect(document.qVNodeData.get(div)).toBe('GG');
+      expect(container.qVNodeRefs?.get(2)).toBe(document.body);
+      expect(container.qVNodeRefs?.get(3)).toBe(div);
+    });
+  });
+
+  it('should continue walking without double-counting when consecutive siblings are removed during a yield', async () => {
+    const links = Array.from(
+      { length: 40 },
+      (_, i) => `<link rel="modulePreload" href="/chunk-${i}.js">`
+    ).join('');
+    const document = createDocument({
+      html: `<html q:container="paused"><head :><title :>App</title>${links}<style :></style></head><body :><div :>Hello</div>${encodeVNode(
+        {
+          2: '~TT',
+          3: '~SS',
+          4: '~BB',
+          5: '~DD',
+        }
+      )}</body></html>`,
+    }) as QDocument;
+
+    await withYieldingVNodeData(document, async (tasks) => {
+      const container = document.documentElement as ContainerElement;
+      processVNodeData(document);
+      const ready = whenVNodeDataReady(document, () => undefined);
+
+      // First slice pauses in the middle of the <link> siblings.
+      runNextTask(tasks);
+      expect(document.qVNodeDataReady).not.toBe(true);
+
+      // Remove every <link> at once (detaching savedPrev, currentNode, and savedNext together).
+      const headLinks = Array.from(document.head.querySelectorAll('link'));
+      for (let i = 0; i < headLinks.length; i++) {
+        headLinks[i].remove();
+      }
+
+      let chunks = 1;
+      while (!document.qVNodeDataReady) {
+        runNextTask(tasks);
+        chunks++;
+        expect(chunks).toBeLessThan(50);
+      }
+
+      await ready;
+      const title = document.head.querySelector('title')!;
+      const style = document.head.querySelector('style')!;
+      const div = document.body.querySelector('div')!;
+      expect(document.qVNodeData.get(title)).toBe('TT');
+      expect(document.qVNodeData.get(style)).toBe('SS');
+      expect(document.qVNodeData.get(document.body)).toBe('BB');
+      expect(document.qVNodeData.get(div)).toBe('DD');
+      expect(container.qVNodeRefs?.get(2)).toBe(title);
+      expect(container.qVNodeRefs?.get(3)).toBe(style);
+      expect(container.qVNodeRefs?.get(4)).toBe(document.body);
+      expect(container.qVNodeRefs?.get(5)).toBe(div);
+    });
+  });
+
+  it('should not re-visit previous sibling subtrees or lose later nodes when a parent is removed during a yield', async () => {
+    // Subcase A: previous sibling has children; removing current + next recovers past prev's subtree.
+    // 1 (script) + 1 (html) + 1 (head) + 1 (body) + 25 (i) + 1 (div) + 1 (span) + 1 (curr) = 32.
+    const filler = '<i></i>'.repeat(25);
+    const docA = createDocument({
+      html: `<html q:container="paused"><head :></head><body :>${filler}<div id="prev" :><span :>nested</span></div><link id="curr"><link id="next"><p :>After</p>${encodeVNode(
+        {
+          2: '~BODY',
+          3: '~DIV',
+          4: '~SPAN',
+          5: '~P',
+        }
+      )}</body></html>`,
+    }) as QDocument;
+
+    await withYieldingVNodeData(docA, async (tasks) => {
+      const container = docA.documentElement as ContainerElement;
+      processVNodeData(docA);
+      const ready = whenVNodeDataReady(docA, () => undefined);
+
+      runNextTask(tasks);
+      expect(docA.qVNodeDataReady).not.toBe(true);
+      docA.getElementById('curr')!.remove();
+      docA.getElementById('next')!.remove();
+
+      while (!docA.qVNodeDataReady) {
+        runNextTask(tasks);
+      }
+
+      await ready;
+      const p = docA.body.querySelector('p')!;
+      expect(docA.qVNodeData.get(docA.body)).toBe('BODY');
+      expect(docA.qVNodeData.get(p)).toBe('P');
+      expect(container.qVNodeRefs?.get(5)).toBe(p);
+    });
+
+    // Subcase B: removing the parent wrapper of the paused node still visits following siblings.
+    const wrapperLinks = '<link>'.repeat(40);
+    const docB = createDocument({
+      html: `<html q:container="paused"><head :></head><body :><div id="wrapper">${wrapperLinks}</div><p :>After</p>${encodeVNode(
+        {
+          2: '~BODY',
+          3: '~AFTER',
+        }
+      )}</body></html>`,
+    }) as QDocument;
+
+    await withYieldingVNodeData(docB, async (tasks) => {
+      const container = docB.documentElement as ContainerElement;
+      processVNodeData(docB);
+      const ready = whenVNodeDataReady(docB, () => undefined);
+
+      runNextTask(tasks);
+      expect(docB.qVNodeDataReady).not.toBe(true);
+      docB.getElementById('wrapper')!.remove();
+
+      while (!docB.qVNodeDataReady) {
+        runNextTask(tasks);
+      }
+
+      await ready;
+      const p = docB.body.querySelector('p')!;
+      expect(docB.qVNodeData.get(docB.body)).toBe('BODY');
+      expect(docB.qVNodeData.get(p)).toBe('AFTER');
+      expect(container.qVNodeRefs?.get(3)).toBe(p);
+    });
+  });
+
+  it('should continue walking when a node is removed during a yield inside a shadow root', async () => {
+    const links = '<link rel="modulePreload">'.repeat(40);
+    const document = createDocument({
+      html: `<html q:container="paused"><head :></head><body :><div q:shadowroot></div>${encodeVNode(
+        { 2: '~BODY' }
+      )}</body></html>`,
+    }) as QDocument;
+    const host = document.querySelector('[q\\:shadowroot]')!;
+    mockAttachShadow(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const shadowDoc = createDocument({
+      html: `<div q:container="paused">${links}<button :>Click</button>${encodeVNode({
+        1: '~BTN',
+      })}</div>`,
+    });
+    const shadowContainer = shadowDoc.body.firstElementChild as ContainerElement;
+    shadowRoot.appendChild(shadowContainer);
+
+    await withYieldingVNodeData(document, async (tasks) => {
+      processVNodeData(document);
+      const ready = whenVNodeDataReady(document, () => undefined);
+
+      // Run until paused inside the shadow root's <link> elements.
+      runNextTask(tasks);
+      expect(document.qVNodeDataReady).not.toBe(true);
+
+      const shadowLinks = Array.from(shadowContainer.querySelectorAll('link'));
+      for (let i = 0; i < shadowLinks.length; i++) {
+        shadowLinks[i].remove();
+      }
+
+      let chunks = 1;
+      while (!document.qVNodeDataReady) {
+        runNextTask(tasks);
+        chunks++;
+        expect(chunks).toBeLessThan(50);
+      }
+
+      await ready;
+      const button = shadowContainer.querySelector('button')!;
+      expect(document.qVNodeData.get(button)).toBe('BTN');
+      expect(shadowContainer.qVNodeRefs?.get(1)).toBe(button);
+    });
+  });
+
   it('should yield while processing out-of-order segment vnode data', async () => {
     const document = createDocument({
       html: `

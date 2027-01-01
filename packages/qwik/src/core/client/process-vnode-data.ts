@@ -461,6 +461,60 @@ function* processVNodeDataImpl(
     return next;
   };
 
+  const isInRoot = (root: Node, target: Node | null): target is Node =>
+    !!target && root.contains(target);
+
+  const isWalkerNode = (target: Node): boolean => {
+    const nt = getNodeType.call(target);
+    return nt === 1 /* Node.ELEMENT_NODE */ || nt === 8 /* Node.COMMENT_NODE */;
+  };
+
+  const moveWalkerTo = (walker: TreeWalker, target: Node): Node | null => {
+    walker.currentNode = target;
+    return isWalkerNode(target) ? target : walker.nextNode();
+  };
+
+  const moveWalkerAfterSubtree = (walker: TreeWalker, anchor: Node): Node | null => {
+    const root = walker.root;
+    let cur: Node | null = anchor;
+    while (cur && cur !== root) {
+      if (cur.nextSibling) {
+        return moveWalkerTo(walker, cur.nextSibling);
+      }
+      cur = cur.parentNode;
+    }
+    return null;
+  };
+
+  const recoverWalker = (
+    walker: TreeWalker,
+    savedNext: Node | null,
+    savedPrev: Node | null,
+    savedParent: Node | null,
+    lastSignificant: Node | null,
+    lastSignificantSkipped: boolean
+  ): Node | null => {
+    const root = walker.root;
+    if (isInRoot(root, savedNext)) {
+      return moveWalkerTo(walker, savedNext);
+    }
+    if (isInRoot(root, savedPrev)) {
+      return moveWalkerAfterSubtree(walker, savedPrev);
+    }
+    if (isInRoot(root, lastSignificant)) {
+      if (lastSignificantSkipped) {
+        return moveWalkerAfterSubtree(walker, lastSignificant);
+      }
+      walker.currentNode = lastSignificant;
+      return walker.nextNode();
+    }
+    if (isInRoot(root, savedParent)) {
+      walker.currentNode = savedParent;
+      return walker.nextNode();
+    }
+    return null;
+  };
+
   /**
    * Process the container
    *
@@ -505,6 +559,9 @@ function* processVNodeDataImpl(
     let ch = 0;
     let needsToStoreRef = -1;
     let nextNode: Node | null = null;
+    const walkerRoot = walker.root;
+    let lastSignificant: Node | null = null;
+    let lastSignificantSkipped = false;
 
     /** Computes number of elements which need to be skipped to get to the next VNodeData section. */
     const howManyElementsToSkip = () => {
@@ -530,6 +587,9 @@ function* processVNodeDataImpl(
         return;
       }
       nextNode = null;
+      let savedNext = node.nextSibling;
+      let savedPrev = node.previousSibling;
+      let savedParent = node.parentNode;
       const nodeType = node == containerNode ? NodeType.ELEMENT : getFastNodeType(node!);
       if (nodeType === NodeType.ELEMENT_CONTAINER) {
         // If we are in a container, we need to skip the children.
@@ -681,8 +741,59 @@ function* processVNodeDataImpl(
           }
         }
       }
+      if (!nextNode) {
+        const anchor = walker.currentNode;
+        if (anchor !== node) {
+          savedNext = anchor.nextSibling;
+          savedPrev = anchor.previousSibling;
+          savedParent = anchor.parentNode;
+        }
+      }
       yield;
-    } while ((node = nextNode || walker.nextNode()));
+      if (nextNode) {
+        if (isInRoot(walkerRoot, nextNode)) {
+          if (nodeType !== NodeType.OTHER && isInRoot(walkerRoot, node)) {
+            lastSignificant = node;
+            lastSignificantSkipped = true;
+          }
+          walker.currentNode = nextNode;
+          node = nextNode;
+        } else if (isInRoot(walkerRoot, node)) {
+          if (nodeType !== NodeType.OTHER) {
+            lastSignificant = node;
+            lastSignificantSkipped = true;
+          }
+          node = moveWalkerAfterSubtree(walker, node);
+        } else {
+          node = recoverWalker(
+            walker,
+            savedNext,
+            savedPrev,
+            savedParent,
+            lastSignificant,
+            lastSignificantSkipped
+          );
+        }
+      } else {
+        const anchor = walker.currentNode;
+        if (isInRoot(walkerRoot, anchor)) {
+          if (nodeType !== NodeType.OTHER) {
+            lastSignificant = anchor;
+            lastSignificantSkipped = false;
+          }
+          node = walker.nextNode();
+        } else {
+          node = recoverWalker(
+            walker,
+            savedNext,
+            savedPrev,
+            savedParent,
+            lastSignificant,
+            lastSignificantSkipped
+          );
+        }
+      }
+    } while (node);
   };
 
   const processVNodeDataScope = function* (

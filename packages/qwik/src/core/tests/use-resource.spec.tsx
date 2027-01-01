@@ -5,6 +5,7 @@ import {
   Resource,
   Fragment as Signal,
   component$,
+  useComputed$,
   useResource$,
   useSignal,
   useStore,
@@ -15,6 +16,8 @@ import { describe, expect, it } from 'vitest';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function mutable(value: any) {
   return value;
@@ -608,6 +611,66 @@ describe.each([
         </InlineComponent>
       </Component>
     );
+  });
+
+  it('re-runs a resource that rejected while tracking a computed signal', async () => {
+    const Cmp = component$(() => {
+      const user = useSignal('anonymous');
+      const derived = useComputed$(() => ({ user: user.value }));
+      const resource = useResource$(async ({ track }) => {
+        const who = track(derived).user;
+        if (who === 'anonymous') {
+          throw new Error('not signed in');
+        }
+        return who;
+      });
+      return (
+        <>
+          <button onClick$={() => (user.value = 'signed-in')}>sign in</button>
+          <Resource
+            value={resource}
+            onPending={() => <p>pending</p>}
+            onResolved={(who) => <p>resolved {who}</p>}
+            onRejected={() => <p>rejected</p>}
+          />
+        </>
+      );
+    });
+
+    const { container, document } = await render(<Cmp />);
+    await wait(50);
+    expect(document.body.textContent || '').toContain('rejected');
+    await trigger(container.element, 'button', 'click');
+    await wait(50);
+    expect(document.body.textContent || '').toContain('resolved signed-in');
+  });
+
+  it('still re-runs a resolved resource tracking a computed signal', async () => {
+    const Cmp = component$(() => {
+      const user = useSignal('anonymous');
+      const derived = useComputed$(() => ({ user: user.value }));
+      const resource = useResource$(async ({ track }) => {
+        return track(derived).user;
+      });
+      return (
+        <>
+          <button onClick$={() => (user.value = 'signed-in')}>sign in</button>
+          <Resource
+            value={resource}
+            onPending={() => <p>pending</p>}
+            onResolved={(who) => <p>resolved {who}</p>}
+            onRejected={() => <p>rejected</p>}
+          />
+        </>
+      );
+    });
+
+    const { container, document } = await render(<Cmp />);
+    await wait(50);
+    expect(document.body.textContent || '').toContain('resolved anonymous');
+    await trigger(container.element, 'button', 'click');
+    await wait(50);
+    expect(document.body.textContent || '').toContain('resolved signed-in');
   });
 });
 

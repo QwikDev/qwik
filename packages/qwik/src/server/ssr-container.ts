@@ -180,6 +180,9 @@ enum QwikLoaderInclude {
 
 const VALID_ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9._:-]*$/;
 
+// Table parts cannot hold <link> children.
+const NO_PRELOAD_HERE_CONTAINERS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup']);
+
 const NO_SCRIPT_HERE_ELEMENTS = new Set([
   'script',
   'style',
@@ -778,6 +781,11 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
 
     this.openElement(this.tag, null, containerAttributes);
     if (!this.isHtml) {
+      if (!this.$noScriptHere$ && !NO_PRELOAD_HERE_CONTAINERS.has(this.tag)) {
+        this.emitQwikLoaderAtTopIfNeeded();
+        this.emitPreloaderPre();
+      }
+      (this as SSRContainer & InnerContainer)._didAddQwikLoader = true;
       // For micro-frontends emit before closing the root custom container element.
       this.emitContainerDataFrame = this.currentElementFrame;
     }

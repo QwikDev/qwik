@@ -1,4 +1,4 @@
-import { _createQRL } from '@qwik.dev/core/internal';
+import { _createQRL, _jsxSorted } from '@qwik.dev/core/internal';
 import { createDocument } from '@qwik.dev/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { preloaderPost, preloaderPre } from './preload-impl';
@@ -42,6 +42,7 @@ const createPage = (
         preloader: 'preloader.js',
         bundleGraphAsset: 'assets/bundle-graph.json',
         bundleGraph: ['core.js', 'qwik-router.js', 0, 'handler.js', -2, 0],
+        qwikLoader: 'qwikloader.js',
         core: 'core.js',
         eagerBundles: ['qwik-router.js'],
       },
@@ -108,6 +109,32 @@ describe("modulepreloads for core and the page's eager bundles", () => {
     const html = sent();
     expect(html.indexOf(CORE_LINK)).toBeGreaterThan(0);
     expect(html.indexOf(CORE_LINK)).toBeLessThan(html.indexOf('<p'));
+  });
+
+  it('a container that isn\'t a document gets its loader tags before its first element: a "div" container with a <p> has the qwikloader <link> outside the <p>', async () => {
+    const { container, streamHandler, sent } = createPage('div');
+
+    await container.render(_jsxSorted('p', null, null, 'hello', 0, null));
+    streamHandler.flush();
+
+    const html = sent();
+    const link = html.indexOf('<link rel="modulepreload" href="/build/qwikloader.js"');
+    expect(link).toBeGreaterThan(0);
+    expect(link).toBeLessThan(html.indexOf('<p'));
+  });
+
+  it('a table container falls back to the bottom loader: a "table" container with a <tbody> has no top <link> and gets the inline qwikloader', async () => {
+    const { container, streamHandler, sent } = createPage('table');
+    container.serializationCtx.$eventQrls$.add(_createQRL('handler.js', 's_click', () => 0));
+
+    await container.render(_jsxSorted('tbody', null, null, null, 0, null));
+    streamHandler.flush();
+
+    const html = sent();
+    const loader = html.indexOf('id="qwikloader"');
+    expect(html).not.toContain('<link rel="modulepreload" href="/build/qwikloader.js"');
+    expect(loader).toBeGreaterThan(html.indexOf('<tbody'));
+    expect(loader).toBeLessThan(html.indexOf('</table>'));
   });
 
   it('direct streaming links core in the head too: strategy "direct" gives core.js\'s <link> before </head>', () => {

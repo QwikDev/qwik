@@ -51,7 +51,7 @@ type InlineComponentData = [
  * Behavior:
  *
  * - Resources: Just run, don't save promise anywhere
- * - Tasks: Chain promises only between each other
+ * - Tasks: Start one at a time, chained on the previous task's promise
  * - VisibleTasks: Store promises in afterFlush on cursor root for client, we need to wait for all
  *   visible tasks to complete before flushing changes to the DOM. On server, we keep them on vNode
  *   for streaming.
@@ -77,6 +77,7 @@ export function executeTasks(
 
   // Execute all tasks in sequence
   let taskPromise: Promise<void> | undefined;
+  let chainPromise: Promise<void> | undefined;
 
   for (let i = 0; i < elementSeq.length; i++) {
     const item = elementSeq[i];
@@ -93,17 +94,24 @@ export function executeTasks(
         (cursorData.$afterFlushTasks$ ||= []).push(task);
         blockEarlyCommit(cursorData, vNode);
       } else {
-        // Regular tasks: chain promises only between each other
+        // Regular tasks execute one at a time: chain each start on the previous task's promise
         const isRenderBlocking = !!(task.$flags$ & TaskFlags.RENDER_BLOCKING);
-        const result = runTask(task, container, vNode);
+        const start = () => {
+          // The task may have started or finished elsewhere while chained
+          if (task.$flags$ & TaskFlags.DIRTY) {
+            return runTask(task, container, vNode);
+          }
+        };
+        const result: ValueOrPromise<void> = chainPromise
+          ? chainPromise.then(start)
+          : runTask(task, container, vNode);
         if (isPromise(result)) {
+          chainPromise = result as Promise<void>;
           if (isRenderBlocking) {
-            taskPromise = taskPromise
-              ? taskPromise.then(() => result as Promise<void>)
-              : (result as Promise<void>);
+            taskPromise = chainPromise;
           } else {
             // TODO: set extrapromises on vNode instead of cursorData if server
-            (cursorData.$extraPromises$ ||= []).push(result as Promise<void>);
+            (cursorData.$extraPromises$ ||= []).push(chainPromise as Promise<void>);
           }
         }
       }

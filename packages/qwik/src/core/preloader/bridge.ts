@@ -1,4 +1,10 @@
-type Preload = (item: string | string[], priority?: number, isPageToRender?: boolean) => void;
+/** A null item starts a new page's speculative queue. */
+type Preload = (
+  item: string | string[] | null,
+  priority?: number,
+  isPageToRender?: boolean,
+  fromPreviousPage?: boolean
+) => void;
 
 export type PreloaderGlobal = typeof globalThis & {
   qPreload?: Preload;

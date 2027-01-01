@@ -41,6 +41,8 @@ export const newScrollState = (): ScrollState => {
   };
 };
 
+export const LEFT_PAGE_PRIORITY = 0.6;
+
 export const preloadRouteBundles = (
   routeName: string,
   priority: number = 0.8,
@@ -49,6 +51,6 @@ export const preloadRouteBundles = (
   if (isBrowser) {
     routeName = ensureSlash(routeName);
     routeName = routeName.length > 1 && routeName.startsWith('/') ? routeName.slice(1) : routeName;
-    preload([...newLayoutKeys, routeName], priority, true);
+    preload([...newLayoutKeys, routeName], priority, true, priority === LEFT_PAGE_PRIORITY);
   }
 };

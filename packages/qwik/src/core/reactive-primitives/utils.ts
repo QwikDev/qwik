@@ -284,7 +284,7 @@ export const pullAll = (toPull: DerivedSignal[]) => {
 };
 
 /** Resolve CHECK through the derived sources until one publishes a change. */
-export const pullSourcesIfCheck = (signal: DerivedSignal) => {
+export const pullSourcesIfCheck = (signal: DerivedSignal, settleAll = false) => {
   if (!(signal.$flags$ & ComputedSignalFlags.CHECK)) {
     return;
   }
@@ -297,15 +297,23 @@ export const pullSourcesIfCheck = (signal: DerivedSignal) => {
     for (let i = 0; i < sourcesSnapshot.length; i++) {
       const source = sourcesSnapshot[i];
       if (isDerivedSource(source)) {
-        if (source.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
-          if (source.$flags$ & ComputedSignalFlags.CHECK) {
-            source.$pull$();
+        try {
+          if (source.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+            if (source.$flags$ & ComputedSignalFlags.CHECK) {
+              source.$pull$();
+            }
+          } else {
+            source.$computeIfNeeded$();
           }
-        } else {
-          source.$computeIfNeeded$();
+        } catch (e) {
+          if (!settleAll) {
+            throw e;
+          }
+          // A pending async source must not block settling the remaining
+          // sources when a manual set is about to override this value.
         }
       }
-      if (signal.$flags$ & ComputedSignalFlags.INVALID) {
+      if (!settleAll && signal.$flags$ & ComputedSignalFlags.INVALID) {
         break;
       }
     }

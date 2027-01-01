@@ -262,7 +262,13 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   override set value(value: T) {
-    this.$flags$ &= ~ComputedSignalFlags.INVALID;
+    // Settle a pending CHECK first, pulling every dirty source: a source
+    // publishing later would mark this signal INVALID and undo the manual
+    // set below, even though nothing changed after the set.
+    if (this.$flags$ & ComputedSignalFlags.CHECK) {
+      pullSourcesIfCheck(this, true);
+    }
+    this.$flags$ &= ~(ComputedSignalFlags.INVALID | ComputedSignalFlags.CHECK);
     this.untrackedError = undefined;
     if (this.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
       this.untrackedPending = false;

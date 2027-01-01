@@ -1,8 +1,13 @@
-import { component$ } from '@qwik.dev/core';
+import { component$, isBrowser, useTask$ } from '@qwik.dev/core';
 import { Link, useNavigate } from '@qwik.dev/router';
 
 export default component$(() => {
   const nav = useNavigate();
+  useTask$(() => {
+    if (isBrowser) {
+      return (window as any).__holdRender?.();
+    }
+  });
   return (
     <div>
       <h1 id="loader-redirect-home">Loader Redirect Home</h1>

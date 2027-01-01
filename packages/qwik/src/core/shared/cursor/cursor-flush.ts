@@ -29,6 +29,7 @@ export function executeFlushPhase(cursor: Cursor, container: Container): void {
     // Keep the array: a chore waiting on a promise still writes to it.
     journal.length = 0;
   }
+  (container as ClientContainer).$pendingView$?.$flushed$(cursor);
   const events = cursorData.$events$;
   cursorData.$events$ = undefined;
   if (events) {

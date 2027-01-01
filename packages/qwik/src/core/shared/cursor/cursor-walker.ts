@@ -39,7 +39,7 @@ import { isPromise } from '../utils/promises';
 import type { ValueOrPromise } from '../utils/types';
 import { assertDefined, assertFalse } from '../error/assert';
 import type { Container } from '../types';
-import { VNodeFlags } from '../../client/types';
+import { type ClientContainer, VNodeFlags } from '../../client/types';
 import { isDev, isServer } from '@qwik.dev/core/build';
 import {
   addCursorBoundary,
@@ -351,7 +351,8 @@ function isWaitingCursor(vNode: VNode): boolean {
 }
 
 function splitCursorBoundary(container: Container, vNode: VNode): boolean {
-  if (!getOwnCursorBoundary(vNode)) {
+  const view = (container as ClientContainer).$pendingView$;
+  if (!view?.$toRemove$.has(vNode) && !getOwnCursorBoundary(vNode)) {
     return false;
   }
 

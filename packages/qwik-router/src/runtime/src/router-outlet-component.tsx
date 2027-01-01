@@ -7,6 +7,7 @@ import {
   useContext,
   useServerData,
 } from '@qwik.dev/core';
+import { _usePendingOutlet } from '@qwik.dev/core/internal';
 import { ContentInternalContext } from './contexts';
 import { linkPrefetchInit } from './link-prefetch';
 import type { ClientSPAWindow } from './qwik-router-component';
@@ -37,6 +38,7 @@ export const RouterOutlet = component$(() => {
   const nav = useNavigate();
 
   const contents = internalContext.value;
+  _usePendingOutlet();
 
   if (contents && contents.length > 0) {
     const contentsLen = contents.length;

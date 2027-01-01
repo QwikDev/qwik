@@ -1,8 +1,8 @@
 import { isBrowser, isDev, isServer } from '@qwik.dev/core/build';
 import type { DomContainer } from '../../client/dom-container';
+import type { PendingView } from '../../client/pending-view';
 import { qwikDebugToString } from '../../debug';
 import { modulepreloadAtLowPriority } from '../../preloader/bridge';
-import { assertTrue } from '../../shared/error/assert';
 import { QError, qError } from '../../shared/error/error';
 import { toBoundaryError } from '../../shared/error/error-handling';
 import { isServerPlatform, toImportUrl } from '../../shared/platform/platform';
@@ -11,10 +11,8 @@ import { SubscriptionPatchChannel } from '../../shared/serdes/subscription-patch
 import type { Container } from '../../shared/types';
 import { isPromise, maybeThen, retryOnPromise } from '../../shared/utils/promises';
 import { qTest } from '../../shared/utils/qdev';
-import type { ValueOrPromise } from '../../shared/utils/types';
 import type { SSRContainer } from '../../ssr/ssr-types';
-import { isSameContainer } from '../../shared/utils/container';
-import { invokeApply, newInvokeContext, tryGetInvokeContext } from '../../use/use-core';
+import { activeView, invokeApply, newInvokeContext, tryGetInvokeContext } from '../../use/use-core';
 import type { Tracker } from '../../use/use-task';
 import { trackFn } from '../../use/utils/tracker';
 import { _EFFECT_BACK_REF, type BackRef } from '../backref';
@@ -33,7 +31,6 @@ import {
   type ComputedOptions,
 } from '../types';
 import {
-  addEffect,
   getEffectSerializationContainer,
   invalidateDerived,
   pullSourcesIfCheck,
@@ -48,6 +45,39 @@ const DEBUG = false;
 // eslint-disable-next-line no-console
 const log = (...args: any[]) => console.log('COMPUTED SIGNAL', ...args.map(qwikDebugToString));
 
+/** Only execution state is private. All producers and their observers stay shared. */
+export class PendingComputation<T> {
+  $untrackedValue$: T = NEEDS_COMPUTATION;
+  $flags$: number;
+  $subscriber$: EffectSubscription;
+  $deps$ = new Map<Set<EffectSubscription>, number>();
+  declare $untrackedPending$?: boolean;
+  declare $untrackedError$?: Error;
+  declare $current$?: Job<T> | null;
+  declare $jobs$?: Job<T>[];
+  declare $disposed$?: boolean;
+  declare $computationTimeoutId$?: ReturnType<typeof setTimeout>;
+  declare $info$?: unknown;
+  declare $infoVersion$?: number;
+  declare $didInitialize$?: boolean;
+  declare $shared$?: boolean;
+  declare $wait$?: Promise<void>;
+  declare $release$?: () => void;
+
+  constructor(
+    public $signal$: ComputedSignalImpl<T, any>,
+    public $view$: PendingView
+  ) {
+    this.$flags$ = ($signal$.$flags$ & ~ComputedSignalFlags.CHECK) | ComputedSignalFlags.INVALID;
+    this.$subscriber$ = new EffectSubscription($signal$, EffectProperty.VNODE);
+    if ($signal$.$jobs$) {
+      this.$jobs$ = [];
+    }
+  }
+}
+
+export type Computation<T> = ComputedSignalImpl<T, any> | PendingComputation<T>;
+
 /** Retains job metadata and also serves as the argument for CTX_ARG compute functions */
 export class Job<T> implements ComputeCtx<T> {
   /** First holds the compute promise and then the cleanup promise */
@@ -55,35 +85,29 @@ export class Job<T> implements ComputeCtx<T> {
   $computationSettled$: boolean = false;
   $cleanupRequested$: boolean = false;
   $canWrite$: boolean = true;
-  declare $track$: Tracker | undefined;
   declare $cleanups$: Parameters<ComputeCtx<T>['cleanup']>[0][] | undefined;
   declare $abortController$: AbortController | undefined;
   declare info: unknown;
   declare $infoVersion$: number | undefined;
 
   constructor(
-    readonly $signal$: ComputedSignalImpl<T, any>,
-    info: unknown,
-    $infoVersion$: number | undefined
+    public $signal$: ComputedSignalImpl<T, any>,
+    /** Where the job writes: the signal, or its private computation in the pending view. */
+    public $state$: Computation<T>
   ) {
-    if (info !== undefined) {
-      this.info = info;
-      this.$infoVersion$ = $infoVersion$;
+    if ($state$.$info$ !== undefined) {
+      this.info = $state$.$info$;
+      this.$infoVersion$ = $state$.$infoVersion$;
     }
   }
 
-  get track(): Tracker {
-    if (!this.$track$) {
-      const track = trackFn(this.$signal$, this.$signal$.$container$);
-      this.$track$ = (obj: any, prop?: any) => {
-        if (this.$signal$.$disposed$) {
-          throw qError(QError.computedSignalDisposed);
-        }
-        return track(obj, prop);
-      };
+  track: Tracker = (obj: any, prop?: any) => {
+    const signal = this.$signal$;
+    if (signal.$disposed$ || this.$state$.$disposed$) {
+      throw qError(QError.computedSignalDisposed);
     }
-    return this.$track$;
-  }
+    return trackFn(signal, signal.$container$, undefined, this.$state$.$subscriber$)(obj, prop);
+  };
 
   get abortSignal(): AbortSignal {
     const controller = (this.$abortController$ ||= new AbortController());
@@ -102,7 +126,7 @@ export class Job<T> implements ComputeCtx<T> {
   }
 
   get previous(): T | undefined {
-    const val = this.$signal$.$untrackedValue$;
+    const val = this.$state$.$untrackedValue$;
     if (val !== NEEDS_COMPUTATION) {
       return val;
     }
@@ -161,6 +185,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   declare $computationTimeoutId$: ReturnType<typeof setTimeout> | undefined;
   declare $info$: unknown | undefined;
   declare $infoVersion$: number | undefined;
+  // Only a pending computation has these.
+  declare $subscriber$?: undefined;
+  declare $deps$?: undefined;
 
   constructor(
     container: Container | null,
@@ -203,9 +230,151 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
   }
 
-  /** Clear the value so readers see the loading state, then recompute. */
+  /** Keep a running job and its existing subscriptions when the view wins. */
+  $adopt$(record: PendingComputation<T>, inPlace = false) {
+    if (this.$disposed$) {
+      return this.$discard$(record);
+    }
+    record.$release$?.();
+    const previous = this.$untrackedValue$;
+    const pending = this.$untrackedPending$;
+    const error = this.$untrackedError$;
+    this.$stopJobs$(this);
+    if (this.$container$) {
+      clearAllEffects(this.$container$, this);
+    }
+    (this[_EFFECT_BACK_REF] ||= new Map()).set(EffectProperty.VNODE, record.$subscriber$);
+    this.$flags$ = record.$flags$;
+    this.$untrackedValue$ =
+      inPlace && record.$untrackedPending$ ? previous : record.$untrackedValue$;
+    this.$untrackedPending$ = record.$untrackedPending$;
+    this.$untrackedError$ = record.$untrackedError$;
+    this.$current$ = record.$current$;
+    this.$jobs$ = record.$jobs$;
+    this.$info$ = record.$info$;
+    this.$infoVersion$ = record.$infoVersion$;
+    this.$computationTimeoutId$ = record.$computationTimeoutId$;
+    if (this.$current$) {
+      this.$current$.$state$ = this;
+    }
+    if (this.$jobs$) {
+      for (let i = 0; i < this.$jobs$.length; i++) {
+        this.$jobs$[i].$state$ = this;
+      }
+    }
+    if (previous !== this.$untrackedValue$ && this.$untrackedValue$ !== NEEDS_COMPUTATION) {
+      scheduleEffects(this.$container$, this, this.$effects$);
+    }
+    if (!!pending !== !!this.$untrackedPending$) {
+      scheduleEffects(this.$container$, this, this.$loadingEffects$);
+    }
+    if (error !== this.$untrackedError$) {
+      scheduleEffects(this.$container$, this, this.$errorEffects$);
+    }
+  }
+
+  $discard$(record: PendingComputation<T>) {
+    record.$release$?.();
+    record.$disposed$ = true;
+    if (this.$container$) {
+      clearEffectSubscription(this.$container$, record.$subscriber$);
+    }
+    this.$stopJobs$(record);
+  }
+
+  $record$(view: PendingView, shared = false) {
+    let record = view.$computations$.get(this);
+    if (!shared && record?.$shared$ && record.$current$?.$promise$) {
+      view.$share$(record);
+      record = undefined;
+    }
+    if (!record) {
+      record = new PendingComputation(this, view);
+      record.$shared$ = shared;
+      view.$computations$.set(this, record);
+      this.$pendingView$ = view;
+      if (!shared) {
+        const value = view.$splitReaders$(this.$effects$);
+        const pending = view.$splitReaders$(this.$loadingEffects$);
+        const error = view.$splitReaders$(this.$errorEffects$);
+        if (value || pending || error) {
+          this.$schedule$(record);
+        }
+      }
+    }
+    return record;
+  }
+
+  private $schedule$(record: PendingComputation<T>) {
+    queueMicrotask(() => {
+      if (record.$view$.$computations$.get(this) === record) {
+        this.$pullPending$(record);
+      }
+    });
+  }
+
+  $accepts$(
+    view: PendingView,
+    effect: EffectSubscription,
+    pending: boolean | undefined,
+    effects: Set<EffectSubscription>
+  ) {
+    const record = view.$computations$.get(this);
+    if (view.$committing$ && record) {
+      return false;
+    }
+    if (record?.$subscriber$ === effect) {
+      if (
+        pending !== false &&
+        (!record.$deps$.has(effects) || record.$deps$.get(effects) !== view.$versions$.get(effects))
+      ) {
+        record.$flags$ |= ComputedSignalFlags.INVALID;
+        if (record.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+          this.$schedule$(record);
+        } else {
+          this.$pullPending$(record);
+        }
+      }
+      return false;
+    }
+    return !pending;
+  }
+
+  $shouldAdopt$(record: PendingComputation<T>, shown: boolean) {
+    return (
+      (shown || !!(record.$shared$ && record.$wait$)) &&
+      (record.$untrackedValue$ !== NEEDS_COMPUTATION ||
+        !!record.$current$ ||
+        !!record.$untrackedError$ ||
+        !!record.$infoVersion$)
+    );
+  }
+
+  $observe$(
+    view: PendingView,
+    effect: EffectSubscription,
+    effects: Set<EffectSubscription>,
+    different: boolean
+  ) {
+    const record = view.$computations$.get(this);
+    if (record?.$subscriber$ === effect) {
+      record.$deps$.set(effects, view.$versions$.get(effects) ?? 0);
+      if (different && record.$shared$) {
+        record.$shared$ = false;
+        record.$release$?.();
+      }
+    } else if (different) {
+      this.$record$(view);
+    }
+  }
+
+  private $writeState$(): Computation<T> {
+    const view = activeView();
+    return view ? this.$record$(view) : this;
+  }
+
   clear(): void {
-    this.$untrackedValue$ = NEEDS_COMPUTATION;
+    this.$writeState$().$untrackedValue$ = NEEDS_COMPUTATION;
     this.invalidate();
   }
 
@@ -213,11 +382,23 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     if (this.$disposed$) {
       return;
     }
-    if (arguments.length > 0) {
-      this.$info$ = info;
-      this.$infoVersion$ = this.$infoVersion$ === undefined ? 1 : this.$infoVersion$ + 1;
+    const state = this.$writeState$();
+    if (arguments.length) {
+      state.$info$ = info;
+      state.$infoVersion$ = (state.$infoVersion$ ?? 0) + 1;
     }
-    invalidateDerived(this);
+    if (state === this) {
+      invalidateDerived(this);
+      return;
+    }
+    state.$flags$ |= ComputedSignalFlags.INVALID;
+    if (!(state.$flags$ & AsyncSignalFlags.ASYNC_MODE)) {
+      this.$pullPending$(state);
+    }
+  }
+
+  $pullPending$(state: Computation<T>) {
+    retryCompute(this, () => this.$computeIfNeeded$(state));
   }
 
   /** Recompute sync signals and check async sources without starting their jobs. */
@@ -236,6 +417,28 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
           }
         : this.$computeIfNeeded$;
     retryCompute(this, compute);
+  }
+
+  private $state$(status = false): Computation<T> {
+    const view = this.$pendingView$ ?? activeView();
+    if (!view) {
+      return this;
+    }
+    const record = view.$computations$.get(this);
+    if (activeView() !== view) {
+      if (record?.$shared$ && record.$current$?.$promise$) {
+        if (status) {
+          return record;
+        }
+        // A can continue once a late dependency makes this run private.
+        throw (record.$wait$ ||= new Promise<void>((resolve) => (record.$release$ = resolve)));
+      }
+      return this;
+    }
+    if (!record && this.$flags$ & ComputedSignalFlags.INVALID && !this.$current$?.$promise$) {
+      return this.$record$(view, true);
+    }
+    return record ?? this;
   }
 
   /**
@@ -262,57 +465,54 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   override set value(value: T) {
-    this.$flags$ &= ~ComputedSignalFlags.INVALID;
-    this.untrackedError = undefined;
-    if (this.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
-      this.untrackedPending = false;
-      this.$info$ = undefined;
+    const state = this.$writeState$();
+    state.$flags$ &= ~ComputedSignalFlags.INVALID;
+    this.$error$(undefined, state);
+    if (state.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+      this.$pending$(false, state);
+      state.$info$ = undefined;
       // Prevent pending computations from overwriting this value
-      if (this.$jobs$) {
-        for (let i = 0; i < this.$jobs$.length; i++) {
-          this.$jobs$[i].$canWrite$ = false;
+      if (state.$jobs$) {
+        for (let i = 0; i < state.$jobs$.length; i++) {
+          state.$jobs$[i].$canWrite$ = false;
         }
-      } else if (this.$current$) {
-        this.$current$.$canWrite$ = false;
+      } else if (state.$current$) {
+        state.$current$.$canWrite$ = false;
       }
-      super.value = value;
-      return;
     }
-    super.value = value;
+    this.$publish$(value, state);
   }
 
-  get untrackedValue() {
-    this.$computeIfNeeded$();
-    if (this.$current$?.$promise$) {
-      if (this.$untrackedValue$ === NEEDS_COMPUTATION || (qTest ? isServerPlatform() : isServer)) {
+  override $readValue$() {
+    const state = this.$state$();
+    this.$computeIfNeeded$(state);
+    if (state.$current$?.$promise$) {
+      if (state.$untrackedValue$ === NEEDS_COMPUTATION || (qTest ? isServerPlatform() : isServer)) {
         DEBUG && log('Throwing promise while computing initial value', this);
-        throw this.$current$?.$promise$;
+        throw state.$current$?.$promise$;
       }
       DEBUG &&
-        log('Returning stale value', this.$untrackedValue$, 'while computing', this.$current$);
-      return this.$untrackedValue$;
+        log('Returning stale value', state.$untrackedValue$, 'while computing', state.$current$);
+      return state.$untrackedValue$;
     }
-    if (this.$untrackedError$) {
+    if (state.$untrackedError$) {
       DEBUG && log('Throwing error while reading value', this);
-      throw this.$untrackedError$;
+      throw state.$untrackedError$;
     }
     // For clientOnly signals without initial value during SSR, throw if trying to read value
     // During SSR, clientOnly signals are skipped, so there's no computed value available
     if (
       (qTest ? isServerPlatform() : isServer) &&
-      this.$flags$ & AsyncSignalFlags.CLIENT_ONLY &&
-      this.$untrackedValue$ === NEEDS_COMPUTATION
+      state.$flags$ & AsyncSignalFlags.CLIENT_ONLY &&
+      state.$untrackedValue$ === NEEDS_COMPUTATION
     ) {
       throw qError(QError.asyncClientOnlyValueDuringSSR);
     }
-    if (this.$untrackedValue$ === NEEDS_COMPUTATION) {
+    if (state.$untrackedValue$ === NEEDS_COMPUTATION) {
       // Nothing can compute a value now, e.g. a cancelled loader or an input waiting for one.
       throw NOT_READY;
     }
-    return this.$untrackedValue$;
-  }
-  set untrackedValue(value: T) {
-    this.$untrackedValue$ = value;
+    return state.$untrackedValue$;
   }
 
   /**
@@ -326,59 +526,36 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * ```
    */
   get pending(): boolean {
-    const val = this.untrackedPending;
-    this.$subscribeState$(SubscriptionPatchChannel.Pending);
-    return val;
+    const signal = this.$readState$();
+    this.$subscribe$(SubscriptionPatchChannel.Pending);
+    return !!signal.$untrackedPending$;
   }
 
-  private $subscribeState$(channel: SubscriptionPatchChannel) {
-    const ctx = tryGetInvokeContext();
-    if (!ctx || !(this.$container$ ||= ctx.$container$ || null)) {
-      return;
+  private $readState$() {
+    const signal = this.$state$(true);
+    if (!signal.$untrackedPending$ || signal.$current$) {
+      this.$computeIfNeeded$(signal);
     }
-    isDev &&
-      assertTrue(
-        !ctx.$container$ || isSameContainer(ctx.$container$, this.$container$),
-        'Do not use signals across containers'
-      );
-    const effect = ctx.$effectSubscriber$;
-    if (!effect) {
-      return;
+    if ((qTest ? isServerPlatform() : isServer) && signal.$current$?.$promise$) {
+      throw signal.$current$.$promise$;
     }
-    const effects =
-      channel === SubscriptionPatchChannel.Pending
-        ? (this.$loadingEffects$ ||= new Set())
-        : (this.$errorEffects$ ||= new Set());
-    if (!effects.has(effect)) {
-      addEffect(this, effect, effects);
-    }
-    if (qTest ? isServerPlatform() : isServer) {
-      getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
-        this,
-        effect,
-        null,
-        channel
-      );
-    }
+    return signal;
   }
 
   set untrackedPending(value: boolean) {
-    if (value !== !!this.$untrackedPending$) {
-      this.$untrackedPending$ = value;
+    this.$pending$(value, this.$writeState$());
+  }
+
+  private $pending$(value: boolean, state: Computation<T>) {
+    if (value !== !!state.$untrackedPending$) {
+      state.$untrackedPending$ = value;
       DEBUG && log('Set untrackedPending', value);
-      scheduleEffects(this.$container$, this, this.$loadingEffects$);
+      scheduleEffects(this.$container$, this, this.$loadingEffects$, state !== this);
     }
   }
 
   get untrackedPending(): boolean {
-    // reading `.loading` means someone is interested in the result, so we should trigger the computation. The alternative is eager computation or imperative calls to invalidate; this seems nicer.
-    this.$computeIfNeeded$();
-    // During SSR there's no such thing as loading state, we must render complete results
-    if ((qTest ? isServerPlatform() : isServer) && this.$current$?.$promise$) {
-      DEBUG && log('Throwing loading promise for SSR');
-      throw this.$current$?.$promise$;
-    }
-    return !!this.$untrackedPending$;
+    return !!this.$readState$().$untrackedPending$;
   }
 
   /** @deprecated Use `pending` instead */
@@ -405,25 +582,24 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * ```
    */
   get error(): Error | undefined {
-    const val = this.untrackedError;
-    this.$subscribeState$(SubscriptionPatchChannel.Error);
-    return val;
+    const signal = this.$readState$();
+    this.$subscribe$(SubscriptionPatchChannel.Error);
+    return signal.$untrackedError$;
   }
 
   set untrackedError(value: Error | undefined) {
-    if (value !== this.$untrackedError$) {
-      this.$untrackedError$ = value;
-      scheduleEffects(this.$container$, this, this.$errorEffects$);
+    this.$error$(value, this.$writeState$());
+  }
+
+  private $error$(value: Error | undefined, state: Computation<T>) {
+    if (value !== state.$untrackedError$) {
+      state.$untrackedError$ = value;
+      scheduleEffects(this.$container$, this, this.$errorEffects$, state !== this);
     }
   }
 
   get untrackedError() {
-    this.$computeIfNeeded$();
-    // During SSR we must render settled results
-    if ((qTest ? isServerPlatform() : isServer) && this.$current$?.$promise$) {
-      throw this.$current$?.$promise$;
-    }
-    return this.$untrackedError$;
+    return this.$readState$().$untrackedError$;
   }
 
   $setInvalid$(allowRecalc: boolean): void {
@@ -431,10 +607,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       return;
     }
     this.$flags$ |= ComputedSignalFlags.INVALID;
-    if (
-      allowRecalc &&
-      (this.$effects$?.size || this.$loadingEffects$?.size || this.$errorEffects$?.size)
-    ) {
+    if (allowRecalc && this.$hasSubscribers$()) {
       // compute in next microtask
       Promise.resolve().then(() => this.$computeIfNeeded$());
     }
@@ -462,44 +635,49 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     });
   }
 
-  /** Returns a promise resolves when the signal finished computing. */
+  /** Wait for the computation selected before the first retry. */
   async promise(): Promise<void> {
-    await retryOnPromise(() => this.$computeIfNeeded$());
-    // Wait for the current computation to finish, but if we became invalid while running, we need to wait for the new computation instead. So we loop until we are no longer invalid
-    while (this.$current$?.$promise$) {
-      await this.$current$?.$promise$;
+    let signal!: Computation<T>;
+    await retryOnPromise(() => {
+      signal ??= this.$state$();
+      return this.$computeIfNeeded$(signal);
+    });
+    while (signal.$current$?.$promise$) {
+      await signal.$current$.$promise$;
     }
   }
 
   /** Run the computation if needed */
-  $computeIfNeeded$(): void {
-    if (this.$disposed$) {
+  $computeIfNeeded$(state: Computation<T> = this): void {
+    if (state.$disposed$ || this.$disposed$) {
       return;
     }
-    if (this.$flags$ & ComputedSignalFlags.CHECK) {
+    if (state === this) {
       pullSourcesIfCheck(this);
     }
-    if (this.$flags$ & ComputedSignalFlags.INVALID) {
-      this.$compute$();
+    if (state.$flags$ & ComputedSignalFlags.INVALID) {
+      this.$compute$(state);
+      if (state instanceof PendingComputation && state.$shared$ && !state.$current$?.$promise$) {
+        state.$view$.$share$(state);
+      }
     }
   }
 
-  private $compute$(): void {
-    if (this.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
-      return this.$computeAsync$();
+  private $compute$(state: Computation<T>): void {
+    if (state.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+      return this.$computeAsync$(state);
     }
     const computeQrl = this.$computeQrl$;
     throwIfQRLNotResolved(computeQrl);
 
     // The previous compute's cleanups run before the new compute, like the async engine
-    const prevJob = this.$current$;
+    const prevJob = state.$current$;
     if (prevJob && !prevJob.$cleanupRequested$) {
       prevJob.$cleanupRequested$ = true;
       prevJob.$abortController$?.abort();
       this.$runCleanupCallbacks$(prevJob);
     }
-    const running = new Job<T>(this, this.$info$, this.$infoVersion$);
-    this.$current$ = running;
+    const running = (state.$current$ = new Job<T>(this, state));
 
     let result: T | Promise<T>;
     try {
@@ -513,38 +691,25 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       if (err === NOT_READY) {
         return;
       }
-      if (running.$infoVersion$ === this.$infoVersion$) {
-        this.$info$ = undefined;
-      }
-      this.$flags$ &= ~ComputedSignalFlags.INVALID;
-      running.$computationSettled$ = true;
+      this.$finishSync$(running, state);
       this.$setError$(running, err);
       return;
     }
     if (isPromise(result)) {
-      // The compute fn is async: hand the in-flight computation to the async engine
-      this.$flags$ |= AsyncSignalFlags.ASYNC_MODE;
-      this.$flags$ &= ~ComputedSignalFlags.INVALID;
-      // Consume the in-flight promise first; retries re-invoke the compute fn
-      let first: Promise<T> | undefined = result;
-      const compute = () => {
-        const r =
-          first ?? (this.$invokeComputeFn$(this.$computeQrl$.resolved as Function, running) as T);
-        first = undefined;
-        return r;
-      };
-      running.$promise$ = this.$settleComputation$(running, () => retryOnPromise(compute));
+      state.$flags$ = (state.$flags$ | AsyncSignalFlags.ASYNC_MODE) & ~ComputedSignalFlags.INVALID;
+      running.$promise$ = this.$settleComputation$(running, result);
       return;
     }
-    DEBUG && log('Signal.$compute$', result);
+    this.$finishSync$(running, state);
+    this.$publish$(result, state);
+  }
 
-    if (running.$infoVersion$ === this.$infoVersion$) {
-      this.$info$ = undefined;
+  private $finishSync$(running: Job<T>, state: Computation<T>) {
+    if (running.$infoVersion$ === state.$infoVersion$) {
+      state.$info$ = undefined;
     }
-    this.$flags$ &= ~ComputedSignalFlags.INVALID;
+    state.$flags$ &= ~ComputedSignalFlags.INVALID;
     running.$computationSettled$ = true;
-    this.untrackedError = undefined;
-    super.value = result;
   }
 
   /**
@@ -553,7 +718,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * instead; after the first await they must use the explicit track() too.
    */
   $invokeComputeFn$(fn: Function, job: Job<T>): T | Promise<T> {
-    if (this.$disposed$) {
+    const state = job.$state$;
+    if (this.$disposed$ || state.$disposed$) {
       throw qError(QError.computedSignalDisposed);
     }
     const computeFn = fn as (job: Job<T>) => T;
@@ -566,7 +732,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       return invokeApply(iCtx, computeFn, [job]);
     }
     const container = (this.$container$ ||= tryGetInvokeContext()?.$container$ || null);
-    const subscriber = getSubscriber(this, EffectProperty.VNODE);
+    const subscriber = state.$subscriber$ ?? getSubscriber(this, EffectProperty.VNODE);
+    state.$deps$?.clear();
     if (container) {
       clearEffectSubscription(container, subscriber);
     }
@@ -581,66 +748,76 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   }
 
   /** Start an async computation (the async engine; assumes the INVALID flag is set) */
-  $computeAsync$(): void {
+  $computeAsync$(state: Computation<T> = this): void {
     // Skip computation on SSR for clientOnly signals
-    if ((qTest ? isServerPlatform() : isServer) && this.$flags$ & AsyncSignalFlags.CLIENT_ONLY) {
+    if ((qTest ? isServerPlatform() : isServer) && state.$flags$ & AsyncSignalFlags.CLIENT_ONLY) {
       // We must pretend to load, and register as a listener for the captures
-      this.$untrackedPending$ = true;
+      state.$untrackedPending$ = true;
       (this.$container$ as SSRContainer)?.serializationCtx.$eagerResume$.add(this);
       return;
     }
 
     // Clear flag here to make sure the cleanups don't start another compute
-    this.$flags$ &= ~ComputedSignalFlags.INVALID;
+    state.$flags$ &= ~ComputedSignalFlags.INVALID;
 
-    const current = this.$current$;
+    const current = state.$current$;
     if (current) {
       this.$requestCleanups$(current);
     }
 
     const limit = this.$concurrency$ === 0 ? Number.POSITIVE_INFINITY : (this.$concurrency$ ?? 1);
     // We only have $jobs$[] when concurrency != 1
-    if (this.$jobs$ ? this.$jobs$.length >= limit : current?.$promise$) {
+    if (state.$jobs$ ? state.$jobs$.length >= limit : current?.$promise$) {
       DEBUG && log(`Concurrency limit ${limit} reached, not starting new computation`);
       // We requested cleanups for all the previous jobs, once one finishes it will be removed from the jobs array and trigger computeIfNeeded
       // Restore invalid state
-      this.$flags$ |= ComputedSignalFlags.INVALID;
+      state.$flags$ |= ComputedSignalFlags.INVALID;
       return;
     }
 
     DEBUG && log('Starting new async computation');
 
     // We put the actual computation in a separate method so we can easily retain the promise
-    const infoVersion = this.$infoVersion$;
-    const running = new Job<T>(this, this.$info$, infoVersion);
-    this.$current$ = running;
-    if (this.$jobs$) {
-      this.$jobs$.push(running);
+    const running = (state.$current$ = new Job<T>(this, state));
+    if (state.$jobs$) {
+      state.$jobs$.push(running);
     }
-    const promise = this.$runComputation$(running);
+    const promise = this.$settleComputation$(running);
     if (!running.$computationSettled$) {
       running.$promise$ = promise;
     }
   }
 
-  async $runComputation$(running: Job<T>): Promise<void> {
+  $publish$(value: T, state: Computation<T>) {
+    this.$error$(undefined, state);
+    if (state.$untrackedValue$ !== value) {
+      state.$untrackedValue$ = value;
+      scheduleEffects(this.$container$, this, this.$effects$, state !== this);
+    }
+  }
+
+  async $settleComputation$(running: Job<T>, first?: Promise<T>): Promise<void> {
     let fn = this.$computeQrl$.resolved;
     if (!fn) {
       // QRL resolution is async — we have to publish loading=true before awaiting so
       // subscribers know the value isn't ready yet.
-      this.untrackedPending = true;
+      this.$pending$(true, running.$state$);
       try {
         fn = await this.$computeQrl$.resolve();
       } catch (err) {
         running.$computationSettled$ = true;
         running.$promise$ = null;
-        if (running === this.$current$) {
-          this.untrackedPending = false;
+        if (running === running.$state$.$current$) {
+          this.$pending$(false, running.$state$);
         }
         this.$container$?.handleError(err, null);
         return;
       }
-      if (this.$disposed$ || running.$abortController$?.signal.aborted) {
+      if (
+        this.$disposed$ ||
+        running.$state$.$disposed$ ||
+        running.$abortController$?.signal.aborted
+      ) {
         DEBUG && log('Computation aborted before it started');
         running.$computationSettled$ = true;
         running.$promise$ = null;
@@ -648,33 +825,26 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       }
     }
 
-    if (this.$timeoutMs$) {
-      this.$computationTimeoutId$ = setTimeout(() => {
+    if (!first && this.$timeoutMs$) {
+      running.$state$.$computationTimeoutId$ = setTimeout(() => {
         const error = new Error(`timeout ${this.$timeoutMs$}ms`);
         this.$setError$(running, error);
         running.$abortController$?.abort(error);
       }, this.$timeoutMs$);
     }
 
-    return this.$settleComputation$(running, () =>
-      retryOnPromise(() => this.$invokeComputeFn$(fn as Function, running))
-    );
-  }
-
-  /** Await the computation and publish its result, error, and loading transitions. */
-  async $settleComputation$(running: Job<T>, compute: () => ValueOrPromise<T>): Promise<void> {
-    const isCurrent = () => running === this.$current$;
-
     try {
-      // Try to stay sync if possible. Only publish loading=true to subscribers when
-      // the compute is actually asynchronous — a synchronous resolve (e.g. pre-loaded
-      // values injected via _injectAsyncSignalValue) should never transition through a
-      // visible loading state, which on SSR would fire the loading-effect subscribers
-      // (tasks) while the value is still "loading" from their perspective.
-      const valuePromise = compute();
+      const valuePromise = retryOnPromise(() => {
+        if (!first) {
+          return this.$invokeComputeFn$(fn as Function, running);
+        }
+        const initial = first;
+        first = undefined;
+        return initial;
+      });
       let value: T;
       if (isPromise(valuePromise)) {
-        this.untrackedPending = true;
+        this.$pending$(true, running.$state$);
         value = await valuePromise;
       } else {
         value = valuePromise;
@@ -684,28 +854,14 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       running.$promise$ = null;
 
       if (running.$canWrite$) {
-        const jobs = this.$jobs$;
+        const jobs = running.$state$.$jobs$;
         if (jobs) {
-          let doDisable = false;
-          for (let i = jobs.length - 1; i >= 0; i--) {
-            if (jobs[i] === running) {
-              doDisable = true;
-            } else if (doDisable) {
-              jobs[i].$canWrite$ = false;
-            }
+          for (let i = jobs.indexOf(running); i > 0; i--) {
+            jobs[i - 1].$canWrite$ = false;
           }
         }
-
         DEBUG && log('Promise resolved', value);
-        // we leave error as-is until result
-
-        // Note that these assignments run setters
-        this.untrackedError = undefined;
-        /**
-         * Use SignalImpl.value instead of this.value to persist invalid state, so that invalidation
-         * during computation recomputes
-         */
-        super.value = value;
+        this.$publish$(value, running.$state$);
       }
     } catch (err) {
       running.$computationSettled$ = true;
@@ -714,18 +870,22 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       this.$setError$(running, err);
     }
 
-    if (isCurrent() && !this.$disposed$) {
-      clearTimeout(this.$computationTimeoutId$);
-      if (running.$infoVersion$ === this.$infoVersion$) {
-        this.$info$ = undefined;
+    const owner = running.$state$;
+    if (running === owner.$current$ && !owner.$disposed$) {
+      clearTimeout(owner.$computationTimeoutId$);
+      if (running.$infoVersion$ === owner.$infoVersion$) {
+        owner.$info$ = undefined;
       }
 
-      if (this.$flags$ & ComputedSignalFlags.INVALID) {
+      if (owner.$flags$ & ComputedSignalFlags.INVALID) {
         DEBUG && log('Computation finished but signal is invalid, re-running');
         // we became invalid again while running, so we need to re-run the computation to get the new promise
-        this.$computeIfNeeded$();
+        this.$computeIfNeeded$(owner);
       } else {
-        this.untrackedPending = false;
+        this.$pending$(false, owner);
+        if (owner instanceof PendingComputation && owner.$shared$) {
+          owner.$view$.$share$(owner);
+        }
       }
     }
   }
@@ -735,7 +895,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
    * AbortErrors.
    */
   $setError$(job: Job<T>, error: unknown): void {
-    if (job !== this.$current$ || !job.$canWrite$) {
+    const state = job.$state$;
+    if (job !== state.$current$ || !job.$canWrite$) {
       return;
     }
     job.$canWrite$ = false;
@@ -743,9 +904,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       // A cancellation or a missing input is not an actual error
       return;
     }
-    this.untrackedError = toBoundaryError(error);
+    this.$error$(toBoundaryError(error), state);
     // Job failures should be rare and require retrying
-    this.untrackedValue = NEEDS_COMPUTATION;
+    state.$untrackedValue$ = NEEDS_COMPUTATION;
   }
 
   /** Permanently stop computations; keep this cross-package name stable. */
@@ -755,13 +916,17 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
     }
     this.$disposed$ = true;
     this.$flags$ &= ~ComputedSignalFlags.DIRTY_FLAGS;
-    clearTimeout(this.$computationTimeoutId$);
+    this.$stopJobs$(this);
     if (this.$container$) {
       clearAllEffects(this.$container$, this);
     }
-    const jobs = new Set(this.$jobs$);
-    if (this.$current$) {
-      jobs.add(this.$current$);
+  }
+
+  private $stopJobs$(state: Computation<T>) {
+    clearTimeout(state.$computationTimeoutId$);
+    const jobs = new Set(state.$jobs$);
+    if (state.$current$) {
+      jobs.add(state.$current$);
     }
     for (const job of jobs) {
       job.$canWrite$ = false;
@@ -773,9 +938,7 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
   async $destroy$() {
     clearTimeout(this.$computationTimeoutId$);
     const current = this.$current$;
-    if (current) {
-      this.$requestCleanups$(current);
-    }
+    this.abort();
     if (this.$jobs$) {
       await Promise.all(this.$jobs$.map((job) => job.$promise$));
     } else {
@@ -812,8 +975,9 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       DEBUG && log('cleanup start for real', job);
       // Keep this sync-ish so sync functions run immediately.
       for (let i = 0; i < cleanups.length; i++) {
+        const cleanup = cleanups[i];
         try {
-          const result = cleanups[i]();
+          const result = cleanup();
           if (isPromise(result)) {
             promiseChain = (promiseChain ? promiseChain.then(() => result) : result).catch(onError);
           }
@@ -833,21 +997,19 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       job.$promise$ = null;
       DEBUG && log('cleanup finished', job);
       // Now trigger compute
-      const jobs = this.$jobs$;
+      const state = job.$state$;
+      const jobs = state.$jobs$;
       if (jobs) {
         const idx = jobs.indexOf(job);
         if (idx !== -1) {
           jobs.splice(idx, 1);
         }
       }
-      this.$computeIfNeeded$();
+      if (state.$current$ === job || jobs) {
+        this.$computeIfNeeded$(state);
+      }
     };
-    const promiseChain = this.$runCleanupCallbacks$(job);
-    if (promiseChain) {
-      return promiseChain.then(onDone);
-    } else {
-      onDone();
-    }
+    return maybeThen(this.$runCleanupCallbacks$(job), onDone);
   }
 }
 brandClass(ComputedSignalImpl, Brand.ComputedSignal);

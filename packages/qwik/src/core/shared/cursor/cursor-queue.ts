@@ -4,7 +4,7 @@
  *   Maintains a priority queue of cursors sorted by priority (lower = higher priority).
  */
 
-import { VNodeFlags } from '../../client/types';
+import { VNodeFlags, type ClientContainer } from '../../client/types';
 import { vnode_isDescendantOf } from '../../client/vnode-utils';
 import type { Container } from '../types';
 import type { Cursor } from './cursor';
@@ -42,6 +42,11 @@ export function addCursorToQueue(container: Container, cursor: Cursor): void {
 export function getHighestPriorityCursor(): Cursor | null {
   candidates: for (let i = 0; i < globalCursorQueue.length; i++) {
     const cursor = globalCursorQueue[i];
+    const root = (getCursorData(cursor)!.$container$ as ClientContainer)?.$pendingView$?.$root$;
+    // A cursor inside a pending view would flush after its fragment was used up.
+    if (root && vnode_isDescendantOf(cursor, root)) {
+      continue;
+    }
     for (let j = 0; j < pausedCursorQueue.length; j++) {
       if (vnode_isDescendantOf(cursor, pausedCursorQueue[j])) {
         continue candidates;

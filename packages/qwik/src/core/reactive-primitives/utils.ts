@@ -1,3 +1,5 @@
+import type { PendingView } from '../client/pending-view';
+import type { ClientContainer } from '../client/types';
 import { qTest } from '../shared/utils/qdev';
 import { assertDefined } from '../shared/error/assert';
 import { isServerPlatform } from '../shared/platform/platform';
@@ -32,6 +34,7 @@ import type { VNode } from '../shared/vnode/vnode';
 import { NODE_PROPS_DATA_KEY } from '../shared/cursor/cursor-props';
 import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { Brand, hasBrand } from '../shared/utils/brand';
+
 import { invokeApply, newInvokeContext } from '../use/use-core';
 import { isPromise, retryOnPromise } from '../shared/utils/promises';
 
@@ -115,14 +118,29 @@ const isDerivedSource = (source: EffectBackRef): source is DerivedSignal =>
 export const scheduleEffects = (
   container: Container | null,
   signal: SignalImpl | StoreTarget,
-  effects: Set<EffectSubscription> | undefined
+  effects: Set<EffectSubscription> | undefined,
+  pending = false,
+  committing?: PendingView
 ) => {
   if (!effects) {
     return;
   }
+  const local = committing ?? signal.$pendingView$;
+  const view = local ?? (container as ClientContainer | null)?.$pendingView$;
+  const scope = pending ? true : local ? false : undefined;
+  if (view && scope !== false) {
+    view.$versions$.set(effects, (view.$versions$.get(effects) ?? 0) + 1);
+    if (pending) {
+      view.$splitReaders$(effects);
+    }
+  }
   let toPull: DerivedSignal[] | undefined;
   let toDispatch: EffectSubscription[] | undefined;
-  for (const effectSubscription of effects) {
+  const subscribers = view ? new Set(effects) : effects;
+  for (const effectSubscription of subscribers) {
+    if (view && !view.$accepts$(effectSubscription, scope, effects)) {
+      continue;
+    }
     const consumer = effectSubscription.consumer;
     if (isDerivedConsumer(consumer)) {
       toPull = markDirty(consumer, toPull);
@@ -254,6 +272,12 @@ const visitObservers = (
     for (const effectSubscription of effects) {
       const consumer = effectSubscription.consumer;
       if (isDerivedConsumer(consumer)) {
+        if (
+          consumer.$pendingView$?.$computations$.get(consumer as ComputedSignalImpl<any, any>)
+            ?.$subscriber$ === effectSubscription
+        ) {
+          continue;
+        }
         toPull = markCheck(consumer, toPull);
       } else {
         hasEffectSubscribers = true;

@@ -1174,7 +1174,7 @@ test.describe('loader lifecycle', () => {
       await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
       await page.evaluate((base) => {
         // Firefox drops the step back when another page is pushed before it ends.
-        history.back = () => ((window as any).__steppedBack = true);
+        history.back = history.go = () => ((window as any).__steppedBack = true);
         (window as any).__failedNav = (window as any).__navigateLoaderTest(base + '43/');
       }, base);
       await page.waitForFunction(() => (window as any).__steppedBack);
@@ -1183,6 +1183,63 @@ test.describe('loader lifecycle', () => {
 
       await page.evaluate(() => (window as any).__failedNav);
       await expect(page).toHaveURL(base + '42/');
+    });
+
+    test('ignores the redirect of a form when a newer page still renders and another link fails', async ({
+      page,
+    }) => {
+      const rendering = '/qwikrouter-test/server-checks/render/next/';
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const redirects: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes(base + '42/')) {
+          redirects.push(request.url());
+        }
+      });
+      const form = await holdLoader(page, '**/*qaction=*');
+      await page.getByLabel('Action value').fill('redirect');
+      await page.locator('#loader-refresh-action').click();
+      await form.requested;
+      await page.evaluate((url) => {
+        const w = window as any;
+        w.__holdRender = () => new Promise<void>((resolve) => (w.__release = resolve));
+        w.__navigateLoaderTest(url);
+      }, rendering);
+      await page.waitForFunction(() => (window as any).__release);
+      await page.route(routeCheckOf(base + '43/'), (route) => route.abort());
+      await page.evaluate((url) => (window as any).__navigateLoaderTest(url), base + '43/');
+
+      form.release();
+      await form.finished;
+      await expect(page.locator('#loader-action-status')).toHaveText('idle');
+      await page.evaluate(() => (window as any).__release());
+
+      await expect(page.locator('#next-page')).toBeVisible();
+      await expect(page).toHaveURL(rendering);
+      expect(redirects).toEqual([]);
+    });
+
+    test('Back skips a page that redirected on nav() before it showed', async ({ page }) => {
+      const rendering = '/qwikrouter-test/server-checks/render/next/';
+      await waitForQwikloader(page);
+      await snapshot(page);
+      await page.evaluate((url) => {
+        const w = window as any;
+        w.__holdRender = () => new Promise<void>((resolve) => (w.__release = resolve));
+        w.__navigateLoaderTest(url);
+      }, rendering);
+      await page.waitForFunction(() => (window as any).__release);
+      await page.route(routeCheckOf(rendering), (route) =>
+        route.fulfill({ json: { r: base + '42/' } })
+      );
+
+      await page.evaluate(() => (window as any).__navigateLoaderTest());
+
+      await expect(page).toHaveURL(base + '42/');
+      await expect(page).toHaveTitle('child 42 - Qwik');
+      await page.goBack();
+      await expect(page).toHaveURL(base);
     });
 
     for (const first of ['link', 'form'] as const) {
@@ -1195,11 +1252,12 @@ test.describe('loader lifecycle', () => {
         const headToken = (await head.getAttribute('content'))!;
         await page.evaluate(() => {
           // Let the form's answer arrive before the step back ends.
-          const back = history.back.bind(history);
-          history.back = () => {
+          const go = history.go.bind(history);
+          history.go = (delta) => {
             (window as any).__steppedBack = false;
-            setTimeout(back, 500);
+            setTimeout(() => go(delta), 500);
           };
+          history.back = () => history.go(-1);
           window.addEventListener('popstate', () => ((window as any).__steppedBack = true));
         });
         const submitAndFailLink = async (value: string) => {

@@ -719,6 +719,22 @@ const vnode_getDomSibling = (
   }
 };
 
+/** Puts the DOM of `vNode` into the document. */
+export const vnode_insertFragment = (vNode: VNode, fragment: DocumentFragment) => {
+  const journal: VNodeJournal = [];
+  const parentNode = vnode_getDomParent(vNode, false)!;
+  let next = vnode_getDomSibling(vNode, true, false);
+  // A sibling can still wait in the journal of another cursor.
+  while (next && vnode_getNode(next)!.parentNode !== parentNode) {
+    next = vnode_getDomSibling(next, true, false);
+  }
+  if (next && vnode_isTextVNode(next)) {
+    vnode_ensureTextInflated(journal, next);
+  }
+  _flushJournal(journal);
+  parentNode.insertBefore(fragment, next && next.node);
+};
+
 export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode) => {
   const textVNode = ensureTextVNode(vnode);
   const flags = textVNode.flags;

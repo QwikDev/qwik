@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { noSerialize } from '@qwik.dev/core';
+import { createComputed$, noSerialize } from '@qwik.dev/core';
 import {
+  _openView,
   _retryOnPromise,
   type _AsyncSignalImpl,
+  type _ComputedSignalInternal,
   type SerializationStrategy,
 } from '@qwik.dev/core/internal';
 import { _serialize } from '@qwik.dev/core/internal/serializer';
@@ -126,6 +128,45 @@ describe('route loader execution', () => {
     }
   );
 
+  it.each([
+    { outcome: 'shows', id: 8 },
+    { outcome: 'is cancelled', id: 7 },
+  ])(
+    'keeps the shared loader of the visible page until the next page $outcome',
+    async ({ outcome, id }) => {
+      const shared = routeLoaderQrl(createQrl('shared'));
+      const { router, ctx, loaderSignals } = setup('/7/', shared);
+      const signal = createComputed$(async ({ info }) => {
+        const update = info as { request: Promise<LoaderResponse> } | undefined;
+        return update ? (await update.request).d : { id: 7 };
+      });
+      loaderSignals.set('shared', signal);
+      await signal.promise();
+      const plan = prepareRouteLoaders(
+        [{ shared } as unknown as RouteModule],
+        router,
+        ctx,
+        undefined,
+        new URL('http://test/8/'),
+        false,
+        new AbortController().signal,
+        new Map([[shared, Promise.resolve({ raw: await _serialize({ d: { id: 8 } }) })]])
+      );
+      await plan.blocking;
+      const view = _openView({} as any, () => (router.next = undefined));
+      router.next = { page: plan.page, closed: new Promise(() => {}) };
+      const updates = commitPageLoaders(router, ctx, plan.page, view);
+      expect(updates?.get('shared')?.view).toBe(view);
+      await view.run(() => signal.promise());
+      expect(view.run(() => signal.value)).toEqual({ id: 8 });
+      expect(signal.value).toEqual({ id: 7 });
+
+      outcome === 'shows' ? view.show() : view.cancel();
+      expect(loaderSignals.get('shared')).toBe(signal);
+      expect(signal.value).toEqual({ id });
+    }
+  );
+
   const readTitle = (page: LoaderPage, signals: RouteLoaderState, modules: ContentModule[]) =>
     resolveHead(
       undefined,
@@ -232,7 +273,7 @@ describe('route loader execution', () => {
       commit(plan);
       expect(loaderSignals.get('shared')).toBe(signal);
       expect(router.current.loaders.get('shared')).toBe(request);
-      expect(invalidate).toHaveBeenCalledExactlyOnceWith({ request });
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith({ request, page: plan.page });
       invalidate.mockClear();
       expect(ctx.loaderPaths.shared).toBe(`/${id}/`);
     }
@@ -345,7 +386,7 @@ describe('route loader execution', () => {
     const lazy = createLoader('lazy', async () => 'lazy');
     lazy.__blocking = false;
     const { prepare, commit, loaderSignals } = setup('/7/', lazy);
-    const signal = loaderSignals.get('lazy')!;
+    const signal = loaderSignals.get('lazy') as _ComputedSignalInternal<unknown>;
     const read = vi.spyOn(signal, 'untrackedValue', 'get').mockReturnValue(undefined);
     vi.spyOn(signal, 'invalidate').mockImplementation(() => {});
     commit(prepare('?next'));
@@ -358,7 +399,7 @@ describe('route loader execution', () => {
       const list = createLoader('list', async () => value, 'always');
       list.__blocking = false;
       const { loaderSignals, prepare } = setup('/list/?sort=old', list);
-      const current = loaderSignals.get('list')!;
+      const current = loaderSignals.get('list') as _ComputedSignalInternal<unknown>;
       current.value = value;
       const read = vi.spyOn(current, 'untrackedValue', 'get');
       const plan = prepare('?sort=new');

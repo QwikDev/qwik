@@ -1,13 +1,16 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
+import { SubscriptionPatchChannel } from '../../shared/serdes/subscription-patch';
+import type { ComputedSignalImpl } from './computed-signal-impl';
+import type { PendingView } from '../../client/pending-view';
 import { pad, qwikDebugToString } from '../../debug';
 import { assertTrue } from '../../shared/error/assert';
 import { qError, QError } from '../../shared/error/error';
 import type { Container, HostElement } from '../../shared/types';
 import { isSameContainer } from '../../shared/utils/container';
 import { qDev, qTest } from '../../shared/utils/qdev';
-import { tryGetInvokeContext } from '../../use/use-core';
+import { activeView, tryGetInvokeContext } from '../../use/use-core';
 import { addEffect, getEffectSerializationContainer, scheduleEffects } from '../utils';
-import type { Signal } from '../signal.public';
+import type { SignalInternal } from '../signal.public';
 import { ComputedSignalFlags, type EffectSubscription } from '../types';
 import type { WrappedSignalImpl } from './wrapped-signal-impl';
 import { isServerPlatform } from '../../shared/platform/platform';
@@ -18,7 +21,8 @@ const DEBUG = false;
 const log = (...args: any[]) => console.log('SIGNAL', ...args.map(qwikDebugToString));
 
 /** @internal */
-export class SignalImpl<T = any> implements Signal<T> {
+export class SignalImpl<T = any> implements SignalInternal<T> {
+  declare $pendingView$?: PendingView;
   declare $hostElement$?: HostElement;
   $untrackedValue$: T;
 
@@ -38,16 +42,26 @@ export class SignalImpl<T = any> implements Signal<T> {
    * remained the same object
    */
   trigger() {
-    scheduleEffects(this.$container$, this, this.$effects$);
+    const view = activeView();
+    if (view && this.$effects$) {
+      (view.$triggered$ ??= new Set()).add(this);
+    }
+    scheduleEffects(this.$container$, this, this.$effects$, !!view);
   }
   /** @deprecated Use `trigger()` instead */
   force() {
-    scheduleEffects(this.$container$, this, this.$effects$);
+    this.trigger();
   }
 
-  // We need this to be getter/setter so subclasses can override them
+  protected $readValue$(): T {
+    const view = this.$pendingView$;
+    return view && activeView() === view && view.$values$.has(this)
+      ? (view.$values$.get(this) as T)
+      : this.$untrackedValue$;
+  }
+
   get untrackedValue() {
-    return this.$untrackedValue$;
+    return this.$readValue$();
   }
   set untrackedValue(value: T) {
     this.$untrackedValue$ = value;
@@ -55,13 +69,13 @@ export class SignalImpl<T = any> implements Signal<T> {
 
   get value() {
     // Important: first read, then subscribe. Otherwise, initial compute invalidation will cause the reading subscriber to be marked invalid.
-    const val = this.untrackedValue;
+    const val = this.$readValue$();
     this.$subscribe$();
     return val;
   }
 
   /** Subscribes the current reader to this signal. */
-  $subscribe$(): void {
+  $subscribe$(channel?: SubscriptionPatchChannel): void {
     const ctx = tryGetInvokeContext();
     if (!ctx) {
       DEBUG && log('read->no-ctx', pad('\n' + this.toString(), '  '));
@@ -79,11 +93,25 @@ export class SignalImpl<T = any> implements Signal<T> {
     }
     const effectSubscriber = ctx.$effectSubscriber$;
     if (effectSubscriber) {
-      addEffect(this, effectSubscriber, (this.$effects$ ||= new Set()));
+      const computed = this as unknown as ComputedSignalImpl<T>;
+      const effects =
+        channel === SubscriptionPatchChannel.Pending
+          ? (computed.$loadingEffects$ ||= new Set())
+          : channel === SubscriptionPatchChannel.Error
+            ? (computed.$errorEffects$ ||= new Set())
+            : (this.$effects$ ||= new Set());
+      addEffect(this, effectSubscriber, effects);
+      const pending = this.$pendingView$;
+      const view = pending ?? activeView();
+      if (view) {
+        effectSubscriber.consumer.$observe$?.(view, effectSubscriber, effects, !!pending);
+      }
       if (qTest ? isServerPlatform() : isServer) {
         getEffectSerializationContainer(ctx.$container$, this.$container$)?.$recordEffect$?.(
           this,
-          effectSubscriber
+          effectSubscriber,
+          null,
+          channel
         );
       }
       DEBUG && log('read->sub', pad('\n' + this.toString(), '  '));
@@ -93,6 +121,16 @@ export class SignalImpl<T = any> implements Signal<T> {
   }
 
   set value(value) {
+    const view = this.$pendingView$ ?? activeView();
+    if (view && this.constructor === SignalImpl && !view.$committing$) {
+      if (view === activeView()) {
+        view.$write$(this, value);
+        return;
+      }
+      if (!view.$overrides$.has(this)) {
+        view.$write$(this, value);
+      }
+    }
     if (value !== this.$untrackedValue$) {
       DEBUG &&
         log(

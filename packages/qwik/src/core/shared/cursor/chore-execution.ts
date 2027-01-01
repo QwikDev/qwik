@@ -275,11 +275,10 @@ function executeComponentFunction(
  * Gets node prop data from a vNode.
  *
  * @param vNode - The vNode to get node prop data from
- * @returns Array of NodeProp, or null if none
+ * @returns Map of NodeProp, or undefined if none
  */
-export function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
-  const props = (vNode.props ||= {}) as Props;
-  return (props[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | null) ?? null;
+export function getNodePropData(vNode: VNode): Map<string, NodeProp> | undefined {
+  return vNode.props?.[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | undefined;
 }
 
 /**

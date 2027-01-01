@@ -87,7 +87,16 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[$computeIfNeeded$()](#_serializersignalimpl-_computeifneeded_)
+[$adopt$(record, inPlace)](#_serializersignalimpl-_adopt_)
+
+</td><td>
+
+</td><td>
+
+</td></tr>
+<tr><td>
+
+[$computeIfNeeded$(state)](#_serializersignalimpl-_computeifneeded_)
 
 </td><td>
 
@@ -214,11 +223,90 @@ Expression which should be lazy loaded
 
 [Edit this section](https://github.com/QwikDev/qwik/tree/main/packages/qwik/src/core/shared/qrl/qrl.public.ts)
 
+<h2 id="_serializersignalimpl-_adopt_">$adopt$</h2>
+
+```typescript
+$adopt$(record: PendingComputation<T>, inPlace?: boolean): void;
+```
+
+<table><thead><tr><th>
+
+Parameter
+
+</th><th>
+
+Type
+
+</th><th>
+
+Description
+
+</th></tr></thead>
+<tbody><tr><td>
+
+record
+
+</td><td>
+
+PendingComputation&lt;T&gt;
+
+</td><td>
+
+</td></tr>
+<tr><td>
+
+inPlace
+
+</td><td>
+
+boolean
+
+</td><td>
+
+_(Optional)_
+
+</td></tr>
+</tbody></table>
+
+**Returns:**
+
+void
+
 <h2 id="_serializersignalimpl-_computeifneeded_">$computeIfNeeded$</h2>
 
 ```typescript
-$computeIfNeeded$(): void;
+$computeIfNeeded$(state?: Computation<T> & {
+        $didInitialize$?: boolean;
+    }): void;
 ```
+
+<table><thead><tr><th>
+
+Parameter
+
+</th><th>
+
+Type
+
+</th><th>
+
+Description
+
+</th></tr></thead>
+<tbody><tr><td>
+
+state
+
+</td><td>
+
+Computation&lt;T&gt; &amp; \{ $didInitialize$?: boolean; }
+
+</td><td>
+
+_(Optional)_
+
+</td></tr>
+</tbody></table>
 
 **Returns:**
 
@@ -4657,21 +4745,6 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
-
-untrackedValue
-
-</td><td>
-
-</td><td>
-
-T
-
-</td><td>
-
-Reading from this does not subscribe to updates; writing to this does not trigger updates.
-
-</td></tr>
-<tr><td>
 
 value
 
@@ -9324,11 +9397,11 @@ void
 
 <h2 id="untrack">untrack</h2>
 
-Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped (they return the backing object).
+Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped for the current view.
 
 When you pass a function, you can also pass additional arguments that the function will receive.
 
-Note that stores are not unwrapped recursively.
+Stores are unwrapped shallowly. Pending object changes are returned as a snapshot.
 
 ```typescript
 untrack: <T, A extends any[]>(

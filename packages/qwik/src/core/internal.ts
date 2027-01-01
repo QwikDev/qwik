@@ -119,6 +119,12 @@ export {
   invoke as _invoke,
   newInvokeContext as _newInvokeContext,
 } from './use/use-core';
+export {
+  _loadReaders,
+  _openView,
+  _usePendingOutlet,
+  type PendingView as _PendingView,
+} from './client/pending-view';
 export { useLexicalScope } from './use/use-lexical-scope.public';
 export { isTask as _isTask, scheduleTask as _task, Task as _Task } from './use/use-task';
 export { _captures, _capturesObj } from './shared/qrl/qrl-class';
@@ -129,7 +135,10 @@ export {
 } from './shared/singletons';
 export { _rsc } from './use/use-resource';
 export type { AsyncSignalImpl as _AsyncSignalImpl } from './reactive-primitives/impl/async-signal-impl';
-export type { ComputedSignalInternal as _ComputedSignalInternal } from './reactive-primitives/signal.public';
+export type {
+  ComputedSignalInternal as _ComputedSignalInternal,
+  SignalInternal as _SignalInternal,
+} from './reactive-primitives/signal.public';
 export { _injectAsyncSignalValue } from './reactive-primitives/impl/async-signal-impl';
 export {
   EffectProperty as _EffectProperty,

@@ -892,8 +892,11 @@ function cleanupSideBuffer(diffContext: DiffContext) {
 }
 
 function removeChild(diffContext: DiffContext, vNode: VNode) {
-  cleanup(diffContext.$container$, diffContext.$journal$, vNode, diffContext.$cursor$);
-  vnode_remove(diffContext.$journal$, diffContext.$vParent$, vNode, true);
+  const container = diffContext.$container$;
+  if (!container.$pendingView$?.$keep$(vNode)) {
+    cleanup(container, diffContext.$journal$, vNode, diffContext.$cursor$);
+    vnode_remove(diffContext.$journal$, diffContext.$vParent$, vNode, true);
+  }
 }
 
 function removeUnmatchedSiblings(diffContext: DiffContext, sideBuffer: Map<VNode, number>) {
@@ -1119,6 +1122,14 @@ function createNewElement(
   }
   const vHost = diffContext.$vNewNode$ as ElementVNode;
   const isSvg = (vHost.flags & VNodeFlags.NS_svg) !== 0;
+  // Attribute bindings need the new element's view.
+  vnode_insertElementBefore(
+    diffContext.$journal$,
+    diffContext.$vParent$,
+    vHost,
+    getCurrentInsertBefore(diffContext)
+  );
+
   const { constProps } = jsx;
   if (constProps) {
     // Const props are, well, constant, they will never change!
@@ -1186,13 +1197,6 @@ function createNewElement(
       element.setAttribute('class', diffContext.$scopedStyleIdPrefix$);
     }
   }
-
-  vnode_insertElementBefore(
-    diffContext.$journal$,
-    diffContext.$vParent$ as ElementVNode,
-    diffContext.$vNewNode$ as ElementVNode,
-    getCurrentInsertBefore(diffContext)
-  );
 }
 
 function registerEventHandlers(
@@ -1593,7 +1597,7 @@ function expectComponent(diffContext: DiffContext, component: Function) {
     if (host && shouldRender) {
       vnode_setProp(host, OnRenderProp, componentQRL);
       host.flags &= ~VNodeFlags.Deleted;
-      markVNodeDirty(diffContext.$container$, host, ChoreBits.COMPONENT, diffContext.$cursor$);
+      renderComponent(diffContext, host, ChoreBits.COMPONENT);
     }
     descendContentToProject(diffContext, jsxNode.children, host);
   } else {
@@ -1636,14 +1640,18 @@ function expectComponent(diffContext: DiffContext, component: Function) {
         jsxNode.props as Props | null,
         diffContext.$scopedStyleIdPrefix$
       );
-      markVNodeDirty(
-        diffContext.$container$,
-        host,
-        ChoreBits.INLINE_COMPONENT,
-        diffContext.$cursor$
-      );
+      renderComponent(diffContext, host, ChoreBits.INLINE_COMPONENT);
     }
   }
+}
+
+function renderComponent(diffContext: DiffContext, host: VNode, chore: ChoreBits) {
+  const container = diffContext.$container$;
+  const view = host === diffContext.$vNewNode$ && container.$pendingView$;
+  if (view && !view.$root$ && view.$owner$ === diffContext.$vEndParent$) {
+    return view.$render$(host, chore);
+  }
+  markVNodeDirty(container, host, chore, diffContext.$cursor$);
 }
 
 function insertNewComponent(diffContext: DiffContext, host: VNode | null, jsxProps: Props) {

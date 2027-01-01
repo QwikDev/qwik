@@ -116,7 +116,7 @@
   ]
   {string} "manifestHash"
   {string} "MANIFEST_HASH"
-  {string} "onValue"
+  {string} "goto"
   RootRef [omitted]
 ]
 17 Store [

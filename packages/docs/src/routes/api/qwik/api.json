@@ -12,7 +12,7 @@
         }
       ],
       "kind": "Class",
-      "content": "A signal which provides a non-serializable value. It works like a computed signal, but it is handled slightly differently during serdes.\n\n\n```typescript\nexport declare class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> \n```\n**Extends:** ComputedSignalImpl&lt;T&gt;\n\n\n<table><thead><tr><th>\n\nConstructor\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n(constructor)(container, argQrl)\n\n\n</td><td>\n\n\n</td><td>\n\nConstructs a new instance of the `SerializerSignalImpl` class\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$didInitialize$](#_serializersignalimpl-_didinitialize_)\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$computeIfNeeded$()](#_serializersignalimpl-_computeifneeded_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>",
+      "content": "A signal which provides a non-serializable value. It works like a computed signal, but it is handled slightly differently during serdes.\n\n\n```typescript\nexport declare class SerializerSignalImpl<T, S> extends ComputedSignalImpl<T> \n```\n**Extends:** ComputedSignalImpl&lt;T&gt;\n\n\n<table><thead><tr><th>\n\nConstructor\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n(constructor)(container, argQrl)\n\n\n</td><td>\n\n\n</td><td>\n\nConstructs a new instance of the `SerializerSignalImpl` class\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$didInitialize$](#_serializersignalimpl-_didinitialize_)\n\n\n</td><td>\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[$adopt$(record, inPlace)](#_serializersignalimpl-_adopt_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n<tr><td>\n\n[$computeIfNeeded$(state)](#_serializersignalimpl-_computeifneeded_)\n\n\n</td><td>\n\n\n</td><td>\n\n\n</td></tr>\n</tbody></table>",
       "editUrl": "https://github.com/QwikDev/qwik/tree/main/packages/qwik/src/core/reactive-primitives/impl/serializer-signal-impl.ts",
       "mdFile": "core._serializersignalimpl.md"
     },
@@ -235,6 +235,23 @@
       "mdFile": "core._.md"
     },
     {
+      "name": "$adopt$",
+      "id": "_serializersignalimpl-_adopt_",
+      "hierarchy": [
+        {
+          "name": "_SerializerSignalImpl",
+          "id": "_serializersignalimpl-_adopt_"
+        },
+        {
+          "name": "$adopt$",
+          "id": "_serializersignalimpl-_adopt_"
+        }
+      ],
+      "kind": "Method",
+      "content": "```typescript\n$adopt$(record: PendingComputation<T>, inPlace?: boolean): void;\n```\n\n\n<table><thead><tr><th>\n\nParameter\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nrecord\n\n\n</td><td>\n\nPendingComputation&lt;T&gt;\n\n\n</td><td>\n\n\n</td></tr>\n<tr><td>\n\ninPlace\n\n\n</td><td>\n\nboolean\n\n\n</td><td>\n\n_(Optional)_\n\n\n</td></tr>\n</tbody></table>\n\n**Returns:**\n\nvoid",
+      "mdFile": "core._serializersignalimpl._adopt_.md"
+    },
+    {
       "name": "$computeIfNeeded$",
       "id": "_serializersignalimpl-_computeifneeded_",
       "hierarchy": [
@@ -248,7 +265,7 @@
         }
       ],
       "kind": "Method",
-      "content": "```typescript\n$computeIfNeeded$(): void;\n```\n**Returns:**\n\nvoid",
+      "content": "```typescript\n$computeIfNeeded$(state?: Computation<T> & {\n        $didInitialize$?: boolean;\n    }): void;\n```\n\n\n<table><thead><tr><th>\n\nParameter\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nstate\n\n\n</td><td>\n\nComputation&lt;T&gt; &amp; { $didInitialize$?: boolean; }\n\n\n</td><td>\n\n_(Optional)_\n\n\n</td></tr>\n</tbody></table>\n\n**Returns:**\n\nvoid",
       "mdFile": "core._serializersignalimpl._computeifneeded_.md"
     },
     {
@@ -2311,7 +2328,7 @@
         }
       ],
       "kind": "Interface",
-      "content": "A signal is a reactive value which can be read and written. When the signal is written, all tasks which are tracking the signal will be re-run and all components that read the signal will be re-rendered.\n\nFurthermore, when a signal value is passed as a prop to a component, the optimizer will automatically forward the signal. This means that `return <div title={signal.value}>hi</div>` will update the `title` attribute when the signal changes without having to re-render the component.\n\n\n```typescript\nexport interface Signal<T = any> \n```\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nuntrackedValue\n\n\n</td><td>\n\n\n</td><td>\n\nT\n\n\n</td><td>\n\nReading from this does not subscribe to updates; writing to this does not trigger updates.\n\n\n</td></tr>\n<tr><td>\n\nvalue\n\n\n</td><td>\n\n\n</td><td>\n\nT\n\n\n</td><td>\n\nReading from this subscribes to updates; writing to this triggers updates.\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[trigger()](#signal-trigger)\n\n\n</td><td>\n\nUse this to trigger running subscribers, for example when the value mutated but remained the same object.\n\n\n</td></tr>\n</tbody></table>",
+      "content": "A signal is a reactive value which can be read and written. When the signal is written, all tasks which are tracking the signal will be re-run and all components that read the signal will be re-rendered.\n\nFurthermore, when a signal value is passed as a prop to a component, the optimizer will automatically forward the signal. This means that `return <div title={signal.value}>hi</div>` will update the `title` attribute when the signal changes without having to re-render the component.\n\n\n```typescript\nexport interface Signal<T = any> \n```\n\n\n<table><thead><tr><th>\n\nProperty\n\n\n</th><th>\n\nModifiers\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nvalue\n\n\n</td><td>\n\n\n</td><td>\n\nT\n\n\n</td><td>\n\nReading from this subscribes to updates; writing to this triggers updates.\n\n\n</td></tr>\n</tbody></table>\n\n\n<table><thead><tr><th>\n\nMethod\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\n[trigger()](#signal-trigger)\n\n\n</td><td>\n\nUse this to trigger running subscribers, for example when the value mutated but remained the same object.\n\n\n</td></tr>\n</tbody></table>",
       "editUrl": "https://github.com/QwikDev/qwik/tree/main/packages/qwik/src/core/reactive-primitives/signal.public.ts",
       "mdFile": "core.signal.md"
     },
@@ -2664,7 +2681,7 @@
         }
       ],
       "kind": "Function",
-      "content": "Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped (they return the backing object).\n\nWhen you pass a function, you can also pass additional arguments that the function will receive.\n\nNote that stores are not unwrapped recursively.\n\n\n```typescript\nuntrack: <T, A extends any[]>(expr: ((...args: A) => T) | Signal<T> | T, ...args: A) => T\n```\n\n\n<table><thead><tr><th>\n\nParameter\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nexpr\n\n\n</td><td>\n\n((...args: A) =&gt; T) \\| [Signal](#signal)<!-- -->&lt;T&gt; \\| T\n\n\n</td><td>\n\nThe function or object to evaluate without tracking.\n\n\n</td></tr>\n<tr><td>\n\nargs\n\n\n</td><td>\n\nA\n\n\n</td><td>\n\nAdditional arguments to pass when `expr` is a function.\n\n\n</td></tr>\n</tbody></table>\n\n**Returns:**\n\nT",
+      "content": "Get the value of the expression without tracking listeners. A function will be invoked, signals will return their value, and stores will be unwrapped for the current view.\n\nWhen you pass a function, you can also pass additional arguments that the function will receive.\n\nStores are unwrapped shallowly. Pending object changes are returned as a snapshot.\n\n\n```typescript\nuntrack: <T, A extends any[]>(expr: ((...args: A) => T) | Signal<T> | T, ...args: A) => T\n```\n\n\n<table><thead><tr><th>\n\nParameter\n\n\n</th><th>\n\nType\n\n\n</th><th>\n\nDescription\n\n\n</th></tr></thead>\n<tbody><tr><td>\n\nexpr\n\n\n</td><td>\n\n((...args: A) =&gt; T) \\| [Signal](#signal)<!-- -->&lt;T&gt; \\| T\n\n\n</td><td>\n\nThe function or object to evaluate without tracking.\n\n\n</td></tr>\n<tr><td>\n\nargs\n\n\n</td><td>\n\nA\n\n\n</td><td>\n\nAdditional arguments to pass when `expr` is a function.\n\n\n</td></tr>\n</tbody></table>\n\n**Returns:**\n\nT",
       "editUrl": "https://github.com/QwikDev/qwik/tree/main/packages/qwik/src/core/use/use-core.ts",
       "mdFile": "core.untrack.md"
     },

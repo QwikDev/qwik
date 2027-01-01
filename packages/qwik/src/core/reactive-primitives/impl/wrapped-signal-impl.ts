@@ -78,6 +78,10 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
     }
   }
 
+  protected override $readValue$() {
+    return this.untrackedValue;
+  }
+
   get untrackedValue() {
     this.$computeIfNeeded$();
     isDev && assertFalse(this.$untrackedValue$ === NEEDS_COMPUTATION, 'Invalid state');

@@ -263,12 +263,11 @@ The event name itself is still lowercased unless you opt into case sensitivity w
 
 ### Signal is a wider type
 
-In v1 `Signal<T>` was `{ value: T }`. In v2 it also has `untrackedValue` and `trigger()`:
+In v2, `Signal<T>` also requires a `trigger()` method. Use `untrack(signal)` to read a signal without subscribing to updates.
 
 ```typescript
 export interface Signal<T = any> {
   value: T;
-  untrackedValue: T;
   trigger(): void;
 }
 ```
@@ -548,7 +547,7 @@ Add `"type": "module"` to `package.json`. Run the CLI again if this wasn't set a
 
 Move the hook inside `component$` (error Q10).
 
-### Property 'untrackedValue' is missing in type
+### Property 'trigger' is missing in type
 
 A `{ value }` object literal used where a `Signal` is expected. See [Signal is a wider type](#signal-is-a-wider-type).
 

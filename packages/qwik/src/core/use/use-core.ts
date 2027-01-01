@@ -3,7 +3,7 @@ import type { SignalImpl } from 'packages/qwik/src/server/qwik-types';
 import { getDomContainer } from '../client/dom-container';
 import type { ClientContainer } from '../client/types';
 import { vnode_locate } from '../client/vnode-utils';
-import { unwrapStore } from '../reactive-primitives/impl/store';
+import { readStore } from '../reactive-primitives/impl/store';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { isSignal, type Signal } from '../reactive-primitives/signal.public';
 import { getSubscriber } from '../reactive-primitives/subscriber';
@@ -38,10 +38,23 @@ export interface InvokeContext {
   $container$: Container | undefined;
 }
 
-const invokeContext = /*#__PURE__*/ registerSingleton<{ current: InvokeContext | undefined }>(
-  'invokeContext',
-  () => ({ current: undefined })
-);
+type ActiveView = ClientContainer['$pendingView$'];
+export const activeView = (): ActiveView => invokeContext.view ?? null;
+
+const invokeContext = /*#__PURE__*/ registerSingleton<{
+  current: InvokeContext | undefined;
+  view?: ActiveView;
+}>('invokeContext', () => ({ current: undefined }));
+
+export const runInView = <T>(view: ActiveView, fn: () => T): T => {
+  const previous = invokeContext.view;
+  invokeContext.view = view;
+  try {
+    return fn();
+  } finally {
+    invokeContext.view = previous;
+  }
+};
 
 export const tryGetInvokeContext = (): InvokeContext | undefined => {
   return invokeContext.current;
@@ -102,11 +115,15 @@ export function invokeApply<FN extends (this: THIS, ...args: any[]) => any, THIS
   args?: Parameters<FN>
 ): ReturnType<FN> {
   const previousContext = invokeContext.current;
+  const previousView = invokeContext.view;
+  const view = (context?.$container$ as ClientContainer | undefined)?.$pendingView$;
+  invokeContext.view = view?.$scopeFor$(context!, previousView === view) ? view : null;
   try {
     invokeContext.current = context;
     return fn.apply(this, args!);
   } finally {
     invokeContext.current = previousContext;
+    invokeContext.view = previousView;
   }
 }
 
@@ -159,11 +176,11 @@ export function newInvokeContext(
 
 /**
  * Get the value of the expression without tracking listeners. A function will be invoked, signals
- * will return their value, and stores will be unwrapped (they return the backing object).
+ * will return their value, and stores will be unwrapped for the current view.
  *
  * When you pass a function, you can also pass additional arguments that the function will receive.
  *
- * Note that stores are not unwrapped recursively.
+ * Stores are unwrapped shallowly. Pending object changes are returned as a snapshot.
  *
  * @param expr - The function or object to evaluate without tracking.
  * @param args - Additional arguments to pass when `expr` is a function.
@@ -189,7 +206,7 @@ export const untrack = <T, A extends any[]>(
   if (isSignal(expr)) {
     return (expr as SignalImpl<T>).untrackedValue;
   }
-  return unwrapStore(expr);
+  return readStore(expr);
 };
 
 const trackInvocation = /*#__PURE__*/ newRenderInvokeContext(undefined, undefined!, undefined!);
@@ -208,12 +225,13 @@ export const trackSignal = <T>(
   subscriber: Consumer,
   property: EffectProperty | string,
   container: Container,
-  data?: SubscriptionData
+  data?: SubscriptionData,
+  effect?: EffectSubscription
 ): T => {
   const previousSubscriber = trackInvocation.$effectSubscriber$;
   const previousContainer = trackInvocation.$container$;
   try {
-    trackInvocation.$effectSubscriber$ = getSubscriber(subscriber, property, data);
+    trackInvocation.$effectSubscriber$ = effect ?? getSubscriber(subscriber, property, data);
     trackInvocation.$container$ = container;
     return invokeApply(trackInvocation, fn);
   } finally {

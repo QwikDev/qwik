@@ -188,15 +188,21 @@ export const keepLoaderRequestsUncached = (file: SourceFile) => {
     let isCacheControl: (callee: string) => boolean;
     if (Node.isIdentifier(param)) {
       condition = `${param.getText()}.internalRequest !== 'loader'`;
-      isCacheControl = (callee) => callee === `${param.getText()}.cacheControl`;
+      const event = param.getText();
+      const aliases = handler
+        .getDescendantsOfKind(SyntaxKind.VariableDeclaration)
+        .filter((v) => v.getInitializer()?.getText() === event)
+        .map((v) => v.getNameNode())
+        .filter(Node.isObjectBindingPattern)
+        .flatMap((pattern) => pattern.getElements())
+        .filter((e) => (e.getPropertyNameNode() ?? e.getNameNode()).getText() === 'cacheControl')
+        .map((e) => e.getNameNode().getText());
+      isCacheControl = (callee) => callee === `${event}.cacheControl` || aliases.includes(callee);
     } else if (Node.isObjectBindingPattern(param)) {
       const element = param
         .getElements()
         .find((e) => (e.getPropertyNameNode() ?? e.getNameNode()).getText() === 'cacheControl');
-      if (!element) {
-        continue;
-      }
-      const local = element.getNameNode().getText();
+      const local = element?.getNameNode().getText();
       isCacheControl = (callee) => callee === local;
       condition = `internalRequest !== 'loader'`;
     } else {
@@ -208,10 +214,20 @@ export const keepLoaderRequestsUncached = (file: SourceFile) => {
       .map((call) => call.getParent())
       .filter(Node.isExpressionStatement);
     if (statements.length === 0) {
+      if (/\bcacheControl\b/.test(handler.getText())) {
+        warn(
+          file.getFilePath(),
+          `\`${decl.getName()}\` uses \`cacheControl\` in a way the migration could not guard. Make sure loader requests (\`internalRequest === 'loader'\`) do not get a public Cache-Control.`
+        );
+      }
       continue;
     }
     for (const statement of statements.reverse()) {
-      statement.replaceWithText(`if (${condition}) {\n  ${statement.getText()}\n}`);
+      // An unbraced branch body (`if (a) cc(); else b();`) needs a block, or a following `else` would bind to the guard.
+      const inBlock =
+        Node.isBlock(statement.getParent()) || Node.isSourceFile(statement.getParent());
+      const guarded = `if (${condition}) {\n  ${statement.getText()}\n}`;
+      statement.replaceWithText(inBlock ? guarded : `{\n${guarded.replace(/^/gm, '  ')}\n}`);
     }
     if (
       Node.isObjectBindingPattern(param) &&

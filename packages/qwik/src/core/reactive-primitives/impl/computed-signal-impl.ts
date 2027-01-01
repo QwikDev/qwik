@@ -256,6 +256,19 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       if (err === NOT_READY) {
         // The reader reruns once a value arrives.
         this.$subscribe$();
+      } else if (isPromise(err)) {
+        const ctx = tryGetInvokeContext();
+        const reader = ctx?.$effectSubscriber$?.consumer;
+        if (reader instanceof ComputedSignalImpl) {
+          const job = reader.$current$;
+          // The reader dropped its subscriptions to rerun. When the code fails to load, nothing
+          // reruns it, so subscribe it again, unless a newer run tracks its own reads.
+          err.then(undefined, () => {
+            if (job && reader.$current$ === job && !job.$cleanupRequested$) {
+              invokeApply.call(this, ctx, this.$subscribe$);
+            }
+          });
+        }
       }
       throw err;
     }

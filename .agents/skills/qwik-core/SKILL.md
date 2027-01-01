@@ -69,6 +69,8 @@ in `$flags$`: clean, `CHECK` (a transitive source changed) and `INVALID` (a dire
   cleared subscription, so an `INVALID` node is still walked and still pulled for its effects.
 - A source whose code fails to load leaves `CHECK` nodes `PULL_FAILED`, so the next round walks them
   again.
+- A computed drops its subscriptions when it reruns. When a source it reads then fails to load, the
+  source subscribes it again, unless a newer run started.
 - Pull only the derived signals that have task/vnode (or pending/error) subscribers; everything
   else stays lazy until read. A node's non-derived effects run only when its value changed, so a
   `CHECK` node must never dispatch them during marking.

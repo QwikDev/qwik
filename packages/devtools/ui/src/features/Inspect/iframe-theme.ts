@@ -1,82 +1,103 @@
-const STYLE_ID = 'qwik-inspect-custom-style';
+import { themeStorageKey } from '../../components/router-head/theme-script';
 
-const GLASSMORPHISM_CSS = `
-  :root {
-    --c-bg-base: transparent !important;
-    --c-bg-nav: transparent !important;
-    --c-bg-active: transparent !important;
-    --iframe-border: rgba(0, 0, 0, 0.1) !important;
-    --iframe-hover: rgba(0, 0, 0, 0.04) !important;
-    color-scheme: light;
-  }
-  html.dark {
-    --c-bg-base: transparent !important;
-    --c-bg-nav: transparent !important;
-    --c-bg-active: transparent !important;
-    --iframe-border: rgba(0, 0, 0, 0.1) !important;
-    --iframe-hover: rgba(0, 0, 0, 0.04) !important;
-    color-scheme: light;
-  }
-  /* 仅针对主视图容器做透明处理，不再暴力让所有 div/section 变透明 */
+const PALETTE_TOKENS = [
+  '--color-foreground',
+  '--color-primary',
+  '--color-primary-hover',
+  '--color-border',
+  '--color-card-item-hover-bg',
+] as const;
+
+const INSPECT_THEME_CSS = String.raw`
+  nav button[title="Toggle Dark Mode"] { display: none !important; }
   html, body, #app, main, header, nav, footer { background-color: transparent !important; }
-  .bg-active, .hover\\\\:bg-active:hover, tr:hover, li:hover,
-  .hover\\\\:bg-gray-400\\\\/10:hover, a:hover { background-color: var(--iframe-hover) !important; }
-  input, button, select, [role="button"] { background-color: var(--iframe-hover) !important; }
-  .border-base, [class*="border-b"], [class*="border-r"],
-  [class*="border-t"], [class*="border-l"], .border { border-color: var(--iframe-border) !important; }
-  html.dark { color: #fafafa !important; }
+  html, .text-main { color: var(--color-foreground) !important; }
+  .border-main, [border~="main"], .children\:border-main > * {
+    border-color: var(--color-border) !important;
+  }
+  .bg-active, [bg-active], .hover\:bg-active:hover, [hover~="bg-active"]:hover {
+    background-color: var(--color-card-item-hover-bg) !important;
+  }
+  .bg-teal5, [bg-teal5] {
+    background-color: var(--color-primary) !important;
+    color: #09090b !important;
+  }
+  .bg-teal5:hover, [bg-teal5]:hover { background-color: var(--color-primary-hover) !important; }
   html, body, #app { overflow-x: hidden !important; max-width: 100vw !important; }
 `;
 
-/** 在 iframe onLoad 中调用，同步父主题 + 注入透明背景样式 */
-export function setupIframeThemeSync(iframe: HTMLIFrameElement): void {
+export function setupIframeThemeSync(iframe: HTMLIFrameElement): (() => void) | undefined {
   const doc = iframe.contentDocument;
-  const win = iframe.contentWindow;
-  if (!doc || !win) {
+  const parentWindow = iframe.ownerDocument.defaultView;
+  if (!doc?.head || doc.URL === 'about:blank' || !parentWindow) {
     return;
   }
 
+  const root = doc.documentElement;
+  const systemTheme = parentWindow.matchMedia('(prefers-color-scheme: dark)');
   const syncTheme = () => {
-    const dark =
-      document.documentElement.classList.contains('dark') ||
-      document.documentElement.getAttribute('data-theme') === 'dark';
-    win.localStorage.setItem('vueuse-color-scheme', dark ? 'dark' : 'light');
-    if (dark) {
-      doc.documentElement.classList.add('dark');
-    } else {
-      doc.documentElement.classList.remove('dark');
+    const palette = parentWindow.getComputedStyle(iframe);
+    const theme = palette.getPropertyValue('--theme-name').trim().replace(/['"]/g, '');
+    const isDark = theme === 'dark';
+    const win = doc.defaultView;
+    if (win && root.classList.contains('dark') !== isDark) {
+      // Update Inspect's charts without writing the shared theme preference.
+      try {
+        win.dispatchEvent(
+          new win.StorageEvent('storage', {
+            key: themeStorageKey,
+            newValue: isDark ? 'dark' : 'light',
+            storageArea: win.localStorage,
+          })
+        );
+      } catch {
+        // Storage can be unavailable in an embedded document.
+      }
+    }
+    root.classList.toggle('dark', isDark);
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    for (const token of PALETTE_TOKENS) {
+      root.style.setProperty(token, palette.getPropertyValue(token));
     }
   };
 
-  const ensureStyle = () => {
-    if (!doc.getElementById(STYLE_ID)) {
-      const s = doc.createElement('style');
-      s.id = STYLE_ID;
-      s.textContent = GLASSMORPHISM_CSS;
-      doc.head.appendChild(s);
-    }
-  };
-
+  const style = doc.createElement('style');
+  style.textContent = INSPECT_THEME_CSS;
   syncTheme();
-  ensureStyle();
+  doc.head.appendChild(style);
 
-  const themeObs = new MutationObserver(syncTheme);
-  themeObs.observe(document.documentElement, {
+  let stopped = false;
+  const themeObserver = new MutationObserver(() => {
+    // Let Inspect finish processing storage before synchronizing its palette.
+    queueMicrotask(() => {
+      if (!stopped) {
+        syncTheme();
+      }
+    });
+  });
+  themeObserver.observe(iframe.ownerDocument.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-theme'],
   });
+  // Standalone Inspect tabs can change the iframe's theme through storage.
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
+  systemTheme.addEventListener('change', syncTheme);
 
-  const styleObs = new MutationObserver(ensureStyle);
-  styleObs.observe(doc.body || doc.documentElement, {
-    childList: true,
-    subtree: true,
-  });
-
-  doc.defaultView?.addEventListener('pagehide', (event) => {
-    if (event.persisted) {
+  const stop = () => {
+    if (stopped) {
       return;
     }
-    themeObs.disconnect();
-    styleObs.disconnect();
-  });
+    stopped = true;
+    themeObserver.disconnect();
+    systemTheme.removeEventListener('change', syncTheme);
+    style.remove();
+    doc.defaultView?.removeEventListener('pagehide', onPageHide);
+  };
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) {
+      stop();
+    }
+  };
+  doc.defaultView?.addEventListener('pagehide', onPageHide);
+  return stop;
 }

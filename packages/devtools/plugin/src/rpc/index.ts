@@ -6,10 +6,12 @@ import { getRouteFunctions } from '../routes';
 import { getNpmFunctions } from '../npm';
 import { getComponentsFunctions } from '../components';
 import { getModulesContent } from '../inspect';
+import { getInspectPath } from '../plugin/inspect-backend';
 
 export function getServerFunctions(ctx: ServerContext): ServerFunctions {
   return {
     healthCheck: () => true,
+    getInspectPath: () => getInspectPath(ctx.server),
     ...getAssetsFunctions(ctx),
     ...getComponentsFunctions(ctx),
     ...getRouteFunctions(ctx),

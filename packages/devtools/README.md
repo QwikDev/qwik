@@ -56,6 +56,9 @@ The dock's page panels require a same-origin embedded application page. Standalo
 windows and cross-origin frames are not supported. The dock uses the Vite server's
 `/__qwik_devtools__/` path for its own assets, independently of the application's base.
 
+The Inspect tab requires Vite DevTools to be enabled. Follow the
+[Vite DevTools setup guide](https://devtools.vite.dev/guide/) and restart your dev server.
+
 ## Features
 
 - 🔍 Route Explorer

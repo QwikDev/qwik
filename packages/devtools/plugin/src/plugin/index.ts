@@ -2,6 +2,7 @@ import { type Plugin } from 'vite';
 import VueInspector from 'vite-plugin-inspect';
 import { createBuildAnalysisPlugins } from '../build-analysis';
 import { devtoolsPlugin } from './devtools';
+import { trackInspectBackend } from './inspect-backend';
 import { statisticsPlugin } from './statistics';
 import type { QwikDevtoolsOptions } from '../virtualmodules/virtualModules';
 
@@ -13,7 +14,7 @@ export type { QwikDevtoolsOptions } from '../virtualmodules/virtualModules';
 export function qwikDevtools(opts: QwikDevtoolsOptions = {}): Plugin[] {
   return [
     devtoolsPlugin(opts),
-    { ...VueInspector(), apply: 'serve' },
+    trackInspectBackend({ ...VueInspector(), apply: 'serve' }),
     statisticsPlugin(),
     ...createBuildAnalysisPlugins(),
     // Add more plugins here as needed

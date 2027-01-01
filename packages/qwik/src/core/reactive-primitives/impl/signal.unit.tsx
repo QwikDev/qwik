@@ -436,16 +436,24 @@ describe('signal', () => {
         expect(wrapped).toHaveProperty('value', 1);
       });
 
-      it('returns a const value prop as is and wraps a signal value prop with one argument', () => {
-        const signal = createSignal(1);
+      it('returns a const value prop as is with one argument', () => {
         const constProps = createPropsProxy(
           new JSXNodeImpl('div', null, { value: 1 }, null, 0, null)
         );
-        const signalProps = createPropsProxy(
-          new JSXNodeImpl('div', { value: signal }, null, null, 0, null)
-        );
         expect(_wrapProp(constProps)).toBe(1);
-        expect(_wrapProp(signalProps)).toBeInstanceOf(WrappedSignalImpl);
+      });
+
+      it('follows a var prop whose signal is replaced', () => {
+        const first = createSignal(1);
+        const second = createSignal(2);
+        const props = createPropsProxy(
+          new JSXNodeImpl('div', { value: first }, null, null, 0, null)
+        );
+        const wrapped = _wrapProp(props) as WrappedSignalImpl<number>;
+        expect(wrapped).toBeInstanceOf(WrappedSignalImpl);
+        expect(wrapped.value).toBe(first);
+        props.value = second;
+        expect(wrapped.value).toBe(second);
       });
 
       it('retries a hostless pull that first reads a lazy computed', async () => {

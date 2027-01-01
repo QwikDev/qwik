@@ -2,4 +2,4 @@
 '@qwik.dev/core': patch
 ---
 
-FIX: `getLocale()` inside `useComputed$()` returns the request locale during SSR.
+fix: `getLocale()` returns the request locale during SSR, including in computed, serializer and track functions.

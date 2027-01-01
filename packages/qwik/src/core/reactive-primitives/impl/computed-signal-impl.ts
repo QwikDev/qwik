@@ -576,8 +576,6 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       (isOnServer && __EXPERIMENTAL__.pendingBoundary
         ? getEffectSerializationContainer(tryGetInvokeContext()?.$container$, container)
         : container) || undefined;
-    // `getLocale()` reads the request locale from the context
-    ctx.$locale$ = ctx.$container$?.$locale$;
     ctx.$effectSubscriber$ = subscriber;
     return invokeApply(ctx, computeFn, [job]);
   }

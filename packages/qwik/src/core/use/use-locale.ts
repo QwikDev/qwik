@@ -43,8 +43,10 @@ export function getLocale(defaultLocale?: string): string {
 
   if (localeStore.locale === undefined) {
     const ctx = tryGetInvokeContext();
-    if (ctx && ctx.$locale$) {
-      return ctx.$locale$;
+    // contexts created during rendering have no locale of their own, only a container
+    const locale = ctx?.$locale$ || ctx?.$container$?.$locale$;
+    if (locale) {
+      return locale;
     }
     if (defaultLocale !== undefined) {
       return defaultLocale;

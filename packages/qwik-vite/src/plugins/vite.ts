@@ -609,6 +609,10 @@ export function qwikVite(qwikViteOpts: QwikVitePluginOptions = {}): any {
 
       return qwikPlugin.transform(this, code, id, transformOpts);
     },
+
+    renderChunk(code, chunk) {
+      return qwikPlugin.renderChunk(this as any, code, chunk as any);
+    },
   } as const satisfies VitePlugin<QwikVitePluginApi> & VitestPlugin;
 
   const vitePluginPost: VitePlugin<never> = {

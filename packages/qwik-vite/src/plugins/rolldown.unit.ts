@@ -4,7 +4,7 @@ import {
   qwikRolldown,
   type QwikRolldownPluginOptions,
 } from './rolldown';
-import type { Rolldown } from 'vite';
+import { parseAst, type Rolldown } from 'vite';
 import type { OptimizerOptions, SegmentAnalysis } from '../types';
 import { createQwikPlugin, type NormalizedQwikPluginOptions } from './plugin';
 import { assert, describe, expect, test, vi } from 'vitest';
@@ -359,7 +359,7 @@ test.each(
     });
     const parent = `${srcDir}/app.tsx`;
     const transformed = await plugin.transform(
-      { addWatchFile() {}, emitFile() {} } as any,
+      { addWatchFile() {}, emitFile() {}, parse: parseAst } as any,
       `import { $, component$, event$, useTask$, useVisibleTask$ as visible } from '@qwik.dev/core';
      import { clientFeature } from './client-feature';
      function useCustomHook() {

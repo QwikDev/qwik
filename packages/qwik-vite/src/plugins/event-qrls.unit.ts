@@ -1,4 +1,5 @@
 import { resolve, dirname } from 'node:path';
+import { parseAst } from 'vite';
 import { expect, test } from 'vitest';
 import { createQwikPlugin } from './plugin';
 import { normalizePath } from '../../../qwik/src/testing/util';
@@ -71,7 +72,7 @@ test.each(
     }
     const parent = srcDir + (library ? '/library.qwik.mjs' : '/app.tsx');
     const transformed = await plugin.transform(
-      { addWatchFile() {}, emitFile() {} } as any,
+      { addWatchFile() {}, emitFile() {}, parse: parseAst } as any,
       source,
       parent
     );

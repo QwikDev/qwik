@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { parseAst } from 'vite';
 import { expect, test } from 'vitest';
 import { normalizePath } from '../../../qwik/src/testing/util';
 import { createQwikPlugin } from './plugin';
@@ -26,7 +27,7 @@ test.each(
       'utf8'
     );
     const transformed = await plugin.transform(
-      { addWatchFile() {}, emitFile() {} } as any,
+      { addWatchFile() {}, emitFile() {}, parse: parseAst } as any,
       source,
       libraryId
     );

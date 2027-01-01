@@ -1,8 +1,8 @@
 use crate::collector::{
-	collect_from_pat, new_ident_from_id, GlobalCollect, Id, Import, ImportKind,
+	collect_from_pat, new_ident_from_id, GlobalCollect, Id, IdentCollector, Import, ImportKind,
 };
 use crate::parse::PathData;
-use crate::transform::create_synthetic_named_import;
+use crate::transform::{create_synthetic_named_import, wrap_default_with_bindings};
 use crate::words::*;
 
 use anyhow::Error;
@@ -1321,12 +1321,46 @@ pub fn transform_function_expr(
 	captures_obj: &Id,
 	scoped_idents: &[Id],
 ) -> ast::Expr {
+	let mut defaults = DefaultCaptureBindings {
+		captures_obj,
+		scoped_idents,
+	};
 	match expr {
-		ast::Expr::Arrow(node) => {
+		ast::Expr::Arrow(mut node) => {
+			node.params = node.params.fold_with(&mut defaults);
 			ast::Expr::Arrow(transform_arrow_fn(node, captures_obj, scoped_idents))
 		}
-		ast::Expr::Fn(node) => ast::Expr::Fn(transform_fn(node, captures_obj, scoped_idents)),
+		ast::Expr::Fn(mut node) => {
+			node.function.params = node.function.params.fold_with(&mut defaults);
+			ast::Expr::Fn(transform_fn(node, captures_obj, scoped_idents))
+		}
 		_ => expr,
+	}
+}
+
+/// A parameter default or computed key runs before the body, so it reads its captures itself.
+struct DefaultCaptureBindings<'a> {
+	captures_obj: &'a Id,
+	scoped_idents: &'a [Id],
+}
+
+impl Fold for DefaultCaptureBindings<'_> {
+	fn fold_expr(&mut self, node: ast::Expr) -> ast::Expr {
+		let mut collector = IdentCollector::new();
+		node.visit_with(&mut collector);
+		let captures: Vec<_> = self
+			.scoped_idents
+			.iter()
+			.enumerate()
+			.filter(|(_, id)| collector.local_idents.contains(id))
+			.collect();
+		if captures.is_empty() {
+			return node;
+		}
+		*wrap_default_with_bindings(
+			vec![read_captures(self.captures_obj, captures)],
+			Box::new(node),
+		)
 	}
 }
 
@@ -1338,7 +1372,10 @@ fn transform_arrow_fn(
 	match arrow.body {
 		box ast::BlockStmtOrExpr::BlockStmt(mut block) => {
 			let mut stmts = Vec::with_capacity(1 + block.stmts.len());
-			stmts.push(read_captures(captures_obj, scoped_idents));
+			stmts.push(read_captures(
+				captures_obj,
+				scoped_idents.iter().enumerate(),
+			));
 			stmts.append(&mut block.stmts);
 			ast::ArrowExpr {
 				body: Box::new(ast::BlockStmtOrExpr::BlockStmt(ast::BlockStmt {
@@ -1352,7 +1389,10 @@ fn transform_arrow_fn(
 		box ast::BlockStmtOrExpr::Expr(expr) => {
 			let mut stmts = Vec::with_capacity(2);
 			if !scoped_idents.is_empty() {
-				stmts.push(read_captures(captures_obj, scoped_idents));
+				stmts.push(read_captures(
+					captures_obj,
+					scoped_idents.iter().enumerate(),
+				));
 			}
 			stmts.push(create_return_stmt(expr));
 			ast::ArrowExpr {
@@ -1376,7 +1416,10 @@ fn transform_fn(node: ast::FnExpr, captures_obj: &Id, scoped_idents: &[Id]) -> a
 			.map_or(0, |body| body.stmts.len()),
 	);
 	if !scoped_idents.is_empty() {
-		stmts.push(read_captures(captures_obj, scoped_idents));
+		stmts.push(read_captures(
+			captures_obj,
+			scoped_idents.iter().enumerate(),
+		));
 	}
 	if let Some(mut body) = node.function.body {
 		stmts.append(&mut body.stmts);
@@ -1401,15 +1444,17 @@ pub const fn create_return_stmt(expr: Box<ast::Expr>) -> ast::Stmt {
 	})
 }
 
-fn read_captures(captures_obj: &Id, scoped_idents: &[Id]) -> ast::Stmt {
+fn read_captures<'a>(
+	captures_obj: &Id,
+	captures: impl IntoIterator<Item = (usize, &'a Id)>,
+) -> ast::Stmt {
 	ast::Stmt::Decl(ast::Decl::Var(Box::new(ast::VarDecl {
 		span: DUMMY_SP,
 		ctxt: Default::default(),
 		declare: false,
 		kind: ast::VarDeclKind::Let,
-		decls: scoped_idents
-			.iter()
-			.enumerate()
+		decls: captures
+			.into_iter()
 			.map(|(index, id)| ast::VarDeclarator {
 				definite: false,
 				span: DUMMY_SP,

@@ -5973,24 +5973,33 @@ impl DefaultQrlBindings<'_> {
 		if statements.is_empty() {
 			return expression;
 		}
-		statements.push(ast::Stmt::Return(ast::ReturnStmt {
+		wrap_default_with_bindings(statements, expression)
+	}
+}
+
+/// `(() => { <statements> return <expression>; })()`: a parameter default runs before the
+/// function body, so it declares the bindings it reads itself.
+pub fn wrap_default_with_bindings(
+	mut statements: Vec<ast::Stmt>,
+	expression: Box<ast::Expr>,
+) -> Box<ast::Expr> {
+	statements.push(ast::Stmt::Return(ast::ReturnStmt {
+		span: DUMMY_SP,
+		arg: Some(expression),
+	}));
+	Box::new(ast::Expr::Call(ast::CallExpr {
+		callee: ast::Callee::Expr(Box::new(ast::Expr::Paren(ast::ParenExpr {
 			span: DUMMY_SP,
-			arg: Some(expression),
-		}));
-		Box::new(ast::Expr::Call(ast::CallExpr {
-			callee: ast::Callee::Expr(Box::new(ast::Expr::Paren(ast::ParenExpr {
-				span: DUMMY_SP,
-				expr: Box::new(ast::Expr::Arrow(ast::ArrowExpr {
-					body: Box::new(ast::BlockStmtOrExpr::BlockStmt(ast::BlockStmt {
-						stmts: statements,
-						..Default::default()
-					})),
+			expr: Box::new(ast::Expr::Arrow(ast::ArrowExpr {
+				body: Box::new(ast::BlockStmtOrExpr::BlockStmt(ast::BlockStmt {
+					stmts: statements,
 					..Default::default()
 				})),
-			}))),
-			..Default::default()
-		}))
-	}
+				..Default::default()
+			})),
+		}))),
+		..Default::default()
+	}))
 }
 
 impl Fold for DefaultQrlBindings<'_> {

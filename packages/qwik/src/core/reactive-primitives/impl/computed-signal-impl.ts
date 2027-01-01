@@ -233,6 +233,10 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
               }
               pullSourcesIfCheck(this);
             }
+            if (this.$flags$ & ComputedSignalFlags.INVALID) {
+              // Nothing re-reads an INVALID async signal, so its recompute must be scheduled here
+              this.$setInvalid$(true);
+            }
           }
         : this.$computeIfNeeded$;
     retryCompute(this, compute);

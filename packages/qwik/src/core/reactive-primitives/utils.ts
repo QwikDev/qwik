@@ -17,6 +17,7 @@ import {
   AsyncSignalFlags,
   ComputedSignalFlags,
   EffectProperty,
+  LAST_RUN,
   SerializationSignalFlags,
   type Consumer,
   type CustomSerializable,
@@ -107,6 +108,19 @@ const isDerivedSource = (source: EffectBackRef): source is DerivedSignal =>
   source instanceof ComputedSignalImpl || source instanceof WrappedSignalImpl;
 
 /**
+ * A running computed has yet to read what only its last run read, so a change there is not news.
+ * After a run that stopped, a source can have both subscriptions, and one of them is enough.
+ */
+const isSkipped = (
+  consumer: DerivedSignal,
+  effect: EffectSubscription,
+  effects: Set<EffectSubscription>
+) =>
+  effect.property === LAST_RUN &&
+  (consumer.$flags$ & ComputedSignalFlags.COMPUTING ||
+    effects.has(consumer[_EFFECT_BACK_REF]!.get(EffectProperty.VNODE)!));
+
+/**
  * Notify the subscribers of a changed signal. First the whole derived closure is marked (direct
  * observers DIRTY, transitive ones CHECK) so no consumer can observe a half-marked graph, then the
  * task/vnode effects are dispatched, and finally the derived signals that have such effects are
@@ -125,7 +139,9 @@ export const scheduleEffects = (
   for (const effectSubscription of effects) {
     const consumer = effectSubscription.consumer;
     if (isDerivedConsumer(consumer)) {
-      toPull = markDirty(consumer, toPull);
+      if (!isSkipped(consumer, effectSubscription, effects)) {
+        toPull = markDirty(consumer, toPull);
+      }
     } else {
       (toDispatch ||= []).push(effectSubscription);
     }
@@ -214,11 +230,15 @@ const markCheck = (
   signal: DerivedSignal,
   toPull: DerivedSignal[] | undefined
 ): DerivedSignal[] | undefined => {
-  // CHECK only ever means "walked this round"; INVALID can be left over from resume or a cleared
-  // subscription, so such a node still has to be pulled for its effects
-  if (signal.$flags$ & ComputedSignalFlags.CHECK) {
+  // CHECK means "walked this round", unless its pull failed; INVALID can be left over from resume or
+  // a cleared subscription, so such a node still has to be pulled for its effects
+  if (
+    (signal.$flags$ & (ComputedSignalFlags.CHECK | ComputedSignalFlags.PULL_FAILED)) ===
+    ComputedSignalFlags.CHECK
+  ) {
     return toPull;
   }
+  signal.$flags$ &= ~ComputedSignalFlags.PULL_FAILED;
   if (!(signal.$flags$ & ComputedSignalFlags.INVALID)) {
     signal.$flags$ |= ComputedSignalFlags.CHECK;
   } else if (!(signal instanceof ComputedSignalImpl)) {
@@ -254,7 +274,9 @@ const visitObservers = (
     for (const effectSubscription of effects) {
       const consumer = effectSubscription.consumer;
       if (isDerivedConsumer(consumer)) {
-        toPull = markCheck(consumer, toPull);
+        if (!isSkipped(consumer, effectSubscription, effects)) {
+          toPull = markCheck(consumer, toPull);
+        }
       } else {
         hasEffectSubscribers = true;
       }
@@ -302,7 +324,15 @@ export const pullSourcesIfCheck = (signal: DerivedSignal) => {
             source.$pull$();
           }
         } else {
-          source.$computeIfNeeded$();
+          try {
+            source.$computeIfNeeded$();
+          } catch (error) {
+            // a thrown promise loads the source's code
+            if (isPromise(error)) {
+              error.then(undefined, () => (signal.$flags$ |= ComputedSignalFlags.PULL_FAILED));
+            }
+            throw error;
+          }
         }
       }
       if (signal.$flags$ & ComputedSignalFlags.INVALID) {

@@ -108,8 +108,12 @@ export const enum ComputedSignalFlags {
   SOURCE_CHANGED = 2,
   /** A transitive source changed: pull sources before deciding to recompute (maybe dirty) */
   CHECK = 128,
+  /** The code of a source failed to load, so the next change must walk this CHECK node again */
+  PULL_FAILED = 256,
+  /** The compute fn is running synchronously */
+  COMPUTING = 2048,
   /** Runtime dirty state; never serialized */
-  DIRTY_FLAGS = INVALID | SOURCE_CHANGED | CHECK,
+  DIRTY_FLAGS = INVALID | SOURCE_CHANGED | CHECK | PULL_FAILED,
 }
 
 export const enum SerializationSignalFlags {
@@ -204,6 +208,9 @@ brandClass(EffectSubscription, Brand.EffectSubscription);
 export type EffectBackRef = SignalImpl | StoreTarget | PropsProxy;
 
 export { EffectProperty } from '../shared/types';
+
+/** The subscription of a computed for its last complete run, kept until a new run completes. */
+export const LAST_RUN = '<';
 
 /** @public */
 export type SerializerArgObject<T, S> = {

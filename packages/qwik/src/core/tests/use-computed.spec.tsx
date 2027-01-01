@@ -1543,7 +1543,7 @@ describe.each([
     );
   });
 
-  it('should clear backRef before computation when reusing effect subscriber', async () => {
+  it('should keep only the subscriptions of the last computation', async () => {
     (globalThis as any).doubleCount = null;
     const Counter = component$((props: { count: number }) => {
       const doubleCount = useComputed$(() => {
@@ -1571,17 +1571,15 @@ describe.each([
     });
 
     const { container } = await render(<Parent />, { debug });
-    const effectSubscriber = getSubscriber((globalThis as any).doubleCount, EffectProperty.VNODE);
-    expect(effectSubscriber.backRef).toBeDefined();
-    expect(effectSubscriber.backRef?.size).toBe(1);
+    const getSourceCount = () =>
+      getSubscriber((globalThis as any).doubleCount, EffectProperty.VNODE).backRef?.size;
+    expect(getSourceCount()).toBe(1);
 
     await trigger(container.element, 'button', 'click');
-    expect(effectSubscriber.backRef).toBeDefined();
-    expect(effectSubscriber.backRef?.size).toBe(1);
+    expect(getSourceCount()).toBe(1);
 
     await trigger(container.element, 'button', 'click');
-    expect(effectSubscriber.backRef).toBeDefined();
-    expect(effectSubscriber.backRef?.size).toBe(1);
+    expect(getSourceCount()).toBe(1);
   });
 
   // the fake lazy segment below cannot be resumed under SSR

@@ -1,13 +1,13 @@
 import { $, _wrapProp, isBrowser } from '@qwik.dev/core';
 import { createDocument } from '@qwik.dev/core/testing';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { getDomContainer } from '../../client/dom-container';
 import { vnode_newVirtual, vnode_setProp } from '../../client/vnode-utils';
 import { JSXNodeImpl } from '../../shared/jsx/jsx-node';
 import { createPropsProxy } from '../../shared/jsx/props-proxy';
 import { implicit$FirstArg } from '../../shared/qrl/implicit_dollar';
 import { inlinedQrl } from '../../shared/qrl/qrl';
-import { type QRLInternal } from '../../shared/qrl/qrl-class';
+import { createQRL, type QRLInternal } from '../../shared/qrl/qrl-class';
 import { type QRL } from '../../shared/qrl/qrl.public';
 import type { Container, HostElement } from '../../shared/types';
 import { ELEMENT_SEQ } from '../../shared/utils/markers';
@@ -26,8 +26,10 @@ import {
 } from '../signal.public';
 import { clearAllEffects } from '../cleanup';
 import { getSubscriber } from '../subscriber';
-import { EffectProperty, ComputedSignalFlags } from '../types';
+import { EffectProperty, ComputedSignalFlags, StoreFlags } from '../types';
 import type { ComputedSignalImpl } from './computed-signal-impl';
+import type { SignalImpl } from './signal-impl';
+import { getOrCreateStore } from './store';
 import { WrappedSignalImpl } from './wrapped-signal-impl';
 
 class Foo {
@@ -499,6 +501,284 @@ describe('signal', () => {
           expect(consumers).not.toContain(wrapped);
         });
       });
+    });
+    describe('computed that reruns', () => {
+      it.each(['signal', 'store'])(
+        'GIVEN it reads one of two %s values WHEN it switches to the other THEN only that one reruns it',
+        async (kind) => {
+          await withContainer(async () => {
+            const isFirst = createSignal(true);
+            const values =
+              kind === 'store'
+                ? getOrCreateStore({ a: 1, b: 10 }, StoreFlags.RECURSIVE, container)
+                : asProps({ a: createSignal(1), b: createSignal(10) });
+            const runs: number[] = [];
+            const chosen = createComputed$(() => {
+              const value = isFirst.value ? values.a : values.b;
+              runs.push(value);
+              return value;
+            }) as ComputedSignalImpl<number>;
+            await retryOnPromise(() => {
+              effect$(() => chosen.value);
+            });
+
+            isFirst.value = false;
+            values.a = 2;
+            values.b = 20;
+            isFirst.value = true;
+            values.b = 30;
+            values.a = 3;
+            expect(runs).toEqual([1, 10, 20, 2, 3]);
+          });
+        }
+      );
+
+      it('GIVEN it writes two signals it read WHEN it then reads another one THEN that one updates it', async () => {
+        await withContainer(async () => {
+          const first = createSignal(1);
+          const second = createSignal(0);
+          const extra = createSignal(10) as SignalImpl<number>;
+          const other = createSignal(20);
+          const chosen = createComputed$(() => {
+            const isNegative = first.value < 0;
+            const previous = second.value;
+            if (isNegative) {
+              first.value = 0;
+              second.value = previous + 1;
+            }
+            // The runs that the writes start only read `other`
+            return isNegative ? extra.value : other.value;
+          }) as ComputedSignalImpl<number>;
+          await retryOnPromise(() => {
+            effect$(() => chosen.value);
+          });
+          first.value = -1;
+          expect(chosen.$untrackedValue$).toBe(10);
+          expect(extra.$effects$?.size).toBe(1);
+          extra.value = 11;
+          expect(chosen.value).toBe(20);
+        });
+      });
+
+      /** Reads and writes signals like the properties of a store. */
+      function asProps({ a, b }: { a: Signal<number>; b: Signal<number> }) {
+        return {
+          get a() {
+            return a.value;
+          },
+          set a(value) {
+            a.value = value;
+          },
+          get b() {
+            return b.value;
+          },
+          set b(value) {
+            b.value = value;
+          },
+        };
+      }
+    });
+    describe('computed whose source computed fails to load', () => {
+      it.each([
+        { failedWrites: 1, depth: 1 },
+        { failedWrites: 2, depth: 1 },
+        { failedWrites: 2, depth: 2 },
+      ])(
+        'GIVEN $depth computed(s) after it WHEN the load fails for $failedWrites write(s) THEN the next write updates the last one',
+        async ({ failedWrites, depth }) => {
+          await withContainer(async () => {
+            const { source, price, network, errors } = createLazyPrice();
+            let last = price;
+            for (let i = 0; i < depth; i++) {
+              const previous = last;
+              last = createComputed$(() => previous.value + 1) as ComputedSignalImpl<number>;
+            }
+            await watch(last);
+            network.goOffline();
+            for (let i = 0; i < failedWrites; i++) {
+              source.value++;
+              await delay(1);
+            }
+            expect(errors).toHaveLength(failedWrites);
+
+            network.online = true;
+            source.value++;
+            await delay(1);
+            expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + depth);
+          });
+        }
+      );
+
+      describe('GIVEN a computed that reads it and a signal', () => {
+        it.each([
+          { first: 'the signal', depth: 1 },
+          { first: 'the signal', depth: 2 },
+          { first: 'the computed', depth: 1 },
+          { first: 'the computed', depth: 2 },
+        ])(
+          'GIVEN it reads $first first, $depth computed(s) deep WHEN the load fails after both change THEN the next write updates the last one',
+          async ({ first, depth }) => {
+            await withContainer(async () => {
+              const { source, price, network, errors } = createLazyPrice();
+              const shipping = createSignal(10);
+              let last = createComputed$(() =>
+                first === 'the signal' ? shipping.value + price.value : price.value + shipping.value
+              ) as ComputedSignalImpl<number>;
+              if (depth === 2) {
+                const total = last;
+                last = createComputed$(() => total.value) as ComputedSignalImpl<number>;
+              }
+              await watch(last);
+              network.goOffline();
+              source.value++;
+              await delay(1);
+              shipping.value++;
+              await delay(1);
+              expect(errors).toHaveLength(2);
+
+              network.online = true;
+              source.value++;
+              await delay(1);
+              expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + 11);
+            });
+          }
+        );
+      });
+
+      describe('GIVEN a computed that reads it before a signal or a store', () => {
+        it.each([
+          { kind: 'signal', depth: 1 },
+          { kind: 'signal', depth: 2 },
+          { kind: 'store', depth: 1 },
+          { kind: 'store', depth: 2 },
+        ])(
+          'GIVEN a $kind, $depth computed(s) deep WHEN the load fails THEN a write to only the $kind updates the last one',
+          async ({ kind, depth }) => {
+            await withContainer(async () => {
+              const { source, price, network, errors } = createLazyPrice();
+              const shipping =
+                kind === 'signal'
+                  ? createSignal(10)
+                  : getOrCreateStore({ value: 10 }, StoreFlags.RECURSIVE, container);
+              let last = createComputed$(
+                () => price.value + shipping.value
+              ) as ComputedSignalImpl<number>;
+              if (depth === 2) {
+                const total = last;
+                last = createComputed$(() => total.value) as ComputedSignalImpl<number>;
+              }
+              await watch(last);
+              network.goOffline();
+              source.value++;
+              await delay(1);
+              shipping.value++;
+              await delay(1);
+              expect(errors).toHaveLength(2);
+
+              network.online = true;
+              shipping.value++;
+              await delay(1);
+              expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + 12);
+            });
+          }
+        );
+      });
+
+      it('GIVEN 2 computeds after it that read one signal WHEN it changes after the load failed THEN the last one is pulled once per source', async () => {
+        await withContainer(async () => {
+          const { source, price, network } = createLazyPrice();
+          const shipping = createSignal(10);
+          const total = createComputed$(() => shipping.value + price.value);
+          const last = createComputed$(
+            () => shipping.value + total.value
+          ) as ComputedSignalImpl<number>;
+          await watch(last);
+          network.goOffline();
+          source.value++;
+          await delay(1);
+          shipping.value++;
+          await delay(1);
+
+          // Once for `shipping` and once for `total`
+          const pull = vi.spyOn(last, '$pull$');
+          shipping.value++;
+          await delay(1);
+          expect(pull).toHaveBeenCalledTimes(2);
+        });
+      });
+
+      describe('GIVEN a computed that reads it only while a signal is true', () => {
+        it('WHEN its first read fails to load THEN the next write updates it', async () => {
+          await withContainer(async () => {
+            const { source, price, network } = createLazyPrice();
+            const isShown = createSignal(false);
+            const shown = createComputed$(() =>
+              isShown.value ? price.value : 0
+            ) as ComputedSignalImpl<number>;
+            await retryOnPromise(() => price.value);
+            await watch(shown);
+            network.goOffline();
+            source.value++;
+            isShown.value = true;
+            await delay(1);
+            expect(shown.$untrackedValue$).toBe(0);
+
+            network.online = true;
+            source.value++;
+            await delay(1);
+            expect(shown.$untrackedValue$).toBe(source.untrackedValue * 2);
+          });
+        });
+
+        it('WHEN the signal is false again before the load fails THEN it stays unsubscribed', async () => {
+          await withContainer(async () => {
+            const { price, network } = createLazyPrice();
+            const isShown = createSignal(false);
+            const shown = createComputed$(() =>
+              isShown.value ? price.value : 0
+            ) as ComputedSignalImpl<number>;
+            await watch(shown);
+            network.goOffline();
+            isShown.value = true;
+            isShown.value = false;
+            await delay(1);
+            expect(shown.$untrackedValue$).toBe(0);
+            expect(price.$effects$?.size ?? 0).toBe(0);
+          });
+        });
+      });
+
+      /** A computed whose code can fail to load, as on a resumed page that goes offline. */
+      function createLazyPrice() {
+        const errors: unknown[] = [];
+        container.handleError = (error) => errors.push(error);
+        const source = createSignal(1);
+        const load = async () => {
+          if (!network.online) {
+            throw new Error('offline');
+          }
+          return { price: () => source.value * 2 };
+        };
+        const priceQrl = createQRL('price.js', 'price', null, load);
+        const network = {
+          online: true,
+          goOffline() {
+            network.online = false;
+            priceQrl.resolved = undefined;
+            priceQrl.$lazy$.$ref$ = null;
+          },
+        };
+        const price = createComputedQrl(priceQrl as any) as ComputedSignalImpl<number>;
+        return { source, price, network, errors };
+      }
+
+      /** Subscribes without reading, so that only the computeds have a load to retry. */
+      async function watch(signal: ComputedSignalImpl<number>) {
+        await retryOnPromise(() => signal.value);
+        await retryOnPromise(() => {
+          effect$(() => signal.$subscribe$());
+        });
+      }
     });
     // Async signal tests are in async-signal.unit.tsx
   });

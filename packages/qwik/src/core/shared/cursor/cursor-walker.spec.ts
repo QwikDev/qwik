@@ -236,7 +236,7 @@ describe('getNextVNode', () => {
     try {
       expect(next).toBe(NextContent);
       expect(isCursor(BoundaryRoot)).toBe(true);
-      expect(getCursorData(BoundaryRoot)?.position).toBe(BoundaryRoot);
+      expect(getCursorData(BoundaryRoot)?.$position$).toBe(BoundaryRoot);
     } finally {
       removeCursorFromQueue(BoundaryRoot, container);
     }
@@ -342,15 +342,15 @@ describe('tryDescendDirtyChildren', () => {
 
   const createCursorData = (cursor: Cursor): CursorData => {
     const cursorData: CursorData = {
-      container: createMockContainer(),
-      position: cursor,
-      promise: null,
-      journal: null,
+      $container$: createMockContainer(),
+      $position$: cursor,
+      $promise$: null,
+      $journal$: null,
       $commitBlockers$: null,
-      extraPromises: null,
-      afterFlushTasks: null,
-      priority: 0,
-      boundaries: null,
+      $extraPromises$: null,
+      $afterFlushTasks$: null,
+      $priority$: 0,
+      $boundaries$: null,
     };
     setCursorData(cursor, cursorData);
     return cursorData;
@@ -432,7 +432,7 @@ describe('tryDescendDirtyChildren', () => {
 
     expect(result).toBe(dirty1);
     expect(parent.nextDirtyChildIndex).toBe(1);
-    expect(cursorData.position).toBe(dirty1);
+    expect(cursorData.$position$).toBe(dirty1);
   });
 
   it('should return first dirty projection without following parent pointer', () => {
@@ -469,7 +469,7 @@ describe('tryDescendDirtyChildren', () => {
 
     // Must return Projection (from Parent.dirtyChildren), NOT Unrelated (from Child.dirtyChildren)
     expect(result).toBe(Projection);
-    expect(cursorData.position).toBe(Projection);
+    expect(cursorData.$position$).toBe(Projection);
   });
 
   it('should partition non-projections first, then return first dirty', () => {
@@ -527,7 +527,7 @@ describe('tryDescendDirtyChildren', () => {
     // Should skip index 0 (clean) and return index 1 (dirty1)
     expect(result).toBe(dirty1);
     expect(parent.nextDirtyChildIndex).toBe(2);
-    expect(cursorData.position).toBe(dirty1);
+    expect(cursorData.$position$).toBe(dirty1);
   });
 
   it('should wrap nextDirtyChildIndex using modulo when reaching end of array', () => {
@@ -579,7 +579,7 @@ describe('tryDescendDirtyChildren', () => {
     expect(result).toBe(dirty);
     // (0 + 1) % 1 = 0
     expect(parent.nextDirtyChildIndex).toBe(0);
-    expect(cursorData.position).toBe(dirty);
+    expect(cursorData.$position$).toBe(dirty);
   });
 
   it('should skip multiple clean children before finding dirty one', () => {
@@ -613,7 +613,7 @@ describe('tryDescendDirtyChildren', () => {
     expect(result).toBe(dirty);
     // (3 + 1) % 4 = 0
     expect(parent.nextDirtyChildIndex).toBe(0);
-    expect(cursorData.position).toBe(dirty);
+    expect(cursorData.$position$).toBe(dirty);
   });
 
   it('should handle mix of regular children and projections with proper partitioning', () => {
@@ -671,15 +671,15 @@ describe('setCursorPosition', () => {
     const container = createMockContainer();
     const cursor = vnode_newVirtual() as Cursor;
     const cursorData: CursorData = {
-      container,
-      position: null,
-      promise: null,
-      journal: null,
+      $container$: container,
+      $position$: null,
+      $promise$: null,
+      $journal$: null,
       $commitBlockers$: null,
-      extraPromises: null,
-      afterFlushTasks: null,
-      priority: 0,
-      boundaries: null,
+      $extraPromises$: null,
+      $afterFlushTasks$: null,
+      $priority$: 0,
+      $boundaries$: null,
     };
 
     setCursorData(cursor, cursorData);
@@ -711,18 +711,18 @@ describe('abandonCursor', () => {
   const createCursorData = (
     container: Container,
     cursor: Cursor,
-    journal: CursorData['journal'] = null
+    journal: CursorData['$journal$'] = null
   ): CursorData => {
     const cursorData: CursorData = {
-      container,
-      position: cursor,
-      promise: null,
-      journal,
+      $container$: container,
+      $position$: cursor,
+      $promise$: null,
+      $journal$: journal,
       $commitBlockers$: null,
-      extraPromises: null,
-      afterFlushTasks: null,
-      priority: 0,
-      boundaries: null,
+      $extraPromises$: null,
+      $afterFlushTasks$: null,
+      $priority$: 0,
+      $boundaries$: null,
     };
     setCursorData(cursor, cursorData);
     cursor.flags |= VNodeFlags.Cursor;
@@ -733,17 +733,17 @@ describe('abandonCursor', () => {
     const container = createMockContainer();
     const target = vnode_newVirtual() as Cursor;
     const source = vnode_newVirtual() as Cursor;
-    const targetJournal = [] as CursorData['journal'];
+    const targetJournal = [] as CursorData['$journal$'];
     const sourceOperation = {} as any;
-    const sourceJournal = [sourceOperation] as CursorData['journal'];
+    const sourceJournal = [sourceOperation] as CursorData['$journal$'];
     const boundary = { value: 1 } as CursorBoundary;
 
     const targetData = createCursorData(container, target, targetJournal);
     const sourceData = createCursorData(container, source, sourceJournal);
-    sourceData.afterFlushTasks = [{} as any];
-    sourceData.extraPromises = [Promise.resolve()];
-    sourceData.boundaries = [boundary];
-    sourceData.promise = Promise.resolve();
+    sourceData.$afterFlushTasks$ = [{} as any];
+    sourceData.$extraPromises$ = [Promise.resolve()];
+    sourceData.$boundaries$ = [boundary];
+    sourceData.$promise$ = Promise.resolve();
 
     addCursorToQueue(container, source);
     pauseCursor(source, container);
@@ -752,15 +752,15 @@ describe('abandonCursor', () => {
     abandonCursor(container, targetData, source);
 
     expect(container.$pendingCount$).toBe(0);
-    expect(targetData.journal).toEqual([sourceOperation]);
-    expect(targetData.afterFlushTasks).toBeNull();
-    expect(targetData.extraPromises).toBeNull();
-    expect(targetData.boundaries).toEqual([boundary]);
-    expect(sourceData.journal).toBeNull();
-    expect(sourceData.afterFlushTasks).toBeNull();
-    expect(sourceData.extraPromises).toBeNull();
-    expect(sourceData.boundaries).toBeNull();
-    expect(sourceData.promise).toBeNull();
+    expect(targetData.$journal$).toEqual([sourceOperation]);
+    expect(targetData.$afterFlushTasks$).toBeNull();
+    expect(targetData.$extraPromises$).toBeNull();
+    expect(targetData.$boundaries$).toEqual([boundary]);
+    expect(sourceData.$journal$).toBeNull();
+    expect(sourceData.$afterFlushTasks$).toBeNull();
+    expect(sourceData.$extraPromises$).toBeNull();
+    expect(sourceData.$boundaries$).toBeNull();
+    expect(sourceData.$promise$).toBeNull();
     expect(source.flags & VNodeFlags.Cursor).toBe(0);
 
     resumeCursor(source, container);
@@ -790,21 +790,21 @@ describe('walkCursor', () => {
     const container = { $pendingCount$: 0, $checkPendingCount$: () => {} } as unknown as Container;
     const cursor = vnode_newVirtual() as Cursor;
     const cursorData: CursorData = {
-      container,
-      position: null,
-      promise: null,
-      journal: [],
+      $container$: container,
+      $position$: null,
+      $promise$: null,
+      $journal$: [],
       $commitBlockers$: [vnode_newVirtual()],
-      extraPromises: null,
-      afterFlushTasks: null,
-      priority: 0,
-      boundaries: null,
+      $extraPromises$: null,
+      $afterFlushTasks$: null,
+      $priority$: 0,
+      $boundaries$: null,
     };
     setCursorData(cursor, cursorData);
 
     walkCursor(cursor, Infinity);
 
-    expect(cursorData.journal).toBeNull();
+    expect(cursorData.$journal$).toBeNull();
     expect(cursorData.$commitBlockers$).toBeNull();
   });
 });

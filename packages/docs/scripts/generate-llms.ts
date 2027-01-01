@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import matter from 'gray-matter';
-import { glossaryEntries } from '../src/components/glossary/glossary.data.ts';
 
 export interface LlmsManifestEntry {
   section: string;
@@ -412,20 +411,7 @@ export function createDocumentationManifest(packageRoot: string): LlmsManifestEn
       const pathname = getPublicRoutePathFromSourceFile(file, routesDirectory);
       const sourcePath = path.relative(packageRoot, file);
       if (file.endsWith('.tsx')) {
-        if (pathname === '/docs/glossary/') {
-          entries.push({
-            section: 'Docs',
-            title: 'Glossary',
-            pathname,
-            sourcePath,
-            description: 'Definitions of the key terms used in the Qwik documentation.',
-            inlineContent:
-              '# Glossary\n\n' +
-              glossaryEntries
-                .map(([id, entry]) => `## ${entry.display} {#${id}}\n\n${entry.short}`)
-                .join('\n\n'),
-          });
-        } else if (pathname === '/api/') {
+        if (pathname === '/api/') {
           entries.push({
             section: 'API Packages',
             title: 'API Reference',
@@ -826,13 +812,8 @@ function preprocessMediaBlocks(sourceContent: string) {
   return content;
 }
 
-/** Drop the `<Term>` wrapper in markdown mirrors, keeping the inline word (its children). */
-function stripGlossaryTerms(sourceContent: string) {
-  return sourceContent.replace(/<\/?Term\b[^>]*>/gi, '');
-}
-
 function preprocessSimpleHtml(sourceContent: string) {
-  return stripGlossaryTerms(sourceContent)
+  return sourceContent
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/^\s*<\/?(?:div|video|source)\b[^>]*>\s*$/gim, '')
     .replace(/\n{3,}/g, '\n\n');

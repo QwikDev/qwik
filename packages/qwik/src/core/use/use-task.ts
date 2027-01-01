@@ -1,4 +1,5 @@
 import { getDomContainer, whenContainerDataReady } from '../client/dom-container';
+import { vnode_isDeleted } from '../client/vnode-utils';
 import { BackRef } from '../reactive-primitives/backref';
 import { CatchPhase, tagErrorPhase } from '../shared/error/error-handling';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
@@ -181,7 +182,8 @@ export const useTaskQrl = (qrl: QRL<TaskFn>, opts?: TaskOptions): void => {
 export const runTask = (
   task: Task,
   container: Container,
-  host: HostElement
+  host: HostElement,
+  isRetry = false
 ): ValueOrPromise<void> => {
   const pendingTask = task.$taskPromise$;
   if (pendingTask) {
@@ -195,13 +197,17 @@ export const runTask = (
 
   let taskPromise: Promise<void> | null = null;
   const result = maybeThen(cleanupAsyncDestroyable(task, handleError), () => {
+    const isRerun = !isRetry && task.$flags$ & TaskFlags.EXECUTED;
+    if (isRerun && vnode_isDeleted(host)) {
+      return;
+    }
     // Clear DIRTY here, not before awaiting cleanup, so only invalidations
     // during the new run trigger a reschedule.
     task.$flags$ = (task.$flags$ & ~TaskFlags.DIRTY) | TaskFlags.EXECUTED;
     const iCtx = newInvokeContext(container.$locale$, host, TaskEvent);
     iCtx.$container$ = container;
     let invalidated = false;
-    const isCurrent = () => !invalidated;
+    const isCurrent = () => !invalidated && !vnode_isDeleted(host);
     const handleRunError = (error: unknown) => {
       if (isCurrent()) {
         handleError(error);
@@ -225,10 +231,10 @@ export const runTask = (
         // If a Promise is thrown, that means we need to re-run the task.
         if (isPromise(err)) {
           return err.then(() => {
-            if (isCurrent() && task.$taskPromise$ === taskPromise) {
+            if (!invalidated && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
-              return runTask(task, container, host);
+              return runTask(task, container, host, true);
             }
           }, handleRunError);
         } else {
@@ -236,8 +242,13 @@ export const runTask = (
         }
       }
     );
-    if (!isPromise(bodyResult) || isServerPlatform()) {
-      return bodyResult;
+    const runResult = maybeThen(bodyResult, () => {
+      if (vnode_isDeleted(host)) {
+        return cleanupAsyncDestroyable(task, handleError);
+      }
+    });
+    if (!isPromise(runResult) || isServerPlatform()) {
+      return runResult;
     }
     registerDestroy();
     return new Promise<void>((resolve, reject) => {
@@ -247,7 +258,7 @@ export const runTask = (
           queueMicrotask(resolve);
         }
       };
-      bodyResult.then(resolve, reject);
+      runResult.then(resolve, reject);
       if (task.$flags$ & TaskFlags.DIRTY) {
         task.$interruptRun$();
       }
@@ -280,7 +291,7 @@ export class Task<T = unknown, B = T> extends BackRef {
   constructor(
     public $flags$: TaskFlags,
     public $index$: number,
-    public $el$: HostElement,
+    public $hostElement$: HostElement,
     public $qrl$: QRLInternal<T>,
     public $destroy$: (() => void) | null
   ) {
@@ -311,7 +322,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     const task = _capturesObj._![0] as Task;
     const markTaskDirty = () => {
-      if (!task.$el$) {
+      if (!task.$hostElement$) {
         // A Catch tore the host down; the task has nothing left to run against.
         return;
       }
@@ -320,7 +331,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
         return;
       }
       task.$flags$ |= TaskFlags.DIRTY;
-      markVNodeDirty(container, task.$el$, ChoreBits.TASKS);
+      markVNodeDirty(container, task.$hostElement$, ChoreBits.TASKS);
     };
     if (task.$qrl$.resolved) {
       return markTaskDirty();

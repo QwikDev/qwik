@@ -137,13 +137,22 @@ export class LazyRef<TYPE = unknown> {
   // documenter fails on WeakRef
   declare qrls?: Set<any>;
 
+  declare readonly $chunk$: string | null;
+  declare readonly $symbol$: string;
+  declare readonly $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>);
+  declare $ref$?: null | ValueOrPromise<TYPE>;
+
   constructor(
-    readonly $chunk$: string | null,
-    readonly $symbol$: string,
-    readonly $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>),
-    public $ref$?: null | ValueOrPromise<TYPE>,
+    $chunk$: string | null,
+    $symbol$: string,
+    $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>),
+    $ref$?: null | ValueOrPromise<TYPE>,
     container?: Container | null
   ) {
+    this.$chunk$ = $chunk$;
+    this.$symbol$ = $symbol$;
+    this.$symbolFn$ = $symbolFn$;
+    this.$ref$ = $ref$;
     if ($ref$) {
       this.$setRef$($ref$);
     }

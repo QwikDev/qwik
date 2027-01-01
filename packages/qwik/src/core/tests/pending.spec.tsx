@@ -7,7 +7,7 @@ import {
   trigger,
   waitForDrain,
 } from '@qwik.dev/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Fragment as Component,
   Reveal,
@@ -29,6 +29,7 @@ import {
   useContextProvider,
   Slot,
   useTask$,
+  useSerializer$,
   useSignal,
   useStylesScoped$,
   useStore,
@@ -612,6 +613,39 @@ describe('domRender: Pending client-side pause delay', () => {
     expect(html).not.toContain(loading);
   });
 
+  it('should show the fallback when content without a component starts to wait later', async () => {
+    let finish!: () => void;
+    const loaded = new Promise<void>((resolve) => (finish = resolve));
+    const User = component$(() => {
+      const picked = useSignal(false);
+      const name = useComputed$(async () => {
+        await loaded;
+        return 'Ann';
+      });
+      return (
+        <main>
+          <button onClick$={() => (picked.value = true)} />
+          <Pending fallback$={() => <span>Loading...</span>}>
+            <p>{picked.value ? name.value : 'Nobody'}</p>
+          </Pending>
+        </main>
+      );
+    });
+    const { document, container } = await domRender(<User />, { debug });
+    const [fallback, content] = Array.from(document.querySelector('main')!.children).slice(1);
+    expect(content.getAttribute('style')).toBe('display:contents');
+
+    await trigger(document.body, 'button', 'click', {}, { waitForIdle: false });
+    await vi.waitFor(() => expect(fallback.getAttribute('style')).toBe('display:contents'));
+    expect(content.getAttribute('style')).toBe('display:none');
+
+    finish();
+    await waitForDrain(container);
+    expect(fallback.getAttribute('style')).toBe('display:none');
+    expect(content.getAttribute('style')).toBe('display:contents');
+    expect(content.textContent).toBe('Ann');
+  });
+
   it('should keep resolved content visible when a descendant update blocks', async () => {
     (globalThis as any).__susToggle = null as any;
     (globalThis as any).__susResolve = null as any;
@@ -1029,6 +1063,122 @@ describe('ssrRenderToDom: out-of-order Pending', () => {
     } finally {
       finalizeSpy.mockRestore();
     }
+  });
+
+  describe('`<Pending>` content that becomes ready while the state script is open', () => {
+    let openState!: () => void;
+
+    beforeEach(() => {
+      const stateIsOpen = new Promise<void>((resolve) => {
+        openState = resolve;
+      });
+      const finalize = SSRSegmentContainer.prototype.$finalizeOutOfOrderSegment$;
+      vi.spyOn(SSRSegmentContainer.prototype, '$finalizeOutOfOrderSegment$').mockImplementation(
+        async function (this: SSRSegmentContainer, ...args) {
+          const result = await finalize.apply(this, args);
+          await stateIsOpen;
+          return result;
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const renderPage = async (page: JSXOutput) => {
+      let html = '';
+      const { document } = await ssrRenderToDom(
+        <main>
+          {page}
+          {delay(10).then(() => (
+            <footer>Footer</footer>
+          ))}
+        </main>,
+        {
+          debug,
+          streaming: { inOrder: { strategy: 'direct' }, outOfOrder: true },
+          stream: {
+            write(chunk) {
+              html += chunk;
+              if (chunk.includes('qwik/state')) {
+                openState();
+              }
+            },
+          },
+        }
+      );
+      const stateScript = document.querySelector('script[type="qwik/state"]')!;
+      return { document, html, stateScript };
+    };
+
+    const Counter = component$(() => {
+      const count = useSignal(1);
+      return (
+        <>
+          <button onClick$={() => count.value++} />
+          <Pending fallback$={() => <i>Loading</i>}>
+            <p>{count.value}</p>
+          </Pending>
+        </>
+      );
+    });
+
+    it('GIVEN a count of 1 in the `<Pending>` WHEN the server sends the page THEN `<p>1</p>` comes after the `</script>` of the state', async () => {
+      const { document, html } = await renderPage(<Counter />);
+
+      const stateEnd = html.indexOf('</script>', html.indexOf('type="qwik/state"'));
+      expect(html.indexOf('<p')).toBeGreaterThan(stateEnd);
+      expect(document.querySelector('p')?.textContent).toBe('1');
+    });
+
+    it('GIVEN a count of 1 in the `<Pending>` WHEN the user clicks the button on the loaded page THEN the state script is complete and the count shows 2', async () => {
+      const { document, stateScript } = await renderPage(<Counter />);
+      expect(() => parseStateScript(stateScript)).not.toThrow();
+
+      await trigger(document.body, 'button', 'click');
+
+      expect(document.querySelector('p')?.textContent).toBe('2');
+    });
+
+    it('GIVEN content in a `<Catch>` WHEN it throws "no count" THEN the state script is complete and the page shows "no count"', async () => {
+      const failed = delay(5).then((): JSXOutput => {
+        throw new Error('no count');
+      });
+
+      const { document, stateScript } = await renderPage(
+        <Catch fallback$={(error) => <b>{error.message}</b>}>
+          <Pending fallback$={() => <i>Loading</i>}>{failed}</Pending>
+        </Catch>
+      );
+
+      expect(() => parseStateScript(stateScript)).not.toThrow();
+      expect(document.querySelector('b')?.textContent).toBe('no count');
+    });
+
+    it('GIVEN a `useSerializer$` WHEN its async `serialize` returns `<img src="x">` THEN the text stays in the state script and the page has no `<img>`', async () => {
+      const Bio = component$(() => {
+        const bio = useSerializer$<{ text: string }, string | Promise<string>>({
+          initial: '<img src="x">',
+          deserialize: (text) => ({ text }),
+          serialize: ({ text }) => delay(20).then(() => text),
+        });
+        return (
+          <>
+            <button title={bio.value.text} onClick$={() => bio.value.text} />
+            <Pending fallback$={() => <i>Loading</i>}>
+              <p>Ready</p>
+            </Pending>
+          </>
+        );
+      });
+
+      const { document, stateScript } = await renderPage(<Bio />);
+
+      expect(document.querySelectorAll('img')).toHaveLength(0);
+      expect(stateScript.textContent).toMatch(/(<|\\u003c)img src/);
+      expect(document.querySelector('p')?.textContent).toBe('Ready');
+    });
   });
 
   it('should reveal delayed fallback with a backpatch when content is still pending', async () => {

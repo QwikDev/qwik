@@ -6,6 +6,9 @@ import { Brand, brandClass } from '../utils/brand';
 
 /** @internal */
 export class ElementVNode extends VirtualVNode {
+  declare node: Element;
+  declare elementName: string | undefined;
+
   constructor(
     key: string | null,
     flags: VNodeFlags,
@@ -15,10 +18,12 @@ export class ElementVNode extends VirtualVNode {
     props: Props | null,
     firstChild: VNode | null | undefined,
     lastChild: VNode | null | undefined,
-    public node: Element,
-    public elementName: string | undefined
+    node: Element,
+    elementName: string | undefined
   ) {
     super(key, flags, parent, previousSibling, nextSibling, props, firstChild, lastChild);
+    this.node = node;
+    this.elementName = elementName;
   }
 }
 brandClass(ElementVNode, Brand.ElementVNode);

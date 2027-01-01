@@ -228,7 +228,12 @@ function addCaptureAndMigrationImports(
   parts: string[],
   captureInfo: SegmentCaptureInfo | undefined
 ): void {
-  if (captureInfo && captureInfo.captureNames.length > 0 && !captureInfo.skipCaptureInjection) {
+  if (
+    captureInfo &&
+    captureInfo.captureNames.length > 0 &&
+    !captureInfo.skipCaptureInjection &&
+    !partsHaveImport(parts, '_capturesObj')
+  ) {
     const qwikCoreImportIdx = parts.findIndex((p) => p.includes('"@qwik.dev/core"'));
     if (qwikCoreImportIdx >= 0) {
       const existing = parts[qwikCoreImportIdx];

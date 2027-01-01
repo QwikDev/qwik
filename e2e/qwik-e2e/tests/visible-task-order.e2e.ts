@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { holdRequest } from './e2e-helpers';
 
 test.describe('visible task order', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,43 +14,33 @@ test.describe('visible task order', () => {
   });
 
   test('should not hold back other renders while a visible task chunk loads', async ({ page }) => {
-    let loadVisibleTaskChunk!: () => void;
-    const visibleTaskChunk = new Promise<void>((resolve) => (loadVisibleTaskChunk = resolve));
-    let markChunkRequested!: () => void;
-    const chunkRequested = new Promise<void>((resolve) => (markChunkRequested = resolve));
-    await page.route(/SlowVisibleTask_component_useVisibleTask/, async (route) => {
-      markChunkRequested();
-      await visibleTaskChunk;
-      await route.continue();
-    });
+    const visibleTaskChunk = await holdRequest(page, /SlowVisibleTask_component_useVisibleTask/);
 
     await page.goto('/e2e/visible-task-order');
-    await chunkRequested;
+    await visibleTaskChunk.requested;
 
     const counter = page.locator('#slow-task-counter');
     await counter.click();
     await expect(counter).toHaveText('1');
     await expect(page.locator('#slow-task-status')).toHaveText('pending');
 
-    loadVisibleTaskChunk();
+    visibleTaskChunk.release();
     await expect(page.locator('#slow-task-status')).toHaveText('ran');
   });
 
   test('should load the chunks of several visible tasks in parallel', async ({ page }) => {
-    let loadFirstTaskChunk!: () => void;
-    const firstTaskChunk = new Promise<void>((resolve) => (loadFirstTaskChunk = resolve));
     // The second task's segment is suffixed with `_1_`.
-    await page.route(/ParallelVisibleTasks_component_useVisibleTask_(?!1_)/, async (route) => {
-      await firstTaskChunk;
-      await route.continue();
-    });
+    const firstTaskChunk = await holdRequest(
+      page,
+      /ParallelVisibleTasks_component_useVisibleTask_(?!1_)/
+    );
 
     await page.goto('/e2e/visible-task-order');
 
     await expect(page.locator('#second-task-status')).toHaveText('ran');
     await expect(page.locator('#first-task-status')).toHaveText('pending');
 
-    loadFirstTaskChunk();
+    firstTaskChunk.release();
     await expect(page.locator('#first-task-status')).toHaveText('ran');
   });
 });

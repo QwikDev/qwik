@@ -1756,7 +1756,7 @@ describe('shared-serialization', () => {
       const objs = await serialize(new Task(TaskFlags.TASK, 0, shared1 as any, qrl, null));
       const [task] = deserialize(objs) as Task[];
       expect(task.$qrl$.$symbol$).toEqual(qrl.$symbol$);
-      expect(task.$el$).toEqual(shared1);
+      expect(task.$hostElement$).toEqual(shared1);
     });
     it(title(TypeIds.Component), async () => {
       const Cmp = componentQrl(inlinedQrl(() => 'hi', 'repeated_component'));
@@ -2761,6 +2761,64 @@ describe('serializer - internal', () => {
       );
     }
   );
+  it.each([
+    '0 2',
+    '0 1000000000',
+    '0 -1',
+    '0 0.5',
+    '0 1x',
+    '0 0x0',
+    '0 ',
+    ' 0',
+    '0  0',
+    '2 0',
+    '0 9007199254740992',
+  ])('rejects invalid deep reference %s before modifying its payload', async (path) => {
+    const data = [TypeIds.Array, [TypeIds.Plain, 1], TypeIds.RootRef, path];
+    const original = JSON.stringify(data);
+    expect(() => _createDeserializeContainer(data)).toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+    expect(JSON.stringify(data)).toBe(original);
+    await expect(_deserialize(original)).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects deep references through array-like objects', async () => {
+    const data = [TypeIds.Array, { 0: TypeIds.Plain, 1: 42, length: 2 }, TypeIds.RootRef, '0 0'];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it('rejects deep references through invalid root aliases', async () => {
+    const data = [TypeIds.RootRef, 3, TypeIds.RootRef, '0 0'];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
+  });
+  it.each([
+    ['Array', TypeIds.Array, [TypeIds.Plain, 1]],
+    ['Uint8Array', TypeIds.Uint8Array, 'AAAA'],
+    ['URLSearchParams', TypeIds.URLSearchParams, 'a=1'],
+  ])('restores one %s when several roots refer to it', async (_name, typeId, payload) => {
+    const json = JSON.stringify([
+      TypeIds.Array,
+      [TypeIds.RootRef, 2, TypeIds.RootRef, 3],
+      TypeIds.Array,
+      [typeId, payload],
+      TypeIds.RootRef,
+      '1 0',
+      TypeIds.RootRef,
+      '1 0',
+    ]);
+    const [first, second] = await _deserialize<unknown[]>(json);
+    expect(first).toBeInstanceOf(Object);
+    expect(second).toBe(first);
+
+    const lazyState = _createDeserializeContainer(JSON.parse(json)).$state$!;
+    expect(lazyState[2]).toBeInstanceOf(Object);
+    expect(lazyState[3]).toBe(lazyState[2]);
+  });
   const invalidRootIds = [['__proto__'], ['constructor'], '__proto__', 1.5];
   it.each(invalidRootIds)('rejects invalid RootRef id %j', async (id) => {
     const data = [TypeIds.Array, [TypeIds.RootRef, id]];
@@ -2909,6 +2967,15 @@ describe('serializer - internal', () => {
   });
   it('rejects FormData entries that are not strings', async () => {
     const entries = [TypeIds.Plain, 'name', TypeIds.Array, [TypeIds.Plain, 1]];
+    await expect(_deserialize(JSON.stringify([TypeIds.FormData, entries]))).rejects.toThrow(
+      'Invalid FormData payload'
+    );
+  });
+  it.each([
+    ['name', '\ud800', 'value'],
+    ['value', 'name', '\ud800'],
+  ])('rejects FormData with a lone surrogate in the %s', async (_part, name, value) => {
+    const entries = [TypeIds.Plain, name, TypeIds.Plain, value];
     await expect(_deserialize(JSON.stringify([TypeIds.FormData, entries]))).rejects.toThrow(
       'Invalid FormData payload'
     );

@@ -55,6 +55,7 @@ export interface SSRInternalStreamWriter extends StreamWriter {
 }
 
 export interface ISsrNode {
+  readonly $hostElement$: ISsrNode;
   id: string;
   flags: SsrNodeFlags;
   dirty: ChoreBits;

@@ -65,7 +65,7 @@ windows and cross-origin frames are not supported. The dock uses the Vite server
 
 ## Contribution Guide
 
-Please refer to the [Contribution Guide](./CONTRIBUTING.md). Sharing feedback and feature request with GitHub issues is welcome.
+Please refer to the [Contribution Guide](https://github.com/QwikDev/qwik/blob/main/CONTRIBUTING.md). Sharing feedback and feature request with GitHub issues is welcome.
 
 ## Community
 

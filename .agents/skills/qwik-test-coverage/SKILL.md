@@ -120,11 +120,11 @@ describe("GIVEN an SPA") // a fact that no line below says; `GIVEN an MPA` would
   describe("GIVEN three routes: `/A/`; `/B/`, with a blocking `routeLoader$`; `/C/`") // enough to build the page
     describe("WHEN the user navigates from `/A/` to `/B/`") // what they do
       + THEN `/B/` renders in 1 round trip // the critical path first, then variants, failures and edge cases
-      for (const [requestOrBundle, currentRoute] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']]) // each case beside its result
+      for (const [requestOrBundle, route] of [['`q-loader` request', '`/A/`'], ["component's bundle", '`/B/`']]) // each case beside its result
         describe("WHEN the ${requestOrBundle} for `/B/` is in-flight") // a state that their action leads to
           + 🤔1 THEN the URL is `/B/`, and `/A/` stays on screen // misleading, and the URL could also change only once `/B/` renders
           + GIVEN a counter on `/A/` WHEN the user clicks the counter THEN it goes up (today, it does not while the component's bundle for `/B/` is in-flight) // a GIVEN that only this test needs
-          + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${currentRoute} renders // a result to check midway
+          + WHEN the user navigates to `/C/` THEN only `/C/` renders; WHEN the user presses the browser's Back button THEN ${route} renders // a result to check midway
 ```
 
 In a unit or spec test:

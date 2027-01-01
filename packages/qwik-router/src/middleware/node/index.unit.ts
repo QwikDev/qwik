@@ -188,7 +188,9 @@ describe('createQwikRouter().staticFile', () => {
     await rm(staticRoot, { recursive: true, force: true });
   });
 
-  const serveStaticFile = async (url: string) => {
+  const setHeader = vi.fn();
+  const serveStaticFile = async (url: string, cacheControl?: string) => {
+    setHeader.mockClear();
     const chunks: Buffer[] = [];
     const response = Object.assign(
       new Writable({
@@ -197,10 +199,13 @@ describe('createQwikRouter().staticFile', () => {
           callback();
         },
       }),
-      { setHeader: vi.fn() }
+      { setHeader }
     );
     const completion = finished(response);
-    const middleware = createQwikRouter({ ...createNodeOptions(), static: { root: staticRoot } });
+    const middleware = createQwikRouter({
+      ...createNodeOptions(),
+      static: { root: staticRoot, cacheControl },
+    });
 
     await middleware.staticFile(
       { method: 'GET', url, headers: {} } as any,
@@ -222,5 +227,19 @@ describe('createQwikRouter().staticFile', () => {
     staticPaths.add('/blog/v1.2/');
 
     expect(await serveStaticFile('/blog/v1.2/')).toBe('release page');
+  });
+
+  it.each([
+    ['/hello.txt', 'max-age=31536000, immutable'],
+    ['/q-route.json', 'no-cache'],
+    ['/blog/q-route.json', 'no-cache'],
+  ])('serves %s with Cache-Control: %s', async (pathname, cacheControl) => {
+    await writeFile(join(staticRoot, 'q-route.json'), '{}');
+    await writeFile(join(staticRoot, 'blog', 'q-route.json'), '{}');
+    staticPaths.add(pathname);
+
+    await serveStaticFile(pathname, 'max-age=31536000, immutable');
+
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', cacheControl);
   });
 });

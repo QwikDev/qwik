@@ -65,4 +65,5 @@ export interface ScrollHistoryState {
   /** @deprecated Use "_qRouterScroll" instead. Will be removed in V3 */
   _qCityScroll?: ScrollState;
   _qRouterScroll?: ScrollState;
+  _qRouterIndex?: number;
 }

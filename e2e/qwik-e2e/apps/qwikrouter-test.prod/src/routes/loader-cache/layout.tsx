@@ -1,4 +1,11 @@
-import { component$, createContextId, Slot, useContext, useSignal } from '@qwik.dev/core';
+import {
+  component$,
+  createContextId,
+  Slot,
+  useContext,
+  useSignal,
+  type ComputedSignal,
+} from '@qwik.dev/core';
 import { Form, Link, routeAction$, useLocation, useNavigate } from '@qwik.dev/router';
 
 import { useCached, useImmutable } from './cache';
@@ -9,7 +16,7 @@ export default component$(() => {
   const action = useRefreshAction();
   const location = useLocation();
   const goto = useNavigate();
-  const state = useContext(createContextId<Record<string, unknown>>('qr-s'));
+  const state = useContext(createContextId<Map<string, ComputedSignal<unknown>>>('qr-s'));
   const snapshot = useSignal('');
   return (
     <>
@@ -49,7 +56,7 @@ export default component$(() => {
           snapshot.value = JSON.stringify({
             snapshotId: ++probe.snapshots,
             signals: Object.fromEntries(
-              Object.entries(state).map(([id, signal]) => {
+              Array.from(state, ([id, signal]) => {
                 if (!probe.ids.has(signal)) {
                   probe.ids.set(signal, probe.next++);
                 }

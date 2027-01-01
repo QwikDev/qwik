@@ -18,7 +18,7 @@
     "outDir": "tmp",
     "noEmit": true,
     "types": ["node", "vite/client"],
-    "rootDir": ".",
+    "rootDir": "../..",
     "paths": {
       "~/*": ["./src/*"],
       "@/*": ["./src/*"]

@@ -10,10 +10,8 @@
     Constant ':'
   ]
 ]
-5 {number} 19
+5 {number} 17
 6 Array [
-  RootRef [omitted]
-  RootRef [omitted]
   RootRef [omitted]
   RootRef [omitted]
   RootRef [omitted]
@@ -57,10 +55,7 @@
 8 Signal [
   Constant undefined
 ]
-9 Signal [
-  Constant undefined
-]
-10 Store [
+9 Store [
   Object [
     {string} "headings"
     Constant undefined
@@ -68,11 +63,11 @@
   ]
   {number} 1
 ]
-11 Signal [
+10 Signal [
   Constant undefined
   RootRef [omitted]
 ]
-12 Store [
+11 Store [
   Object [
     {string} "title"
     {string} "Qwik Router SSG Snapshot"
@@ -104,20 +99,16 @@
     ]
   ]
 ]
-13 Signal [
+12 Signal [
   Constant undefined
 ]
-14 Object [
+13 Map [
   {string} "ssg-snapshot-loader"
   RootRef [omitted]
 ]
-15 Constant ''
-16 {string} "MANIFEST_HASH"
-17 Object 0
-18 Signal [
-  Constant undefined
-]
-19 Object [
+14 Constant ''
+15 {string} "MANIFEST_HASH"
+16 Object [
   {string} "loaderPaths"
   Object [
     {string} "qO14f4pG8tQ"
@@ -128,8 +119,16 @@
   {string} "onValue"
   RootRef [omitted]
 ]
-20 Store [
-  RootRef [omitted]
+17 Store [
+  Object [
+    {string} "url"
+    URL "https://snapshot.qwik.dev/"
+    {string} "params"
+    Object 0
+    {string} "isNavigating"
+    Constant false
+    {string} "prevUrl"
+  ]
   {number} 0
   Map [
     {string} "url"
@@ -149,39 +148,31 @@
     ]
   ]
 ]
-21 Object [
-  {string} "url"
-  URL "https://snapshot.qwik.dev/"
-  {string} "params"
-  Object 0
-  {string} "isNavigating"
-  Constant false
-  {string} "prevUrl"
-]
-22 Constant undefined
+18 Constant undefined
+19 Object 0
+20 {string} "q-xxxxxxxx.js"
+21 {string} "s_8j8Vrz2yUIM"
+22 {string} "s_aRL6GvFyews"
 23 {string} "q-xxxxxxxx.js"
-24 {string} "s_8j8Vrz2yUIM"
-25 {string} "s_aRL6GvFyews"
-26 {string} "q-xxxxxxxx.js"
-27 {string} "s_TG0a9Yb7gLI"
-28 VNode "13A"
-29 QRL "[omitted]"
-30 Map [
+24 {string} "s_TG0a9Yb7gLI"
+25 VNode "13A"
+26 QRL "[omitted]"
+27 Map [
   Constant ':'
   RootRef [omitted]
 ]
-31 {number} 2
-32 Array [
+28 {number} 2
+29 Array [
   RootRef [omitted]
   RootRef [omitted]
 ]
-33 QRL "[omitted]"
-34 Map [
+30 QRL "[omitted]"
+31 Map [
   Constant ':'
   RootRef [omitted]
 ]
-35 {number} 4
-36 Array [
+32 {number} 4
+33 Array [
   RootRef [omitted]
   RootRef [omitted]
   RootRef [omitted]
@@ -196,25 +187,28 @@
     Constant false
   ]
 ]
-37 VNode "1J"
-38 QRL "[omitted]"
-39 Map [
+34 VNode "1J"
+35 QRL "[omitted]"
+36 Map [
   Constant ':'
   RootRef [omitted]
 ]
-40 {number} 1
-41 Array [
+37 {number} 1
+38 Array [
   RootRef [omitted]
 ]
-42 {string} "ssg-snapshot-loader"
-43 {string} "ssg-snapshot-loader"
+39 Constant true
+40 {string} "ssg-snapshot-loader"
+41 Object 0
+42 {string} "qO14f4pG8tQ"
+43 Array []
 44 Object [
-  {string} "raw"
+  {string} "signal"
+  RootRef [omitted]
 ]
-45 Array []
-46 {string} "s_4s4ZDCYhDOA"
-47 VNode "13AAA"
-48 Signal [
+45 {string} "s_Ig1JERyOXkU"
+46 VNode "13AAA"
+47 Signal [
   {number} 2
   EffectSubscriptionNoData [
     RootRef [omitted]
@@ -222,7 +216,7 @@
   ]
   RootRef [omitted]
 ]
-49 Store [
+48 Store [
   Object [
     {string} "expanded"
     Constant true
@@ -254,7 +248,7 @@
     ]
   ]
 ]
-50 AsyncSignal [
+49 AsyncSignal [
   QRL "[omitted]"
   Set [
     RootRef [omitted]
@@ -301,30 +295,30 @@
     ]
   ]
 ]
-51 {string} "q-xxxxxxxx.js"
-52 {string} "s_cgSl2l0RC14"
-53 EffectSubscriptionNoData [
+50 {string} "q-xxxxxxxx.js"
+51 {string} "s_cgSl2l0RC14"
+52 EffectSubscriptionNoData [
   RootRef [omitted]
   Constant ':'
 ]
-54 VNode "15A"
-55 Map [
+53 VNode "15A"
+54 Map [
   Constant '.'
   RootRef [omitted]
 ]
-56 VNode "10"
-57 Map [
+55 VNode "10"
+56 Map [
   {string} "href"
   RootRef [omitted]
 ]
-58 {string} "s_QwONcWD5gIg"
-59 EffectSubscriptionNoData [
+57 {string} "s_QwONcWD5gIg"
+58 EffectSubscriptionNoData [
   RootRef [omitted]
   Constant ':'
 ]
-60 {string} "q-xxxxxxxx.js"
-61 {string} "s_LqnNyU1Iy8c"
-62 ComputedSignal [
+59 {string} "q-xxxxxxxx.js"
+60 {string} "s_LqnNyU1Iy8c"
+61 ComputedSignal [
   QRL "[omitted]"
   Set [
     RootRef [omitted]
@@ -332,10 +326,10 @@
   RootRef [omitted]
   RootRef [omitted]
 ]
-63 QRL "[omitted]"
-64 {string} "q-xxxxxxxx.js"
-65 {string} "s_zIzd52N038I"
-66 Object [
+62 QRL "[omitted]"
+63 {string} "q-xxxxxxxx.js"
+64 {string} "s_zIzd52N038I"
+65 Object [
   {string} "total"
   {number} 18
   {string} "selectedCount"
@@ -343,22 +337,22 @@
   {string} "clicks"
   {number} 2
 ]
-67 Array [
+66 Array [
   {string} "alpha"
   {string} "beta"
 ]
-68 Array [
+67 Array [
   {number} 2
   {number} 6
   {number} 15
   {number} 32
 ]
-69 {string} "s_9CrWYOoCpgY"
-70 EffectSubscriptionNoData [
+68 {string} "s_9CrWYOoCpgY"
+69 EffectSubscriptionNoData [
   RootRef [omitted]
   Constant ':'
 ]
-71 AsyncSignal [
+70 AsyncSignal [
   QRL "[omitted]"
   Set [
     RootRef [omitted]
@@ -375,29 +369,29 @@
   Constant undefined
   RootRef [omitted]
 ]
-72 EffectSubscriptionNoData [
+71 EffectSubscriptionNoData [
   RootRef [omitted]
   Constant '.'
 ]
-73 Array [
+72 Array [
   {string} "alpha"
   {string} "beta"
 ]
-74 EffectSubscriptionNoData [
+73 EffectSubscriptionNoData [
   RootRef [omitted]
   Constant '.'
 ]
-75 EffectSubscription [
+74 EffectSubscription [
   RootRef [omitted]
   {string} "href"
   SubscriptionDataConstTrue 0
 ]
-76 {string} "s_lKDAUb7ao7U"
-77 Promise [
+75 {string} "s_lKDAUb7ao7U"
+76 Promise [
   Constant true
   RootRef [omitted]
 ]
-78 Store [
+77 Store [
   Object [
     {string} "headline"
     {string} "router-state:stable"
@@ -486,6 +480,6 @@
     ]
   ]
 ]
-79 ForwardRefs [
-  77
+78 ForwardRefs [
+  76
 ]

@@ -553,6 +553,7 @@ export function routeLoaderQrl(loaderQrl: QRL<(event: RequestEventLoader) => unk
 
 // @public (undocumented)
 export interface RouteLocation {
+    readonly error?: Error;
     // (undocumented)
     readonly isNavigating: boolean;
     // (undocumented)

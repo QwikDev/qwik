@@ -1,4 +1,5 @@
 import { isBrowser, type QRL } from '@qwik.dev/core';
+import type { Navigation } from './qwik-router-component';
 import type { PreventNavigateCallback } from './types';
 import type { ViewTransition } from './view-transition';
 
@@ -8,27 +9,27 @@ export const RUN_PENDING_ACTION = Symbol();
 /** Passed to the router's navigate function to re-resolve the document head. */
 export const REFRESH_HEAD = Symbol();
 
+export const pendingTarget = <T>(nav?: { phase: Navigation['phase']; target: T }) =>
+  nav?.phase === 'settling' ? undefined : nav?.target;
+
 // Gets populated by registerPreventNav on the client
 export const preventNav: {
   $cbs$?: Set<QRL<PreventNavigateCallback>> | undefined;
   $handler$?: (event: BeforeUnloadEvent) => void;
+  $onChange$?: () => void;
 } = {};
 
-// Track navigations during prevent so we don't overwrite.
 // We need to use an object so we can write into it from qrls.
 export const internalState: {
   navCount: number;
-  attemptCount: number;
   currentTransition?: ViewTransition;
-} = { navCount: 0, attemptCount: 0 };
+} = { navCount: 0 };
 
 export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {
   if (!isBrowser) {
     return;
   }
   preventNav.$handler$ ||= (event: BeforeUnloadEvent) => {
-    // track navigations during prevent so we don't overwrite
-    internalState.attemptCount++;
     if (!preventNav.$cbs$) {
       return;
     }
@@ -44,14 +45,18 @@ export const registerPreventNav = (fn$: QRL<PreventNavigateCallback>) => {
     }
   };
 
-  (preventNav.$cbs$ ||= new Set()).add(fn$);
+  const callbacks = (preventNav.$cbs$ ||= new Set());
+  if (!callbacks.has(fn$)) {
+    callbacks.add(fn$);
+    preventNav.$onChange$?.();
+  }
   // we need the QRLs to be synchronous if possible, for the beforeunload event
   fn$.resolve();
   window.addEventListener('beforeunload', preventNav.$handler$);
 
   return () => {
-    if (preventNav.$cbs$) {
-      preventNav.$cbs$.delete(fn$);
+    if (preventNav.$cbs$?.delete(fn$)) {
+      preventNav.$onChange$?.();
       if (!preventNav.$cbs$.size) {
         preventNav.$cbs$ = undefined;
         // unregister the event listener if no more callbacks, to make older Firefox happy

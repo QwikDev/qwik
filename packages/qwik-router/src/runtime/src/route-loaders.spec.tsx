@@ -276,7 +276,7 @@ describe('route loader store + computed signal tracking', () => {
     const ctx = newInvokeContext();
     ctx.$container$ = container;
     const signal = invoke(ctx, () => {
-      const signal = ensureRouteLoaderSignal(loader, {}, { loaderPaths: {} }, requestEv);
+      const signal = ensureRouteLoaderSignal(loader, new Map(), { loaderPaths: {} }, requestEv);
       void signal.promise();
       return signal;
     });
@@ -302,7 +302,7 @@ describe('route loader store + computed signal tracking', () => {
     } as unknown as RequestEvent;
     const loaderPromise = loadRouteLoader(loader, requestEv);
     const host = vnode_newVirtual();
-    container.setContext(host, RouteStateContext, {});
+    container.setContext(host, RouteStateContext, new Map());
     container.setContext(host, RouteLoaderCtxContext, { loaderPaths: {} });
     container.$serverData$.qwikrouter = { ev: requestEv };
     const ctx = newInvokeContext();

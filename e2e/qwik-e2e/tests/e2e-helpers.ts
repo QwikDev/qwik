@@ -35,6 +35,28 @@ export const waitForQwikloader = async (page: Page, timeout?: number): Promise<v
     .toBe(true);
 };
 
+/** Deliver late responses even after the router aborts a request. */
+export async function ignoreAbort(page: Page, needle: string) {
+  await page.evaluate((needle) => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return fetch(input, url.includes(needle) ? { ...init, signal: undefined } : init);
+    };
+  }, needle);
+}
+
+/** URL glob of the requests for the route loader with this id; of every loader without one. */
+export const loaderRequests = (id = '*') => `**/q-loader-${id}.*`;
+
+/** URL glob of the route check for the page at this pathname, which ends with a slash. */
+export const routeCheckOf = (pathname: string) => `**${pathname}q-route.json`;
+
+export const isRouteCheck = (url: string) => url.includes('q-route.json');
+
+/** Matches the script of a route in a dev build, named after the route's folder. */
+export const routeCodeOf = (folder: string) => new RegExp(`/build/${folder}[^/]*\\.js$`);
+
 export const releaseDeferred = async (page: Page, selector: string) => {
   const releaseButton = page.locator(selector);
   await expect(releaseButton).toBeVisible();

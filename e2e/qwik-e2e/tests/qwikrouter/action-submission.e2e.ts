@@ -362,7 +362,7 @@ test('releases the form lock after its submit handler chunk fails to load', asyn
     .toBe(false);
 });
 
-test("settles a submission superseded while the route's module loads", async ({ page }) => {
+test("posts a submission superseded while the route's module loads", async ({ page }) => {
   const routeModule = /\/issue9238\.js/;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -378,12 +378,16 @@ test("settles a submission superseded while the route's module loads", async ({ 
   await waitForQwikloader(page);
 
   try {
+    const posted = page.waitForResponse((response) => response.url().includes('qaction='));
     await page.locator('#programmatic-submit').click();
     await expect(page.locator('#outcome')).toHaveText('pending');
+    await posted;
     await expect.poll(() => routeModuleRequests).toBeGreaterThan(0);
+    const reload = page.waitForRequest('**/issue9238/q-route.json');
     await page.locator('#reload').click();
+    await reload;
     release();
-    await expect(page.locator('#outcome')).toHaveText('rejected');
+    await expect(page.locator('#outcome')).toHaveText('resolved');
     await expect(page.locator('#is-running')).toHaveText('false');
   } finally {
     release();

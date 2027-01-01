@@ -9,7 +9,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIME_TYPES } from '../request-handler/mime-types';
 import { devPreloadedRouteLoaders } from '../request-handler/dev-preloaded-route-loader';
-import { getStaticFilePath } from '../shared/static-file';
+import { getStaticCacheControl, getStaticFilePath } from '../shared/static-file';
 import { computeOrigin, fromNodeHttp, getUrl } from './http';
 
 // @qwik.dev/router/middleware/node
@@ -132,8 +132,9 @@ export function createQwikRouter(
           res.setHeader('Content-Type', contentType);
         }
 
-        if (opts.static?.cacheControl) {
-          res.setHeader('Cache-Control', opts.static.cacheControl);
+        const cacheControl = getStaticCacheControl(staticFilePath, opts.static?.cacheControl);
+        if (cacheControl) {
+          res.setHeader('Cache-Control', cacheControl);
         }
 
         stream.pipe(res);

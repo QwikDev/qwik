@@ -1,5 +1,5 @@
 import { createContextId, type Signal } from '@qwik.dev/core';
-import type { RouteLoaderCtx, RouteLoaderState } from './route-loaders';
+import type { ClientRouteLoaderCtx, RouteLoaderState } from './route-loaders';
 import type {
   ContentState,
   ContentStateInternal,
@@ -12,7 +12,7 @@ import type {
 
 export const RouteStateContext = /*#__PURE__*/ createContextId<RouteLoaderState>('qr-s');
 
-export const RouteLoaderCtxContext = /*#__PURE__*/ createContextId<RouteLoaderCtx>('qr-lc');
+export const RouteLoaderCtxContext = /*#__PURE__*/ createContextId<ClientRouteLoaderCtx>('qr-lc');
 
 export const ContentContext = /*#__PURE__*/ createContextId<ContentState>('qr-c');
 export const ContentInternalContext =

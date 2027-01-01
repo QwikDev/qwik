@@ -205,7 +205,7 @@ function createResolveRequestHandlers() {
   function getModuleRequestHandlers(
     routeModule: RouteModule,
     method: string,
-    skipRouteAndLoaderRequests = false
+    isEndpoint = false
   ): RequestHandler[] {
     const handlers: RequestHandler[] = [];
     addRequestHandlers(handlers, routeModule.onRequest);
@@ -242,21 +242,22 @@ function createResolveRequestHandlers() {
       }
     }
 
-    if (!skipRouteAndLoaderRequests) {
+    if (!isEndpoint) {
       addRequestHandlers(handlers, methodReqHandler);
       return handlers;
     }
     // Route and loader requests must not run an endpoint, e.g. a GET /logout/ on hover.
     const methodHandlers: RequestHandler[] = [];
     addRequestHandlers(methodHandlers, methodReqHandler);
-    for (const handler of methodHandlers) {
-      handlers.push((requestEv) =>
-        requestEv.sharedMap.has(IsQRoute) || requestEv.sharedMap.has(IsQLoader)
-          ? undefined
-          : handler(requestEv)
-      );
-    }
-    return handlers;
+    return [
+      ...handlers.map((handler) => skipRequests(handler, IsQRoute)),
+      ...methodHandlers.map((handler) => skipRequests(handler, IsQRoute, IsQLoader)),
+    ];
+  }
+
+  function skipRequests(handler: RequestHandler, ...requestTypes: string[]): RequestHandler {
+    return (requestEv) =>
+      requestTypes.some((type) => requestEv.sharedMap.has(type)) ? undefined : handler(requestEv);
   }
 
   function addRequestHandlers(

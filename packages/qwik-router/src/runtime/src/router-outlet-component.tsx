@@ -64,6 +64,7 @@ export const RouterOutlet = component$(() => {
                   w._qcs = !0;
                   // the rendered path, read before the lazy spaInit can miss a history move
                   w._qcp = location.pathname + location.search;
+                  w._qRouterIndex = h.state?._qRouterIndex ?? 0;
 
                   // scrollState
                   const s = h.state?._qRouterScroll;

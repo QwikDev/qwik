@@ -1,5 +1,5 @@
 import { _regSymbol } from '@qwik.dev/core/internal';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   getPathname,
   fixStaticTrailingSlash,
@@ -71,6 +71,22 @@ function createMockRequestEvent(
   globalThis.__NO_TRAILING_SLASH__ = !trailingSlash;
   const serverRequestEv = createMockServerRequestEvent(url, method);
   return createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn());
+}
+
+function makeLoader(
+  id: string,
+  impl: (...args: any[]) => unknown,
+  { blocking = true }: { blocking?: boolean } = {}
+) {
+  const loader: any = () => {};
+  loader.__brand = 'server_loader';
+  loader.__id = id;
+  loader.__qrl = { call: (_thisArg: unknown, ev: unknown) => impl(ev), getHash: () => id };
+  loader.__validators = undefined;
+  loader.__serializationStrategy = 'never';
+  loader.__search = undefined;
+  loader.__blocking = blocking;
+  return loader;
 }
 
 describe('resolve-request-handler', () => {
@@ -229,6 +245,94 @@ describe('resolve-request-handler', () => {
       } as any);
 
       expect(pageOnRequest).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a route check of a page route', () => {
+    it('runs onGet and returns the product path without running the loader', async ({
+      onTestFinished,
+    }) => {
+      vi.stubGlobal('__NO_TRAILING_SLASH__', false);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const load = vi.fn();
+      const page = { default: () => null, onGet: vi.fn(), useProduct: makeLoader('product', load) };
+      const route: LoadedRoute = {
+        $routeName$: '/product/',
+        $params$: {},
+        $mods$: [page],
+      };
+      const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
+      const requestEv = createRequestEvent(
+        createMockServerRequestEvent('http://localhost:3000/product/q-route.json'),
+        route,
+        handlers,
+        '/',
+        vi.fn()
+      );
+      const json = vi.spyOn(requestEv, 'json');
+
+      await requestEv.next();
+
+      expect(page.onGet).toHaveBeenCalledTimes(1);
+      expect(json).toHaveBeenCalledWith(200, { p: '/product/' });
+      expect(load).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a route check of an endpoint route', () => {
+    beforeEach(() => {
+      vi.stubGlobal('__NO_TRAILING_SLASH__', false);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const run = async (url: string) => {
+      const layoutOnRequest = vi.fn();
+      const endpointOnRequest = vi.fn();
+      const endpointOnGet = vi.fn();
+      const route: LoadedRoute = {
+        $routeName$: '/sign-out/',
+        $params$: {},
+        $mods$: [
+          { onRequest: layoutOnRequest },
+          { onRequest: endpointOnRequest, onGet: endpointOnGet },
+        ] as any,
+      };
+      const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
+      const requestEv = createRequestEvent(
+        createMockServerRequestEvent(url),
+        route,
+        handlers,
+        '/',
+        vi.fn()
+      );
+      const json = vi.spyOn(requestEv, 'json');
+      await requestEv.next();
+      return { layoutOnRequest, endpointOnRequest, endpointOnGet, json };
+    };
+
+    it("does not run the endpoint: GET /sign-out/q-route.json runs the layout's onRequest and marks the endpoint without its onRequest and onGet", async () => {
+      const { layoutOnRequest, endpointOnRequest, endpointOnGet, json } = await run(
+        'http://localhost:3000/sign-out/q-route.json'
+      );
+
+      expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnRequest).not.toHaveBeenCalled();
+      expect(endpointOnGet).not.toHaveBeenCalled();
+      expect(json).toHaveBeenCalledWith(200, { p: '/sign-out/', e: 1 });
+    });
+
+    it("leaves the endpoint's own request alone: GET /sign-out/ runs its onRequest and onGet", async () => {
+      const { layoutOnRequest, endpointOnRequest, endpointOnGet } = await run(
+        'http://localhost:3000/sign-out/'
+      );
+
+      expect(layoutOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnRequest).toHaveBeenCalledTimes(1);
+      expect(endpointOnGet).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -660,22 +764,6 @@ describe('resolve-request-handler', () => {
   });
 
   describe('blocking and streamed loaders middleware', () => {
-    function makeLoader(
-      id: string,
-      impl: (...args: any[]) => unknown,
-      { blocking = true }: { blocking?: boolean } = {}
-    ) {
-      const loader: any = () => {};
-      loader.__brand = 'server_loader';
-      loader.__id = id;
-      loader.__qrl = { call: (_thisArg: unknown, ev: unknown) => impl(ev), getHash: () => id };
-      loader.__validators = undefined;
-      loader.__serializationStrategy = 'never';
-      loader.__search = undefined;
-      loader.__blocking = blocking;
-      return loader;
-    }
-
     function pageRouteWithLoaders(...loaders: unknown[]): LoadedRoute {
       const loaderModule: Record<string, unknown> = {};
       loaders.forEach((loader, i) => (loaderModule[`useData${i}`] = loader));

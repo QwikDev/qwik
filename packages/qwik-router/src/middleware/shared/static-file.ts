@@ -1,4 +1,5 @@
 import { ensureSlash } from '../../utils/pathname';
+import { ROUTE_REGEX } from '../request-handler/request-path';
 
 export function getStaticFilePath(pathname: string): string | undefined {
   const basePathname = globalThis.__QWIK_ROUTER_BASE_PATHNAME__ || '/';
@@ -15,3 +16,7 @@ export function getStaticFilePath(pathname: string): string | undefined {
   }
   return ensureSlash(relativePathname) + 'index.html';
 }
+
+/** The name of a route check has no hash, so a cached one could outlive a deploy. */
+export const getStaticCacheControl = (filePath: string, cacheControl?: string) =>
+  ROUTE_REGEX.test(filePath) ? 'no-cache' : cacheControl;

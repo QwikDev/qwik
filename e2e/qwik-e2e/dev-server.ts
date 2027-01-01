@@ -526,6 +526,9 @@ async function main() {
 
   app.get('/', startersHomepage);
   app.get('/favicon*', favicon);
+  app.use('/qwikrouter-test/server-checks/item/external', (_req, res) => {
+    res.redirect('/qwikrouter-test/server-checks/login/');
+  });
   app.all('/*', handleApp);
 
   const server = app.listen(port, () => {

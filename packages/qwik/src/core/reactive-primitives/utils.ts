@@ -33,6 +33,23 @@ import type { VNode } from '../shared/vnode/vnode';
 import { NODE_PROPS_DATA_KEY } from '../shared/cursor/cursor-props';
 import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { Brand, hasBrand } from '../shared/utils/brand';
+import { invokeApply, newInvokeContext } from '../use/use-core';
+import { isPromise, retryOnPromise } from '../shared/utils/promises';
+
+export function retryCompute(signal: DerivedSignal, compute: () => void) {
+  const ctx = newInvokeContext();
+  ctx.$container$ = signal.$container$ || undefined;
+  const running = retryOnPromise(() => invokeApply.call(signal, ctx, compute));
+  if (isPromise(running)) {
+    running.catch((error) => {
+      if (signal.$container$) {
+        signal.$container$.handleError(error, null);
+      } else {
+        console.error('Error during computation', error);
+      }
+    });
+  }
+}
 
 export const throwIfQRLNotResolved = (qrl: QRL) => {
   const resolved = qrl.resolved;
@@ -51,17 +68,16 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
-export const ensureContainsSubscription = (
-  array: Set<EffectSubscription>,
-  effectSubscription: EffectSubscription
-) => {
-  array.add(effectSubscription);
-};
-
-/** Ensure the item is in back refs set */
-export const ensureContainsBackRef = (array: EffectSubscription, value: any) => {
-  (array.backRef ||= new Set()).add(value);
-};
+/** Keep both sides of a subscription in sync. */
+export function addEffect(
+  source: EffectBackRef,
+  effect: EffectSubscription,
+  effects = new Set<EffectSubscription>()
+) {
+  effects.add(effect);
+  (effect.backRef ||= new Set()).add(source);
+  return effects;
+}
 
 export const getEffectSerializationContainer = (
   renderContainer: Container | undefined,
@@ -117,9 +133,8 @@ export const scheduleEffects = (
   }
   if (toDispatch) {
     isDev && assertDefined(container, 'Container must be defined.');
-    const isRunningOnBrowser = qTest ? !isServerPlatform() : isBrowser;
     for (let i = 0; i < toDispatch.length; i++) {
-      dispatchEffect(container!, signal, toDispatch[i], isRunningOnBrowser);
+      dispatchEffect(container!, signal, toDispatch[i]);
     }
   }
   if (toPull) {
@@ -130,19 +145,18 @@ export const scheduleEffects = (
 const dispatchEffect = (
   container: Container,
   signal: SignalImpl | StoreTarget,
-  effectSubscription: EffectSubscription,
-  isRunningOnBrowser: boolean
+  effectSubscription: EffectSubscription
 ) => {
   const consumer = effectSubscription.consumer as EffectConsumer;
   const property = effectSubscription.property;
   if (isTask(consumer)) {
     consumer.$flags$ |= TaskFlags.DIRTY;
     consumer.$interruptRun$?.();
-    markVNodeDirty(container, consumer.$el$, ChoreBits.TASKS);
+    markVNodeDirty(container, consumer.$hostElement$, ChoreBits.TASKS);
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
   } else if (property === EffectProperty.VNODE) {
-    if (isRunningOnBrowser) {
+    if (qTest ? !isServerPlatform() : isBrowser) {
       setNodeDiffPayload(consumer as VNode, signal as Signal);
       markVNodeDirty(container, consumer, ChoreBits.NODE_DIFF);
     }
@@ -155,7 +169,7 @@ const dispatchEffect = (
         scopedStyleIdPrefix: data.$scopedStyleIdPrefix$,
         value: signal as SignalImpl,
       };
-      if (isRunningOnBrowser) {
+      if (qTest ? !isServerPlatform() : isBrowser) {
         setNodePropData(consumer as VNode, property, payload);
       } else {
         const node = consumer as ISsrNode;
@@ -216,6 +230,20 @@ const markCheck = (
 };
 
 const markObserversCheck = (
+  signal: DerivedSignal,
+  toPull: DerivedSignal[] | undefined
+): DerivedSignal[] | undefined => {
+  // Keep the leaf path small enough for V8 to inline.
+  if (
+    !signal.$effects$ &&
+    !(signal instanceof ComputedSignalImpl && (signal.$loadingEffects$ || signal.$errorEffects$))
+  ) {
+    return toPull;
+  }
+  return visitObservers(signal, toPull);
+};
+
+const visitObservers = (
   signal: DerivedSignal,
   toPull: DerivedSignal[] | undefined
 ): DerivedSignal[] | undefined => {

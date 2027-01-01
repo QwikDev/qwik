@@ -57,6 +57,7 @@ const waiting = {
   runs: 0,
   log: [] as string[],
   id: null as SignalImpl<number> | null,
+  user: null as ComputedSignalImpl<number> | null,
 };
 
 const InlineTotal = ({ id, data }: { id: SignalType<number>; data: ComputedSignal<number> }) => {
@@ -2087,6 +2088,58 @@ describe.each([
         await rendered;
         expect(waiting.log).toEqual(['task', 'rendered']);
       });
+    });
+  });
+
+  describe('GIVEN a component that reads only the `error` of an async `useComputed$`', () => {
+    it('WHEN a signal behind another `useComputed$` makes it fail THEN the error renders', async () => {
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const isMissing = useComputed$(() => id.value > 1);
+        const user = useComputed$(async () => {
+          if (isMissing.value) {
+            throw new Error('missing');
+          }
+        });
+        return (
+          <main>
+            <button onClick$={() => id.value++} />
+            <p>{user.error?.message}</p>
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      expect(document.querySelector('p')!.textContent).toBe('');
+      await trigger(document.body, 'button', 'click');
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('missing');
+    });
+
+    it('WHEN the component goes away THEN the `useComputed$` keeps no subscriber', async () => {
+      const Status = component$<{ user: ComputedSignal<number> }>(({ user }) => {
+        const status = user.error ? 'failed' : 'loaded';
+        return <p>{status}</p>;
+      });
+      const Page = component$(() => {
+        const show = useSignal(true);
+        const user = useComputed$(async () => 7);
+        return (
+          <main>
+            <button
+              onClick$={() => {
+                waiting.user = user as ComputedSignalImpl<number>;
+                show.value = false;
+              }}
+            />
+            {show.value && <Status user={user} />}
+          </main>
+        );
+      });
+      const { document } = await render(<Page />, { debug });
+      expect(document.querySelector('p')!.textContent).toBe('loaded');
+      await trigger(document.body, 'button', 'click');
+      expect(document.querySelector('main')!.textContent).toBe('');
+      expect(waiting.user!.$errorEffects$?.size ?? 0).toBe(0);
     });
   });
 });

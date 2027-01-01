@@ -49,6 +49,10 @@ export class SsrNode implements ISsrNode {
   /** Local props which don't serialize; */
   private localProps: Props | null = null;
 
+  get $hostElement$() {
+    return this;
+  }
+
   get [_EFFECT_BACK_REF]() {
     return this.getProp(QBackRefs);
   }

@@ -23,17 +23,11 @@ const pausedCursorQueue = /*#__PURE__*/ registerSingleton<Cursor[]>('pausedCurso
  * @param cursor - The cursor to add
  */
 export function addCursorToQueue(container: Container, cursor: Cursor): void {
-  const priority = getCursorData(cursor)!.priority;
+  const priority = getCursorData(cursor)!.$priority$;
   let insertIndex = globalCursorQueue.length;
-
-  for (let i = 0; i < globalCursorQueue.length; i++) {
-    const existingPriority = getCursorData(globalCursorQueue[i])!.priority;
-    if (priority < existingPriority) {
-      insertIndex = i;
-      break;
-    }
+  while (insertIndex && priority < getCursorData(globalCursorQueue[insertIndex - 1])!.$priority$) {
+    insertIndex--;
   }
-
   globalCursorQueue.splice(insertIndex, 0, cursor);
 
   container.$pendingCount$++;
@@ -46,21 +40,14 @@ export function addCursorToQueue(container: Container, cursor: Cursor): void {
  * @returns The highest priority cursor, or null if queue is empty
  */
 export function getHighestPriorityCursor(): Cursor | null {
-  for (let i = 0; i < globalCursorQueue.length; i++) {
+  candidates: for (let i = 0; i < globalCursorQueue.length; i++) {
     const cursor = globalCursorQueue[i];
-    let isDescendantOfPaused = false;
-
     for (let j = 0; j < pausedCursorQueue.length; j++) {
-      const pausedCursor = pausedCursorQueue[j];
-      if (vnode_isDescendantOf(cursor, pausedCursor)) {
-        isDescendantOfPaused = true;
-        break;
+      if (vnode_isDescendantOf(cursor, pausedCursorQueue[j])) {
+        continue candidates;
       }
     }
-
-    if (!isDescendantOfPaused) {
-      return cursor;
-    }
+    return cursor;
   }
 
   return null;
@@ -94,13 +81,13 @@ export function abandonCursor(
   removeCursorFromPausedQueue(cursor, container);
   mergeCursorJournalAndBoundaries(targetCursorData, oldCursorData);
 
-  oldCursorData.afterFlushTasks = null;
-  oldCursorData.extraPromises = null;
-  oldCursorData.journal = null;
+  oldCursorData.$afterFlushTasks$ = null;
+  oldCursorData.$extraPromises$ = null;
+  oldCursorData.$journal$ = null;
   oldCursorData.$commitBlockers$ = null;
-  oldCursorData.boundaries = null;
-  oldCursorData.position = null;
-  oldCursorData.promise = null;
+  oldCursorData.$boundaries$ = null;
+  oldCursorData.$position$ = null;
+  oldCursorData.$promise$ = null;
 }
 
 /**
@@ -116,32 +103,19 @@ export function removeCursorFromQueue(
   if (!keepCursorFlag) {
     cursor.flags &= ~VNodeFlags.Cursor;
   }
-  const index = globalCursorQueue.indexOf(cursor);
-  if (index !== -1) {
-    // TODO: we can't use swap-and-remove algorithm because it will break the priority order
-    // // Move last element to the position of the element to remove, then pop
-    // const lastIndex = globalCursorQueue.length - 1;
-    // if (index !== lastIndex) {
-    //   globalCursorQueue[index] = globalCursorQueue[lastIndex];
-    // }
-    // globalCursorQueue.pop();
-    globalCursorQueue.splice(index, 1);
-    container.$pendingCount$--;
-    return true;
-  }
-  return false;
+  return dequeue(globalCursorQueue, cursor, container);
 }
 
-function removeCursorFromPausedQueue(cursor: Cursor, container: Container): boolean {
-  const index = pausedCursorQueue.indexOf(cursor);
-  if (index === -1) {
+function removeCursorFromPausedQueue(cursor: Cursor, container: Container) {
+  return dequeue(pausedCursorQueue, cursor, container);
+}
+
+function dequeue(queue: Cursor[], cursor: Cursor, container: Container) {
+  const index = queue.indexOf(cursor);
+  if (index < 0) {
     return false;
   }
-  const lastIndex = pausedCursorQueue.length - 1;
-  if (index !== lastIndex) {
-    pausedCursorQueue[index] = pausedCursorQueue[lastIndex];
-  }
-  pausedCursorQueue.pop();
+  queue.splice(index, 1);
   container.$pendingCount$--;
   return true;
 }

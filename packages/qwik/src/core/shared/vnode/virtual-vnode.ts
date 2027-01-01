@@ -6,17 +6,24 @@ import { Brand, brandClass } from '../utils/brand';
 
 /** @internal */
 export class VirtualVNode extends VNode {
+  declare key: string | null;
+  declare firstChild: VNode | null | undefined;
+  declare lastChild: VNode | null | undefined;
+
   constructor(
-    public key: string | null,
+    key: string | null,
     flags: VNodeFlags,
     parent: ElementVNode | VirtualVNode | null,
     previousSibling: VNode | null | undefined,
     nextSibling: VNode | null | undefined,
     props: Props | null,
-    public firstChild: VNode | null | undefined,
-    public lastChild: VNode | null | undefined
+    firstChild: VNode | null | undefined,
+    lastChild: VNode | null | undefined
   ) {
     super(flags, parent, previousSibling, nextSibling, props);
+    this.key = key;
+    this.firstChild = firstChild;
+    this.lastChild = lastChild;
   }
 }
 brandClass(VirtualVNode, Brand.VirtualVNode);

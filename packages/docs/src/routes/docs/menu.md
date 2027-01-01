@@ -127,6 +127,7 @@
 - [Azure SWA](deployments/azure-swa/index.mdx)
 - [AWS](deployments/aws-lambda/index.mdx)
 - [Firebase](deployments/firebase/index.mdx)
+- [Fly.io](deployments/fly/index.mdx)
 - [Google Cloud Run](deployments/gcp-cloud-run/index.mdx)
 - [Cloudflare Pages](deployments/cloudflare-pages/index.mdx)
 - [Cloudflare Workers](deployments/cloudflare-workers/index.mdx)

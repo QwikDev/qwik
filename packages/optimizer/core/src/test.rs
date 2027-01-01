@@ -11547,3 +11547,38 @@ export const isReady = $((value) => {
 		..TestInput::default()
 	});
 }
+
+#[test]
+fn event_handler_rest_param_keeps_captures() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const last = useSignal('');
+  return <button onClick$={(...args) => { last.value = args[0].type; }}>{last.value}</button>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}
+
+#[test]
+fn event_handler_rest_param_in_loop_keeps_captures() {
+	test_input!(TestInput {
+		code: r#"
+import { component$, useSignal } from '@qwik.dev/core';
+export const App = component$(() => {
+  const last = useSignal('');
+  const items = ['a'];
+  return <div>{items.map((item) => <button onClick$={(...args) => { last.value = item + args[0].type; }}>{last.value}</button>)}</div>;
+});
+"#
+		.to_string(),
+		transpile_ts: true,
+		transpile_jsx: true,
+		..TestInput::default()
+	});
+}

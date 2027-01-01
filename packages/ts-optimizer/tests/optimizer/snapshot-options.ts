@@ -312,6 +312,8 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
   example_use_client_effect: { transpileTs: true, transpileJsx: true },
   example_import_assertion: { transpileTs: true, transpileJsx: true },
   issue_150: { transpileTs: true, transpileJsx: true },
+  event_handler_rest_param_keeps_captures: { transpileTs: true, transpileJsx: true },
+  event_handler_rest_param_in_loop_keeps_captures: { transpileTs: true, transpileJsx: true },
   issue_964: { transpileTs: true, transpileJsx: true },
   example_immutable_analysis: { transpileTs: true, transpileJsx: true },
   example_ts_enums_issue_1341: { transpileTs: true, transpileJsx: true },

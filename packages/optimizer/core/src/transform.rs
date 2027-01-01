@@ -2436,12 +2436,15 @@ impl<'a> QwikTransform<'a> {
 									} else {
 										None
 									};
-									if key.as_ref().and_then(convert_qrl_word).is_some()
-										&& handler.is_some()
-									{
-										for var in iter_vars {
-											if expr_uses_ident(&node.value, &id!(var)) {
-												used_syms.insert((var.sym.clone(), var.ctxt));
+									if key.as_ref().and_then(convert_qrl_word).is_some() {
+										if let Some(handler) = handler {
+											if !handler_has_rest_param(handler) {
+												for var in iter_vars {
+													if expr_uses_ident(&node.value, &id!(var)) {
+														used_syms
+															.insert((var.sym.clone(), var.ctxt));
+													}
+												}
 											}
 										}
 									}
@@ -2483,10 +2486,12 @@ impl<'a> QwikTransform<'a> {
 								};
 								if key.as_ref().and_then(convert_qrl_word).is_some() {
 									if let Some(handler) = handler {
-										let captures = self.compute_handler_captures(handler);
-										for cap in captures {
-											if !all_captures.contains(&cap) {
-												all_captures.push(cap);
+										if !handler_has_rest_param(handler) {
+											let captures = self.compute_handler_captures(handler);
+											for cap in captures {
+												if !all_captures.contains(&cap) {
+													all_captures.push(cap);
+												}
 											}
 										}
 									}
@@ -2635,9 +2640,16 @@ impl<'a> QwikTransform<'a> {
 											} else {
 												Vec::new()
 											};
-										let has_lifted_captures = params_to_lift
-											.iter()
-											.any(|param| expr_uses_ident(&node.value, &id!(param)));
+										let handler_has_rest = handler_has_rest_param(&node.value)
+											|| transform_worker::worker_qrl_event_handler(
+												&self.options.global_collect,
+												&node.value,
+											)
+											.is_some_and(handler_has_rest_param);
+										let has_lifted_captures = !handler_has_rest
+											&& params_to_lift.iter().any(|param| {
+												expr_uses_ident(&node.value, &id!(param))
+											});
 
 										// Inject lifted params as extra function params
 										let transformed_value = if let Some(call) = worker_qrl_call
@@ -2646,7 +2658,7 @@ impl<'a> QwikTransform<'a> {
 												call,
 												&params_to_lift,
 											)
-										} else if !params_to_lift.is_empty() {
+										} else if !handler_has_rest && !params_to_lift.is_empty() {
 											transform_event_handler_with_iter_var(
 												*node.value.clone(),
 												&params_to_lift,
@@ -5564,6 +5576,21 @@ fn push_event_handler_param(
 	new_params.push(value.unwrap_or_else(|| event_handler_placeholder_pat(slot_index)));
 }
 
+fn handler_has_rest_param(expr: &ast::Expr) -> bool {
+	match expr {
+		ast::Expr::Arrow(arrow) => arrow
+			.params
+			.iter()
+			.any(|param| matches!(param, ast::Pat::Rest(_))),
+		ast::Expr::Fn(func) => func
+			.function
+			.params
+			.iter()
+			.any(|param| matches!(param.pat, ast::Pat::Rest(_))),
+		_ => false,
+	}
+}
+
 /// Build the parameter patterns for an event handler: (event, element) plus iteration vars.
 /// Used by both arrow and fn handlers; caller wraps in `ast::Param` for fn.
 fn build_event_handler_param_pats(
@@ -5573,6 +5600,11 @@ fn build_event_handler_param_pats(
 	used: &[bool],
 	last_used_index: Option<usize>,
 ) -> Vec<ast::Pat> {
+	// Appending after a rest parameter is invalid, so leave that list unchanged.
+	if (0..existing_param_count).any(|index| matches!(get_existing_pat(index), ast::Pat::Rest(_))) {
+		return (0..existing_param_count).map(get_existing_pat).collect();
+	}
+
 	let mut new_params = Vec::new();
 	let mut existing = Vec::new();
 	for index in 0..existing_param_count {

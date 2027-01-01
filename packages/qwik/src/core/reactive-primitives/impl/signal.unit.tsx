@@ -26,8 +26,10 @@ import {
 } from '../signal.public';
 import { clearAllEffects } from '../cleanup';
 import { getSubscriber } from '../subscriber';
-import { EffectProperty, ComputedSignalFlags } from '../types';
+import { EffectProperty, ComputedSignalFlags, StoreFlags } from '../types';
 import type { ComputedSignalImpl } from './computed-signal-impl';
+import type { SignalImpl } from './signal-impl';
+import { getOrCreateStore } from './store';
 import { WrappedSignalImpl } from './wrapped-signal-impl';
 
 class Foo {
@@ -500,6 +502,78 @@ describe('signal', () => {
         });
       });
     });
+    describe('computed that reruns', () => {
+      it.each(['signal', 'store'])(
+        'GIVEN it reads one of two %s values WHEN it switches to the other THEN only that one reruns it',
+        async (kind) => {
+          await withContainer(async () => {
+            const isFirst = createSignal(true);
+            const values =
+              kind === 'store'
+                ? getOrCreateStore({ a: 1, b: 10 }, StoreFlags.RECURSIVE, container)
+                : asProps({ a: createSignal(1), b: createSignal(10) });
+            const runs: number[] = [];
+            const chosen = createComputed$(() => {
+              const value = isFirst.value ? values.a : values.b;
+              runs.push(value);
+              return value;
+            }) as ComputedSignalImpl<number>;
+            await retryOnPromise(() => {
+              effect$(() => chosen.value);
+            });
+
+            isFirst.value = false;
+            values.a = 2;
+            values.b = 20;
+            isFirst.value = true;
+            values.b = 30;
+            values.a = 3;
+            expect(runs).toEqual([1, 10, 20, 2, 3]);
+          });
+        }
+      );
+
+      it('GIVEN it writes two signals it read WHEN it is done THEN it is subscribed once to what it reads next', async () => {
+        await withContainer(async () => {
+          const first = createSignal(1);
+          const second = createSignal(0);
+          const extra = createSignal(10) as SignalImpl<number>;
+          const sum = createComputed$(() => {
+            const isNegative = first.value < 0;
+            const previous = second.value;
+            if (isNegative) {
+              first.value = 0;
+              second.value = previous + 1;
+            }
+            return first.value + second.value + extra.value;
+          }) as ComputedSignalImpl<number>;
+          await retryOnPromise(() => {
+            effect$(() => sum.value);
+          });
+          first.value = -1;
+          expect(sum.$untrackedValue$).toBe(11);
+          expect(extra.$effects$?.size).toBe(1);
+        });
+      });
+
+      /** Reads and writes signals like the properties of a store. */
+      function asProps({ a, b }: { a: Signal<number>; b: Signal<number> }) {
+        return {
+          get a() {
+            return a.value;
+          },
+          set a(value) {
+            a.value = value;
+          },
+          get b() {
+            return b.value;
+          },
+          set b(value) {
+            b.value = value;
+          },
+        };
+      }
+    });
     describe('computed whose source computed fails to load', () => {
       it.each([
         { failedWrites: 1, depth: 1 },
@@ -562,6 +636,45 @@ describe('signal', () => {
               source.value++;
               await delay(1);
               expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + 11);
+            });
+          }
+        );
+      });
+
+      describe('GIVEN a computed that reads it before a signal or a store', () => {
+        it.each([
+          { kind: 'signal', depth: 1 },
+          { kind: 'signal', depth: 2 },
+          { kind: 'store', depth: 1 },
+          { kind: 'store', depth: 2 },
+        ])(
+          'GIVEN a $kind, $depth computed(s) deep WHEN the load fails THEN a write to only the $kind updates the last one',
+          async ({ kind, depth }) => {
+            await withContainer(async () => {
+              const { source, price, network, errors } = createLazyPrice();
+              const shipping =
+                kind === 'signal'
+                  ? createSignal(10)
+                  : getOrCreateStore({ value: 10 }, StoreFlags.RECURSIVE, container);
+              let last = createComputed$(
+                () => price.value + shipping.value
+              ) as ComputedSignalImpl<number>;
+              if (depth === 2) {
+                const total = last;
+                last = createComputed$(() => total.value) as ComputedSignalImpl<number>;
+              }
+              await watch(last);
+              network.goOffline();
+              source.value++;
+              await delay(1);
+              shipping.value++;
+              await delay(1);
+              expect(errors).toHaveLength(2);
+
+              network.online = true;
+              shipping.value++;
+              await delay(1);
+              expect(last.$untrackedValue$).toBe(source.untrackedValue * 2 + 12);
             });
           }
         );

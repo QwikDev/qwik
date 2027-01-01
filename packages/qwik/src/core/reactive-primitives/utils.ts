@@ -17,6 +17,7 @@ import {
   AsyncSignalFlags,
   ComputedSignalFlags,
   EffectProperty,
+  LAST_RUN,
   SerializationSignalFlags,
   type Consumer,
   type CustomSerializable,
@@ -106,6 +107,10 @@ const isDerivedConsumer = (consumer: Consumer): consumer is DerivedSignal =>
 const isDerivedSource = (source: EffectBackRef): source is DerivedSignal =>
   source instanceof ComputedSignalImpl || source instanceof WrappedSignalImpl;
 
+/** A running computed has yet to read what only its last run read, so a change there is not news. */
+const isPaused = (consumer: DerivedSignal, effect: EffectSubscription) =>
+  consumer.$flags$ & ComputedSignalFlags.COMPUTING && effect.property === LAST_RUN;
+
 /**
  * Notify the subscribers of a changed signal. First the whole derived closure is marked (direct
  * observers DIRTY, transitive ones CHECK) so no consumer can observe a half-marked graph, then the
@@ -125,7 +130,9 @@ export const scheduleEffects = (
   for (const effectSubscription of effects) {
     const consumer = effectSubscription.consumer;
     if (isDerivedConsumer(consumer)) {
-      toPull = markDirty(consumer, toPull);
+      if (!isPaused(consumer, effectSubscription)) {
+        toPull = markDirty(consumer, toPull);
+      }
     } else {
       (toDispatch ||= []).push(effectSubscription);
     }
@@ -258,7 +265,9 @@ const visitObservers = (
     for (const effectSubscription of effects) {
       const consumer = effectSubscription.consumer;
       if (isDerivedConsumer(consumer)) {
-        toPull = markCheck(consumer, toPull);
+        if (!isPaused(consumer, effectSubscription)) {
+          toPull = markCheck(consumer, toPull);
+        }
       } else {
         hasEffectSubscribers = true;
       }

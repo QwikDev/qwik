@@ -26,6 +26,7 @@ import {
   ComputedSignalFlags,
   EffectProperty,
   EffectSubscription,
+  LAST_RUN,
   NEEDS_COMPUTATION,
   NOT_READY,
   SerializationSignalFlags,
@@ -261,8 +262,8 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
         const reader = ctx?.$effectSubscriber$?.consumer;
         if (reader instanceof ComputedSignalImpl) {
           const job = reader.$current$;
-          // The reader dropped its subscriptions to rerun. When the code fails to load, nothing
-          // reruns it, so subscribe it again, unless a newer run tracks its own reads.
+          // The reader may not have read this in its last complete run. When the code fails to load,
+          // nothing reruns it, so subscribe it, unless a newer run tracks its own reads.
           err.then(undefined, () => {
             if (job && reader.$current$ === job && !job.$cleanupRequested$) {
               invokeApply.call(this, ctx, this.$subscribe$);
@@ -579,18 +580,53 @@ export class ComputedSignalImpl<T, S extends QRLInternal = ComputeQRL<T>>
       return invokeApply(iCtx, computeFn, [job]);
     }
     const container = (this.$container$ ||= tryGetInvokeContext()?.$container$ || null);
-    const subscriber = getSubscriber(this, EffectProperty.VNODE);
-    if (container) {
-      clearEffectSubscription(container, subscriber);
-    }
-    const ctx = newInvokeContext();
     const isOnServer = qTest ? isServerPlatform() : isServer;
+    const subscriber = this.$startTracking$(container, isOnServer);
+    const ctx = newInvokeContext();
     ctx.$container$ =
       (isOnServer && __EXPERIMENTAL__.pendingBoundary
         ? getEffectSerializationContainer(tryGetInvokeContext()?.$container$, container)
         : container) || undefined;
     ctx.$effectSubscriber$ = subscriber;
-    return invokeApply(ctx, computeFn, [job]);
+    this.$flags$ |= ComputedSignalFlags.COMPUTING;
+    let isLoading = false;
+    try {
+      return invokeApply(ctx, computeFn, [job]);
+    } catch (err) {
+      isLoading = isPromise(err);
+      throw err;
+    } finally {
+      this.$flags$ &= ~ComputedSignalFlags.COMPUTING;
+      const lastRun = this[_EFFECT_BACK_REF]?.get(LAST_RUN);
+      if (lastRun && container && !isLoading) {
+        clearEffectSubscription(container, lastRun);
+      }
+    }
+  }
+
+  /**
+   * Get the subscription for a new run. The one of the last complete run stays subscribed until the
+   * new run completes, because nothing reruns this computed when the code of a source fails to
+   * load. The two subscriptions swap places on each run, so nothing is copied.
+   */
+  private $startTracking$(container: Container | null, isOnServer: boolean): EffectSubscription {
+    const subscriber = getSubscriber(this, EffectProperty.VNODE);
+    if (!container || !subscriber.backRef?.size) {
+      return subscriber;
+    }
+    const subscriptions = this[_EFFECT_BACK_REF]!;
+    const lastRun = subscriptions.get(LAST_RUN);
+    if (isOnServer || this.$flags$ & AsyncSignalFlags.ASYNC_MODE || lastRun?.backRef?.size) {
+      // Only the last complete run is kept, not a run that stopped
+      clearEffectSubscription(container, subscriber);
+      return subscriber;
+    }
+    const next = lastRun || new EffectSubscription(this, EffectProperty.VNODE);
+    next.property = EffectProperty.VNODE;
+    subscriber.property = LAST_RUN;
+    subscriptions.set(EffectProperty.VNODE, next);
+    subscriptions.set(LAST_RUN, subscriber);
+    return next;
   }
 
   /** Start an async computation (the async engine; assumes the INVALID flag is set) */

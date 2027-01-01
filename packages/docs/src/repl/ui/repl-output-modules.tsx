@@ -48,7 +48,7 @@ export const ReplOutputModules = component$(
           <div class="file-modules" id={FILE_MODULE_DIV_ID}>
             {outputs.map((o, i) => {
               const isLarge = o.code.length > 3000;
-              const expandedKey = headerText + o.path;
+              const expandedKey = headerText + o.expansionKey;
               const isExpanded = !!expandedPaths[expandedKey];
               const code = isLarge && !isExpanded ? o.code.slice(0, 3000) : o.code;
               return (

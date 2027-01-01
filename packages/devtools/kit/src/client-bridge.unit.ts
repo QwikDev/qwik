@@ -90,6 +90,37 @@ describe('createInPageBridge', () => {
     expect(hook.setSignalValue).toHaveBeenCalledWith('Counter', 'chunk.js', 'count', 1);
   });
 
+  test('only delivers tree and render updates from the subscribed window and origin', () => {
+    const origin = 'https://app.test';
+    const addEventListener = vi.fn();
+    const host = { location: { origin }, addEventListener } as unknown as Window;
+    const bridge = createInPageBridge({ isBrowser: true, getWindow: () => host });
+    const tree = vi.fn();
+    const render = vi.fn();
+    bridge.subscribeTreeUpdates(tree);
+    bridge.subscribeRenderEvents(render);
+    const emit = (source: Window, senderOrigin: string) => {
+      for (const [, listener] of addEventListener.mock.calls) {
+        for (const data of [
+          { type: 'COMPONENT_TREE_UPDATE', tree: [{ id: '1' }] },
+          {
+            type: 'RENDER_EVENT',
+            event: { component: 'App', duration: 1, timestamp: 2, phase: 'csr' },
+          },
+        ]) {
+          listener({ source, origin: senderOrigin, data: { ...data, source: 'qwik-devtools' } });
+        }
+      }
+    };
+    emit({} as Window, origin);
+    emit(host, 'https://other.test');
+    expect(tree).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+    emit(host, origin);
+    expect(tree).toHaveBeenCalledOnce();
+    expect(render).toHaveBeenCalledOnce();
+  });
+
   test('reads and subscribes using the supplied application window', async () => {
     const perf = { ssr: [], csr: [] };
     const addEventListener = vi.fn();

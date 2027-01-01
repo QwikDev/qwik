@@ -107,7 +107,6 @@ export function cleanup(
             if (isObject(obj)) {
               const objIsTask = isTask(obj);
               if (objIsTask) {
-                obj.$interruptRun$?.();
                 clearAllEffects(container, obj);
                 if (obj.$flags$ & TaskFlags.VISIBLE_TASK) {
                   obj.$flags$ |= TaskFlags.NEEDS_CLEANUP;

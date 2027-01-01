@@ -99,6 +99,8 @@ export function cleanup(
         // cleanup q:seq content
         const seq = container.getHostProp<Array<any>>(vCursor as VirtualVNode, ELEMENT_SEQ);
         if (seq) {
+          // Task cleanups of this component may still read its computed signals.
+          const ownedComputeds: ComputedSignalImpl<unknown>[] = [];
           for (let i = 0; i < seq.length; i++) {
             const obj = seq[i];
             if (isObject(obj)) {
@@ -119,12 +121,15 @@ export function cleanup(
               else if (obj instanceof ComputedSignalImpl) {
                 // a computed read from context or props belongs to another component
                 if (isOwnedBySeq(container, obj, seq)) {
-                  obj.$dispose();
+                  ownedComputeds.push(obj);
                 }
               } else if (obj instanceof WrappedSignalImpl) {
                 clearAllEffects(container, obj as Consumer);
               }
             }
+          }
+          for (let i = 0; i < ownedComputeds.length; i++) {
+            ownedComputeds[i].$dispose();
           }
         }
 

@@ -85,6 +85,15 @@ const List = component$(() => {
   );
 });
 
+const Waiting = component$(() => {
+  log.push('render');
+  if (log.length === 1) {
+    gate.enter();
+    throw gate.wait;
+  }
+  return <p id="b">B</p>;
+});
+
 const Slow = component$(() => {
   useTask$(async () => {
     gate.enter();
@@ -131,6 +140,7 @@ const pages = {
   counterInSection: () => inSection(<Counter />),
   broken: () => <Broken />,
   nested: () => inSection(<Slow />),
+  waiting: () => inSection(<Waiting />),
   inline: () => <InlinePage />,
 };
 
@@ -281,6 +291,13 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])('$render.name
   });
 
   describe('cancelling B', () => {
+    it('GIVEN a component waiting for data WHEN the data arrives THEN it does not run again', async () => {
+      const { finish } = await start({ next: 'waiting' });
+      view.cancel();
+      await finish();
+      expect(log).toEqual(['render']);
+    });
+
     it('preserves both siblings when navigation is cancelled', async () => {
       const { main, click, text, finish } = await start({ start: 'siblings' });
       view.cancel();

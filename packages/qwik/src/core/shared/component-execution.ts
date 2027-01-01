@@ -1,5 +1,6 @@
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { qTest } from './utils/qdev';
+import { isInDiscardedView } from '../client/pending-view';
 import type { ClientContainer } from '../client/types';
 import { cleanup } from '../client/vnode-cleanup';
 import { vnode_getFirstChild, vnode_isDeleted, vnode_isVNode } from '../client/vnode-utils';
@@ -147,7 +148,12 @@ export const executeComponent = (
             if (!vnode_isDeleted(renderHost)) {
               return retry();
             }
-            if (isInlineComponent || vnode_getFirstChild(renderHost)) {
+            // Retrying a discarded page would restart its loaders.
+            if (
+              isInlineComponent ||
+              vnode_getFirstChild(renderHost) ||
+              isInDiscardedView(renderHost)
+            ) {
               return null;
             }
             // Finish its first render: a next task may complete what the page shows.

@@ -1,4 +1,5 @@
 import {
+  vnode_getProjectionParentOrParent,
   vnode_getProp,
   vnode_insertFragment,
   vnode_isDescendantOf,
@@ -29,8 +30,22 @@ import { isTask } from '../use/use-task';
 import { VNodeFlags, type ClientContainer } from './types';
 import { cleanup } from './vnode-cleanup';
 
+const discarded = /*#__PURE__*/ new WeakSet<VNode>();
+
+export function isInDiscardedView(host: VNode): boolean {
+  let node: VNode | null = host;
+  while (node) {
+    if (discarded.has(node)) {
+      return true;
+    }
+    node = vnode_getProjectionParentOrParent(node);
+  }
+  return false;
+}
+
 /** Removes a component at once, with the work it still has scheduled. */
 const discard = (container: ClientContainer, vNode: VNode) => {
+  discarded.add(vNode);
   const cursor = addCursor(container, vNode, 0);
   const cursorData = getCursorData(cursor)!;
   const journal = (cursorData.$journal$ ||= []);

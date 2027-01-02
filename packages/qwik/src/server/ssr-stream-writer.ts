@@ -8,12 +8,19 @@ export {
 } from './qwik-copy';
 import { writeStringRootRef, writeStringRootRefDelta, writeStringRootRefPath } from './qwik-copy';
 
-export const renderSSRChunks = (chunks: SSRSegmentWriteChunk[], remap?: number[]): string => {
+export const renderSSRChunks = (
+  chunks: SSRSegmentWriteChunk[],
+  remap?: number[],
+  claimStyle?: (styleId: string) => boolean
+): string => {
   let out = '';
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
     if (typeof chunk === 'string') {
       out += chunk;
+    } else if (chunk.type === 'style') {
+      // Keep the empty element, element indexes count it.
+      out += !claimStyle || claimStyle(chunk.styleId) ? chunk.content : '';
     } else if (chunk.type === 'root-ref-delta') {
       const id = remap ? (remap[chunk.localId] ?? chunk.localId) : chunk.localId;
       const base = remap ? (remap[chunk.localBaseId] ?? chunk.localBaseId) : chunk.localBaseId;
@@ -68,6 +75,9 @@ export class StringBufferSegmentWriter implements SSRInternalStreamWriter {
   }
   writeRootRefDelta(id: number, base: number): void {
     this.chunks.push({ type: 'root-ref-delta', localId: id, localBaseId: base });
+  }
+  writeStyle(styleId: string, content: string): void {
+    this.chunks.push({ type: 'style', styleId, content });
   }
   clear() {
     this.chunks.length = 0;

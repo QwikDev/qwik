@@ -38,7 +38,8 @@ export type SSRSegmentWriteChunk =
   | string
   | { readonly type: 'root-ref'; readonly localId: number }
   | { readonly type: 'root-ref-path'; readonly localPath: number[] }
-  | { readonly type: 'root-ref-delta'; readonly localId: number; readonly localBaseId: number };
+  | { readonly type: 'root-ref-delta'; readonly localId: number; readonly localBaseId: number }
+  | { readonly type: 'style'; readonly styleId: string; readonly content: string };
 
 /** @internal */
 export interface StreamWriter {

@@ -478,6 +478,7 @@ test.describe('nav', () => {
 
     test('issue 6660 internal params should not trigger navigation', async ({ page }) => {
       await page.goto('/qwikrouter-test/issue6660/');
+      await waitForQwikloader(page);
       await expect(page.locator('#status')).toBeHidden();
 
       {
@@ -490,6 +491,7 @@ test.describe('nav', () => {
       }
 
       await page.goto('/qwikrouter-test/issue6660/?var=1&hello');
+      await waitForQwikloader(page);
       await expect(page.locator('#status')).toBeHidden();
 
       {

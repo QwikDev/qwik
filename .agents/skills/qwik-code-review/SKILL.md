@@ -7,6 +7,9 @@ description: Use when reviewing a QwikDev/qwik pull request, or a branch before 
 
 Load the `qwik-prose` and `qwik-test-coverage` skills now.
 
+- **Unless you are a sub-agent, start one for the review** when you can, with `effort: xhigh`: it doesn't share
+  your assumptions. Give it the issue and the branch, not your reasons. It only reports: on the user's own
+  branch, you then fix what the review finds.
 - **Look for what the change breaks.** The author already checked that it works.
 - **Run the same steps on `main` and on the PR,** and report both results. When you only read the code, say so
   on that finding.
@@ -18,7 +21,6 @@ Load the `qwik-prose` and `qwik-test-coverage` skills now.
 - **Leave out** what the linters or an open comment already say. A problem that `main` has too, security
   included, goes where the Issue First section of the `qwik-pull-request` skill says, unless the PR claims to fix
   it.
-- **On the user's own branch,** fix what you find instead of writing a review.
 
 ## 1. Purpose
 

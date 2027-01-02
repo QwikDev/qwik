@@ -30,9 +30,7 @@ The team will likely close or redo this PR. Do you want me to draft an issue ins
 
 ### Self-Review
 
-Once the change is done, review your branch with the `qwik-code-review` skill, and fix what you find before you
-run the checks. When you can start a sub-agent, have it do the review, since it doesn't share your assumptions:
-give it the issue and the branch, not your reasons. It only reports, and you fix.
+Once the change is done, review your branch with the `qwik-code-review` skill, before you run the checks.
 
 ### Checks
 

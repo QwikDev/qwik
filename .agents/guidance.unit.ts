@@ -364,22 +364,25 @@ describe('names in the guidance', () => {
   });
 
   test('GIVEN a code name THEN the source has it, unless it is listed as from elsewhere', () => {
-    const source = new Set(
-      repoFiles
-        .filter(
-          (path) =>
-            /\.(tsx?|mts|mjs|cjs|jsx?|rs|json|ya?ml)$/.test(path) &&
-            !/^\.agents\/|snapshots\//.test(path)
-        )
-        .flatMap(codeNames)
-    );
     const names = guidance
       .flatMap((path) =>
         identifiers(codeIn(path).replace(PATH, (word) => (isRepoPath(word) ? '' : word)))
       )
       .filter((name) => /[a-z][A-Z]|\w_|\w\$/.test(name) && !/[XYZ]$/.test(name));
+    const missing = new Set(names);
+    const source = repoFiles.filter(
+      (path) =>
+        /\.(tsx?|mts|mjs|cjs|jsx?|rs|json|ya?ml)$/.test(path) &&
+        !/^\.agents\/|snapshots\//.test(path)
+    );
+    for (const path of source) {
+      // Parsing every file took up to 11 s on Windows
+      if (identifiers(read(path)).some((name) => missing.has(name))) {
+        codeNames(path).forEach((name) => missing.delete(name));
+      }
+    }
 
-    expect(unknown(names, (name) => source.has(name))).toEqual(listed(NAMES_FROM_ELSEWHERE));
+    expect([...missing].sort()).toEqual(listed(NAMES_FROM_ELSEWHERE));
   });
 
   test('GIVEN a package THEN the Monorepo Map of `AGENTS.md` lists its name and its folder', () => {

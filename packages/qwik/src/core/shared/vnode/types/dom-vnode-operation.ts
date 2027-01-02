@@ -1,3 +1,5 @@
+import type { VNode } from '../vnode';
+
 export const enum DomOp {
   Delete,
   RemoveAllChildren,
@@ -16,9 +18,11 @@ export type VNodeOperation =
 export class DeleteOperation {
   declare $op$: DomOp.Delete;
   declare target: Element | Text;
+  declare $vParent$: VNode | null;
 
-  constructor(target: Element | Text) {
+  constructor(target: Element | Text, $vParent$: VNode | null = null) {
     this.target = target;
+    this.$vParent$ = $vParent$;
   }
 }
 DeleteOperation.prototype.$op$ = DomOp.Delete;
@@ -50,11 +54,18 @@ export class InsertOrMoveOperation {
   declare target: Element | Text;
   declare parent: Element;
   declare $beforeTarget$: Element | Text | null;
+  declare $vNode$: VNode | null;
 
-  constructor(target: Element | Text, parent: Element, $beforeTarget$: Element | Text | null) {
+  constructor(
+    target: Element | Text,
+    parent: Element,
+    $beforeTarget$: Element | Text | null,
+    $vNode$: VNode | null = null
+  ) {
     this.target = target;
     this.parent = parent;
     this.$beforeTarget$ = $beforeTarget$;
+    this.$vNode$ = $vNode$;
   }
 }
 InsertOrMoveOperation.prototype.$op$ = DomOp.InsertOrMove;

@@ -1,7 +1,8 @@
-import { component$, useSignal, useVisibleTask$, type Signal } from '@qwik.dev/core';
+import { component$, useComputed$, useSignal, useVisibleTask$, type Signal } from '@qwik.dev/core';
 import { trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
 import { domRender, ssrRenderToDom } from '../../testing/rendering.unit-util';
+import { delay } from '../shared/utils/promises';
 
 function createGate() {
   let release!: () => void;
@@ -400,6 +401,491 @@ describe.each([{ render: domRender }, { render: ssrRenderToDom }])(
       }
       expect(document.querySelector('#toast')).toBeFalsy();
       expect(document.querySelector('#removed')?.textContent).toBe('removed');
+    });
+
+    describe('GIVEN a sibling before a component that waits for a value', () => {
+      const ReviewCount = component$(() => {
+        const count = useComputed$(async () => {
+          const state = (globalThis as any).__independentRenderCommit;
+          state.enter();
+          await state.wait;
+          return 7;
+        });
+        const text = `${count.value} reviews`;
+        return <p>{text}</p>;
+      });
+
+      const Reviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+        isOpen.value ? (
+          <section>
+            <ReviewCount />
+          </section>
+        ) : (
+          <p>Reviews hidden</p>
+        )
+      );
+
+      const createPairGates = () => {
+        let releaseFirst!: () => void;
+        let enterFirst!: () => void;
+        let releaseSecond!: () => void;
+        let enterSecond!: () => void;
+        const firstEntered = new Promise<void>((resolve) => (enterFirst = resolve));
+        const secondEntered = new Promise<void>((resolve) => (enterSecond = resolve));
+        const pair = {
+          firstWait: new Promise<void>((resolve) => (releaseFirst = resolve)),
+          enterFirst,
+          secondWait: new Promise<void>((resolve) => (releaseSecond = resolve)),
+          enterSecond,
+        };
+        (globalThis as any).__independentRenderCommitPair = pair;
+        return { firstEntered, secondEntered, releaseFirst, releaseSecond };
+      };
+
+      const elementList = (root: Element, skip = 2) =>
+        Array.from(root.children)
+          .slice(skip)
+          .map((el) => `${el.tagName.toLowerCase()}:${el.textContent}`);
+
+      it('WHEN the waiting component replaces its element with a wrapper around a waiting child AND the sibling appears THEN the sibling shows before the old element, then before the new element', async () => {
+        const gate = createGate();
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <Reviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root)).toEqual(['p:Added to the cart', 'p:Reviews hidden']);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual(['p:Added to the cart', 'section:7 reviews']);
+      });
+
+      it('WHEN the waiting component replaces its element directly with a waiting child AND the sibling appears THEN the sibling shows before the old element, then before the new element', async () => {
+        const gate = createGate();
+        const DirectReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+          isOpen.value ? <ReviewCount /> : <p>Reviews hidden</p>
+        );
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <DirectReviews isOpen={isOpen} />
+              <footer>End</footer>
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root)).toEqual([
+            'p:Added to the cart',
+            'p:Reviews hidden',
+            'footer:End',
+          ]);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual(['p:Added to the cart', 'p:7 reviews', 'footer:End']);
+      });
+
+      it('WHEN the waiting component replaces nothing with a wrapper around a waiting child AND the sibling appears THEN the sibling shows before the following sibling, then before the new element', async () => {
+        const gate = createGate();
+        const EmptyReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+          isOpen.value ? (
+            <section>
+              <ReviewCount />
+            </section>
+          ) : null
+        );
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <EmptyReviews isOpen={isOpen} />
+              <footer>End</footer>
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root)).toEqual(['p:Added to the cart', 'footer:End']);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual([
+          'p:Added to the cart',
+          'section:7 reviews',
+          'footer:End',
+        ]);
+      });
+
+      it('WHEN the waiting component replaces text with a wrapper around a waiting child AND the sibling appears THEN the sibling shows before the old text, then before the new element', async () => {
+        const gate = createGate();
+        const TextReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+          isOpen.value ? (
+            <section>
+              <ReviewCount />
+            </section>
+          ) : (
+            'Reviews hidden'
+          )
+        );
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <TextReviews isOpen={isOpen} />
+              <footer>End</footer>
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        const nonEmptyNodes = () =>
+          Array.from(root.childNodes)
+            .filter((node) => node.nodeName !== 'BUTTON' && node.textContent !== '')
+            .map((node) =>
+              node.nodeType === 1
+                ? `${(node as Element).tagName.toLowerCase()}:${node.textContent}`
+                : `text:${node.textContent}`
+            );
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(nonEmptyNodes()).toEqual([
+            'p:Added to the cart',
+            'text:Reviews hidden',
+            'footer:End',
+          ]);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual([
+          'p:Added to the cart',
+          'section:7 reviews',
+          'footer:End',
+        ]);
+      });
+
+      it('WHEN the waiting component keeps its first element while replacing a later sibling AND the sibling appears THEN the sibling shows before the kept element', async () => {
+        const gate = createGate();
+        const PartialReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) => (
+          <>
+            <header>Reviews</header>
+            {isOpen.value ? <ReviewCount /> : <p>Reviews hidden</p>}
+          </>
+        ));
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <PartialReviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root)).toEqual([
+            'p:Added to the cart',
+            'header:Reviews',
+            'p:Reviews hidden',
+          ]);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual(['p:Added to the cart', 'header:Reviews', 'p:7 reviews']);
+      });
+
+      it('WHEN two siblings appear one after another during the wait THEN both show in order before the old element, then before the new element', async () => {
+        const gate = createGate();
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const first = useSignal(false);
+          const second = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="first" onClick$={() => (first.value = true)} />
+              <button id="second" onClick$={() => (second.value = true)} />
+              {first.value && <p>First</p>}
+              {second.value && <p>Second</p>}
+              <Reviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#first', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          await trigger(document.body, '#second', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root, 3)).toEqual(['p:First', 'p:Second', 'p:Reviews hidden']);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root, 3)).toEqual(['p:First', 'p:Second', 'section:7 reviews']);
+      });
+
+      it('WHEN the waiting component reorders keyed elements during the wait AND the sibling appears THEN the sibling stays before the reordered elements', async () => {
+        const gate = createGate();
+        const ReorderedReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+          isOpen.value ? (
+            <>
+              <div key="b">B</div>
+              <ReviewCount key="count" />
+              <div key="a">A</div>
+            </>
+          ) : (
+            <>
+              <div key="a">A</div>
+              <div key="b">B</div>
+            </>
+          )
+        );
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <ReorderedReviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root)).toEqual(['p:Added to the cart', 'div:A', 'div:B']);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual(['p:Added to the cart', 'div:B', 'p:7 reviews', 'div:A']);
+      });
+
+      it('WHEN the waiting component switches back before the wait ends after the sibling appeared THEN the sibling stays before the restored element', async () => {
+        const gate = createGate();
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const isAdded = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="hide" onClick$={() => (isOpen.value = false)} />
+              <button id="add" onClick$={() => (isAdded.value = true)} />
+              {isAdded.value && <p>Added to the cart</p>}
+              <Reviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gate.entered;
+          await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+          await delay(10);
+          expect(elementList(root, 3)).toEqual(['p:Added to the cart', 'p:Reviews hidden']);
+          await trigger(document.body, '#hide', 'click', {}, { waitForIdle: false });
+          await delay(10);
+        } finally {
+          gate.release();
+          await waitForDrain(container);
+        }
+        expect(elementList(root, 3)).toEqual(['p:Added to the cart', 'p:Reviews hidden']);
+      });
+
+      const PairSlow = component$<{ slot: 'first' | 'second'; text: string }>(({ slot, text }) => {
+        const val = useComputed$(async () => {
+          const pair = (globalThis as any).__independentRenderCommitPair;
+          if (slot === 'first') {
+            pair.enterFirst();
+            await pair.firstWait;
+          } else {
+            pair.enterSecond();
+            await pair.secondWait;
+          }
+          return text;
+        });
+        const label = val.value;
+        return <span>{label}</span>;
+      });
+
+      it.each(['first', 'second'] as const)(
+        'WHEN two waiting components stand in a row AND the sibling appears before both AND the %s finishes first THEN all three end in order',
+        async (finishOrder) => {
+          const gates = createPairGates();
+          const First = component$<{ open: Signal<boolean> }>(({ open }) =>
+            open.value ? (
+              <section>
+                <PairSlow slot="first" text="A" />
+              </section>
+            ) : null
+          );
+          const Second = component$<{ open: Signal<boolean> }>(({ open }) =>
+            open.value ? (
+              <section>
+                <PairSlow slot="second" text="B" />
+              </section>
+            ) : (
+              <p>Old B</p>
+            )
+          );
+          const App = component$(() => {
+            const openSecond = useSignal(false);
+            const openFirst = useSignal(false);
+            const isAdded = useSignal(false);
+            return (
+              <main>
+                <button id="open-second" onClick$={() => (openSecond.value = true)} />
+                <button id="open-first" onClick$={() => (openFirst.value = true)} />
+                <button id="add" onClick$={() => (isAdded.value = true)} />
+                {isAdded.value && <p>Added</p>}
+                <First open={openFirst} />
+                <Second open={openSecond} />
+              </main>
+            );
+          });
+          const { document, container } = await render(<App />);
+          const root = document.querySelector('main')!;
+          try {
+            await trigger(document.body, '#open-second', 'click', {}, { waitForIdle: false });
+            await gates.secondEntered;
+            await trigger(document.body, '#open-first', 'click', {}, { waitForIdle: false });
+            await gates.firstEntered;
+            await trigger(document.body, '#add', 'click', {}, { waitForIdle: false });
+            await delay(10);
+            expect(elementList(root, 3)).toEqual(['p:Added', 'p:Old B']);
+            if (finishOrder === 'first') {
+              gates.releaseFirst();
+              await delay(10);
+              expect(elementList(root, 3)).toEqual(['p:Added', 'section:A', 'p:Old B']);
+              gates.releaseSecond();
+            } else {
+              gates.releaseSecond();
+              await delay(10);
+              expect(elementList(root, 3)).toEqual(['p:Added', 'section:B']);
+              gates.releaseFirst();
+            }
+          } finally {
+            gates.releaseFirst();
+            gates.releaseSecond();
+            await waitForDrain(container);
+          }
+          expect(elementList(root, 3)).toEqual(['p:Added', 'section:A', 'section:B']);
+        }
+      );
+
+      it('WHEN an earlier waiting component appears before a later waiting component AND the later finishes first THEN both render in order', async () => {
+        const gates = createPairGates();
+        const Banner = component$<{ show: Signal<boolean> }>(({ show }) =>
+          show.value ? (
+            <aside>
+              <PairSlow slot="first" text="Banner" />
+            </aside>
+          ) : null
+        );
+        const DelayedReviews = component$<{ isOpen: Signal<boolean> }>(({ isOpen }) =>
+          isOpen.value ? (
+            <section>
+              <PairSlow slot="second" text="7 reviews" />
+            </section>
+          ) : (
+            <p>Reviews hidden</p>
+          )
+        );
+        const App = component$(() => {
+          const isOpen = useSignal(false);
+          const showBanner = useSignal(false);
+          return (
+            <main>
+              <button id="show" onClick$={() => (isOpen.value = true)} />
+              <button id="banner" onClick$={() => (showBanner.value = true)} />
+              <Banner show={showBanner} />
+              <DelayedReviews isOpen={isOpen} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<App />);
+        const root = document.querySelector('main')!;
+        try {
+          await trigger(document.body, '#show', 'click', {}, { waitForIdle: false });
+          await gates.secondEntered;
+          await trigger(document.body, '#banner', 'click', {}, { waitForIdle: false });
+          await gates.firstEntered;
+          gates.releaseSecond();
+          await delay(10);
+          expect(elementList(root)).toEqual(['section:7 reviews']);
+          gates.releaseFirst();
+        } finally {
+          gates.releaseFirst();
+          gates.releaseSecond();
+          await waitForDrain(container);
+        }
+        expect(elementList(root)).toEqual(['aside:Banner', 'section:7 reviews']);
+      });
     });
   }
 );

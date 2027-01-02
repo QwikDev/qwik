@@ -51,9 +51,7 @@ export function getQwikOutOfOrderExecutorScript(opts: { debug?: boolean } = {}) 
   const script = opts.debug
     ? QWIK_OUT_OF_ORDER_EXECUTOR_DEBUG
     : QWIK_OUT_OF_ORDER_EXECUTOR_MINIFIED;
-  // OOOS uses classic scripts so qO() can run synchronously in stream order. Wrap the
-  // whole executor so multiple streamed containers can include it without redeclaring
-  // top-level consts; the first installed executor services every container.
+  // Classic script so qO() runs synchronously; skip re-installing on later containers.
   return `if(!globalThis.qO||globalThis.qO.d!==document){${script}\n}`;
 }
 

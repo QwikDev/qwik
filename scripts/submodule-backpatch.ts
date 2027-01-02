@@ -28,10 +28,13 @@ async function buildExecutor(config: BuildConfig, name: string) {
       emptyOutDir: false,
       copyPublicDir: false,
       target: 'es2018',
-      lib: {
-        entry: join(config.srcQwikDir, `${name}.ts`),
-        formats: ['es'],
-        fileName: () => debugFile,
+      // Inline classic scripts share window, so scope each executor in an IIFE.
+      rolldownOptions: {
+        input: join(config.srcQwikDir, `${name}.ts`),
+        output: {
+          format: 'iife',
+          entryFileNames: debugFile,
+        },
       },
       minify: false,
       outDir: config.distQwikPkgDir,

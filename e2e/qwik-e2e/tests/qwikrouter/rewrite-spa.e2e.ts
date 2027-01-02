@@ -1,15 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { waitForQwikloader } from '../e2e-helpers';
 
 const pretty = '/qwikrouter-test/rewrite-spa/pretty/';
 const target = '/qwikrouter-test/rewrite-spa/target/';
 
-/** Holds the `pretty` q-route.json response until `release()` is called. */
-async function holdPrettyRoute(page: Page) {
+async function holdRouteData(page: Page, pathname: string) {
   let release!: () => void;
   let started!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const requested = new Promise<void>((resolve) => (started = resolve));
-  await page.route(`**${pretty}q-route.json`, async (route) => {
+  await page.route(`**${pathname}q-route.json`, async (route) => {
     const response = await route.fetch();
     started();
     await gate;
@@ -98,7 +98,7 @@ test.describe('rewrite to a different route', () => {
     page.on('pageerror', (err) => pageErrors.push(err));
     await page.goto('/qwikrouter-test/rewrite-spa/');
     await page.evaluate(() => ((window as any).__noReload = true));
-    const held = await holdPrettyRoute(page);
+    const held = await holdRouteData(page, pretty);
 
     await page.locator('[data-test-link="rewrite-spa-pretty"]').click();
     await held.requested;
@@ -120,7 +120,7 @@ test.describe('rewrite to a different route', () => {
   }) => {
     await page.goto(pretty);
     await expect(page.locator('#rewrite-spa-target')).toBeVisible();
-    const held = await holdPrettyRoute(page);
+    const held = await holdRouteData(page, pretty);
 
     await page.locator('#rewrite-spa-submit-js').click();
     await held.requested;
@@ -160,6 +160,34 @@ test.describe('endpoint routes', () => {
 
     await page.goBack();
     await expect(page.locator('#rewrite-spa-source')).toBeVisible();
+  });
+
+  test('clears the pending destination when an endpoint leaves the page open', async ({ page }) => {
+    const source = '/qwikrouter-test/rewrite-spa/';
+    await page.goto(source);
+    await waitForQwikloader(page);
+    const sourceHeading = page.locator('#rewrite-spa-source');
+    const held = await holdRouteData(page, endpoint);
+    let finishHandoff!: () => void;
+    const handoff = new Promise<void>((resolve) => (finishHandoff = resolve));
+    await page.route(`**${endpoint}`, async (route) => {
+      if (!route.request().isNavigationRequest()) {
+        return route.continue();
+      }
+      await route.fulfill({ status: 204 });
+      finishHandoff();
+    });
+
+    try {
+      await page.locator('[data-test-link="rewrite-spa-endpoint"]').click();
+      await held.requested;
+      await expect(sourceHeading).toHaveAttribute('data-pending-path', endpoint);
+    } finally {
+      held.release();
+    }
+    await handoff;
+    await expect(page).toHaveURL(new RegExp(`${source}$`));
+    await expect(sourceHeading).toHaveAttribute('data-pending-path', '');
   });
 
   test("an endpoint's own middleware still rewrites client navigation to a page", async ({

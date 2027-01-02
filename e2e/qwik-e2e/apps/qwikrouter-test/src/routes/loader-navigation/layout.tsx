@@ -58,6 +58,7 @@ export default component$(() => {
   const shared = useSharedData();
   const goto = useNavigate();
   const location = useLocation();
+  const nextUrl = location.nextUrl;
   const action = useRefreshAction();
   const completed = useSignal('');
   const blocked = useSignal(false);
@@ -78,6 +79,7 @@ export default component$(() => {
       <SharedValue />
       <output id="completed-loader-navigation">{completed.value}</output>
       <output id="loader-navigation-status">{location.isNavigating ? 'navigating' : 'idle'}</output>
+      <output id="next-loader-navigation">{nextUrl && nextUrl.pathname + nextUrl.hash}</output>
       <output id="blocked-loader-navigation">{blockedAttempts.value}</output>
       <button
         id="block-loader-navigation"

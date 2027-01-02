@@ -209,6 +209,15 @@ const ensureRouteInternal = (
 ): RouteStateInternal =>
   (routeInternal.untrackedValue ||= { type: 'initial', dest: routeLocation.url });
 
+const normalizeNavigationUrl = (destination: URL): URL => {
+  const url = new URL(destination);
+  const pathname = url.pathname;
+  url.pathname = globalThis.__NO_TRAILING_SLASH__
+    ? pathname.replace(/\/$/, '')
+    : ensureSlash(pathname);
+  return url;
+};
+
 /**
  * A URL the client can't render itself (no matching page) may be a server `rewrite()`. Ask the
  * server where it routes to. Returns the target pathname, `'reload'` if the server redirects or the
@@ -603,6 +612,9 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           const newUrl = new URL(dest.href);
           ensureRouteInternal(routeInternal, routeLocation).dest = newUrl;
           routeLocation.url = newUrl;
+          if (routeLocation.nextUrl) {
+            routeLocation.nextUrl = normalizeNavigationUrl(newUrl);
+          }
           const contentModules = contentInternal.untrackedValue;
           if (contentModules) {
             updateHead(contentModules, actionDataSignal.untrackedValue, internalState.navCount);
@@ -653,6 +665,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       }
 
       const wasNavigating = routeLocation.isNavigating;
+      routeLocation.nextUrl = normalizeNavigationUrl(dest);
       routeLocation.isNavigating = true;
       const container = isBrowser ? _getContextContainer() : undefined;
       if (container && !wasNavigating) {
@@ -716,7 +729,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
       let actionData: ActionData | undefined;
       let actionLoaderHashes: string[] | undefined;
       let loadedRoute: LoadedRoute;
-      const trackUrl = new URL(navigation.dest, location as any as URL);
+      const trackUrl = normalizeNavigationUrl(navigation.dest);
       const canceled = new Promise<undefined>((resolve) => {
         navResolver.cancel = () => resolve(undefined);
       });
@@ -750,19 +763,12 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           location.assign(href);
         }
         routeInternal.untrackedValue = { type: navType, dest: prevUrl };
+        routeLocation.nextUrl = undefined;
         routeLocation.isNavigating = false;
         window._qRouterScrollEnabled = true;
         navResolver.r?.();
       };
 
-      // ensure correct trailing slash
-      if (trackUrl.pathname.endsWith('/')) {
-        if (globalThis.__NO_TRAILING_SLASH__) {
-          trackUrl.pathname = trackUrl.pathname.slice(0, -1);
-        }
-      } else if (!globalThis.__NO_TRAILING_SLASH__) {
-        trackUrl.pathname = ensureSlash(trackUrl.pathname);
-      }
       const loadRoutePromise = getRouterConfig().then((config) => {
         if (internalState.navCount !== navCountBefore) {
           return;
@@ -865,6 +871,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
         navResolver.cancel = undefined;
         if (!result) {
           routeInternal.untrackedValue = { type: navType, dest: trackUrl };
+          routeLocation.nextUrl = undefined;
           routeLocation.isNavigating = false;
           navResolver.r?.();
           return;
@@ -1183,6 +1190,7 @@ export const useQwikRouter = (props?: QwikRouterProps) => {
           if (nav.navCount !== internalState.navCount) {
             return;
           }
+          routeLocation.nextUrl = undefined;
           routeLocation.isNavigating = false;
           navResolver.r?.();
         });

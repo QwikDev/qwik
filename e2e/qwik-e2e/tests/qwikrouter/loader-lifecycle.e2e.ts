@@ -176,6 +176,63 @@ test.describe('loader lifecycle', () => {
       await expect(page).toHaveTitle('parent - Qwik');
     });
 
+    test('shows the pending destination until navigation finishes', async ({ page }) => {
+      await waitForQwikloader(page);
+      await snapshot(page);
+      const navigate = (path: string) =>
+        page.evaluate((destination) => {
+          void (window as any).__navigateLoaderTest(destination);
+        }, path);
+      const next = page.locator('#next-loader-navigation');
+      await expect(next).toBeEmpty();
+      const held = await holdLoader(page, '**/q-loader-navigation-static-child.*');
+      try {
+        await navigate(base + 'child#one');
+        await held.requested;
+        await expect(page.locator('#loader-navigation-status')).toHaveText('navigating');
+        await expect(next).toHaveText(base + 'child/#one');
+        await expect(page).toHaveURL(base + 'child/#one');
+        await navigate(base + 'child/#two');
+        await expect(page).toHaveURL(base + 'child/#two');
+        await expect(next).toHaveText(base + 'child/#two');
+      } finally {
+        held.release();
+      }
+      await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(next).toBeEmpty();
+
+      await navigate(base + 'child/#three');
+      await expect(page).toHaveURL(base + 'child/#three');
+      await expect(next).toBeEmpty();
+    });
+
+    test('shows the pending destination for a Link click and for Back', async ({ page }) => {
+      await waitForQwikloader(page);
+      const next = page.locator('#next-loader-navigation');
+      const routeCheck = await holdLoader(page, '**/42/q-route.json');
+      try {
+        await page.locator('#loader-dynamic-child').click();
+        await routeCheck.requested;
+        await expect(page.getByText('parent', { exact: true })).toBeVisible();
+        await expect(next).toHaveText(base + '42/');
+      } finally {
+        routeCheck.release();
+      }
+      await expect(page.locator('#dynamic-loader-value')).toHaveText('child 42');
+      await expect(next).toBeEmpty();
+
+      const parentLoader = await holdLoader(page, '**/q-loader-navigation-parent.*');
+      try {
+        await page.goBack();
+        await parentLoader.requested;
+        await expect(next).toHaveText(base);
+      } finally {
+        parentLoader.release();
+      }
+      await expect(page.getByText('parent', { exact: true })).toBeVisible();
+      await expect(next).toBeEmpty();
+    });
+
     for (const olderFinishesFirst of [true, false]) {
       test(`keeps the latest action state when older finishes ${olderFinishesFirst ? 'first' : 'last'}`, async ({
         page,
@@ -571,11 +628,26 @@ test.describe('loader lifecycle', () => {
     });
 
     test('redirects before a resumed shared loader has a client value', async ({ page }) => {
-      await page.locator('#navigate-old-redirect').click();
+      await waitForQwikloader(page);
+      const next = page.locator('#next-loader-navigation');
+      const source = await holdLoader(page, '**/redirect/q-route.json');
+      const destination = await holdLoader(page, '**/q-loader-navigation-static-child.*');
+      try {
+        await page.locator('#navigate-old-redirect').click();
+        await source.requested;
+        await expect(next).toHaveText(base + 'redirect/');
+        source.release();
+        await destination.requested;
+        await expect(next).toHaveText(base + 'child/');
+      } finally {
+        source.release();
+        destination.release();
+      }
       await expect(page).toHaveURL(base + 'child/');
       await expect(page.locator('#shared-loader-path')).toHaveText(base + 'child/');
       await expect(page.locator('#shared-loader-token')).not.toBeEmpty();
       await expect(page.locator('#loader-navigation-status')).toHaveText('idle');
+      await expect(next).toBeEmpty();
     });
 
     for (const oldPath of ['42', 'redirect']) {

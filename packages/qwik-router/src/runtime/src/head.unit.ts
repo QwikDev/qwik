@@ -101,6 +101,29 @@ describe('resolveHead', () => {
 });
 
 describe('resolveHead with functions', () => {
+  it('gives head callbacks the rendered location during navigation', () => {
+    const location = {
+      params: {},
+      url: new URL('https://example.com/current/'),
+      prevUrl: undefined,
+      isNavigating: true,
+      nextUrl: new URL('https://example.com/next/'),
+    };
+    const head: ContentModuleHead = (props) => ({
+      title: 'nextUrl' in props ? 'Loading' : props.url.pathname,
+    });
+
+    const result = resolveHead(
+      endpoint,
+      undefined,
+      location,
+      [{ head }] as ContentModule[],
+      locale
+    );
+
+    expect(result.title).toBe('/current/');
+  });
+
   it('should execute head functions in correct order and merge results', () => {
     const baseModule: ContentModuleHead = (props) => ({
       title: props.head.title + ' - My Site',

@@ -99,6 +99,7 @@ export interface OptimizerOptions {
     // (undocumented)
     binding?: any;
     inlineStylesUpToBytes?: number;
+    isLibraryModule?: (pathId: string) => boolean;
     // (undocumented)
     _optimizer?: unknown;
     sourcemap?: boolean;

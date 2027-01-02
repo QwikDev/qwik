@@ -128,6 +128,11 @@ const resolveTsOptimizerChoice = (tsOptimizer: boolean | undefined): boolean => 
 export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
   const id = `${Math.round(Math.random() * 899) + 100}`;
 
+  const isQwikTransformedPath = (pathId: string) =>
+    pathId.slice(pathId.lastIndexOf('.')).toLowerCase() in TRANSFORM_EXTS ||
+    TRANSFORM_REGEX.test(pathId) ||
+    !!optimizerOptions.isLibraryModule?.(pathId);
+
   const clientResults = new Map<string, TransformOutput>();
   const clientTransformedOutputs = new Map<string, [TransformModule, string]>();
 
@@ -1008,7 +1013,8 @@ export function createQwikPlugin(optimizerOptions: OptimizerOptions = {}) {
     let meta;
 
     // Prebuilt Qwik libraries (core included) are never edited and their decorators are compiled.
-    const isPrebuiltLibrary = TRANSFORM_REGEX.test(pathId);
+    const isPrebuiltLibrary =
+      TRANSFORM_REGEX.test(pathId) || !!optimizerOptions.isLibraryModule?.(pathId);
     const isHmr = devServer?.hot && opts.devTools.hmr && !isPrebuiltLibrary;
     const mode =
       opts.target === 'lib'
@@ -1630,10 +1636,6 @@ const TRANSFORM_EXTS = {
  * @internal
  */
 export const TRANSFORM_REGEX = /\.qwik\.[mc]?js$/;
-
-const isQwikTransformedPath = (pathId: string) =>
-  pathId.slice(pathId.lastIndexOf('.')).toLowerCase() in TRANSFORM_EXTS ||
-  TRANSFORM_REGEX.test(pathId);
 
 export const QWIK_CORE_ID = '@qwik.dev/core';
 

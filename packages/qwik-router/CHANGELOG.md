@@ -1,5 +1,42 @@
 # @qwik.dev/city
 
+## 2.0.0-rc.7
+
+### Minor Changes
+
+- ✨ the experimental `blockSSR` loader option is now `blocking`, and its feature flag is `streamedLoaders`. with the flag on, loaders stream by default and `blocking: true` makes one block. (by [@maiieul](https://github.com/maiieul) in [#9741](https://github.com/QwikDev/qwik/pull/9741))
+
+  to upgrade from `blockSSR`: replace `experimental: ['blockSSR']` with `['streamedLoaders']` and `blockSSR: true` with `blocking: true`, remove `blockSSR: false`, and add `blocking: true` to every other loader that guards the route, redirects, rewrites, sets a status, or writes headers or cookies.
+
+- ✨ a loader's `validation` option now types the validator's failure, as a validator passed as an extra argument does. (by [@maiieul](https://github.com/maiieul) in [#9741](https://github.com/QwikDev/qwik/pull/9741))
+
+### Patch Changes
+
+- 🐞🩹 the Deno adapter now builds the server with the `deno`, `webworker` and `worker` export conditions, so dependencies resolve to their Deno and worker builds (by [@NaitLee](https://github.com/NaitLee) in [#9735](https://github.com/QwikDev/qwik/pull/9735))
+
+- 🐞🩹 prevent bracket-style form fields from bypassing the array index limit (by [@Varixo](https://github.com/Varixo) in [`d659092`](https://github.com/QwikDev/qwik/commit/d659092355447fe5cf443538b1a191b2fb68d4dd))
+
+- 🐞🩹 `<Link download>` lets the browser download the file instead of navigating on the client (by [@wmertens](https://github.com/wmertens) in [#9791](https://github.com/QwikDev/qwik/pull/9791))
+
+- 🐞🩹 pages with many `<Link>`s ship less serialized state (by [@wmertens](https://github.com/wmertens) in [#9791](https://github.com/QwikDev/qwik/pull/9791))
+
+- 🐞🩹 preserve original casing for static route paths in SSG output. Prerendered pages in mixed-case directories are no longer written to their lowercase URLs. (by [@MFA-G](https://github.com/MFA-G) in [#9796](https://github.com/QwikDev/qwik/pull/9796))
+
+- 🐞🩹 markdown files with special characters in their path no longer break the generated module (by [@Varixo](https://github.com/Varixo) in [`6b27124`](https://github.com/QwikDev/qwik/commit/6b2712408b5b1a02462661d67d510e4b3f16001e))
+
+- 🐞🩹 route middleware no longer runs before a page request is redirected to add or remove its trailing slash (by [@JayChauhan2](https://github.com/JayChauhan2) in [#9888](https://github.com/QwikDev/qwik/pull/9888))
+
+- 🐞🩹 client-side navigation to an endpoint, or to a URL the app has no page for, lets the browser load it instead of rendering a page on the client (by [@wmertens](https://github.com/wmertens) in [#9791](https://github.com/QwikDev/qwik/pull/9791))
+
+- 🐞🩹 a root layout's loaders load when `/` is an endpoint, such as a redirect, and strict loader requests resolve by their own path (by [@wmertens](https://github.com/wmertens) in [#9791](https://github.com/QwikDev/qwik/pull/9791))
+
+- 🐞🩹 client navigation to a path that starts with `//` fetches route data, loaders and actions from the page's own origin instead of another host (by [@wmertens](https://github.com/wmertens) in [#9791](https://github.com/QwikDev/qwik/pull/9791))
+
+- 🐞🩹 running tests or the dev server no longer leaves a `dummy-non-existing-folder/package.json` in the project (by [@sidiqosman](https://github.com/sidiqosman) in [#9875](https://github.com/QwikDev/qwik/pull/9875))
+
+- Updated dependencies [[`e8c11ac`](https://github.com/QwikDev/qwik/commit/e8c11ac024b930ba753123a182659e06202b6fa4), [`1f9aba9`](https://github.com/QwikDev/qwik/commit/1f9aba900bc1b996ccef50694a5317c2482eaa96), [`c9de740`](https://github.com/QwikDev/qwik/commit/c9de740c114050ece8b33c3059779409e82b2e5c), [`a96aae3`](https://github.com/QwikDev/qwik/commit/a96aae3df0de7f55cee8d2367beb874b364397a0), [`050f12e`](https://github.com/QwikDev/qwik/commit/050f12e6419ae9ceab851beef40e57048a7281ef), [`0f1068f`](https://github.com/QwikDev/qwik/commit/0f1068fcb265a6619c11aff334f2836fecf341e0), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`0389798`](https://github.com/QwikDev/qwik/commit/0389798862cae06b6dffc6a2f05d994bfea6e1f1), [`27ed1e3`](https://github.com/QwikDev/qwik/commit/27ed1e3af25500ec5dccedef5eee3bf563133b6e), [`eb20f20`](https://github.com/QwikDev/qwik/commit/eb20f20cf13b4261d89f69ba8dbc2dc9f8e3bb1b), [`560d2d4`](https://github.com/QwikDev/qwik/commit/560d2d4a388ac80b93abe47070765a0a3feabe31), [`2e71350`](https://github.com/QwikDev/qwik/commit/2e71350be93833471e7326f9e4c3af99c3bdcc70), [`55741ce`](https://github.com/QwikDev/qwik/commit/55741ce020958ba619edcb84ea84b35e0c0a7e60), [`e35dd0e`](https://github.com/QwikDev/qwik/commit/e35dd0e8a107deabf7c244031c2f2a62269d0688), [`e71d0b9`](https://github.com/QwikDev/qwik/commit/e71d0b9b4928720fc7cdbb096424693f0656aec8), [`56ba681`](https://github.com/QwikDev/qwik/commit/56ba68115d5ce9efa970de2cfee9ac89cee1e9b3), [`cf106f7`](https://github.com/QwikDev/qwik/commit/cf106f77a988bb4c8a841c486aced17e308a7031), [`97f3a19`](https://github.com/QwikDev/qwik/commit/97f3a194fe3457f8a10d26d980d8036f6d136db9), [`b1b5373`](https://github.com/QwikDev/qwik/commit/b1b5373a7fce78bb86a447a249842af6da57ba0e), [`e95a797`](https://github.com/QwikDev/qwik/commit/e95a797d69ae4d4213d65faa5f217ba27859addb), [`a0d1ac3`](https://github.com/QwikDev/qwik/commit/a0d1ac31bb23aad686eeda3a0c0a2d71cbd16ce3), [`95dd04e`](https://github.com/QwikDev/qwik/commit/95dd04e31ce69d022d29edc2a8657ec1c1f5e7d8), [`6663a31`](https://github.com/QwikDev/qwik/commit/6663a31661556b6f60f9e333d12ed20e23cab9be), [`5de8c01`](https://github.com/QwikDev/qwik/commit/5de8c011990ced7d6d31f86f88727fa2a5e533d2), [`024933c`](https://github.com/QwikDev/qwik/commit/024933c3d3eddde7cd73cbe168c4dd1d984f64d3), [`e6aaf0d`](https://github.com/QwikDev/qwik/commit/e6aaf0ddb364023e72fbfa7d34034d39d47469a9), [`9643552`](https://github.com/QwikDev/qwik/commit/964355233b931d884dee07f421d3a3410c550f73), [`96eaf51`](https://github.com/QwikDev/qwik/commit/96eaf51811ec74f796ed7d9e2bf3b50ba4c0a82a)]:
+  - @qwik.dev/core@2.0.0-rc.7
+
 ## 2.0.0-rc.6
 
 ### Major Changes

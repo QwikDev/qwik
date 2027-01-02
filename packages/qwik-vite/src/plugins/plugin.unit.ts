@@ -719,41 +719,50 @@ export default component$(() => {
   expect(result?.meta?.qwikdeps).toContain('/root/libs/server-fn.ts');
 });
 
+const componentSource = `import { component$ } from '@qwik.dev/core';
+export const Cmp = component$(() => null);
+`;
+
+async function createDevTransformPlugin(
+  tsOptimizer = false,
+  isLibraryModule?: (pathId: string) => boolean
+) {
+  const plugin = await mockPlugin(process.platform, true, tsOptimizer, isLibraryModule);
+  await plugin.normalizeOptions({ rootDir: '/root' });
+  plugin.configureServer({
+    hot: {},
+    moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
+  } as any);
+  const ctx = { addWatchFile: () => undefined, emitFile: () => undefined } as any;
+  const transformWithSegments = async (id: string, code = componentSource) => {
+    const result = await plugin.transform(ctx, code, id);
+    const segments = await Promise.all(
+      (result?.meta?.qwikdeps ?? []).map((segmentId: string) => plugin.load({} as any, segmentId))
+    );
+    return {
+      code: [result?.code, ...segments.map((segment) => (segment as { code: string }).code)].join(
+        '\n'
+      ),
+      qwikdeps: result?.meta?.qwikdeps,
+    };
+  };
+  return { plugin, transformWithSegments };
+}
+
 test.each([false, true])(
   'transforms prebuilt libraries without HMR instrumentation (tsOptimizer: %s)',
   async (tsOptimizer) => {
-    const plugin = await mockPlugin(process.platform, true, tsOptimizer);
-    await plugin.normalizeOptions({ rootDir: '/root' });
-    plugin.configureServer({
-      hot: {},
-      moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
-    } as any);
-    const ctx = { addWatchFile: () => undefined, emitFile: () => undefined } as any;
-    const transformWithSegments = async (code: string, id: string) => {
-      const result = await plugin.transform(ctx, code, id);
-      const segments = await Promise.all(
-        (result?.meta?.qwikdeps ?? []).map((segmentId: string) => plugin.load({} as any, segmentId))
-      );
-      return [result?.code, ...segments.map((segment) => (segment as { code: string }).code)].join(
-        '\n'
-      );
-    };
-
-    const app = await transformWithSegments(
-      `import { component$ } from '@qwik.dev/core';
-export const Cmp = component$(() => null);
-`,
-      '/root/src/routes/index.tsx'
-    );
+    const { transformWithSegments } = await createDevTransformPlugin(tsOptimizer);
+    const app = await transformWithSegments('/root/src/routes/index.tsx');
     const library = await transformWithSegments(
+      '/root/node_modules/lib/index.qwik.mjs',
       `import { componentQrl, inlinedQrl } from '@qwik.dev/core';
 export const Cmp = componentQrl(inlinedQrl(() => null, 'Cmp_component_abc123'));
-`,
-      '/root/node_modules/lib/index.qwik.mjs'
+`
     );
 
-    expect(app).toContain('_useHmr');
-    expect(library).not.toContain('_useHmr');
+    expect(app.code).toContain('_useHmr');
+    expect(library.code).not.toContain('_useHmr');
   }
 );
 
@@ -1076,9 +1085,15 @@ export const Cold = component$(() => <div>hi</div>);
   expect((loaded as { code: string })?.code).toBeTypeOf('string');
 });
 
-async function mockPlugin(os = process.platform, useRealOptimizer = false, tsOptimizer = false) {
+async function mockPlugin(
+  os = process.platform,
+  useRealOptimizer = false,
+  tsOptimizer = false,
+  isLibraryModule?: (pathId: string) => boolean
+) {
   const plugin = createQwikPlugin({
     tsOptimizer,
+    isLibraryModule,
     sys: {
       cwd: () => process.cwd(),
       env: 'node',

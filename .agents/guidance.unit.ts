@@ -376,7 +376,6 @@ describe('names in the guidance', () => {
         !/^\.agents\/|snapshots\//.test(path)
     );
     for (const path of source) {
-      // Parsing every file took up to 11 s on Windows
       if (identifiers(read(path)).some((name) => missing.has(name))) {
         codeNames(path).forEach((name) => missing.delete(name));
       }

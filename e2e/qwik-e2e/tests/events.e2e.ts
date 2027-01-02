@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForQwikloader } from './e2e-helpers';
 
 test.describe('events', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,6 +11,7 @@ test.describe('events', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   test('should rerender correctly', async ({ page }) => {
@@ -124,6 +126,7 @@ test.describe('events with client rerender', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   function eventsTest(isClient: boolean) {
@@ -211,6 +214,7 @@ test.describe('broadcast-events', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   function tests() {
@@ -272,6 +276,7 @@ test.describe('events client side', () => {
         expect(msg.text()).toEqual(undefined);
       }
     });
+    await waitForQwikloader(page);
   });
 
   test('should progressively listen to new events', async ({ page }) => {

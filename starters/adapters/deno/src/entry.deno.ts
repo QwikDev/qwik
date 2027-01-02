@@ -23,7 +23,6 @@ const { router, staticFile } = createQwikRouter({
 // Allow for dynamic port
 const port = Number(Deno.env.get("PORT") ?? 3009);
 
-/* eslint-disable */
 console.log(`Server starter: http://localhost:${port}/app/`);
 
 // Optional request-aware diagnostics for crashes that escape request boundaries.

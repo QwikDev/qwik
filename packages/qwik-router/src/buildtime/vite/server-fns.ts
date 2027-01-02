@@ -52,7 +52,8 @@ export async function collectServerFnModuleIds(
 
     const qwikDeps = ((moduleInfo as any).meta?.qwikdeps ?? []) as string[];
 
-    if (moduleInfo.code.includes('serverQrl(')) {
+    // The router's own `function serverQrl(` registers nothing and is always imported statically.
+    if (/(?<!function )serverQrl\(/.test(moduleInfo.code)) {
       serverFnModules.add(moduleInfo.id);
     }
 

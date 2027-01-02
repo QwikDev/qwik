@@ -69,6 +69,7 @@ describe('getRouterChunkName', () => {
 
 describe('addRouterChunkGroup', () => {
   const routerChunkGroup = {
+    debugName: 'qwik-router',
     name: getRouterChunkName,
     priority: Number.MAX_SAFE_INTEGER,
     minSize: 0,

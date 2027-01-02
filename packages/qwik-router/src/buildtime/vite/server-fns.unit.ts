@@ -13,7 +13,12 @@ describe('collectServerFnModuleIds', () => {
         {
           id: '/app/routes/index.tsx',
           code: 'export default component$(() => null);',
-          importedIds: ['/app/shared.ts', '/app/qrl.ts', '/node_modules/@qwik.dev/core/index.mjs'],
+          importedIds: [
+            '/app/shared.ts',
+            '/app/qrl.ts',
+            '/node_modules/@qwik.dev/core/index.mjs',
+            '/node_modules/@qwik.dev/router/lib/index.qwik.mjs',
+          ],
           dynamicallyImportedIds: ['/app/lazy.ts'],
         },
       ],
@@ -68,6 +73,15 @@ describe('collectServerFnModuleIds', () => {
         {
           id: '/node_modules/@qwik.dev/core/index.mjs',
           code: 'export {};',
+          importedIds: [],
+          dynamicallyImportedIds: [],
+        },
+      ],
+      [
+        '/node_modules/@qwik.dev/router/lib/index.qwik.mjs',
+        {
+          id: '/node_modules/@qwik.dev/router/lib/index.qwik.mjs',
+          code: 'function serverQrl(qrl, options) {}\nconst server$ = implicit$FirstArg(serverQrl);',
           importedIds: [],
           dynamicallyImportedIds: [],
         },
@@ -139,9 +153,10 @@ describe('collectServerFnModuleIds', () => {
       '/app/shared.ts',
       '/app/qrl.ts',
       '/node_modules/@qwik.dev/core/index.mjs',
+      '/node_modules/@qwik.dev/router/lib/index.qwik.mjs',
       '/app/lazy.ts',
       '/app/qrl-segment.ts',
     ]);
-    expect(loadResolveDependencies).toEqual([true, true, true, true, true, true, true, true]);
+    expect(loadResolveDependencies).toEqual(Array(9).fill(true));
   });
 });

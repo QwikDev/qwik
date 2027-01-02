@@ -15,7 +15,11 @@ export default defineConfig((): UserConfig => {
   return {
     plugins: [
       qwikRouter(),
-      qwikVite({ debug: true, tsOptimizer: true, experimental: ['binaryState'] }),
+      qwikVite({
+        debug: true,
+        tsOptimizer: true,
+        experimental: process.env.QWIK_JSON_STATE ? [] : ['binaryState'],
+      }),
       tsconfigPaths({ root: '.' }),
       basicSsl(),
     ],

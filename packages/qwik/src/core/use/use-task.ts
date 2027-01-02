@@ -27,6 +27,9 @@ import { useSequentialScope } from './use-sequential-scope';
 import { cleanupAsyncDestroyable } from './utils/destroyable';
 import { cleanupFn, trackFn } from './utils/tracker';
 import { Brand, brandClass, hasBrand } from '../shared/utils/brand';
+import { isBrowser, isDev } from '@qwik.dev/core/build';
+import { logDoubleRun } from '../shared/qrl/double-run';
+import { codeStartOf, whenCodeReady } from '../shared/qrl/wait-for-code';
 
 /** @internal */
 export const enum TaskFlags {
@@ -182,14 +185,47 @@ export const useTaskQrl = (qrl: QRL<TaskFn>, opts?: TaskOptions): void => {
 export const runTask = (
   task: Task,
   container: Container,
-  host: HostElement,
-  isRetry = false
+  host: HostElement
 ): ValueOrPromise<void> => {
   const pendingTask = task.$taskPromise$;
   if (pendingTask) {
     return pendingTask;
   }
+  if (qTest ? isServerPlatform() : !isBrowser) {
+    return runTaskNow(task, container, host);
+  }
+  let waiting: ValueOrPromise<void> = undefined;
+  const endWait = () => {
+    if (task.$taskPromise$ === waiting) {
+      task.$taskPromise$ = null;
+    }
+  };
+  waiting = whenCodeReady(
+    container,
+    codeStartOf(container, task.$qrl$ as QRLInternal),
+    () => {
+      endWait();
+      return runTaskNow(task, container, host);
+    },
+    (error) => {
+      endWait();
+      if (!vnode_isDeleted(host)) {
+        container.handleError(error, host, CatchPhase.Hook);
+      }
+    }
+  );
+  if (isPromise(waiting)) {
+    task.$taskPromise$ = waiting;
+  }
+  return waiting;
+};
 
+const runTaskNow = (
+  task: Task,
+  container: Container,
+  host: HostElement,
+  isRetry = false
+): ValueOrPromise<void> => {
   const handleError = (reason: unknown) => {
     tagErrorPhase(reason, CatchPhase.Hook);
     container.handleError(reason, host, CatchPhase.Hook);
@@ -234,7 +270,8 @@ export const runTask = (
             if (!invalidated && task.$taskPromise$ === taskPromise) {
               task.$interruptRun$ = undefined;
               task.$taskPromise$ = null;
-              return runTask(task, container, host, true);
+              isDev && !isServerPlatform() && logDoubleRun(err, task.$qrl$);
+              return runTaskNow(task, container, host, true);
             }
           }, handleRunError);
         } else {

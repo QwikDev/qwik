@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ComputedSignalImpl } from '../core/reactive-primitives/impl/computed-signal-impl';
 import { createQRL } from '../core/shared/qrl/qrl-class';
-import { loadingHolder } from '../core/shared/serdes/inflate';
+import { loadingHolder } from '../core/shared/serdes/loading-holder';
 import { _deserialize } from '@qwik.dev/core/internal';
 import { createPlatform as createServerPlatform } from '../server/platform';
 import { sanitizeWorkerArgs } from './worker-args';
@@ -31,6 +31,7 @@ describe('worker.shared', () => {
 
   it('does not import a request-derived computed signal outside the Node build directory', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'qwik-worker-security-'));
+    const computedLoads: Promise<unknown>[] = (loadingHolder.c = []);
     try {
       const build = join(directory, 'build');
       mkdirSync(build);
@@ -48,7 +49,7 @@ describe('worker.shared', () => {
         createQRL<() => number>(outside, 'requestComputedProbe', null)
       );
       const requestArgs = await _deserialize<any[]>(await _serialize([signal]));
-      await loadingHolder.p;
+      await Promise.all(computedLoads);
       expect(existsSync(marker)).toBe(false);
 
       const symbol = 'trustedWorkerSecurityTest';
@@ -70,9 +71,10 @@ describe('worker.shared', () => {
       await expect(invokeWorker(worker, qrl, sanitizeWorkerArgs(requestArgs))).resolves.toBe(
         'worker completed'
       );
-      await loadingHolder.p;
+      await Promise.all(computedLoads);
       expect(existsSync(marker)).toBe(false);
     } finally {
+      loadingHolder.c = null;
       rmSync(directory, { recursive: true, force: true });
     }
   });

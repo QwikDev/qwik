@@ -1,3 +1,4 @@
+import { registerSingleton } from '../core/shared/singletons';
 import type { Container } from '../core/shared/types';
 import { normalizeUrl, waitForDrain } from './util';
 import { assert, describe, test } from 'vitest';
@@ -57,6 +58,32 @@ describe('waitForDrain', () => {
     await waitForDrain(createFakeContainer(), 50);
 
     assert.isAtLeast(Date.now() - start, 45);
+  });
+
+  test('waits for the render a code wait schedules: returns once the task it held has rendered', async () => {
+    const container = createFakeContainer();
+    const codeWaits = registerSingleton('codeWaits', () => new WeakMap<object, Promise<void>>());
+    let isRenderDone = false;
+    codeWaits.set(
+      container,
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          codeWaits.delete(container);
+          container.$renderPromise$ = new Promise<void>((done) =>
+            setTimeout(() => {
+              isRenderDone = true;
+              container.$renderPromise$ = null;
+              done();
+            }, 20)
+          );
+          resolve();
+        }, 20)
+      )
+    );
+
+    await waitForDrain(container);
+
+    assert.isTrue(isRenderDone);
   });
 
   test('without a timeout, does not wait for a render to be scheduled', async () => {

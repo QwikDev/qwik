@@ -1,6 +1,7 @@
 import { normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Container } from '../core/shared/types';
+import { getSingleton } from '../core/shared/singletons';
 
 /** @public */
 export function toFileUrl(filePath: string) {
@@ -112,4 +113,11 @@ export async function waitForDrain(container: Container, timeout = 0) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   await container.$renderPromise$;
+  const codeWaits = getSingleton<WeakMap<object, Promise<void>>>('codeWaits');
+  let codeWait: Promise<void> | undefined;
+  while ((codeWait = codeWaits?.get(container))) {
+    await codeWait;
+    await Promise.resolve();
+    await container.$renderPromise$;
+  }
 }

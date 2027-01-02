@@ -76,7 +76,7 @@ test.describe('under-preloading', () => {
   });
 
   test.describe('cold click on a modal holding a dashboard', () => {
-    test('shows the dashboard in 2 round trips, every component inside going out together', async ({
+    test('shows the dashboard in 1 round trip, every component inside going out together', async ({
       page,
     }) => {
       const opened = await openFixture(page, DASHBOARD_MODAL, 'cold');
@@ -94,7 +94,7 @@ test.describe('under-preloading', () => {
       const withComponentsInside = roundTrips.filter((roundTrip) =>
         roundTrip.urls.some((url) => chunkHasComponent(url) && !isFromTheDashboard(url))
       );
-      expect(roundTrips).toHaveLength(2);
+      expect(roundTrips).toHaveLength(1);
       expect(withComponentsInside).toHaveLength(1);
     });
 

@@ -749,7 +749,7 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
         const textNode = doc.createTextNode(vCursor.text!);
         addVNodeOperation(
           journal,
-          new InsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode)
+          new InsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode, vCursor)
         );
         lastPreviousTextNode = textNode;
         vCursor.node = textNode;
@@ -769,7 +769,7 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
           const textNode = doc.createTextNode(vCursor.text!);
           addVNodeOperation(
             journal,
-            new InsertOrMoveOperation(textNode, parentNode!, insertBeforeNode)
+            new InsertOrMoveOperation(textNode, parentNode!, insertBeforeNode, vCursor)
           );
           vCursor.node = textNode;
         }
@@ -1046,7 +1046,8 @@ export const vnode_insertElementBefore = (
       new InsertOrMoveOperation(
         childNode as Element | Text,
         parentNode,
-        vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null
+        vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null,
+        newChild
       )
     );
   }
@@ -1129,7 +1130,7 @@ export const vnode_insertVirtualBefore = (
       }
       addVNodeOperation(
         journal,
-        new InsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+        new InsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode, vNode)
       );
     });
   }
@@ -1342,11 +1343,12 @@ export const vnode_remove = (
       // ignore children, as they are inserted via innerHTML
       return;
     }
+    const deleteParent = vnode_isVirtualVNode(vParent) ? vParent : null;
     if (vnode_isElementOrTextVNode(vToRemove)) {
-      addVNodeOperation(journal, new DeleteOperation(vToRemove.node!));
+      addVNodeOperation(journal, new DeleteOperation(vToRemove.node!, deleteParent));
     } else {
       vnode_walkDirectChildren(journal, vToRemove, (vNode) => {
-        addVNodeOperation(journal, new DeleteOperation(vNode.node!));
+        addVNodeOperation(journal, new DeleteOperation(vNode.node!, deleteParent));
       });
     }
   }
@@ -1414,7 +1416,7 @@ export const vnode_truncate = (
         addVNodeOperation(journal, new RemoveAllChildrenOperation(parent));
       } else {
         vnode_walkDirectChildren(journal, vParent, (vNode) => {
-          addVNodeOperation(journal, new DeleteOperation(vNode.node!));
+          addVNodeOperation(journal, new DeleteOperation(vNode.node!, vParent));
         });
       }
     }

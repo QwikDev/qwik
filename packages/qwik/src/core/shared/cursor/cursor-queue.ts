@@ -5,7 +5,7 @@
  */
 
 import { VNodeFlags } from '../../client/types';
-import { vnode_isDescendantOf } from '../../client/vnode-utils';
+import { vnode_isDescendantOf, type VNodeJournal } from '../../client/vnode-utils';
 import type { Container } from '../types';
 import type { Cursor } from './cursor';
 import { getCursorData, mergeCursorJournalAndBoundaries, type CursorData } from './cursor-props';
@@ -118,4 +118,24 @@ function dequeue(queue: Cursor[], cursor: Cursor, container: Container) {
   queue.splice(index, 1);
   container.$pendingCount$--;
   return true;
+}
+
+/** Visits journals of other cursors whose DOM operations have not flushed yet. */
+export function forEachPendingJournal(
+  exclude: VNodeJournal,
+  visit: (journal: VNodeJournal) => boolean | void
+): boolean {
+  for (let i = pausedCursorQueue.length - 1; i >= 0; i--) {
+    const journal = getCursorData(pausedCursorQueue[i])?.$journal$;
+    if (journal && journal !== exclude && journal.length > 0 && visit(journal)) {
+      return true;
+    }
+  }
+  for (let i = globalCursorQueue.length - 1; i >= 0; i--) {
+    const journal = getCursorData(globalCursorQueue[i])?.$journal$;
+    if (journal && journal !== exclude && journal.length > 0 && visit(journal)) {
+      return true;
+    }
+  }
+  return false;
 }

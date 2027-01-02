@@ -1,6 +1,8 @@
-import type { ClientContainer } from '../../client/types';
+import { VNodeFlags, type ClientContainer } from '../../client/types';
 import {
   registerQwikLoaderEvent,
+  vnode_getNode,
+  vnode_isVirtualVNode,
   vnode_journalToString,
   type VNodeJournal,
 } from '../../client/vnode-utils';
@@ -10,8 +12,10 @@ import { directSetAttribute } from '../utils/attribute';
 import { dangerouslySetInnerHTML, QContainerAttr } from '../utils/markers';
 import { serializeAttribute } from '../utils/styles';
 import { DomOp } from '../vnode/types/dom-vnode-operation';
+import type { VNode } from '../vnode/vnode';
 import type { Cursor } from './cursor';
 import { getCursorData, type CursorData } from './cursor-props';
+import { forEachPendingJournal } from './cursor-queue';
 
 const DEBUG = false;
 
@@ -53,6 +57,126 @@ const fastInsertBefore = (
   );
 };
 
+function findPendingInsertBefore(
+  parent: Node,
+  target: Node,
+  exclude: VNodeJournal
+): Node | null | undefined {
+  let found: Node | null | undefined = undefined;
+  forEachPendingJournal(exclude, (pending) => {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const op = pending[i];
+      if (op.$op$ === DomOp.InsertOrMove && op.parent === parent && op.target === target) {
+        found = op.$beforeTarget$;
+        return true;
+      }
+    }
+  });
+  return found;
+}
+
+/** Finds an old DOM child of a waiting virtual sibling that is still attached to `parent`. */
+function findPendingDeletedBefore(
+  vNode: VNode,
+  parent: Node,
+  stopBefore: Node | null,
+  exclude: VNodeJournal
+): Node | null {
+  const pendingDeletes = new Map<VNode, Node>();
+  forEachPendingJournal(exclude, (pending) => {
+    for (let i = 0; i < pending.length; i++) {
+      const op = pending[i];
+      if (
+        op.$op$ === DomOp.Delete &&
+        op.$vParent$ &&
+        op.target.parentNode === parent &&
+        !pendingDeletes.has(op.$vParent$)
+      ) {
+        pendingDeletes.set(op.$vParent$, op.target);
+      }
+    }
+  });
+  if (pendingDeletes.size === 0) {
+    return null;
+  }
+  let cursor: VNode | null = vNode;
+  let entered = false;
+  let depth = 0;
+  while (cursor) {
+    if (entered) {
+      if (cursor.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK) {
+        const dom = vnode_getNode(cursor);
+        if (dom === stopBefore) {
+          return null;
+        }
+        if (
+          dom &&
+          dom.parentNode === parent &&
+          findPendingInsertBefore(parent, dom, exclude) === undefined
+        ) {
+          return null;
+        }
+      } else if (vnode_isVirtualVNode(cursor) && !(cursor.flags & VNodeFlags.HasTargetElement)) {
+        if (cursor.firstChild) {
+          cursor = cursor.firstChild;
+          depth++;
+          continue;
+        }
+        const deleted = pendingDeletes.get(cursor);
+        if (deleted) {
+          return deleted;
+        }
+      }
+    }
+    if (cursor.nextSibling) {
+      cursor = cursor.nextSibling;
+      entered = true;
+      continue;
+    }
+    const vParent: VNode | null = cursor.parent;
+    if (!vParent || !vnode_isVirtualVNode(vParent) || vParent.flags & VNodeFlags.HasTargetElement) {
+      return null;
+    }
+    if (depth > 0) {
+      depth--;
+      const deleted = pendingDeletes.get(vParent);
+      if (deleted) {
+        return deleted;
+      }
+    }
+    cursor = vParent;
+    entered = false;
+  }
+  return null;
+}
+
+function resolveBeforeTarget(
+  parent: Node,
+  beforeTarget: Node | null,
+  vNode: VNode | null,
+  journal: VNodeJournal
+): Node | null {
+  if (!forEachPendingJournal(journal, () => true)) {
+    return beforeTarget;
+  }
+  let ref = beforeTarget;
+  let hops = 0;
+  while (ref) {
+    const next = findPendingInsertBefore(parent, ref, journal);
+    if (next === undefined || ++hops > 64) {
+      break;
+    }
+    ref = next;
+  }
+  if (vNode && !(vNode.flags & VNodeFlags.Deleted)) {
+    const deleted = findPendingDeletedBefore(vNode, parent, ref, journal);
+    if (deleted) {
+      return deleted;
+    }
+  }
+  return ref;
+}
+
 export function _flushJournal(journal: VNodeJournal): void {
   DEBUG && console.warn('walkCursor: flushing journal', vnode_journalToString(journal));
   let batchParent: Node | null = null;
@@ -84,7 +208,13 @@ export function _flushJournal(journal: VNodeJournal): void {
     const operation = journal[i];
     const target = operation.target;
     if (operation.$op$ === DomOp.InsertOrMove) {
-      const { parent, $beforeTarget$: beforeTarget } = operation;
+      const { parent } = operation;
+      const beforeTarget = resolveBeforeTarget(
+        parent,
+        operation.$beforeTarget$,
+        operation.$vNode$,
+        journal
+      );
       if (batchParent && (parent !== batchParent || beforeTarget !== batchBefore)) {
         // Independent inserts can proceed while the batch is detached.
         if (parent !== batchParent && !conflicts(target)) {

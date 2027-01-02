@@ -18,6 +18,43 @@ import { VNodeFlags } from './types';
 import { vnode_ensureElementInflated, vnode_getProp } from './vnode-utils';
 import { CatchPhase, dispatchQrlImportError } from '../shared/error/error-handling';
 
+/** Settles once every handler that waited for its chunk has started. */
+let lastTurn: Promise<void> | undefined;
+/** The latest turn of each handler that has yet to start. */
+const pendingTurns = new Map<QRLInternal, Promise<void>>();
+
+/** Chunks can load in any order, but their handlers start in the order the events fired. */
+const startInEventOrder = <T>(
+  handler: QRLInternal,
+  event: Event,
+  ctx: InvokeContext,
+  start: () => ValueOrPromise<T>
+): ValueOrPromise<T> => {
+  if (
+    // Lifecycle events (`qvisible`, ...) must not delay the user's events.
+    event.type.charAt(0) === 'q' ||
+    ((handler.resolved || isSyncQrl(handler)) && !pendingTurns.has(handler))
+  ) {
+    return start();
+  }
+  let failure: { error: unknown } | undefined;
+  // The `qsymbol` event reads its element from the context
+  const loaded = invokeApply(ctx, () => handler.resolve()).catch((error) => {
+    failure = { error };
+  });
+  const turn = (lastTurn = Promise.all([loaded, lastTurn]).then(() => {}));
+  pendingTurns.set(handler, turn);
+  return turn.then(() => {
+    if (pendingTurns.get(handler) === turn) {
+      pendingTurns.delete(handler);
+    }
+    if (failure) {
+      throw failure.error;
+    }
+    return start();
+  });
+};
+
 /**
  * This safely calls an event handler, handling errors and retrying on thrown Promises, and
  * providing extra parameters defined on the elements as arguments (used for loop optimization)
@@ -75,7 +112,9 @@ export function runEventHandlerQRL(
     () => {
       // Check if the host element was deleted while waiting for the promise to resolve
       if (!(hostElement.flags & VNodeFlags.Deleted)) {
-        return invokeApply(ctx, realHandler, [event, element]);
+        return startInEventOrder(handler as QRLInternal, event, ctx, () =>
+          invokeApply(ctx, realHandler, [event, element])
+        );
       }
     },
     (err) => {

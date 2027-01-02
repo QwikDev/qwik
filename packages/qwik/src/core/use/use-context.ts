@@ -269,7 +269,8 @@ export const useContext: UseContext = <STATE>(
     return set(invoke(undefined, defaultValue as any, value));
   }
   if (value !== undefined) {
-    return set(value);
+    // The provider owns validation of this value.
+    return set(value, true);
   }
   if (defaultValue !== undefined) {
     return set(defaultValue);

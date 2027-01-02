@@ -327,6 +327,7 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   private hasVNodeRefsForSerialization = false;
   /** Context hosts are retained only when the container needs resumability. */
   private contextNodes: ISsrNode[] | null = null;
+  private projectionNodes: [ISsrNode, ISsrNode][] | null = null;
   /**
    * We use this to append additional nodes in the head node
    *
@@ -736,7 +737,20 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
   }
 
   protected retainContextRoots(): void {
-    if (!this.contextNodes || !this.contextSerializationRequired()) {
+    const needsContext = this.contextSerializationRequired();
+    // Preserve projection metadata when no context is being deferred.
+    if (!needsContext && this.contextNodes) {
+      return;
+    }
+    if (this.projectionNodes) {
+      for (let i = 0; i < this.projectionNodes.length; i++) {
+        const [projection, owner] = this.projectionNodes[i];
+        this.markVNodeRefForSerialization(projection);
+        this.addRoot(owner);
+      }
+      this.projectionNodes = null;
+    }
+    if (!this.contextNodes || !needsContext) {
       return;
     }
     for (let index = 0; index < this.contextNodes.length; index++) {
@@ -1012,12 +1026,17 @@ class SSRContainer extends _SharedContainer implements ISSRContainer, Serializat
     const componentFrame = this.getComponentFrame();
     if (componentFrame) {
       const projectionNode = this.getOrCreateLastNode();
-      this.markVNodeRefForSerialization(projectionNode);
-      // TODO: we should probably serialize only projection VNode
-      if (!this.vnodeSegment) {
-        this.addRoot(componentFrame.componentNode);
+      // Static projections do not require resume metadata by themselves.
+      if (!this.vnodeSegment && !this.contextSerializationRequired()) {
+        (this.projectionNodes ||= []).push([projectionNode, componentFrame.componentNode]);
       } else {
-        this.markVNodeRefForSerialization(componentFrame.componentNode);
+        this.markVNodeRefForSerialization(projectionNode);
+        // TODO: we should probably serialize only projection VNode
+        if (!this.vnodeSegment) {
+          this.addRoot(componentFrame.componentNode);
+        } else {
+          this.markVNodeRefForSerialization(componentFrame.componentNode);
+        }
       }
       componentFrame.projectionDepth++;
     }

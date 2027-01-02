@@ -545,6 +545,64 @@ describe('render api', () => {
           expect(result.html).not.toContain('type="qwik/state"');
           expect(result.html).not.toContain('type="qwik/vnode"');
         });
+        it('should render a function context provider with a static Slot', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('slotFunctionContext');
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <Slot />;
+          });
+          const result = await renderToStringAndSetPlatform(
+            <Provider>
+              <p>static slot</p>
+            </Provider>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+          expect(result.html).toContain('static slot');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+        });
+        it('should reject a function context provider with a resumable Slot', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('resumableSlotFunctionContext');
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <Slot />;
+          });
+          await expect(
+            renderToStringAndSetPlatform(
+              <Provider>
+                <button onClick$={() => undefined}>interact</button>
+              </Provider>,
+              {
+                containerTagName: 'div',
+                manifest: manifestWithHelpers,
+                preloader: false,
+                qwikLoader: 'inline',
+              }
+            )
+          ).rejects.toThrow('Code(Q3)');
+        });
+        it('should read a function context value in static content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('readFunctionContext');
+          const Consumer = component$(() => <p>{useContext(Ctx).fn()}</p>);
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 123 });
+            return <Consumer />;
+          });
+          const result = await renderToStringAndSetPlatform(<Provider />, {
+            containerTagName: 'div',
+            manifest: manifestWithHelpers,
+            preloader: false,
+            qwikLoader: 'inline',
+          });
+          expect(result.html).toContain('123');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+        });
         it('should reject a function context value in resumable content', async () => {
           const Ctx = createContextId<{ fn: () => number }>('resumableFunctionContext');
           const ResumableProvider = component$(() => {

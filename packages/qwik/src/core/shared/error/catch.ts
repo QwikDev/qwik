@@ -20,7 +20,7 @@ import { qTest } from '../utils/qdev';
 import { isOutOfOrderSegmentContainer } from '../utils/container';
 import { createInternalServerComponent } from '../../ssr/internal-server-component';
 import { finalizeAndSwapOutOfOrderSegment } from '../../ssr/out-of-order-segment-swap';
-import type { SSRContainer } from '../../ssr/ssr-types';
+import type { ISsrNode, SSRContainer } from '../../ssr/ssr-types';
 import { tryGetInvokeContext } from '../../use/use-core';
 import { getNextUniqueIndex } from '../utils/unique-index-generator';
 import { getStoreTarget } from '../../reactive-primitives/impl/store';
@@ -209,6 +209,8 @@ export const Catch: Component<CatchProps> = /*#__PURE__*/ component$<CatchProps>
       }
     });
     if (isServerEnv) {
+      // Catch must validate descendants before potential late resumability.
+      (container as SSRContainer | undefined)?.$retainForResume$(host as unknown as ISsrNode);
       const fallbackQrl = props.fallback$;
       store.$fallback$ = noSerialize((error: unknown) => fallbackQrl(error as Error, reset));
       const onErrorQrl = props.onError$;

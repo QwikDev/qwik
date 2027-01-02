@@ -23,6 +23,7 @@ import {
   wrapDeserializerProxy,
 } from '../shared/serdes/deser-proxy';
 import { getObjectById, parseQRL } from '../shared/serdes/index';
+import { verifySerializable } from '../shared/serdes/verify';
 import { preprocessStateIterator } from '../shared/serdes/preprocess-state';
 import { BinaryStateReader, isBinaryState } from '../shared/serdes/binary-state';
 import { _SharedContainer } from '../shared/shared-container';
@@ -409,6 +410,9 @@ export class DomContainer extends _SharedContainer implements IClientContainer {
   }
 
   setContext<T>(host: VNode, context: ContextId<T>, value: T): void {
+    if (qDev) {
+      verifySerializable(value);
+    }
     let ctx = this.getHostProp<Array<string | unknown>>(host, QCtxAttr);
     if (ctx == null) {
       this.setHostProp(host, QCtxAttr, (ctx = []));

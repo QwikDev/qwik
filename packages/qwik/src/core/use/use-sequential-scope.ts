@@ -8,7 +8,7 @@ export interface SequentialScope<T> {
   /** The currently stored data for the hook that calls this */
   readonly val: T | undefined;
   /** Store new data for the hook that calls this */
-  readonly set: (v: T) => T;
+  readonly set: (v: T, verified?: boolean) => T;
   /** Index of the hook */
   readonly i: number;
   readonly iCtx: RenderInvokeContext;
@@ -35,8 +35,8 @@ export const useSequentialScope = <T>(): SequentialScope<T> => {
   while (seq.length <= seqIdx) {
     seq.push(undefined);
   }
-  const set = (value: T) => {
-    if (qDev) {
+  const set = (value: T, verified = false) => {
+    if (qDev && !verified) {
       verifySerializable(value);
     }
     return (seq![seqIdx!] = value);

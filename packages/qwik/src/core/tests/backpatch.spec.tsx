@@ -324,7 +324,7 @@ describe('SSR Backpatching', () => {
       const context = useContext(Ctx);
       return (
         <article aria-labelledby={context.label.value} id={context.id.value}>
-          <input />
+          <input onClick$={() => undefined} />
         </article>
       );
     });

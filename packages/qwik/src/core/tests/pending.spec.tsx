@@ -781,6 +781,49 @@ describe('domRender: Pending client-side pause delay', () => {
 });
 
 describe('ssrRenderToDom: out-of-order Pending', () => {
+  it('should retain context across nested pending boundaries when resuming a click', async () => {
+    const Ctx = createContextId<{ text: string }>('nestedPendingContext');
+    const Consumer = component$(() => <p id="nested-context">{useContext(Ctx).text}</p>);
+    const Provider = component$(() => {
+      useContextProvider(Ctx, { text: 'retained' });
+      return (
+        <section>
+          <Slot />
+        </section>
+      );
+    });
+    const Slow = component$(() => {
+      const ready = useComputed$(async () => {
+        await delay(20);
+        return 'show context';
+      });
+      const visible = useSignal(false);
+      return (
+        <>
+          <button id="nested-click" onClick$={() => (visible.value = true)}>
+            {ready.value}
+          </button>
+          {visible.value && <Consumer />}
+        </>
+      );
+    });
+    const { document, container } = await ssrRenderPendingStream(
+      <Pending>
+        <Provider>
+          <Pending>
+            <Slow />
+          </Pending>
+        </Provider>
+      </Pending>,
+      [],
+      { outOfOrder: true }
+    );
+    expect(document.querySelector('#nested-click')?.textContent).toBe('show context');
+    await trigger(container.element, '#nested-click', 'click');
+    await waitForDrain(container);
+    expect(document.querySelector('#nested-context')?.textContent).toBe('retained');
+  });
+
   const runOutOfOrderScripts = (html: string) => {
     const document = createDocument({ html });
     executeOutOfOrderScripts(document);

@@ -1,6 +1,5 @@
 import { assertTrue } from '../shared/error/assert';
 import { QError, qError } from '../shared/error/error';
-import { verifySerializable } from '../shared/serdes/verify';
 import { qDev } from '../shared/utils/qdev';
 import { isObject } from '../shared/utils/types';
 import { getInvokeContext, invoke } from './use-core';
@@ -193,9 +192,6 @@ export const useContextProvider = <STATE>(context: ContextId<STATE>, newValue: S
   if (qDev) {
     validateContext(context);
   }
-  if (qDev) {
-    verifySerializable(newValue);
-  }
   iCtx.$container$.setContext(iCtx.$hostElement$, context, newValue);
   set(1);
 };
@@ -273,7 +269,8 @@ export const useContext: UseContext = <STATE>(
     return set(invoke(undefined, defaultValue as any, value));
   }
   if (value !== undefined) {
-    return set(value);
+    // The provider owns validation of this value.
+    return set(value, true);
   }
   if (defaultValue !== undefined) {
     return set(defaultValue);

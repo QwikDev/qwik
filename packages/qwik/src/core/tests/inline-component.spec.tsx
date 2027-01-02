@@ -47,7 +47,8 @@ const Id = (props: any) => <div>Id: {props.id}</div>;
 const inlineProjectionContext = createContextId<{ value: string }>('inline-projection');
 const InlineReadsContext = () => {
   const ctx = useContext(inlineProjectionContext, { value: 'default' });
-  return <span>{ctx.value}</span>;
+  // Preserve resume metadata for the VDOM assertion.
+  return <span onClick$={() => undefined}>{ctx.value}</span>;
 };
 
 const ChildInline = () => {

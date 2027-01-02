@@ -5,6 +5,7 @@ import {
   Fragment as Signal,
   component$,
   componentQrl,
+  createContextId,
   getDomContainer,
   getPlatform,
   inlinedQrl,
@@ -15,6 +16,8 @@ import {
   useLexicalScope,
   useOn,
   useComputed$,
+  useContext,
+  useContextProvider,
   useServerData,
   useSignal,
   useTask$,
@@ -483,6 +486,184 @@ describe('render api', () => {
           // should not contain qwik events script for top position
           expect(document.head.lastChild?.textContent ?? '').not.toContain('window._qwikEv.push');
           expect(document.querySelectorAll('script[id=qwikloader]')).toHaveLength(0);
+        });
+        it('should not emit resumability data for static content with a context provider', async () => {
+          const Ctx = createContextId<{ label: string }>('staticContext');
+          const StaticProvider = component$(() => {
+            useContextProvider(Ctx, { label: 'hello' });
+            return <p>static</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(<StaticProvider />, {
+            containerTagName: 'div',
+            manifest: manifestWithHelpers,
+            preloader: false,
+            qwikLoader: 'inline',
+          });
+
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+          expect(result.html).not.toContain('id="qwikloader"');
+        });
+        it('should render static context consumers without resumability data', async () => {
+          const Ctx = createContextId<{ label: string }>('staticConsumerContext');
+          const Consumer = component$(() => {
+            return <p>{useContext(Ctx).label}</p>;
+          });
+          const StaticProvider = component$(() => {
+            useContextProvider(Ctx, { label: 'hello' });
+            return <Consumer />;
+          });
+
+          const result = await renderToStringAndSetPlatform(<StaticProvider />, {
+            containerTagName: 'div',
+            manifest: manifestWithHelpers,
+            preloader: false,
+            qwikLoader: 'inline',
+          });
+
+          expect(result.html).toContain('hello');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+          expect(result.html).not.toContain('id="qwikloader"');
+        });
+        it('should render a function context value in static content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('staticFunctionContext');
+          const StaticProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <p>static</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(<StaticProvider />, {
+            containerTagName: 'div',
+            manifest: manifestWithHelpers,
+            preloader: false,
+            qwikLoader: 'inline',
+          });
+
+          expect(result.html).toContain('<p');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+        });
+        it('should render a function context provider with a static Slot', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('slotFunctionContext');
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <Slot />;
+          });
+          const result = await renderToStringAndSetPlatform(
+            <Provider>
+              <p>static slot</p>
+            </Provider>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+          expect(result.html).toContain('static slot');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+        });
+        it('should reject a function context provider with a resumable Slot', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('resumableSlotFunctionContext');
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <Slot />;
+          });
+          await expect(
+            renderToStringAndSetPlatform(
+              <Provider>
+                <button onClick$={() => undefined}>interact</button>
+              </Provider>,
+              {
+                containerTagName: 'div',
+                manifest: manifestWithHelpers,
+                preloader: false,
+                qwikLoader: 'inline',
+              }
+            )
+          ).rejects.toThrow('Code(Q3)');
+        });
+        it('should read a function context value in static content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('readFunctionContext');
+          const Consumer = component$(() => <p>{useContext(Ctx).fn()}</p>);
+          const Provider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 123 });
+            return <Consumer />;
+          });
+          const result = await renderToStringAndSetPlatform(<Provider />, {
+            containerTagName: 'div',
+            manifest: manifestWithHelpers,
+            preloader: false,
+            qwikLoader: 'inline',
+          });
+          expect(result.html).toContain('123');
+          expect(result.html).not.toContain('type="qwik/state"');
+          expect(result.html).not.toContain('type="qwik/vnode"');
+        });
+        it('should reject a function context value in resumable content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('resumableFunctionContext');
+          const ResumableProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <button onClick$={() => undefined}>interact</button>;
+          });
+
+          await expect(
+            renderToStringAndSetPlatform(<ResumableProvider />, {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            })
+          ).rejects.toThrow('Code(Q3)');
+        });
+        it('should render the Catch fallback for a function context value in resumable content', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('catchFunctionContext');
+          const ResumableProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <p>context</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(
+            <>
+              <button onClick$={() => undefined}>interact</button>
+              <Catch fallback$={() => <p id="fallback">caught</p>}>
+                <ResumableProvider />
+              </Catch>
+            </>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+
+          expect(result.html).toContain('caught');
+        });
+        it('should render the Catch fallback when resumability appears after a function context', async () => {
+          const Ctx = createContextId<{ fn: () => number }>('lateCatchFunctionContext');
+          const ResumableProvider = component$(() => {
+            useContextProvider(Ctx, { fn: () => 1 });
+            return <p>context</p>;
+          });
+
+          const result = await renderToStringAndSetPlatform(
+            <Catch fallback$={() => <p id="fallback">caught</p>}>
+              <ResumableProvider />
+              <button onClick$={() => undefined}>interact</button>
+            </Catch>,
+            {
+              containerTagName: 'div',
+              manifest: manifestWithHelpers,
+              preloader: false,
+              qwikLoader: 'inline',
+            }
+          );
+
+          expect(result.html).toContain('caught');
         });
         it('should render after 30kB of SSR', async () => {
           const bigText = 'hello world '.repeat(3000); // ~30kB of text

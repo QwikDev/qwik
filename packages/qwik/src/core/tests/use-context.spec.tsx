@@ -1,5 +1,6 @@
 import {
   $,
+  Catch,
   Fragment as Awaited,
   Fragment as Component,
   Fragment,
@@ -59,7 +60,7 @@ describe.each([
     const contextId = createContextId<{ value: string }>('myTest');
     const Consumer = component$(() => {
       const ctxValue = useContext(contextId);
-      return <span>{ctxValue.value}</span>;
+      return <span onClick$={() => undefined}>{ctxValue.value}</span>;
     });
     const Provider = component$(() => {
       useContextProvider(contextId, { value: 'CONTEXT_VALUE' });
@@ -220,7 +221,7 @@ describe.each([
       useContextProvider(ctxIf2, false);
       useContextProvider(ctxIf3, null);
       return (
-        <div>
+        <div onClick$={() => undefined}>
           <Child />
         </div>
       );
@@ -244,7 +245,8 @@ describe.each([
 
   it('should find context in unclaimed projections', async () => {
     const ContextBProvider = component$(() => {
-      return <div>ContextBProvider</div>;
+      // Preserve resume metadata for the VDOM assertion.
+      return <div onClick$={() => undefined}>ContextBProvider</div>;
     });
 
     const ContextCId = createContextId<SignalType<string | undefined>>('contextC');
@@ -524,4 +526,18 @@ describe('html wrapper', () => {
 
     expect(document.querySelector('span')?.innerHTML).toContain('CONTEXT_VALUE');
   });
+});
+
+it('should render the Catch fallback for a function context on the client', async () => {
+  const Ctx = createContextId<{ fn: () => number }>('clientFunctionContext');
+  const Provider = component$(() => {
+    useContextProvider(Ctx, { fn: () => 1 });
+    return <p>context</p>;
+  });
+  const { document } = await domRender(
+    <Catch fallback$={() => <p id="client-fallback">caught</p>}>
+      <Provider />
+    </Catch>
+  );
+  expect(document.querySelector('#client-fallback')?.textContent).toBe('caught');
 });

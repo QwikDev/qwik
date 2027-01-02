@@ -175,7 +175,7 @@ describe('vnode data', () => {
         useContextProvider(cId, 3);
         useContext(cId);
         return (
-          <div id={refId}>
+          <div onClick$={() => data.value++} id={refId}>
             <span>{data.value}</span>
           </div>
         );
@@ -205,7 +205,9 @@ describe('vnode data', () => {
         useContext(cId);
         return (
           <>
-            <span id={refId}>{data.value}</span>
+            <span onClick$={() => data.value++} id={refId}>
+              {data.value}
+            </span>
           </>
         );
       });
@@ -245,7 +247,9 @@ describe('vnode data', () => {
         useContext(cId);
         return (
           <>
-            <span id={refId}>{data.value}</span>
+            <span onClick$={() => data.value++} id={refId}>
+              {data.value}
+            </span>
           </>
         );
       });

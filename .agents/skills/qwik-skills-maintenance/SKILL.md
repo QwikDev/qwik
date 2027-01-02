@@ -18,6 +18,8 @@ description: Use when editing Qwik's AI agent guidance (AGENTS.md, CLAUDE.md, .a
 - **`AGENTS.md`:** what every task needs. `CLAUDE.md` only imports it.
 - **A skill:** what one kind of task needs. Keep it in `SKILL.md`, even when it's long, unless several skills
   share it.
+- **The Review section of a package's skill:** what to check when a diff touches that package.
+  `qwik-code-review` only has what every package shares.
 - **`references/` of `qwik-prose`:** a template that several skills use. Each skill links to the section it
   needs.
 - **`.agents/glossary/`:** which word to write.

@@ -63,3 +63,27 @@ After each `await`, compare `internalState.navCount` with its value from before:
   non-client environments. An explicit conditions list replaces Vite's defaults for the target, so
   re-include them alongside adapter-specific ones like `deno`: `module`, `development|production`,
   and `browser` for a webworker target or `node` for a Node one.
+
+## Review
+
+When the change runs in the browser or in the render, go through the Review section of the `qwik-core` skill
+too.
+
+- **Is a key, name or path computed in two places?** Build and runtime, server and client, SSG and Router share
+  one function. Try non-ASCII, `%20`, upper case, a base path and `trailingSlash`.
+- **What does a tab still on the old build do after a deploy?** The name of a file that browsers or CDNs cache
+  changes with its content.
+
+### Data Fetching
+
+- **Is there a waterfall?** Requests that don't need each other's answer start together. Hold each one with
+  `holdRequest()`, and see which others wait for it: the `q-route.json` request, each `q-loader` request and
+  the route's bundles.
+- **Is anything fetched twice?** Hover a link ten times then click it, navigate between two pages of one
+  layout, and submit an action. A prefetch and its navigation must send the same URL.
+- **Does it fetch only what can have changed?** `search`, `eTag` and `cacheControl()` still avoid requests,
+  and no page shows stale data.
+- **What waits for the data?** A streamed loader holds back only what reads it.
+- **What does each answer hold?** A `q-loader` or `server$` answer sends only what the page reads.
+- **Is it compressed, and sent only once?** Check the `Content-Encoding` and `Cache-Control` headers of each
+  new kind of response. What didn't change comes from the cache, or as a 304.

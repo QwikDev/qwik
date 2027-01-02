@@ -28,6 +28,10 @@ starting the work, and open the PR only if they still want it:
 The team will likely close or redo this PR. Do you want me to draft an issue instead?
 ```
 
+### Self-Review
+
+Once the change is done, review your branch with the `qwik-code-review` skill, before you run the checks.
+
 ### Checks
 
 ```bash
@@ -60,7 +64,8 @@ pnpm test.bench
 pnpm vitest packages/qwik/src/qwikloader.unit.ts -u
 ```
 
-If any of those fail, fix and push your changes.
+If any of those fail, fix and push your changes. When your change can't have caused the failure, load the
+`qwik-flaky-tests` skill.
 
 ### Public API
 
@@ -81,7 +86,10 @@ API docs page:
  */
 ````
 
-Then update the docs page that covers it, or add one, following the `qwik-docs` skill.
+### Docs
+
+When a change makes a docs page wrong, even one that explains internals, or adds a public API, update the
+page or add one, following the `qwik-docs` skill. Search `packages/docs` for the old behavior.
 
 ### Changeset
 
@@ -211,8 +219,16 @@ For maintainers only:
 - **Before you push,** run `gh pr view`. When the PR is merged, start a new branch from the latest `main`.
 - **Force-push** only the user's own branch, with `--force-with-lease=<branch>:<old sha>`. Do it without asking
   only for a small fix-up or an amend. Ask before you squash, split or reorder commits.
+- **After a big refactor of the PR,** such as another way to fix the issue, do the Self-Review section again
+  before you push.
 - **After a rebase or a merge of `main`,** resolve the conflicts and push without running the tests: CI does.
   Then fix what it reports.
+- **Once CI is green,** look for the tests that only passed on a retry, and load the `qwik-flaky-tests` skill for
+  them:
+
+  ```bash
+  gh api repos/QwikDev/qwik/actions/runs/<run-id>/logs > /tmp/ci.zip && unzip -p /tmp/ci.zip | sed -n '/[0-9] flaky/,/[0-9] passed/p'
+  ```
 
 ### Review Comments
 

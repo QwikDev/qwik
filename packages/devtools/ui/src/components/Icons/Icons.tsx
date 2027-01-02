@@ -195,6 +195,16 @@ export const IconClockOutline = component$((props: IconProps) => {
   );
 });
 
+export const IconSplit = component$((props: IconProps) => (
+  <svg {...baseSvgProps({ ...props, viewBox: '0 0 24 24' })}>
+    {props.title ? <title>{props.title}</title> : null}
+    <circle cx="4" cy="12" r="2.25" />
+    <circle cx="20" cy="5" r="2.25" />
+    <circle cx="20" cy="19" r="2.25" />
+    <path d="M6.25 12C13 12 11 5 17.75 5M6.25 12C13 12 11 19 17.75 19" />
+  </svg>
+));
+
 export const IconChartBarOutline = component$((props: IconProps) => {
   return (
     <svg {...baseSvgProps({ ...props, viewBox: '0 0 24 24' })}>

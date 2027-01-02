@@ -1389,7 +1389,11 @@ export type QwikVitePluginOptions = QwikVitePluginCSROptions | QwikVitePluginSSR
 export { ExperimentalFeatures } from './plugin';
 
 /** @public */
-export type SegmentCallback = (parentId: string, segment: SegmentAnalysis) => void;
+export type SegmentCallback = (
+  parentId: string,
+  segment: SegmentAnalysis,
+  context: Rolldown.PluginContext
+) => void;
 
 /** @public */
 export interface QwikVitePluginApi {
@@ -1402,7 +1406,7 @@ export interface QwikVitePluginApi {
   registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
   /** Every page links, when its head opens, the chunks that hold a module `isEager` takes. */
   registerEagerModules: (isEager: (id: string) => boolean) => void;
-  /** Register a callback that fires for each segment emitted during transform. */
+  /** Register a callback for each emitted segment, with the originating transform context. */
   onSegment: (callback: SegmentCallback) => void;
   /** @internal */
   _oldDevSsrServer: () => boolean | undefined;

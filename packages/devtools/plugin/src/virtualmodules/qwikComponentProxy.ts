@@ -1,45 +1,56 @@
-/**
- * Virtual module source for perf tracking of Qwik's `componentQrl`.
- *
- * This module is loaded via the devtools plugin virtual-module registry
- * (`virtualmodules/virtualModules.ts`) and is imported from:
- *
- * - `virtual:qwik-component-proxy`
- */
-import perfLazyWrapperPreamble from './perfLazyWrapperPreamble';
+import { QRL_COMPONENT_CONTEXT, QRL_COMPONENT_SUFFIX } from '@qwik.dev/devtools/kit';
+import perfRuntime from './perfRuntime';
 
-const qwikComponentProxy = `${perfLazyWrapperPreamble}
-import { componentQrl as originalComponentQrl } from '@qwik.dev/core';
-
-// Perf store key shared by a component's setup and its renders.
-const __qwik_perf_key__ = (qrl) =>
-  qrl?.dev ? qrl.dev.file.replace(/[^/]*$/, qrl.dev.displayName) : null;
-
-// Only render segments end in \`_component\`; skip tasks and handlers.
-const __qwik_wrap_render__ = (fn, name, qrl) =>
-  qrl?.dev?.displayName?.endsWith('_component')
-    ? __qwik_wrap__(fn, name, __qwik_perf_key__(qrl))
+const qwikComponentProxy = `${perfRuntime}
+// Only time component renders, skipping tasks and handlers.
+const __qwik_wrap_render__ = (fn, name, qrl, source, version) =>
+  qrl?.dev?.displayName?.endsWith(${JSON.stringify(QRL_COMPONENT_SUFFIX)})
+    ? __qwik_wrap__(fn, name, source + "_" + name, ${JSON.stringify(QRL_COMPONENT_CONTEXT)}, version)
     : fn;
 
-function componentQrl(qrl, options) {
-  const phase = __qwik_perf_is_server__() ? 'ssr' : 'csr';
-  const start = performance.now();
-  const viteId = __qwik_perf_key__(qrl);
-  const component = qrl?.getSymbol?.() || qrl?.$symbol$ || 'unknown';
-  const result = originalComponentQrl(qrl, options);
-  const duration = performance.now() - start;
-  __qwik_perf_commit_componentqrl__({
-    component,
-    phase,
-    duration,
-    start,  
-    viteId,
-    end: start + duration,
+// Resolve the live binding at call time, including for cyclic module graphs.
+const __qwik_wrap_import__ = (read, ...metadata) => {
+  const binding = new Proxy((function () {}).bind(null), {
+    apply: (_, receiver, args) => Reflect.apply(read(), receiver, args),
+    get(_, key, receiver) {
+      const fn = read();
+      return Reflect.get(fn, key, receiver === timed ? fn : receiver);
+    },
+    set(_, key, value, receiver) {
+      const fn = read();
+      return Reflect.set(fn, key, value, receiver === timed ? fn : receiver);
+    },
+    defineProperty(target, key, descriptor) {
+      const fn = read();
+      if (!Reflect.defineProperty(fn, key, descriptor)) return false;
+      const actual = Reflect.getOwnPropertyDescriptor(fn, key);
+      return actual.configurable || Reflect.defineProperty(target, key, actual);
+    },
+    has: (_, key) => Reflect.has(read(), key),
+    deleteProperty: (_, key) => Reflect.deleteProperty(read(), key),
+    ownKeys: () => Reflect.ownKeys(read()),
+    preventExtensions(target) {
+      const fn = read();
+      if (!Reflect.preventExtensions(fn)) return false;
+      // Proxy invariants require matching keys after Object.freeze or Object.seal.
+      Object.defineProperties(target, Object.getOwnPropertyDescriptors(fn));
+      return Reflect.preventExtensions(target);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(read(), key);
+      if (descriptor && !descriptor.configurable) Reflect.defineProperty(target, key, descriptor);
+      return descriptor;
+    },
+    construct(_, args, newTarget) {
+      const fn = read();
+      return Reflect.construct(fn, args, newTarget === binding ? fn : newTarget);
+    },
   });
-  return result;
-}
+  const timed = __qwik_wrap__(binding, ...metadata);
+  return timed;
+};
 
-export { componentQrl, __qwik_wrap__, __qwik_wrap_render__ };
+export { __qwik_wrap__, __qwik_wrap_render__, __qwik_wrap_import__ };
 `;
 
 export default qwikComponentProxy;

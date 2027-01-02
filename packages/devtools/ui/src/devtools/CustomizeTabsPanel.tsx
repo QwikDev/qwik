@@ -5,7 +5,7 @@ import type { DevtoolsState, DevtoolsTabId } from './state';
 import {
   getAvailableTabs,
   reorderVisibleTabs,
-  resolveTabs,
+  getVisibleTabs,
   saveVisibleTabIds,
   setTabVisible,
 } from './sidebar-tabs';
@@ -66,7 +66,7 @@ export const CustomizeTabsPanel = component$<CustomizeTabsPanelProps>(({ state }
   const pendingVisibleIds = useSignal<DevtoolsTabId[]>([...state.visibleTabIds]);
   const draggingId = useSignal<DevtoolsTabId | null>(null);
 
-  const visibleTabs = resolveTabs(pendingVisibleIds.value);
+  const visibleTabs = getVisibleTabs(pendingVisibleIds.value);
   const availableTabs = getAvailableTabs(pendingVisibleIds.value);
 
   const toggle$ = $((id: DevtoolsTabId, checked: boolean) => {

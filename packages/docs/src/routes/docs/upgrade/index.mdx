@@ -416,7 +416,7 @@ What changed:
 
 - `track(() => signal.value)` → read `signal.value` directly before the first `await` (auto-tracked); after an `await`, keep using the provided `track()`
 - Manual `AbortController` + `cleanup()` → `ctx.abortSignal`
-- `<Resource onPending onRejected onResolved />` → `<Pending>` and `<Catch>`
+- `<Resource onPending onRejected onResolved />` → `<Pending>` and `<Catch>`. A `<Resource>` inside a `<Pending>` throws an error in dev
 - `.value` is `T` directly, not `Promise<T>`
 - `.error` is `Error | undefined`
 - For unlimited parallel fetches, pass `{ concurrency: 0 }`

@@ -1,10 +1,14 @@
 import {
+  $,
+  Catch,
   Fragment as Component,
   Fragment,
   Fragment as InlineComponent,
+  Pending,
   Resource,
   Fragment as Signal,
   component$,
+  useComputed$,
   useResource$,
   useSignal,
   useStore,
@@ -12,6 +16,7 @@ import {
 } from '@qwik.dev/core';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { describe, expect, it } from 'vitest';
+import { delay } from '../shared/utils/promises';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
@@ -646,4 +651,195 @@ it('keeps the newer object when an older resource run resolves later', async () 
   await waitForDrain(container);
   await waitForDrain(container);
   expect(output()).toBe('new');
+});
+
+export const statsRequest = { done: false };
+export const loadStats = async () => {
+  statsRequest.done = false;
+  await delay(50);
+  statsRequest.done = true;
+  return '3 visits';
+};
+export const failToLoadStats = async (): Promise<string> => {
+  await delay(50);
+  throw new Error('no stats');
+};
+
+describe('GIVEN a `<Resource>` inside a `<Pending>`', () => {
+  const useInstead = 'Load the data with an async `useComputed$`';
+  const Stats = component$(() => {
+    const stats = useResource$(() => '3 visits');
+    return <Resource value={stats} onResolved={(value) => <output>{value}</output>} />;
+  });
+
+  it('WHEN the server renders the page THEN it throws an error that says what to use instead', async () => {
+    const Page = component$(() => {
+      const stats = useResource$(() => '3 visits');
+      return (
+        <Pending>
+          <Resource value={stats} onResolved={(value) => <output>{value}</output>} />
+        </Pending>
+      );
+    });
+
+    await expect(ssrRenderToDom(<Page />)).rejects.toThrow(useInstead);
+  });
+
+  it('WHEN a click adds the `<Resource>` in the browser THEN it throws too', async () => {
+    const Page = component$(() => {
+      const showStats = useSignal(false);
+      return (
+        <main>
+          <button onClick$={() => (showStats.value = true)} />
+          <Pending>{showStats.value && <Stats />}</Pending>
+        </main>
+      );
+    });
+
+    const { container, document } = await ssrRenderToDom(
+      <Catch
+        fallback$={$((error: Error) => (
+          <output>{error.message}</output>
+        ))}
+      >
+        <Page />
+      </Catch>
+    );
+    await trigger(container.element, 'button', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('output')?.textContent).toContain(useInstead);
+  });
+
+  it('GIVEN a child component renders the `<Resource>` THEN it throws too', async () => {
+    await expect(
+      ssrRenderToDom(
+        <Pending>
+          <Stats />
+        </Pending>
+      )
+    ).rejects.toThrow(useInstead);
+  });
+
+  it('GIVEN the `<Pending>` is only next to it THEN the page shows the loaded value', async () => {
+    const { document } = await ssrRenderToDom(
+      <main>
+        <Pending>Ready</Pending>
+        <Stats />
+      </main>
+    );
+
+    expect(document.querySelector('output')?.textContent).toBe('3 visits');
+  });
+});
+
+describe('GIVEN a `useResource$` still loading WHEN the server writes the page state', () => {
+  it('GIVEN a button that uses the resource, and a `<Pending>` that is ready first THEN its content shows before the resource loads', async () => {
+    const Title = component$(() => {
+      const title = useComputed$(() => delay(5).then(() => 'Dashboard'));
+      return <h1>{title.value}</h1>;
+    });
+    const Page = component$(() => {
+      const stats = useResource$(() => loadStats());
+      return (
+        <main>
+          <button onClick$={() => stats.value} />
+          <Pending fallback$={() => <i>Loading</i>}>
+            <Title />
+          </Pending>
+        </main>
+      );
+    });
+    let loadedWhenTitleShows: boolean | undefined;
+
+    await ssrRenderToDom(<Page />, {
+      streaming: { inOrder: { strategy: 'direct' }, outOfOrder: true },
+      stream: {
+        write(chunk) {
+          if (chunk.includes('Dashboard')) {
+            loadedWhenTitleShows ??= statsRequest.done;
+          }
+        },
+      },
+    });
+
+    expect(loadedWhenTitleShows).toBe(false);
+  });
+
+  it('GIVEN only a click handler uses the resource WHEN the user clicks THEN the handler gets the loaded value', async () => {
+    const Page = component$(() => {
+      const stats = useResource$(() => loadStats());
+      const read = useSignal('');
+      return (
+        <button
+          onClick$={async () => {
+            read.value = await stats.value;
+          }}
+        >
+          {read.value}
+        </button>
+      );
+    });
+
+    const { container, document } = await ssrRenderToDom(<Page />);
+    await trigger(container.element, 'button', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('button')?.textContent).toBe('3 visits');
+  });
+
+  it('GIVEN the resource fails to load WHEN a click handler awaits its `value` THEN the handler gets the error', async () => {
+    const Page = component$(() => {
+      const stats = useResource$(() => failToLoadStats());
+      const read = useSignal('');
+      return (
+        <button
+          onClick$={async () => {
+            read.value = await stats.value.catch((error) => error.message);
+          }}
+        >
+          {read.value}
+        </button>
+      );
+    });
+
+    const { container, document } = await ssrRenderToDom(<Page />);
+    await trigger(container.element, 'button', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('button')?.textContent).toBe('no stats');
+  });
+});
+
+describe('GIVEN a user page resumed from the server, with a `useResource$` that loads the user', () => {
+  it('WHEN the user opens the next profile, then clicks a button that reads the resource THEN the handler gets the next user', async () => {
+    const Page = component$(() => {
+      const id = useSignal(1);
+      const user = useResource$(async ({ track }) => `user ${track(id)}`);
+      const read = useSignal('');
+      return (
+        <>
+          <button id="next" onClick$={() => id.value++} />
+          <button
+            id="read"
+            onClick$={async () => {
+              read.value = await user.value;
+            }}
+          >
+            {read.value}
+          </button>
+          <Resource value={user} onResolved={(name) => <output>{name}</output>} />
+        </>
+      );
+    });
+
+    const { container, document } = await ssrRenderToDom(<Page />);
+    await trigger(container.element, '#next', 'click');
+    await waitForDrain(container);
+    await trigger(container.element, '#read', 'click');
+    await waitForDrain(container);
+
+    expect(document.querySelector('output')?.textContent).toBe('user 2');
+    expect(document.querySelector('#read')?.textContent).toBe('user 2');
+  });
 });

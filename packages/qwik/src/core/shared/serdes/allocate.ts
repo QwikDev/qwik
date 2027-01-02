@@ -14,6 +14,7 @@ import { getOrCreateStore } from '../../reactive-primitives/impl/store';
 import { WrappedSignalImpl } from '../../reactive-primitives/impl/wrapped-signal-impl';
 import { SubscriptionData, type NodePropData } from '../../reactive-primitives/subscription-data';
 import { EffectSubscription, StoreFlags } from '../../reactive-primitives/types';
+import { ResourceImpl } from '../../use/use-resource';
 import { Task, TaskFlags } from '../../use/use-task';
 import { componentQrl } from '../component.public';
 import { qError, QError } from '../error/error';
@@ -214,6 +215,8 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
       return new URLSearchParams(value as string);
     case TypeIds.FormData:
       return new FormData();
+    case TypeIds.Resource:
+      return new ResourceImpl(null!);
     case TypeIds.JSXNode:
       return new JSXNodeImpl(null!, null, null, null, 0, null);
     case TypeIds.BigInt:

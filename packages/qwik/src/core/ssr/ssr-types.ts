@@ -16,7 +16,7 @@ import type { QRL } from '../shared/qrl/qrl.public';
 import type { SsrNodeFlags } from '../shared/types';
 import type { _EFFECT_BACK_REF } from '../reactive-primitives/backref';
 import type { EffectProperty, EffectSubscription } from '../reactive-primitives/types';
-import type { ResourceReturnInternal } from '../use/use-resource';
+import type { ResourceImpl } from '../use/use-resource';
 import type { SubscriptionPatchChannel } from '../shared/serdes/subscription-patch';
 
 /** @internal */
@@ -259,7 +259,7 @@ export interface SnapshotResult {
   qrls: QRL[];
   /** @deprecated Not longer used in v2 */
   objs?: any[];
-  resources: ResourceReturnInternal<any>[];
+  resources: ResourceImpl<any>[];
   mode: 'render' | 'listeners' | 'static';
 }
 

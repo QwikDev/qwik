@@ -57,6 +57,7 @@ export {
   isStore as _isStore,
 } from './reactive-primitives/impl/store';
 export { SignalImpl as _SignalImpl } from './reactive-primitives/impl/signal-impl';
+export { ResourceImpl as _ResourceImpl } from './use/use-resource';
 export { ComputedSignalImpl as _ComputedSignalImpl } from './reactive-primitives/impl/computed-signal-impl';
 export { WrappedSignalImpl as _WrappedSignalImpl } from './reactive-primitives/impl/wrapped-signal-impl';
 export { SerializerSignalImpl as _SerializerSignalImpl } from './reactive-primitives/impl/serializer-signal-impl';

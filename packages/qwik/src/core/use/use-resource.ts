@@ -1,3 +1,4 @@
+import { isDev } from '@qwik.dev/core/build';
 import type { QRLInternal, ValueOrPromise } from '../../server/qwik-types';
 import { qwikDebugToString } from '../debug';
 import { createStore } from '../reactive-primitives/impl/store';
@@ -14,6 +15,8 @@ import { _capturesObj } from '../shared/qrl/qrl-class';
 import { assertQrl } from '../shared/qrl/qrl-utils';
 import { type QRL } from '../shared/qrl/qrl.public';
 import { isPromise } from '../shared/utils/promises';
+import { tryGetInvokeContext } from './use-core';
+import { PENDING_CONTEXT } from './use-cursor-boundary';
 import { useSequentialScope } from './use-sequential-scope';
 
 const DEBUG = false;
@@ -44,11 +47,20 @@ export type ResourceResolved<T> = ResourceReturn<T>;
 /** @public */
 export type ResourceRejected<T> = ResourceReturn<T>;
 
-export interface ResourceReturnInternal<T> {
-  __brand: 'resource';
-  value: Promise<T>;
-  loading: boolean;
-  signal: ComputedSignalInternal<{ r: T }>;
+/** @internal */
+export class ResourceImpl<T> implements ResourceReturn<T> {
+  constructor(public signal: ComputedSignalInternal<{ r: T }>) {}
+
+  get value(): Promise<T> {
+    const signal = this.signal;
+    return signal
+      .promise()
+      .then(() => (signal.error ? Promise.reject(signal.error) : signal.value.r));
+  }
+
+  get loading(): boolean {
+    return this.signal.loading;
+  }
 }
 
 /**
@@ -90,9 +102,9 @@ export const useResourceQrl = <T>(
 ): ResourceReturn<T> => {
   assertQrl(qrl);
 
-  const { val, set, iCtx } = useSequentialScope<ResourceReturnInternal<T>>();
+  const { val, set, iCtx } = useSequentialScope<ResourceImpl<T>>();
   if (val) {
-    return val as ResourceReturn<T>;
+    return val;
   }
 
   const wrapped = rscQrl().w([qrl]);
@@ -104,20 +116,7 @@ export const useResourceQrl = <T>(
   // Resource is eager
   asyncSignal.$computeIfNeeded$();
 
-  // Create a wrapper that presents the Promise-based ResourceReturn API
-  const resource: ResourceReturnInternal<T> = {
-    __brand: 'resource',
-    signal: asyncSignal,
-    get value(): Promise<T> {
-      return asyncSignal
-        .promise()
-        .then(() => (asyncSignal.error ? Promise.reject(asyncSignal.error) : asyncSignal.value.r));
-    },
-    get loading(): boolean {
-      return asyncSignal.loading;
-    },
-  };
-
+  const resource = new ResourceImpl(asyncSignal);
   set(resource);
   return resource;
 };
@@ -162,11 +161,19 @@ export const Resource = <T>({
   onPending,
   onRejected,
 }: ResourceProps<T>): JSXOutput => {
+  if (__EXPERIMENTAL__.pendingBoundary && isDev) {
+    const iCtx = tryGetInvokeContext();
+    if (iCtx?.$container$?.resolveContext(iCtx.$hostElement$!, PENDING_CONTEXT)) {
+      throw new Error(
+        '`<Resource>` cannot be used inside `<Pending>`. Load the data with an async `useComputed$` and read its `.value`.'
+      );
+    }
+  }
   if (isPromise<T>(value)) {
     DEBUG && log('value is a promise, awaiting it');
     return value.then(onResolved, onRejected) as unknown as JSXOutput;
   }
-  const isRes = isResourceReturn<T>(value);
+  const isRes = value instanceof ResourceImpl;
   const signal = (isRes ? value.signal : value) as ComputedSignalInternal<unknown>;
   if (onPending && signal.loading) {
     return onPending() as unknown as JSXOutput;
@@ -178,8 +185,4 @@ export const Resource = <T>({
   return (isPromise<T>(val!)
     ? val.then(onResolved, onRejected)
     : onResolved(val!)) as unknown as JSXOutput;
-};
-
-const isResourceReturn = <T>(obj: any): obj is ResourceReturnInternal<T> => {
-  return obj && (obj as any).__brand === 'resource';
 };

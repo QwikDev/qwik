@@ -29,6 +29,7 @@ import {
   ComputedSignalFlags,
   StoreFlags,
 } from '../../reactive-primitives/types';
+import { ResourceImpl } from '../../use/use-resource';
 import { Task, TaskFlags } from '../../use/use-task';
 import { QError } from '../error/error';
 import { SERIALIZABLE_STATE } from '../component.public';
@@ -1301,6 +1302,25 @@ describe('shared-serialization', () => {
           (6 chars)"
         `);
     });
+    it(`${title(TypeIds.Resource)} keeps only its async computed`, async () => {
+      const signal = createAsyncSignal(inlinedQrl(async () => ({ r: 1 }), 'load', []));
+      expect(await dump(new ResourceImpl(signal))).toMatchInlineSnapshot(`
+        "
+        0 Resource [
+          AsyncSignal [
+            QRL "1#1"
+            Constant undefined
+            Constant undefined
+            Constant undefined
+            Constant undefined
+            {number} 1537
+          ]
+        ]
+        1 {string} "mock-chunk"
+        2 {string} "load"
+        (66 chars)"
+      `);
+    });
   });
 
   const deserialize = (data: unknown[]) => {
@@ -1926,6 +1946,12 @@ describe('shared-serialization', () => {
       const effect = deserialize(objs)[0] as SubscriptionData;
       expect(effect).toBeInstanceOf(SubscriptionData);
       expect(effect.data).toEqual({ $isConst$: false, $scopedStyleIdPrefix$: null });
+    });
+    it(title(TypeIds.Resource), async () => {
+      const signal = createAsyncSignal(inlinedQrl(async () => ({ r: 1 }), 'load', []));
+      const restored = deserialize(await serialize(new ResourceImpl(signal)))[0];
+      expect(restored).toBeInstanceOf(ResourceImpl);
+      expect(await (restored as ResourceImpl<number>).value).toBe(1);
     });
   });
 
@@ -2862,6 +2888,15 @@ describe('serializer - internal', () => {
       `Code(Q${QError.invalidSerializedPayload})`
     );
     await new Promise((resolve) => setTimeout(resolve));
+    expect(registered).not.toHaveBeenCalled();
+  });
+  it('rejects a resource whose signal is not a computed signal', async () => {
+    const registered = _regSymbol(vi.fn(), 'forged');
+    const forged = [TypeIds.Object, [TypeIds.Plain, 'promise', TypeIds.QRL, '1#1']];
+    const data = [TypeIds.Resource, forged, 0, 'chunk', 0, 's_forged'];
+    await expect(_deserialize(JSON.stringify(data))).rejects.toThrow(
+      `Code(Q${QError.invalidSerializedPayload})`
+    );
     expect(registered).not.toHaveBeenCalled();
   });
   it('rejects a props proxy whose owner is not a JSX node', async () => {

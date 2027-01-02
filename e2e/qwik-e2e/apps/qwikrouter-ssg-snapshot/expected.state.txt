@@ -185,15 +185,8 @@
   RootRef [omitted]
   RootRef [omitted]
   RootRef [omitted]
-  Object [
-    {string} "__brand"
-    {string} "resource"
-    {string} "signal"
+  Resource [
     RootRef [omitted]
-    {string} "value"
-    ForwardRef 0
-    {string} "loading"
-    Constant false
   ]
 ]
 37 VNode "1J"
@@ -369,7 +362,95 @@
   {number} 1536
   Object [
     {string} "r"
-    RootRef [omitted]
+    Store [
+      Object [
+        {string} "headline"
+        {string} "router-state:stable"
+        {string} "selected"
+        RootRef [omitted]
+        {string} "weighted"
+        RootRef [omitted]
+        {string} "summary"
+        RootRef [omitted]
+      ]
+      {number} 1
+      Map [
+        {string} "then"
+        Set [
+          RootRef [omitted]
+        ]
+        {string} "toJSON"
+        Set [
+          RootRef [omitted]
+        ]
+        Constant STORE_ALL_PROPS
+        Set [
+          RootRef [omitted]
+        ]
+        {string} "headline"
+        Set [
+          RootRef [omitted]
+        ]
+        {string} "selected"
+        Set [
+          RootRef [omitted]
+        ]
+        {string} "weighted"
+        Set [
+          RootRef [omitted]
+        ]
+        {string} "summary"
+        Set [
+          RootRef [omitted]
+        ]
+      ]
+      Store [
+        RootRef [omitted]
+        {number} 1
+        Map [
+          Constant STORE_ALL_PROPS
+          Set [
+            RootRef [omitted]
+          ]
+        ]
+      ]
+      Store [
+        RootRef [omitted]
+        {number} 1
+        Map [
+          Constant STORE_ALL_PROPS
+          Set [
+            RootRef [omitted]
+          ]
+        ]
+      ]
+      Store [
+        RootRef [omitted]
+        {number} 1
+        Map [
+          {string} "toJSON"
+          Set [
+            RootRef [omitted]
+          ]
+          Constant STORE_ALL_PROPS
+          Set [
+            RootRef [omitted]
+          ]
+          {string} "total"
+          Set [
+            RootRef [omitted]
+          ]
+          {string} "selectedCount"
+          Set [
+            RootRef [omitted]
+          ]
+          {string} "clicks"
+          Set [
+            RootRef [omitted]
+          ]
+        ]
+      ]
+    ]
   ]
   {number} 0
   Constant undefined
@@ -393,99 +474,3 @@
   SubscriptionDataConstTrue 0
 ]
 76 {string} "s_lKDAUb7ao7U"
-77 Promise [
-  Constant true
-  RootRef [omitted]
-]
-78 Store [
-  Object [
-    {string} "headline"
-    {string} "router-state:stable"
-    {string} "selected"
-    RootRef [omitted]
-    {string} "weighted"
-    RootRef [omitted]
-    {string} "summary"
-    RootRef [omitted]
-  ]
-  {number} 1
-  Map [
-    {string} "then"
-    Set [
-      RootRef [omitted]
-    ]
-    {string} "toJSON"
-    Set [
-      RootRef [omitted]
-    ]
-    Constant STORE_ALL_PROPS
-    Set [
-      RootRef [omitted]
-    ]
-    {string} "headline"
-    Set [
-      RootRef [omitted]
-    ]
-    {string} "selected"
-    Set [
-      RootRef [omitted]
-    ]
-    {string} "weighted"
-    Set [
-      RootRef [omitted]
-    ]
-    {string} "summary"
-    Set [
-      RootRef [omitted]
-    ]
-  ]
-  Store [
-    RootRef [omitted]
-    {number} 1
-    Map [
-      Constant STORE_ALL_PROPS
-      Set [
-        RootRef [omitted]
-      ]
-    ]
-  ]
-  Store [
-    RootRef [omitted]
-    {number} 1
-    Map [
-      Constant STORE_ALL_PROPS
-      Set [
-        RootRef [omitted]
-      ]
-    ]
-  ]
-  Store [
-    RootRef [omitted]
-    {number} 1
-    Map [
-      {string} "toJSON"
-      Set [
-        RootRef [omitted]
-      ]
-      Constant STORE_ALL_PROPS
-      Set [
-        RootRef [omitted]
-      ]
-      {string} "total"
-      Set [
-        RootRef [omitted]
-      ]
-      {string} "selectedCount"
-      Set [
-        RootRef [omitted]
-      ]
-      {string} "clicks"
-      Set [
-        RootRef [omitted]
-      ]
-    ]
-  ]
-]
-79 ForwardRefs [
-  77
-]

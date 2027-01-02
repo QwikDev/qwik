@@ -83,6 +83,7 @@ const toRootIndex = (property: PropertyKey): number => {
 class DeserializationHandler implements ProxyHandler<object> {
   declare $container$: DomContainer;
   declare $data$: unknown[];
+  declare $failedRoots$?: Map<number, unknown>;
 
   constructor($container$: DomContainer, $data$: unknown[]) {
     this.$container$ = $container$;
@@ -99,6 +100,9 @@ class DeserializationHandler implements ProxyHandler<object> {
       return Reflect.get(target, property, receiver);
     }
     // The serialized data is an array with 2 values for each item
+    if (this.$failedRoots$?.has(i)) {
+      throw this.$failedRoots$.get(i);
+    }
     const idx = i * 2;
     const typeId = this.$data$[idx] as number;
     const value = this.$data$[idx + 1];
@@ -122,6 +126,9 @@ class DeserializationHandler implements ProxyHandler<object> {
       }
 
       return propValue;
+    } catch (error) {
+      (this.$failedRoots$ ||= new Map()).set(i, error);
+      throw error;
     } finally {
       endDeserialization(container, ownsPendingStoreTargets);
     }

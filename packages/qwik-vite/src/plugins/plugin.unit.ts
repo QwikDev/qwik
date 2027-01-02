@@ -766,6 +766,29 @@ export const Cmp = componentQrl(inlinedQrl(() => null, 'Cmp_component_abc123'));
   }
 );
 
+test('transforms library modules marked by isLibraryModule without HMR instrumentation', async () => {
+  const { transformWithSegments } = await createDevTransformPlugin(false, (pathId) =>
+    pathId.includes('/vendor/')
+  );
+  const app = await transformWithSegments('/root/src/routes/index.tsx');
+  const library = await transformWithSegments('/root/vendor/greet/index.js');
+
+  expect(app.code).toContain('_useHmr');
+  expect(library.qwikdeps).toHaveLength(1);
+  expect(library.code).not.toContain('_useHmr');
+});
+
+test('keeps .qwik.mjs transformed and prebuilt when isLibraryModule returns false', async () => {
+  const { plugin, transformWithSegments } = await createDevTransformPlugin(false, () => false);
+  const app = await transformWithSegments('/root/src/routes/index.tsx');
+  const prebuilt = await transformWithSegments('/root/node_modules/lib/index.qwik.mjs');
+
+  expect(app.code).toContain('_useHmr');
+  expect(prebuilt.qwikdeps).toHaveLength(1);
+  expect(prebuilt.code).not.toContain('_useHmr');
+  expect(plugin.isCompiledModule('/root/node_modules/lib/index.qwik.mjs')).toBe(true);
+});
+
 test('load skips HMR wrapper for worker$ segments', async () => {
   const plugin = await mockPlugin(process.platform, true);
   await plugin.normalizeOptions({ rootDir: '/root' });

@@ -7,10 +7,30 @@
  * - https://qwik.dev/docs/deployments/node/
  *
  */
+import type { QwikManifest } from "@qwik.dev/core/optimizer";
 import { getRequestEvent } from "@qwik.dev/router";
 import { createQwikRouter } from "@qwik.dev/router/middleware/node";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { posix } from "node:path";
 import render from "./entry.ssr";
+
+let immutablePaths: Set<string> | undefined;
+try {
+  const { assets, bundles } = JSON.parse(
+    readFileSync(new URL("../dist/q-manifest.json", import.meta.url), "utf8"),
+  ) as QwikManifest;
+  const base = new URL(import.meta.env.BASE_URL, "http://localhost").pathname;
+  // The manifest omits files copied from public/.
+  immutablePaths = new Set([
+    ...Object.keys(assets ?? {}).map((file) => posix.join(base, file)),
+    ...Object.keys(bundles).map((file) =>
+      posix.join(base, "build", file.replaceAll("\\", "/")),
+    ),
+  ]);
+} catch {
+  // Without the manifest, no file gets the one-year header.
+}
 
 // Allow for dynamic port
 const PORT = process.env.PORT ?? 3004;
@@ -18,9 +38,6 @@ const PORT = process.env.PORT ?? 3004;
 // Create the Qwik Router express middleware
 const { router, staticFile } = createQwikRouter({
   render,
-  static: {
-    cacheControl: "public, max-age=31536000, immutable",
-  },
 });
 
 const server = createServer();
@@ -45,7 +62,23 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 });
 
 server.on("request", (req, res) => {
+  let pathname: string;
+  try {
+    pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    pathname = "";
+  }
+  const cacheImmutable =
+    immutablePaths !== undefined &&
+    (immutablePaths.has(pathname) ||
+      /\/q-loader-[^/.]+\.[^/.]+\.json$/.test(pathname));
+  if (cacheImmutable) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  }
   staticFile(req, res, () => {
+    if (cacheImmutable && !res.headersSent) {
+      res.removeHeader("Cache-Control");
+    }
     router(req, res, () => {});
   });
 });

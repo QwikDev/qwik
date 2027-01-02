@@ -14,7 +14,7 @@ import {
   retryCompute,
   scheduleEffects,
 } from '../utils';
-import { SignalImpl } from './signal-impl';
+import { SignalImpl, writeUncountedSignalValue } from './signal-impl';
 import { markVNodeDirty } from '../../shared/vnode/vnode-dirty';
 import { _EFFECT_BACK_REF } from '../backref';
 import { clearAllEffects } from '../cleanup';
@@ -110,7 +110,7 @@ export class WrappedSignalImpl<T> extends SignalImpl<T> {
       untrackedValue !== this.$untrackedValue$;
     // Only a tracked compute may be cached; INVALID is restored whenever subscriptions are cleared
     this.$flags$ &= ~ComputedSignalFlags.DIRTY_FLAGS;
-    this.$untrackedValue$ = untrackedValue;
+    writeUncountedSignalValue(this, untrackedValue);
     if (shouldNotify) {
       scheduleEffects(this.$container$, this, this.$effects$);
     }

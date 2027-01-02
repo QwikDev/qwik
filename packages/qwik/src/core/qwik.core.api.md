@@ -1436,7 +1436,7 @@ export class _SignalImpl<T = any> implements Signal<T> {
     $hostElement$?: _HostElement;
     $subscribe$(): void;
     // (undocumented)
-    $untrackedValue$: T;
+    readonly $untrackedValue$: T;
     // (undocumented)
     $wrappedSignal$: _WrappedSignalImpl<T> | null;
     constructor(container: _Container | null | undefined, value: T);

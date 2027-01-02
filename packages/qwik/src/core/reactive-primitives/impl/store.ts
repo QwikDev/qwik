@@ -18,6 +18,7 @@ import type { PropsProxy, PropsProxyHandler } from '../../shared/jsx/props-proxy
 import { isDev, isServer } from '@qwik.dev/core/build';
 import { isServerPlatform } from '../../shared/platform/platform';
 import { Brand, brandClass } from '../../shared/utils/brand';
+import { noteWrite } from '../../shared/serdes/loading-holder';
 
 const DEBUG = false;
 
@@ -46,6 +47,7 @@ export const getStoreTarget = <T extends StoreTarget>(value: T): T | null => {
 export const forceStoreEffects = (value: StoreTarget, prop: keyof StoreTarget): void => {
   const handler = getStoreHandler(value);
   if (handler) {
+    noteWrite(getStoreTarget(value)?.[prop]);
     handler.force(prop);
   }
 };
@@ -193,6 +195,7 @@ export class StoreHandler implements ProxyHandler<StoreTarget> {
     const newValue = this.$flags$ & StoreFlags.RECURSIVE ? unwrapStore(value) : value;
     if (!(prop in target) || newValue !== target[prop]) {
       target[prop] = newValue;
+      noteWrite(newValue);
       this.force(prop);
     }
     return true;

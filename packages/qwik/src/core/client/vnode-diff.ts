@@ -102,6 +102,7 @@ import {
   setInlineComponentData,
   setNodeDiffPayload,
 } from '../shared/cursor/chore-execution';
+import { noteWrite } from '../shared/serdes/loading-holder';
 import { cleanup } from './vnode-cleanup';
 
 export interface DiffContext {
@@ -1759,6 +1760,9 @@ function handleProps(
       false
     );
     shouldRender ||= constPropsDifferent;
+    if (constPropsDifferent) {
+      noteWrite(jsxProps[_CONST_PROPS]);
+    }
     if (vNodeProps[_VAR_PROPS] === EMPTY_OBJ && !isPropsEmpty(jsxProps[_VAR_PROPS])) {
       // The shared empty var props object is frozen, so new props need their own.
       vNodeProps[_VAR_PROPS] = {};
@@ -1822,6 +1826,7 @@ function handleChangedProps(
       }
       if (dst) {
         dst[key] = newValue;
+        noteWrite(newValue);
       }
       if (!triggerPropsProxyEffect(propsHandler, key)) {
         changed = true;

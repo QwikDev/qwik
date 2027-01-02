@@ -5,6 +5,7 @@ import { tryGetInvokeContext } from '../../use/use-core';
 import { _CONST_PROPS, _VAR_PROPS, _OWNER, _PROPS_HANDLER } from '../utils/constants';
 import { jsxEventToHtmlAttribute } from '../utils/event-names';
 import { EMPTY_OBJ } from '../utils/flyweight';
+import { noteWrite } from '../serdes/loading-holder';
 import type { JSXNodeImpl } from './jsx-node';
 import type { Props } from './jsx-runtime';
 import type { JSXNodeInternal } from './types/jsx-node';
@@ -83,6 +84,7 @@ export class PropsProxyHandler implements ProxyHandler<any> {
       }
       if (this.owner.varProps[prop as string] !== value) {
         this.owner.varProps[prop as string] = value;
+        noteWrite(value);
         triggerPropsProxyEffect(this, prop);
       }
     }

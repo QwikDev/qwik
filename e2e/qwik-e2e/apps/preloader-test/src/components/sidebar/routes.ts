@@ -282,6 +282,16 @@ export const routes = [
   },
   {
     group: 'other',
+    href: '/computeds/shared-store/',
+    label: 'row tasks sharing a store',
+  },
+  {
+    group: 'other',
+    href: '/computeds/big-store/',
+    label: 'typing with a big store',
+  },
+  {
+    group: 'other',
     href: '/user-import/',
     label: 'user import',
   },

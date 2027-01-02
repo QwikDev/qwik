@@ -87,7 +87,8 @@ const refuseCall = () => {
 const toUncallableQrl = (qrl: QRLInternal): QRLInternal =>
   new Proxy(qrl, {
     apply: refuseCall,
-    get: (target, key) => (key === 'resolve' ? refuseCall : Reflect.get(target, key)),
+    get: (target, key) =>
+      key === 'resolve' || key === '$resolveCode$' ? refuseCall : Reflect.get(target, key),
   });
 
 export const allocate = (container: DeserializeContainer, typeId: number, value: unknown): any => {

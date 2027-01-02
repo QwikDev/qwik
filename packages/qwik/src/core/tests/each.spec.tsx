@@ -1,7 +1,16 @@
 import { domRender, ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
-import { describe, expect, it } from 'vitest';
-import { component$, Fragment, Fragment as Component, useSignal, useStore } from '@qwik.dev/core';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  component$,
+  Fragment,
+  Fragment as Component,
+  useComputed$,
+  useSignal,
+  useStore,
+} from '@qwik.dev/core';
 import { Each } from '../control-flow/each';
+import { delay } from '../shared/utils/promises';
+import { holdCodeOf, recordQErrors } from './held-code';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
@@ -501,5 +510,79 @@ describe.each([
       );
       expect((globalThis as any).testCount).toBe(3);
     });
+  });
+});
+
+describe('Each while a computed its item$ reads is being preloaded', () => {
+  const List = component$(() => {
+    const items = useSignal(['a', 'b']);
+    const count = useSignal(1);
+    const total = useComputed$(() => count.value * 10, { serializationStrategy: 'never' });
+    return (
+      <>
+        <div id="loop">
+          <Each
+            items={items.value}
+            key$={(item: string) => item}
+            item$={(item: string) => {
+              const size = total.value > 5 ? 'big' : 'small';
+              return (
+                <div>
+                  {item} {size}
+                </div>
+              );
+            }}
+          />
+        </div>
+        <button onClick$={() => (items.value = ['c', 'd'])}>Update</button>
+      </>
+    );
+  });
+
+  it('keeps its rows until that code lands: rows a and b stay, then c and d show', async () => {
+    const { document } = await ssrRenderToDom(<List />, { debug });
+    const totalCode = holdCodeOf((symbol) => symbol.includes('_total_useComputed_'));
+    try {
+      const updating = trigger(document.body, 'button', 'click');
+      await delay(20);
+      await expect(document.getElementById('loop')).toMatchDOM(
+        <div id="loop">
+          <div>a big</div>
+          <div>b big</div>
+        </div>
+      );
+      totalCode.release();
+      await updating;
+      await expect(document.getElementById('loop')).toMatchDOM(
+        <div id="loop">
+          <div>c big</div>
+          <div>d big</div>
+        </div>
+      );
+    } finally {
+      totalCode.restore();
+    }
+  });
+
+  it('keeps its rows when that code never arrives: rows a and b stay and a qerror fires after 10 seconds', async () => {
+    const { document } = await ssrRenderToDom(<List />, { debug });
+    const totalCode = holdCodeOf((symbol) => symbol.includes('_total_useComputed_'));
+    const { qErrors, stop } = recordQErrors(document);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      void trigger(document.body, 'button', 'click');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(qErrors).toHaveLength(1);
+      await expect(document.getElementById('loop')).toMatchDOM(
+        <div id="loop">
+          <div>a big</div>
+          <div>b big</div>
+        </div>
+      );
+    } finally {
+      vi.useRealTimers();
+      stop();
+      totalCode.restore();
+    }
   });
 });

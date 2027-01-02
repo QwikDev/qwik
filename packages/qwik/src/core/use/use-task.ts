@@ -213,12 +213,16 @@ export const runTask = (
         handleError(error);
       }
     };
-    const taskFn = task.$qrl$.getFn(iCtx, () => {
-      if (invalidated) {
-        return false;
-      }
-      clearAllEffects(container, task);
-    }) as TaskFn;
+    const taskFn = task.$qrl$.getFn(
+      iCtx,
+      () => {
+        if (invalidated || (isRerun && vnode_isDeleted(host))) {
+          return false;
+        }
+        clearAllEffects(container, task);
+      },
+      true
+    ) as TaskFn;
 
     const track = trackFn(task, container, isCurrent);
     const [cleanup, registerDestroy] = cleanupFn(task, handleError);
@@ -342,7 +346,7 @@ export function scheduleTask(this: string, _event: Event, element: Element) {
     }
     // Load first, so the body runs right after the render it observes commits.
     // A failed load still schedules the task, so runTask retries and reports it.
-    const loaded = task.$qrl$.resolve().then(markTaskDirty, markTaskDirty);
+    const loaded = task.$qrl$.$resolveCode$().then(markTaskDirty, markTaskDirty);
     // qwikloader would hold the element's other handlers until it loads; tests await it.
     return qTest ? loaded : undefined;
   });

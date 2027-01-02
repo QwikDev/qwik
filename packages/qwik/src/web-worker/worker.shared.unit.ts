@@ -1,5 +1,5 @@
 import { createPlatform, getPlatform, setPlatform } from '../core/shared/platform/platform';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import {
   createBrowserWorkerPlatform,
   createNodeWorkerPlatform,
@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ComputedSignalImpl } from '../core/reactive-primitives/impl/computed-signal-impl';
 import { createQRL } from '../core/shared/qrl/qrl-class';
-import { loadingHolder } from '../core/shared/serdes/inflate';
 import { _deserialize } from '@qwik.dev/core/internal';
 import { createPlatform as createServerPlatform } from '../server/platform';
 import { sanitizeWorkerArgs } from './worker-args';
@@ -42,19 +41,22 @@ describe('worker.shared', () => {
         writeFileSync(${JSON.stringify(marker)}, 'imported');
         export const requestComputedProbe = () => 1;`
       );
-      setPlatform(createServerPlatform({}, undefined));
+      const serverPlatform = createServerPlatform({}, undefined);
+      const serverImports = vi.spyOn(serverPlatform, 'importSymbol');
+      setPlatform(serverPlatform);
       const signal = new ComputedSignalImpl(
         null!,
         createQRL<() => number>(outside, 'requestComputedProbe', null)
       );
       const requestArgs = await _deserialize<any[]>(await _serialize([signal]));
-      await loadingHolder.p;
+      await Promise.allSettled(serverImports.mock.results.map(({ value }) => value));
       expect(existsSync(marker)).toBe(false);
 
       const symbol = 'trustedWorkerSecurityTest';
       _regSymbol(() => 'worker completed', symbol);
       const qrl = inlinedQrl<(...args: any[]) => string>(null, symbol);
       let messageHandler: (data: unknown) => void = () => {};
+      let workerImports: MockInstance | undefined;
       const worker: WorkerTransport = {
         onMessage: (handler) => {
           messageHandler = handler;
@@ -64,13 +66,14 @@ describe('worker.shared', () => {
         offError: () => {},
         postMessage(data) {
           setNodeWorkerPlatform(pathToFileURL(build + '/').href);
+          workerImports = vi.spyOn(getPlatform(), 'importSymbol');
           void runWorkerMessage(data, messageHandler);
         },
       };
       await expect(invokeWorker(worker, qrl, sanitizeWorkerArgs(requestArgs))).resolves.toBe(
         'worker completed'
       );
-      await loadingHolder.p;
+      await Promise.allSettled(workerImports!.mock.results.map(({ value }) => value));
       expect(existsSync(marker)).toBe(false);
     } finally {
       rmSync(directory, { recursive: true, force: true });

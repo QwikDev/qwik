@@ -45,6 +45,7 @@ import * as logUtils from '../shared/utils/log';
 import { delay } from '../shared/utils/promises';
 import { useConstant } from '../use/use-signal';
 import { useCatchStore } from '../use/use-catch-store';
+import { holdCodeOf } from './held-code';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
@@ -2143,6 +2144,36 @@ describe.each([
       expect(document.querySelector('main')!.textContent).toBe('');
       expect(waiting.user!.$errorEffects$?.size ?? 0).toBe(0);
     });
+  });
+});
+
+describe('an async computed while a computed it reads is being preloaded', () => {
+  it('runs its function once: results reading query logs fetch once', async () => {
+    (globalThis as any).log = [];
+    const Search = component$(() => {
+      const filter = useSignal('a');
+      const query = useComputed$(() => 'q=' + filter.value);
+      const results = useComputed$(
+        async () => {
+          (globalThis as any).log.push('fetch');
+          return query.value.length;
+        },
+        { clientOnly: true, initial: 0 }
+      );
+      return <div id="results">{results.value}</div>;
+    });
+    const { container, document } = await ssrRenderToDom(<Search />, { debug });
+    const queryCode = holdCodeOf((symbol) => symbol.includes('_query_useComputed_'));
+    try {
+      void trigger(container.element, null, 'd:qidle');
+      await delay(20);
+      queryCode.release();
+      await vi.waitFor(() => expect(document.getElementById('results')!.textContent).toBe('3'));
+      expect((globalThis as any).log).toEqual(['fetch']);
+    } finally {
+      queryCode.restore();
+      (globalThis as any).log = undefined;
+    }
   });
 });
 

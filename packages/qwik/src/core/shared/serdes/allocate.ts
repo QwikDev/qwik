@@ -4,6 +4,7 @@ import {
   vnode_getNode,
   vnode_isVNode,
   vnode_locate,
+  type VNodeRefId,
 } from '../../client/vnode-utils';
 import { AsyncSignalImpl } from '../../reactive-primitives/impl/async-signal-impl';
 import { ComputedSignalImpl } from '../../reactive-primitives/impl/computed-signal-impl';
@@ -68,6 +69,27 @@ export const endDeserialization = (
   }
 };
 
+/** Request bodies choose root ids, so only an integer may index the roots. */
+export const toRootId = (id: number | string): number => {
+  if (typeof id === 'string') {
+    id = parseInt(id, 10);
+  }
+  if (!Number.isInteger(id)) {
+    throw qError(QError.invalidSerializedPayload, ['RootRef']);
+  }
+  return id;
+};
+
+const refuseCall = () => {
+  throw qError(QError.invalidSerializedPayload, ['QRL']);
+};
+/** Code that calls a method on its input would otherwise run the QRL with a forged `this`. */
+const toUncallableQrl = (qrl: QRLInternal): QRLInternal =>
+  new Proxy(qrl, {
+    apply: refuseCall,
+    get: (target, key) => (key === 'resolve' ? refuseCall : Reflect.get(target, key)),
+  });
+
 export const allocate = (container: DeserializeContainer, typeId: number, value: unknown): any => {
   switch (typeId) {
     case TypeIds.Plain:
@@ -84,9 +106,20 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
     case TypeIds.ForwardRefs:
       return value;
     case TypeIds.Constant:
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value >= _constants.length
+      ) {
+        throw qError(QError.invalidSerializedPayload, ['Constant']);
+      }
       return _constants[value as Constants];
     case TypeIds.Array:
-      return Array((value as any[]).length / 2);
+      if (!Array.isArray(value)) {
+        throw qError(QError.invalidSerializedPayload, ['Array']);
+      }
+      return Array(value.length / 2);
     case TypeIds.Object:
       return {};
     case TypeIds.QRL: {
@@ -101,8 +134,11 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
             ? Number(serializedQrl.slice(firstHash + 1))
             : Number(serializedQrl.slice(firstHash + 1, secondHash));
         const symbolRootId = chunkRootId + symbolDelta;
-        const chunk = container.$getObjectById$(chunkRootId) as string;
-        const symbol = container.$getObjectById$(symbolRootId) as string;
+        const chunk = container.$getObjectById$(chunkRootId);
+        const symbol = container.$getObjectById$(symbolRootId);
+        if (typeof chunk !== 'string' || typeof symbol !== 'string') {
+          throw qError(QError.invalidSerializedPayload, ['QRL']);
+        }
         qrl = createQRLWithBackChannel(
           chunk,
           symbol,
@@ -110,10 +146,13 @@ export const allocate = (container: DeserializeContainer, typeId: number, value:
           container as DomContainer
         );
       } else {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw qError(QError.invalidSerializedPayload, ['QRL']);
+        }
         // Sync qrl
         qrl = createQRLWithBackChannel('', String(value), null, container as DomContainer);
       }
-      return qrl;
+      return container.$isRequestData$ ? toUncallableQrl(qrl) : qrl;
     }
     case TypeIds.Task:
       return new Task(-1 as TaskFlags, -1, null!, null!, null);
@@ -264,9 +303,10 @@ export function retrieveVNodeOrDocument(
   container: DeserializeContainer,
   value: unknown | null
 ): VNode | Document | undefined {
-  return value
+  // Binary state writes element 0 as the number 0.
+  return value != null && value !== ''
     ? (container as any).rootVNode
-      ? vnode_locate((container as any).rootVNode, value as string)
+      ? vnode_locate((container as any).rootVNode, value as VNodeRefId)
       : undefined
     : container.element?.ownerDocument;
 }

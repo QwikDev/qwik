@@ -106,7 +106,6 @@ export const enum ComputedSignalFlags {
   INVALID = 1,
   /** The next compute must notify even from NEEDS_COMPUTATION */
   SOURCE_CHANGED = 2,
-  PRESERVE_ON_SEQ_CLEANUP = 4,
   /** A transitive source changed: pull sources before deciding to recompute (maybe dirty) */
   CHECK = 128,
   /** Runtime dirty state; never serialized */
@@ -183,12 +182,22 @@ export type Consumer = Task | VNode | SignalImpl | ISsrNode;
 export class EffectSubscription {
   declare $ssrSegmentId$?: number;
 
+  declare consumer: Consumer;
+  declare property: EffectProperty | string;
+  declare backRef: Set<EffectBackRef> | null;
+  declare data: SubscriptionData | null;
+
   constructor(
-    public consumer: Consumer,
-    public property: EffectProperty | string,
-    public backRef: Set<EffectBackRef> | null = null,
-    public data: SubscriptionData | null = null
-  ) {}
+    consumer: Consumer,
+    property: EffectProperty | string,
+    backRef: Set<EffectBackRef> | null = null,
+    data: SubscriptionData | null = null
+  ) {
+    this.consumer = consumer;
+    this.property = property;
+    this.backRef = backRef;
+    this.data = data;
+  }
 }
 brandClass(EffectSubscription, Brand.EffectSubscription);
 

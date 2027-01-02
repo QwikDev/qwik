@@ -1,0 +1,194 @@
+name: Project board
+
+on:
+  pull_request:
+    types:
+      [opened, edited, reopened, closed, labeled, unlabeled, converted_to_draft, ready_for_review]
+  issues:
+    types: [labeled, unlabeled, assigned, unassigned, closed, reopened]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Issue or PR number to put right on the board
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  reconcile:
+    name: Move P1 and P2 cards on the Qwik Development board
+    if: >-
+      github.actor != 'dependabot[bot]'
+      && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
+      && (!github.event.label || contains(fromJSON('["P1", "P2"]'), github.event.label.name))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: project-board
+      queue: max
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: board-token
+        with:
+          client-id: ${{ vars.QWIK_BOARD_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QWIK_BOARD_APP_PRIVATE_KEY }}
+          permission-organization-projects: write
+          permission-issues: read
+          permission-pull-requests: read
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.board-token.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const number =
+              (context.payload.pull_request ?? context.payload.issue)?.number ??
+              Number(context.payload.inputs.number);
+
+            const { organization } = await github.graphql(
+              `query ($owner: String!) {
+                organization(login: $owner) {
+                  projectV2(number: 1) {
+                    id
+                    status: field(name: "Status") {
+                      ... on ProjectV2SingleSelectField { id options { id name } }
+                    }
+                  }
+                }
+              }`,
+              { owner }
+            );
+            const project = organization.projectV2;
+
+            const card = `projectItems(first: 20) {
+              nodes {
+                id
+                isArchived
+                project { id }
+                status: fieldValueByName(name: "Status") {
+                  ... on ProjectV2ItemFieldSingleSelectValue { name }
+                }
+              }
+            }`;
+            const labels = 'labels(first: 50) { nodes { name } }';
+            const where = 'repository { nameWithOwner }';
+            const issueFields = `id number state ${where} ${labels} assignees(first: 1) { totalCount } ${card}
+              closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
+                nodes { state isCrossRepository ${where} }
+              }`;
+            const prFields = `id number state isDraft isCrossRepository ${where} ${labels} ${card}
+              closingIssuesReferences(first: 20) { nodes { state ${where} ${labels} } }`;
+
+            const { repository } = await github.graphql(
+              `query ($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  issueOrPullRequest(number: $number) {
+                    __typename
+                    ... on PullRequest {
+                      ${prFields}
+                      closingIssuesReferences(first: 20) { nodes { ${issueFields} } }
+                    }
+                    ... on Issue {
+                      ${issueFields}
+                      closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
+                        nodes { ${prFields} }
+                      }
+                    }
+                  }
+                }
+              }`,
+              { owner, repo, number }
+            );
+
+            const isP1OrP2 = (item) =>
+              item.labels.nodes.some((label) => ['P1', 'P2'].includes(label.name));
+            const inThisRepo = (item) => item.repository.nameWithOwner === `${owner}/${repo}`;
+            const isOwnPr = (pr) => inThisRepo(pr) && !pr.isCrossRepository;
+
+            const issueColumn = (issue, eventPr = null) => {
+              if (issue.state !== 'OPEN' || !isP1OrP2(issue)) return null;
+              const carriedByEventPr = eventPr && isOwnPr(eventPr) && eventPr.state !== 'CLOSED';
+              const carriedByOpenPr = issue.closedByPullRequestsReferences.nodes.some(
+                (pr) => isOwnPr(pr) && pr.state === 'OPEN'
+              );
+              if (carriedByEventPr || carriedByOpenPr) return null;
+              return issue.assignees.totalCount > 0 ? 'Upcoming' : 'Backlog';
+            };
+
+            const prColumn = (pr) => {
+              if (pr.state === 'CLOSED' || pr.isCrossRepository) return null;
+              const fixedIssues = pr.closingIssuesReferences.nodes.filter(
+                (issue) => inThisRepo(issue) && (issue.state === 'OPEN' || pr.state === 'MERGED')
+              );
+              if (![pr, ...fixedIssues].some(isP1OrP2)) return null;
+              if (pr.state === 'MERGED') return 'Done';
+              return pr.isDraft ? 'In progress' : 'Waiting For Review';
+            };
+
+            const setColumn = (itemId, column) => {
+              const option = project.status.options.find((o) => o.name === column);
+              if (!option) throw new Error(`The board has no "${column}" option`);
+              return github.graphql(
+                `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                  updateProjectV2ItemFieldValue(
+                    input: {
+                      projectId: $project
+                      itemId: $item
+                      fieldId: $field
+                      value: { singleSelectOptionId: $option }
+                    }
+                  ) { projectV2Item { id } }
+                }`,
+                { project: project.id, item: itemId, field: project.status.id, option: option.id }
+              );
+            };
+
+            const reconcile = async (content, column) => {
+              if (!inThisRepo(content)) return;
+              const existing = content.projectItems.nodes.find((item) => item.project.id === project.id);
+              if (!column) {
+                if (!existing || existing.isArchived) return;
+                await github.graphql(
+                  `mutation ($project: ID!, $item: ID!) {
+                    archiveProjectV2Item(input: { projectId: $project, itemId: $item }) { item { id } }
+                  }`,
+                  { project: project.id, item: existing.id }
+                );
+                core.info(`#${content.number}: archived`);
+                return;
+              }
+              const placed = existing && !existing.isArchived;
+              const blockedByHand = existing?.status?.name === 'Blocked' && column !== 'Done';
+              if (placed && (existing.status?.name === column || blockedByHand)) return;
+              let itemId = existing?.id;
+              if (!existing) {
+                const added = await github.graphql(
+                  `mutation ($project: ID!, $content: ID!) {
+                    addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
+                  }`,
+                  { project: project.id, content: content.id }
+                );
+                itemId = added.addProjectV2ItemById.item.id;
+              } else if (existing.isArchived) {
+                await github.graphql(
+                  `mutation ($project: ID!, $item: ID!) {
+                    unarchiveProjectV2Item(input: { projectId: $project, itemId: $item }) { item { id } }
+                  }`,
+                  { project: project.id, item: itemId }
+                );
+              }
+              await setColumn(itemId, column);
+              core.info(`#${content.number}: ${column}`);
+            };
+
+            const item = repository.issueOrPullRequest;
+            if (item.__typename === 'PullRequest') {
+              await reconcile(item, prColumn(item));
+              for (const issue of item.closingIssuesReferences.nodes) {
+                await reconcile(issue, issueColumn(issue, item));
+              }
+            } else {
+              await reconcile(item, issueColumn(item));
+              for (const pr of item.closedByPullRequestsReferences.nodes) {
+                await reconcile(pr, prColumn(pr));
+              }
+            }

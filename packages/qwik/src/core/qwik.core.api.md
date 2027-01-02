@@ -37,6 +37,9 @@ export type AsyncSignalOptions<T> = ComputedOptions<T>;
 // @internal (undocumented)
 export const _BIGINT_PAYLOAD_REGEXP: RegExp;
 
+// @internal
+export const _binaryStateToJson: (rootScript: string | null | undefined, patchScripts?: string[]) => unknown[];
+
 // @internal (undocumented)
 export const _canSerialize: (value: unknown, seen?: WeakSet<any>) => boolean;
 
@@ -92,6 +95,7 @@ export interface ClientContainer extends _Container {
     $getForwardRef$(id: number): number | string | undefined;
     // (undocumented)
     $locale$: string;
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $setRawState$(id: number, vParent: _ElementVNode | _VirtualVNode): void;
     // (undocumented)
@@ -198,6 +202,7 @@ export class _ComputedSignalImpl<T, S extends _QRLInternal = ComputeQRL<T>> exte
     $jobs$: Job<T>[] | undefined;
     // (undocumented)
     $loadingEffects$: undefined | Set<_EffectSubscription>;
+    $ownerSeq$: unknown[] | number | undefined;
     $pull$(): void;
     // (undocumented)
     $requestCleanups$(job: Job<T>, reason?: any): void;
@@ -310,11 +315,14 @@ export interface _Container {
 export interface _ContainerElement extends HTMLElement {
     // (undocumented)
     qContainer?: ClientContainer;
+    qDecodedVNodeScripts?: WeakSet<Element>;
     // (undocumented)
     qDestroy?: () => void;
     qSegmentVnodeData?: Map<string, string>;
     qVnodeData?: string;
     qVNodeRefs?: Map<number, Element | _VNode>;
+    qVNodeSourceSlots?: Map<string | Element, number>;
+    qVNodeTableSlots?: number[];
 }
 
 // @public
@@ -398,7 +406,7 @@ export interface CSSProperties extends CSS_2.Properties<string | number>, CSS_2.
 export const _delay: (timeout: number) => Promise<unknown>;
 
 // @internal
-export function _deserialize<T>(rawStateData: string): Promise<T>;
+export function _deserialize<T>(rawStateData: string, isRequestData?: boolean): Promise<T>;
 
 // @public (undocumented)
 export interface DevJSX {
@@ -443,6 +451,8 @@ class DomContainer extends _SharedContainer implements ClientContainer {
     $hoistStyles$(): void;
     // (undocumented)
     $instanceHash$: string;
+    // (undocumented)
+    $peekObjectById$(id: number): unknown;
     // (undocumented)
     $processContainerData$(): Generator<void, void, void>;
     // (undocumented)
@@ -701,6 +711,9 @@ export const inlinedQrlDEV: <T = any>(symbol: T, symbolName: string, opts: QRLDe
 // @internal
 export function _invoke<FN extends (...args: any[]) => any>(this: unknown, context: InvokeContext | undefined, fn: FN, ...args: Parameters<FN>): ReturnType<FN>;
 
+// @internal
+export const _isBinaryState: (text: string) => boolean;
+
 export { isBrowser }
 
 export { isDev }
@@ -846,9 +859,6 @@ export const _mapArray_get: <T>(array: (T | null)[], key: string, start: number)
 // @internal (undocumented)
 export const _mapArray_set: <T>(array: (T | null)[], key: string, value: T | null, start: number, allowNullValue?: boolean) => void;
 
-// @internal
-export const _markSignalAsExternallyOwned: (signal: ComputedSignal<unknown>) => void;
-
 // @public @deprecated (undocumented)
 export type NativeAnimationEvent = AnimationEvent;
 
@@ -970,12 +980,14 @@ export interface _QDocument extends Document {
     qProcessOOOS?: (boundaryId: number, revealNode: Element | null) => void;
     qProcessVNodeDataPatch?: (script: Element | null) => void;
     // (undocumented)
-    qVNodeData: WeakMap<Element, string>;
+    qVNodeData: WeakMap<Element, string | number>;
     qVNodeDataCallbacks?: Array<() => void>;
     qVNodeDataProcessed?: boolean;
     qVNodeDataReady?: boolean;
     qVNodeDataStarted?: boolean;
     qVNodeDataState?: unknown;
+    qVNodeFreeSlots?: number[];
+    qVNodeTables?: unknown[][];
 }
 
 // Warning: (ae-forgotten-export) The symbol "BivariantQrlFn" needs to be exported by the entry point index.d.ts
@@ -1420,6 +1432,8 @@ export class _SignalImpl<T = any> implements Signal<T> {
     // (undocumented)
     $container$: _Container | null;
     $effects$: undefined | Set<_EffectSubscription>;
+    // (undocumented)
+    $hostElement$?: _HostElement;
     $subscribe$(): void;
     // (undocumented)
     $untrackedValue$: T;
@@ -2142,19 +2156,21 @@ export class _Task<T = unknown, B = T> extends BackRef {
     $destroy$: (() => void) | null;
     // (undocumented)
     $destroyPromise$: Promise<void> | undefined;
-    // (undocumented)
-    $el$: _HostElement;
     // Warning: (ae-forgotten-export) The symbol "TaskFlags" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
     $flags$: TaskFlags;
     // (undocumented)
+    $hostElement$: _HostElement;
+    // (undocumented)
     $index$: number;
+    // (undocumented)
+    $interruptRun$?: () => void;
     // (undocumented)
     $qrl$: _QRLInternal<T>;
     // (undocumented)
     $taskPromise$: Promise<void> | null;
-    constructor($flags$: TaskFlags, $index$: number, $el$: _HostElement, $qrl$: _QRLInternal<T>, $destroy$: (() => void) | null);
+    constructor($flags$: TaskFlags, $index$: number, $hostElement$: _HostElement, $qrl$: _QRLInternal<T>, $destroy$: (() => void) | null);
 }
 
 // @internal
@@ -2369,6 +2385,8 @@ export type VisibleTaskStrategy = 'intersection-observer' | 'document-ready' | '
 
 // @internal (undocumented)
 export abstract class _VNode implements BackRef {
+    // (undocumented)
+    get $hostElement$(): this;
     // (undocumented)
     [_EFFECT_BACK_REF]: Map<any, any> | undefined;
     constructor(flags: _VNodeFlags, parent: _VNode | null, previousSibling: _VNode | null | undefined, nextSibling: _VNode | null | undefined, props: Props | null);

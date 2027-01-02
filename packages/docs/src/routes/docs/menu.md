@@ -135,6 +135,7 @@
 - [Bun](deployments/bun/index.mdx)
 - [Netlify Edge](deployments/netlify-edge/index.mdx)
 - [Node](deployments/node/index.mdx)
+- [Prisma Compute](deployments/prisma-compute/index.mdx)
 - [Self-Hosting](deployments/self-hosting/index.mdx)
 - [Vercel Edge](deployments/vercel-edge/index.mdx)
 - [Static Site](deployments/static/index.mdx)
@@ -168,6 +169,7 @@
 - [Pending](/docs/labs/pending/index.mdx)
 - [Catch](/docs/labs/catch/index.mdx)
 - [Insights](/docs/labs/insights/index.mdx)
+- [Binary State](/docs/labs/binary-state/index.mdx)
 - [Typed Routes](/docs/labs/typed-routes/index.mdx)
 - [Devtools](/docs/labs/devtools/index.mdx)
 

@@ -265,7 +265,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
       const secretLoader = {
         __id: 'loader-id',
@@ -277,7 +277,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       };
 
       await expect(
@@ -305,7 +305,7 @@ describe('loaderHandler', () => {
         __eTag: undefined,
         __cacheKey: undefined,
         __search: undefined,
-        __blockSSR: true,
+        __blocking: true,
       });
 
     it("does not run the page's loaders for a layout's loader request", async () => {
@@ -327,6 +327,72 @@ describe('loaderHandler', () => {
       expect(layoutSibling.__qrl.call).toHaveBeenCalledTimes(1);
       expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
       expect(requestEv.send).toHaveBeenCalledWith(200, expect.any(String));
+    });
+
+    it('runs the guards of the deepest layout exporting the requested loader, not the page', async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const nestedGuard = makeLoader('nested-guard', () => 'guard');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler(
+        [target, target, nestedGuard, pageGuard] as any,
+        undefined,
+        0,
+        [1, 3, 4]
+      )(requestEv as any);
+
+      expect(nestedGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageGuard.__qrl.call).not.toHaveBeenCalled();
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not run the page's loaders when the page also has the layout's loader, as dev preloads it", async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const layoutGuard = makeLoader('layout-guard', () => 'guard');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler(
+        [target, layoutGuard, pageGuard, target] as any,
+        undefined,
+        0,
+        [2, 4]
+      )(requestEv as any);
+
+      expect(layoutGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageGuard.__qrl.call).not.toHaveBeenCalled();
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['no layout', [2]],
+      ['a layout without loaders', [0, 2]],
+    ])("runs the page's guards for a page loader request with %s", async (_, ends) => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler([target, pageGuard] as any, undefined, 0, ends)(requestEv as any);
+
+      expect(pageGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not return the data when a guard of the nested layout redirects', async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'secret');
+      const nestedGuard = makeLoader('nested-guard', () => {
+        throw new RedirectMessage();
+      });
+      await expect(
+        loaderHandler(
+          [target, target, nestedGuard] as any,
+          undefined,
+          0,
+          [1, 3, 3]
+        )(requestEv as any)
+      ).rejects.toBeInstanceOf(RedirectMessage);
+
+      expect(target.__qrl.call).not.toHaveBeenCalled();
+      expect(requestEv.send).not.toHaveBeenCalled();
     });
 
     it("still runs a layout's loaders for a page loader request", async () => {

@@ -1,0 +1,36 @@
+---
+source: packages/optimizer/core/src/test.rs
+expression: output
+---
+==INPUT==
+
+
+import { server$, serverCokolwiek$ } from './marker';
+export const rpc = server$(() => 'rpc');
+export const internal = serverCokolwiek$(() => 'internal');
+
+============================= test.jsx ==
+
+import { serverQrl } from "./marker";
+import { _regSymbol } from "@qwik.dev/core";
+import { _noopQrl } from "@qwik.dev/core";
+import { serverCokolwiekQrl } from "./marker";
+//
+const rpc_server_zo8gR53tQpI = /*#__PURE__*/ _regSymbol(()=>'rpc', "zo8gR53tQpI");
+//
+const q_rpc_server_zo8gR53tQpI = /*#__PURE__*/ _noopQrl("rpc_server_zo8gR53tQpI");
+//
+q_rpc_server_zo8gR53tQpI.s(rpc_server_zo8gR53tQpI);
+export const rpc = serverQrl(q_rpc_server_zo8gR53tQpI);
+const internal_serverCokolwiek_2BlZY0m0CO0 = ()=>'internal';
+//
+const q_internal_serverCokolwiek_2BlZY0m0CO0 = /*#__PURE__*/ _noopQrl("internal_serverCokolwiek_2BlZY0m0CO0");
+//
+q_internal_serverCokolwiek_2BlZY0m0CO0.s(internal_serverCokolwiek_2BlZY0m0CO0);
+export const internal = serverCokolwiekQrl(q_internal_serverCokolwiek_2BlZY0m0CO0);
+
+
+Some("{\"version\":3,\"sources\":[\"/user/qwik/src/test.tsx\"],\"names\":[],\"mappings\":\";;;;;wDAE2B,IAAM;;;;;AAAjC,OAAO,MAAM,MAAM,oCAAqB;6CACC,IAAM;;;;;AAA/C,OAAO,MAAM,WAAW,2DAAmC\"}")
+== DIAGNOSTICS ==
+
+[]

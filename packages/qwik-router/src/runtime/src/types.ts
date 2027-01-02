@@ -291,6 +291,7 @@ export type MenuModuleLoader = () => Promise<MenuModule>;
  * Keys starting with a single `_` are metadata; all other keys are child route segments. A static
  * segment that starts with `_` is stored with an extra `_` (`_drafts` → `__drafts`).
  *
+ * - Use `_C` on a static node whose directory name differs in case from its lowercase key.
  * - Use `_W` as the key for a single dynamic segment (param); `_P` on that node names the param.
  * - Use `_A` as the key for a rest/catch-all segment; `_P` on that node names the param.
  * - For infix params like `pre[slug]post`, use `_W` with `_0` (prefix) and `_9` (suffix).
@@ -311,6 +312,8 @@ export interface RouteData {
    * (layout stop / named layout — IS the complete chain).
    */
   _I?: ContentModuleLoader | ModuleLoader[];
+  /** Original spelling of a static segment whose trie key is lowercased (e.g. "AnySchema") */
+  _C?: string;
   /** Rewrite/goto target path. Matcher re-walks trie from root using this path's keys. */
   _G?: string;
   /** The JS bundle names for this route (SSR only) */
@@ -880,21 +883,34 @@ export type LoaderOptions = {
    */
   readonly search?: string[];
   /**
-   * When true (default), the loader is awaited before SSR renders, so its redirect or error can
-   * short-circuit the response and its value is ready for synchronous reads (e.g. in the head).
+   * When true, the loader is awaited before SSR renders, so its redirect or error can short-circuit
+   * the response and its value is ready for synchronous reads (e.g. in the head).
    *
-   * When false, the loader runs in the background without blocking SSR: rendering starts
-   * immediately and reading its `.value` suspends until it resolves. A background loader cannot
-   * redirect or error the initial SSR response; treat it as a separate request.
+   * When false, the loader is streamed: it runs in the background without blocking SSR, rendering
+   * starts immediately and reading its `.value` suspends until it resolves. A streamed loader
+   * cannot redirect or error the initial SSR response; treat it as a separate request.
    *
-   * Setting `false` is experimental and requires adding `experimental: ["blockSSR"]` to your
-   * qwikVite plugin options.
+   * Streamed loaders are experimental and require adding `experimental: ["streamedLoaders"]` to
+   * your qwikVite plugin options. With that flag on, `false` is the default; without it, every
+   * loader blocks.
    */
-  readonly blockSSR?: boolean;
+  readonly blocking?: boolean;
 };
 
 /** @public */
 export type LoaderConstructor = {
+  // With validation in the options
+  <
+    OBJ extends Record<string, any> | void | null,
+    REST extends readonly [DataValidator, ...DataValidator[]],
+  >(
+    loaderFn: (event: RequestEventLoader) => ValueOrPromise<OBJ>,
+    options: LoaderOptions & { readonly validation: REST }
+  ): Loader<
+    | StrictUnion<Exclude<OBJ, null | void> | FailReturn<FailOfRest<REST>>>
+    | Extract<OBJ, null | void>
+  >;
+
   // Without validation
   <OBJ>(
     loaderFn: (event: RequestEventLoader) => ValueOrPromise<OBJ>,
@@ -910,6 +926,18 @@ export type LoaderConstructor = {
 
 /** @public */
 export type LoaderConstructorQRL = {
+  // With validation in the options
+  <
+    OBJ extends Record<string, any> | void | null,
+    REST extends readonly [DataValidator, ...DataValidator[]],
+  >(
+    loaderQrl: QRL<(event: RequestEventLoader) => ValueOrPromise<OBJ>>,
+    options: LoaderOptions & { readonly validation: REST }
+  ): Loader<
+    | StrictUnion<Exclude<OBJ, null | void> | FailReturn<FailOfRest<REST>>>
+    | Extract<OBJ, null | void>
+  >;
+
   // Without validation
   <OBJ>(
     loaderQrl: QRL<(event: RequestEventLoader) => ValueOrPromise<OBJ>>,
@@ -1047,7 +1075,7 @@ export interface LoaderInternal extends Loader<any> {
   __eTag: string | ((ev: RequestEvent) => string | null) | undefined;
   __cacheKey: CacheKeyFn | undefined;
   __search: string[] | undefined;
-  __blockSSR: boolean;
+  __blocking: boolean;
   (): LoaderSignal<unknown>;
 }
 

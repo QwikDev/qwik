@@ -2,7 +2,7 @@ import { getDomContainer, implicit$FirstArg, type QRL } from '@qwik.dev/core';
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Container, HostElement } from '../../shared/types';
-import { getOrCreateStore, isStore } from './store';
+import { createStore, getOrCreateStore, isStore } from './store';
 import { EffectProperty, StoreFlags } from '../types';
 import { invoke } from '../../use/use-core';
 import { newInvokeContext } from '../../use/use-core';
@@ -41,6 +41,32 @@ describe('v2/store', () => {
     expect(target instanceof Object).toEqual(true);
   });
 
+  it('returns a store as is instead of wrapping it in another store', () => {
+    const store = getOrCreateStore({ count: 1 }, StoreFlags.RECURSIVE, container);
+    expect(getOrCreateStore(store, StoreFlags.RECURSIVE, container)).toBe(store);
+    expect(createStore(container, store, StoreFlags.NONE)).toBe(store);
+  });
+
+  it('reads a descriptor through nested stores once', () => {
+    let descriptorReads = 0;
+    const target = new Proxy(
+      { value: 1 },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          descriptorReads++;
+          return Reflect.getOwnPropertyDescriptor(target, prop);
+        },
+      }
+    );
+    let store = target;
+    for (let i = 0; i < 12; i++) {
+      store = createStore(null, store, StoreFlags.NONE);
+    }
+
+    expect(Object.getOwnPropertyDescriptor(store, 'value')?.value).toBe(1);
+    expect(descriptorReads).toBe(1);
+  });
+
   it('should subscribe when `prop in store` is used', async () => {
     await withContainer(async () => {
       const store = getOrCreateStore<any>({}, StoreFlags.NONE, container);
@@ -52,6 +78,19 @@ describe('v2/store', () => {
       store.bar = 'baz';
       await flushSignals();
       expect(log).toEqual(['false', 'true']);
+    });
+  });
+
+  it('updates array readers when truncating removes a tracked index', async () => {
+    await withContainer(async () => {
+      const items = getOrCreateStore([1, 2], StoreFlags.NONE, container);
+      const log: (number | undefined)[] = [];
+      effect$(() => {
+        log.push(items[1]);
+      });
+      items.length = 1;
+      await flushSignals();
+      expect(log).toEqual([2, undefined]);
     });
   });
 

@@ -38,6 +38,7 @@ import { getServerExcludedRoutes } from '../runtime-generation/server-exclude';
 import type { RoutingContext } from '../types';
 import { bundleServiceWorkerChunks } from './bundle-service-worker';
 import { getRouteImports } from './get-route-imports';
+import { addRouterChunkGroup, registerRouterChunkAsEager } from './router-chunk';
 import { imagePlugin } from './image-jsx';
 import { collectServerFnModuleIds } from './server-fns';
 import type {
@@ -459,6 +460,7 @@ function qwikRouterPlugin(
       qwikPlugin.api.registerBundleGraphAdder?.((manifest) => {
         return getRouteImports(ctx!.routes, manifest);
       });
+      registerRouterChunkAsEager(qwikPlugin.api);
       outDir = config.build?.outDir;
       serverEntryIds = getServerEntryIds(
         rootDir!,
@@ -661,6 +663,13 @@ function qwikRouterPlugin(
       return null;
     },
 
+    outputOptions(output) {
+      if (this.environment.config.consumer !== 'client') {
+        return null;
+      }
+      return addRouterChunkGroup(output);
+    },
+
     async generateBundle(_, bundles) {
       // A separate server build skips onSegment, so recover routeLoader$ hashes from the manifest.
       const manifest = qwikPlugin!.api.getManifest();
@@ -703,7 +712,13 @@ function qwikRouterPlugin(
     closeBundle: {
       sequential: true,
       async handler() {
-        if (this.environment.config.consumer === 'server' && outDir) {
+        // Only a real server build writes into outDir: Vitest and the dev
+        // server also close bundles, with a placeholder outDir (#9873).
+        if (
+          this.environment.mode === 'build' &&
+          this.environment.config.consumer === 'server' &&
+          outDir
+        ) {
           await generateServerPackageJson(outDir);
         }
       },

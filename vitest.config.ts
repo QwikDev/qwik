@@ -35,7 +35,14 @@ export default defineConfig({
       debug: !true,
       srcDir: fromRoot('./packages/qwik/src'),
       devTools: { hmr: false },
-      experimental: ['each', 'show', 'pendingBoundary', 'catchBoundary'],
+      experimental: [
+        'each',
+        'show',
+        'pendingBoundary',
+        'catchBoundary',
+        // QWIK_BINARY_STATE=1 runs the suites on the binary state format.
+        ...(process.env.QWIK_BINARY_STATE ? (['binaryState'] as const) : []),
+      ],
     }),
     tsconfigPaths({ ignoreConfigErrors: true, loose: true }),
   ],
@@ -44,6 +51,9 @@ export default defineConfig({
     include: [
       '**/*.spec.*',
       '**/*.unit.*',
+      '../eslint-rules/**/*.unit.*',
+      '../.agents/**/*.unit.*',
+      '../scripts/**/*.unit.*',
       '!*/(lib|dist|build|server|target)/**',
       '!**/node_modules/**',
       '!**/__snapshots__/**',

@@ -159,7 +159,12 @@ import {
   QTargetElement,
 } from '../shared/utils/markers';
 import { isHtmlElement } from '../shared/utils/types';
-import { VNodeDataChar, getSegmentVNodeRefId } from '../shared/vnode-data-types';
+import {
+  VNodeDataChar,
+  VNODE_TABLE_INDEX_SCALE,
+  getSegmentVNodeRefId,
+  type VNodeRecord,
+} from '../shared/vnode-data-types';
 import {
   _getQContainerElement,
   getDomContainer,
@@ -185,11 +190,7 @@ import { TextVNode } from '../shared/vnode/text-vnode';
 import { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import { addVNodeOperation } from '../shared/vnode/vnode-dirty';
 import {
-  createDeleteOperation,
-  createInsertOrMoveOperation,
-  createRemoveAllChildrenOperation,
-  createSetAttributeOperation,
-  createSetTextOperation,
+  DomOp,
   DeleteOperation,
   InsertOrMoveOperation,
   RemoveAllChildrenOperation,
@@ -316,6 +317,11 @@ export const vnode_newVirtual = (): VirtualVNode => {
 /** @internal */
 export const vnode_isVNode = (vNode: any): vNode is VNode => {
   return vNode instanceof VNode;
+};
+
+/** `false` on the server, where a host is not a VNode. */
+export const vnode_isDeleted = (host: any): host is VNode => {
+  return vnode_isVNode(host) && (host.flags & VNodeFlags.Deleted) !== 0;
 };
 
 /** @internal */
@@ -451,7 +457,7 @@ export const vnode_setAttr = (
     vnode_setProp(vNode, key, value);
     addVNodeOperation(
       journal,
-      createSetAttributeOperation(
+      new SetAttributeOperation(
         vNode.node,
         key,
         value,
@@ -643,6 +649,16 @@ export function vnode_getDOMContainer(vNode: VNode): ClientContainer | null {
   return null;
 }
 
+/** The DOM of such a node is not between the DOM of its siblings. */
+const hasOwnTarget = (vNode: VNode): boolean => !!(vNode.flags & VNodeFlags.HasTargetElement);
+
+const getDomChild = (node: VNode, nextDirection: boolean) =>
+  vnode_isVirtualVNode(node) && !hasOwnTarget(node)
+    ? nextDirection
+      ? node.firstChild
+      : node.lastChild
+    : null;
+
 /**
  * Returns the previous/next sibling but from the point of view of the DOM.
  *
@@ -676,68 +692,31 @@ const vnode_getDomSibling = (
   nextDirection: boolean,
   descend: boolean
 ): ElementVNode | TextVNode | null => {
-  let cursor: VNode | null = vNode;
-  // first make sure we have a DOM node or no children.
-  while (descend && cursor && vnode_isVirtualVNode(cursor)) {
-    const child: VNode | null | undefined = nextDirection ? cursor.firstChild : cursor.lastChild;
-    if (!child) {
-      break;
-    }
-    if (child.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK) {
-      return child as ElementVNode | TextVNode;
-    }
-    cursor = child;
+  if (!descend && hasOwnTarget(vNode)) {
+    return null;
   }
-  while (cursor) {
-    // Look at the previous/next sibling.
-    let sibling: VNode | null | undefined = nextDirection
-      ? cursor.nextSibling
-      : cursor.previousSibling;
-    if (sibling && sibling.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && vnode_getNode(sibling)) {
-      // we found a previous/next DOM node, return it.
-      return sibling as ElementVNode | TextVNode;
-    } else if (!sibling) {
-      // If we don't have a sibling than walk up the tree until you find one.
-      let virtual: VNode | null | undefined = cursor.parent;
-      if (virtual && !vnode_isVirtualVNode(virtual)) {
-        return null;
-      }
-      while (
-        virtual &&
-        !(sibling = nextDirection ? virtual.nextSibling : virtual.previousSibling)
-      ) {
-        virtual = virtual.parent;
-
-        if (virtual && !vnode_isVirtualVNode(virtual)) {
-          // the parent node is not virtual, so we are done here.
+  let cursor = vNode;
+  let next = descend ? getDomChild(cursor, nextDirection) : null;
+  for (;;) {
+    if (!next) {
+      descend = false;
+      next = nextDirection ? cursor.nextSibling : cursor.previousSibling;
+      if (!next) {
+        const parent: VNode | null = cursor.parent;
+        if (!parent || !vnode_isVirtualVNode(parent) || hasOwnTarget(parent)) {
           return null;
         }
-      }
-      if (!sibling) {
-        // If we did not find a sibling, than we are done.
-        return null;
-      }
-      if (vnode_isTextVNode(sibling) && virtual && vnode_isElementVNode(virtual)) {
-        // sibling to the real element is a text node, this is not a sibling
-        return null;
+        cursor = parent;
+        continue;
       }
     }
-    // At this point `sibling` is a next node to look at.
-    // Next step is to descend until we find a DOM done.
-    while (sibling) {
-      cursor = sibling;
-      if (cursor.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && vnode_getNode(cursor)) {
-        // we have to check that we actually have a node, because it could be a text node which is
-        // zero length and which does not have a representation in the DOM.
-        return cursor as ElementVNode | TextVNode;
-      }
-      sibling = nextDirection
-        ? (cursor as VirtualVNode).firstChild
-        : (cursor as VirtualVNode).lastChild;
+    cursor = next;
+    // Only the initial descent can return text without a DOM node.
+    if (cursor.flags & VNodeFlags.ELEMENT_OR_TEXT_MASK && (descend || vnode_getNode(cursor))) {
+      return cursor as ElementVNode | TextVNode;
     }
-    // If we are here we did not find anything and we need to go up the tree again.
+    next = getDomChild(cursor, nextDirection);
   }
-  return null;
 };
 
 export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode) => {
@@ -770,7 +749,7 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
         const textNode = doc.createTextNode(vCursor.text!);
         addVNodeOperation(
           journal,
-          createInsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode)
+          new InsertOrMoveOperation(textNode, parentNode!, lastPreviousTextNode)
         );
         lastPreviousTextNode = textNode;
         vCursor.node = textNode;
@@ -785,12 +764,12 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
       const isLastNode = !next || !vnode_isTextVNode(next) || next.node !== sharedTextNode;
       if ((vCursor.flags & VNodeFlags.Inflated) === 0) {
         if (isLastNode && sharedTextNode) {
-          addVNodeOperation(journal, createSetTextOperation(sharedTextNode, vCursor.text!));
+          addVNodeOperation(journal, new SetTextOperation(sharedTextNode, vCursor.text!));
         } else {
           const textNode = doc.createTextNode(vCursor.text!);
           addVNodeOperation(
             journal,
-            createInsertOrMoveOperation(textNode, parentNode!, insertBeforeNode)
+            new InsertOrMoveOperation(textNode, parentNode!, insertBeforeNode)
           );
           vCursor.node = textNode;
         }
@@ -801,7 +780,13 @@ export const vnode_ensureTextInflated = (journal: VNodeJournal, vnode: TextVNode
   }
 };
 
-export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNode => {
+/**
+ * Where a vnode is in the document: the index of its element, then the index of each child on the
+ * way down. Text state writes it as `12AB`, binary state as `12` or `[12, 0, 1]`.
+ */
+export type VNodeRefId = string | number | number[];
+
+export const vnode_locate = (rootVNode: ElementVNode, id: VNodeRefId | Element): VNode => {
   ensureElementVNode(rootVNode);
   let vNode: VNode = rootVNode;
   const containerElement = rootVNode.node as ContainerElement;
@@ -809,9 +794,10 @@ export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNo
   let elementOffset: number = -1;
   let refElement: Element | VNode;
   const localId = typeof id === 'string' ? id : '';
-  if (typeof id === 'string') {
+  const isRefId = typeof id !== 'object' || Array.isArray(id);
+  if (isRefId) {
     isDev && assertDefined(qVNodeRefs, 'Missing qVNodeRefs.');
-    elementOffset = parseInt(localId);
+    elementOffset = typeof id === 'number' ? id : Array.isArray(id) ? id[0] : parseInt(localId);
     refElement = qVNodeRefs!.get(elementOffset)!;
   } else {
     refElement = id;
@@ -822,17 +808,8 @@ export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNo
       return cachedVNode;
     }
   }
-  isDev &&
-    assertDefined(
-      refElement,
-      'Missing refElement ' + (typeof id === 'string' ? `for id ${id}` : '')
-    );
+  isDev && assertDefined(refElement, 'Missing refElement ' + (isRefId ? `for id ${id}` : ''));
   if (!vnode_isVNode(refElement)) {
-    isDev &&
-      assertTrue(
-        containerElement.contains(refElement),
-        `Couldn't find the element inside the container while locating the VNode.`
-      );
     // We need to find the vnode.
     let parent = refElement;
     const elementPath: Element[] = [refElement];
@@ -840,6 +817,12 @@ export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNo
       parent = parent.parentElement!;
       elementPath.push(parent);
     }
+    // Content of a removed Slot is off the page, but its top elements have vnodes.
+    isDev &&
+      assertDefined(
+        parent,
+        `Couldn't find the element inside the container while locating the VNode.`
+      );
     if ((parent as QElement).vNode) {
       vNode = (parent as QElement).vNode as ElementVNode;
     }
@@ -861,7 +844,7 @@ export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNo
         qVNodeRefs!.set(elementOffset, vNode);
       }
     }
-    if (typeof id === 'string') {
+    if (isRefId) {
       const root = qVNodeRefs!.get(elementOffset);
       if (vnode_isVNode(root)) {
         vNode = root;
@@ -870,7 +853,11 @@ export const vnode_locate = (rootVNode: ElementVNode, id: string | Element): VNo
   } else {
     vNode = refElement;
   }
-  if (typeof id === 'string') {
+  if (__EXPERIMENTAL__.binaryState && Array.isArray(id)) {
+    for (let i = 1; i < id.length; i++) {
+      vNode = vnode_getChildWithIdx(vNode, id[i]);
+    }
+  } else if (typeof id === 'string') {
     // process virtual node search.
     const idLength = localId.length;
     let idx = indexOfAlphanumeric(localId, idLength);
@@ -954,35 +941,6 @@ const indexOfAlphanumeric = (id: string, length: number): number => {
   return length;
 };
 
-export const vnode_createErrorDiv = (
-  journal: VNodeJournal,
-  document: Document,
-  host: VNode,
-  err: Error
-) => {
-  const errorDiv = document.createElement('errored-host');
-  if (err && err instanceof Error) {
-    (errorDiv as any).props = { error: err };
-  }
-  errorDiv.setAttribute('q:key', '_error_');
-
-  const vErrorDiv = vnode_newElement(errorDiv, 'errored-host');
-
-  if (vnode_isElementOrTextVNode(host)) {
-    vnode_insertBefore(journal, vErrorDiv, host, null);
-  } else {
-    // first collect all the children, we can't move them while walking the children
-    const children: VNode[] = [];
-    vnode_walkDirectChildren(journal, host, (vNode) => {
-      children.push(vNode);
-    });
-    for (let i = 0; i < children.length; i++) {
-      vnode_insertBefore(journal, vErrorDiv, children[i], null);
-    }
-  }
-  return vErrorDiv;
-};
-
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 export const vnode_journalToString = (journal: VNodeJournal): string => {
@@ -1017,25 +975,25 @@ export const vnode_journalToString = (journal: VNodeJournal): string => {
   while (idx < length) {
     const op = journal[idx++];
 
-    if (op instanceof SetTextOperation) {
+    if (op.$op$ === DomOp.SetText) {
       stringify('SetText');
       stringify('  ', op.text);
       stringify('   -->', op.target);
-    } else if (op instanceof SetAttributeOperation) {
+    } else if (op.$op$ === DomOp.SetAttribute) {
       stringify('SetAttribute');
-      stringify('  ', op.attrName);
-      stringify('   key', op.attrName);
-      stringify('   val', op.attrValue);
-    } else if (op instanceof DeleteOperation) {
+      stringify('  ', op.$attrName$);
+      stringify('   key', op.$attrName$);
+      stringify('   val', op.$attrValue$);
+    } else if (op.$op$ === DomOp.Delete) {
       stringify('Delete');
       stringify('   -->', op.target);
-    } else if (op instanceof RemoveAllChildrenOperation) {
+    } else if (op.$op$ === DomOp.RemoveAllChildren) {
       stringify('RemoveAllChildren');
       stringify('   -->', op.target);
-    } else if (op instanceof InsertOrMoveOperation) {
+    } else if (op.$op$ === DomOp.InsertOrMove) {
       stringify('InsertOrMove');
       const parent = op.parent;
-      const insertBefore = op.beforeTarget;
+      const insertBefore = op.$beforeTarget$;
       stringify('  ', parent);
       stringify('   -->', op.target);
       if (insertBefore) {
@@ -1085,7 +1043,7 @@ export const vnode_insertElementBefore = (
   if (parentNode && !parentIsDeleted) {
     addVNodeOperation(
       journal,
-      createInsertOrMoveOperation(
+      new InsertOrMoveOperation(
         childNode as Element | Text,
         parentNode,
         vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null
@@ -1134,81 +1092,44 @@ export const vnode_insertVirtualBefore = (
   vnode_unlinkFromOldParent(journal, newChildCurrentParent, parent, newChild);
 
   const parentIsDeleted = parent.flags & VNodeFlags.Deleted;
-  const targetEl =
-    !parentIsElement && parent.flags & VNodeFlags.HasTargetElement
-      ? (parent.props?.[QTargetElement] as Element)
+  const domParentVNode =
+    vnode_isProjection(newChild) && (parentIsElement || !hasOwnTarget(parent))
+      ? vnode_getDomParentVNode(parent, false)
       : null;
-  const domParentVNode = targetEl
-    ? null
-    : parentIsElement
-      ? parent
-      : vnode_getDomParentVNode(parent, false);
-  const parentNode = targetEl || domParentVNode?.node;
-  const adjustedInsertBefore = vnode_findInsertBefore(journal, parent, insertBefore);
-  const adjustedInsertBeforeNode = adjustedInsertBefore?.node ?? null;
-  const isProjection = vnode_isProjection(newChild);
-  if (isProjection && domParentVNode && (domParentVNode.flags & VNodeFlags.NAMESPACE_MASK) !== 0) {
-    const domParentVNode = vnode_getDomParentVNode(parent, false);
-    const adjustedInsertBeforeNode =
-      vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null;
-    /**
-     * Find the parent node and the dom children with the correct namespaces before we unlink the
-     * previous node. If we don't do this, we will end up with situations where we inflate text
-     * nodes from shared text node not correctly.
-     *
-     * Example:
-     *
-     * ```
-     * <Component>
-     *   <Projection>a</Projection>
-     *   <Projection>b</Projection>
-     * </Component>
-     * ```
-     *
-     * Projection nodes are virtual nodes, so they don't have a dom parent. They will be written to
-     * the q:template element if not visible at the start. Inside the q:template element, the
-     * projection nodes will be streamed as single text node "ab". We need to split it, but if we
-     * unlink the previous or next sibling, we don't know that after "a" node is "b". So we need to
-     * find children first (and inflate them).
-     */
-    const { elementNamespace, elementNamespaceFlag } = getNewElementNamespaceData(
-      domParentVNode,
-      newChild
-    );
+  const parentNode = vnode_getDomParent(parent, false);
+  const adjustedInsertBeforeNode =
+    vnode_findInsertBefore(journal, parent, insertBefore)?.node ?? null;
+  const namespaceParent =
+    domParentVNode && domParentVNode.flags & VNodeFlags.NAMESPACE_MASK ? domParentVNode : null;
+  if (namespaceParent || (parentNode && !parentIsDeleted)) {
+    // Cloning descendants overwrites the shared namespace data.
+    let elementNamespace: string;
+    let elementNamespaceFlag: VNodeFlags;
+    if (namespaceParent) {
+      ({ elementNamespace, elementNamespaceFlag } = getNewElementNamespaceData(
+        namespaceParent,
+        newChild
+      ));
+    }
     vnode_walkDirectChildren(journal, newChild, (vNode) => {
-      if (vnode_isTextVNode(vNode)) {
-        addVNodeOperation(
-          journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
+      if (
+        namespaceParent &&
+        !vnode_isTextVNode(vNode) &&
+        (vNode.flags & VNodeFlags.NAMESPACE_MASK) !== elementNamespaceFlag
+      ) {
+        const newChildElement = vnode_cloneElementWithNamespace(
+          vNode,
+          namespaceParent,
+          elementNamespace,
+          elementNamespaceFlag
         );
-      } else {
-        if ((vNode.flags & VNodeFlags.NAMESPACE_MASK) !== elementNamespaceFlag) {
-          const newChildElement = vnode_cloneElementWithNamespace(
-            vNode,
-            domParentVNode!,
-            elementNamespace,
-            elementNamespaceFlag
-          );
-
-          if (newChildElement) {
-            vNode.node = newChildElement;
-          }
+        if (newChildElement) {
+          vNode.node = newChildElement;
         }
-        addVNodeOperation(
-          journal,
-          createInsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
-        );
       }
-    });
-  } else if (
-    // for projection there can be no parent node
-    parentNode &&
-    !parentIsDeleted
-  ) {
-    vnode_walkDirectChildren(journal, newChild, (vNode) => {
       addVNodeOperation(
         journal,
-        createInsertOrMoveOperation(vNode.node!, parentNode, adjustedInsertBeforeNode)
+        new InsertOrMoveOperation(vNode.node!, parentNode!, adjustedInsertBeforeNode)
       );
     });
   }
@@ -1402,7 +1323,15 @@ export const vnode_remove = (
   vToRemove: VNode,
   removeDOM: boolean
 ) => {
-  isDev && assertEqual(vParent, vToRemove.parent, 'Parent mismatch.');
+  isDev &&
+    assertTrue(
+      vToRemove.parent === vParent ||
+        // cleanup() already took a projection its host keeps out of the tree.
+        (vToRemove.parent === null &&
+          vToRemove.slotParent !== null &&
+          vnode_isProjection(vToRemove)),
+      'Parent mismatch.'
+    );
   if (vnode_isTextVNode(vToRemove)) {
     vnode_ensureTextInflated(journal, vToRemove);
   }
@@ -1414,10 +1343,10 @@ export const vnode_remove = (
       return;
     }
     if (vnode_isElementOrTextVNode(vToRemove)) {
-      addVNodeOperation(journal, createDeleteOperation(vToRemove.node!));
+      addVNodeOperation(journal, new DeleteOperation(vToRemove.node!));
     } else {
       vnode_walkDirectChildren(journal, vToRemove, (vNode) => {
-        addVNodeOperation(journal, createDeleteOperation(vNode.node!));
+        addVNodeOperation(journal, new DeleteOperation(vNode.node!));
       });
     }
   }
@@ -1474,7 +1403,7 @@ export const vnode_truncate = (
   const parent = vnode_getDomParent(vParent, true);
   if (parent && removeDOM) {
     if (vnode_isElementOrTextVNode(vParent)) {
-      addVNodeOperation(journal, createRemoveAllChildrenOperation(vParent.node!));
+      addVNodeOperation(journal, new RemoveAllChildrenOperation(vParent.node!));
     } else {
       const domParentVNode = vnode_getDomParentVNode(vParent, false);
       if (
@@ -1482,10 +1411,10 @@ export const vnode_truncate = (
         domParentVNode.firstChild === vParent &&
         domParentVNode.lastChild === vParent
       ) {
-        addVNodeOperation(journal, createRemoveAllChildrenOperation(parent));
+        addVNodeOperation(journal, new RemoveAllChildrenOperation(parent));
       } else {
         vnode_walkDirectChildren(journal, vParent, (vNode) => {
-          addVNodeOperation(journal, createDeleteOperation(vNode.node!));
+          addVNodeOperation(journal, new DeleteOperation(vNode.node!));
         });
       }
     }
@@ -1525,7 +1454,7 @@ export const vnode_getText = (textVNode: TextVNode): string => {
 export const vnode_setText = (journal: VNodeJournal, textVNode: TextVNode, text: string) => {
   vnode_ensureTextInflated(journal, textVNode);
   textVNode.text = text;
-  addVNodeOperation(journal, createSetTextOperation(textVNode.node!, text));
+  addVNodeOperation(journal, new SetTextOperation(textVNode.node!, text));
 };
 
 /** @internal */
@@ -1539,9 +1468,7 @@ export const vnode_getFirstChild = (vnode: VNode): VNode | null => {
     vFirstChild === undefined &&
     vnode_isElementVNode(vnode) &&
     hasOnlyPendingPlaceholder(vnode.node) &&
-    !(fastOwnerDocument(vnode.node) as QDocument).qVNodeData
-      ?.get(vnode.node)
-      ?.includes(VNodeDataChar.OPEN_CHAR)
+    !hasVirtualChild(vnode.node)
   ) {
     return null;
   }
@@ -1577,7 +1504,10 @@ export const vnode_materializeSegment = (host: ElementVNode, slot: VirtualVNode)
   if (slot.firstChild) {
     return;
   }
-  materializeFromVNodeData(slot, data, element, fastFirstChild(element), segmentId);
+  const record = toVNodeRecord(element, data);
+  if (record) {
+    materializeFromVNodeData(slot, record, element, fastFirstChild(element), segmentId);
+  }
 };
 
 export const splitVNodeData = (vNodeData: string) => {
@@ -1592,47 +1522,31 @@ const materialize = (
   vNode: ElementVNode,
   element: Element,
   firstChild: Node | null,
-  vNodeData?: string
+  vNodeData?: string | number
 ): VNode | null => {
   vnode_ensureElementKeyInflated(vNode);
   const segmentId = __EXPERIMENTAL__.pendingBoundary
     ? (element as QElement)._qSegment || null
     : null;
-  if (vNodeData) {
-    if (
-      vNodeData.charCodeAt(0) === VNodeDataChar.SEPARATOR &&
-      vNodeData.charCodeAt(1) === VNodeDataChar.SEPARATOR
-    ) {
-      /**
-       * If vNodeData start with the `VNodeDataChar.SEPARATOR` then it means that the vNodeData
-       * contains some data for DOM element. We need to split it to DOM element vNodeData and
-       * virtual element vNodeData.
-       *
-       * For example `||=6`4||2{J=7`3|q:type|S}` should split into `=6`4`and`2{J=7`3|q:type|S}`,
-       * where `=6`4` is vNodeData for the DOM element.
-       */
-      const split = splitVNodeData(vNodeData);
-      const elementVNodeData = split.elementVNodeData;
-      vNodeData = split.virtualVNodeData;
-
-      // Materialize DOM element from HTML. If the `vNodeData` is not empty,
-      // then also materialize virtual element from vNodeData
-      const vFirstChild = materializeFromDOM(vNode, firstChild, elementVNodeData, segmentId);
-      if (!vNodeData) {
-        const segmentData = (element as QElement)._qSegmentVNodeData;
-        if (__EXPERIMENTAL__.pendingBoundary && segmentData !== undefined) {
-          delete (element as QElement)._qSegmentVNodeData;
-          return materializeFromVNodeData(vNode, segmentData, element, firstChild, segmentId);
-        }
-        return vFirstChild;
-      }
-    }
-    // Materialize virtual element form vNodeData
-    return materializeFromVNodeData(vNode, vNodeData, element, firstChild, segmentId);
-  } else {
-    // Materialize DOM element from HTML only
-    return materializeFromDOM(vNode, firstChild, undefined, segmentId);
+  const record = vNodeData === undefined ? 0 : toVNodeRecord(element, vNodeData);
+  if (hasRecordChildren(record)) {
+    return materializeFromVNodeData(vNode, record as VNodeRecord, element, firstChild, segmentId);
   }
+  // The children are as the HTML has them; the record only holds the element's attributes.
+  const vFirstChild = materializeFromDOM(vNode, firstChild, segmentId);
+  if (!record || !record.length) {
+    return vFirstChild;
+  }
+  materializeFromVNodeData(vNode, record, element, firstChild, segmentId);
+  const segmentData = (element as QElement)._qSegmentVNodeData;
+  if (__EXPERIMENTAL__.pendingBoundary && segmentData !== undefined) {
+    delete (element as QElement)._qSegmentVNodeData;
+    const segmentRecord = toVNodeRecord(element, segmentData);
+    return segmentRecord
+      ? materializeFromVNodeData(vNode, segmentRecord, element, firstChild, segmentId)
+      : vFirstChild;
+  }
+  return vFirstChild;
 };
 
 export const ensureMaterialized = (vnode: ElementVNode): VNode | null => {
@@ -1799,7 +1713,6 @@ const fastOwnerDocument = createFastGetter<Node, Document>('ownerDocument');
 const materializeFromDOM = (
   vParent: ElementVNode,
   firstChild: Node | null,
-  vData?: string,
   segmentId?: string | null
 ) => {
   let vFirstChild: VNode | null = null;
@@ -1839,32 +1752,6 @@ const materializeFromDOM = (
   }
   vParent.lastChild = vChild || null;
   vParent.firstChild = vFirstChild;
-
-  if (vData) {
-    /**
-     * If we need to materialize from DOM and we have vNodeData it means that we have some virtual
-     * props for that node.
-     */
-    let container: ClientContainer | null = null;
-    processVNodeData(vData, (peek, consumeValue) => {
-      if (peek() === VNodeDataChar.ID) {
-        if (!container) {
-          container = getDomContainer(vParent.node);
-        }
-        const id = consumeValue();
-        container.$setRawState$(parseInt(id, 10), vParent);
-        isDev && vnode_setProp(vParent, ELEMENT_ID, id);
-      } else if (peek() === VNodeDataChar.BACK_REFS) {
-        if (!container) {
-          container = getDomContainer(vParent.node);
-        }
-        setEffectBackRefFromVNodeData(vParent, consumeValue(), container);
-      } else {
-        // prevent infinity loop if there are some characters outside the range
-        consumeValue();
-      }
-    });
-  }
 
   return vFirstChild;
 };
@@ -2040,80 +1927,64 @@ export function vnode_toString(
   do {
     if (vnode_isTextVNode(vnode)) {
       strings.push(qwikDebugToString(vnode_getText(vnode)));
-    } else if (vnode_isVirtualVNode(vnode)) {
-      const idx = vnode.flags >>> VNodeFlagsIndex.shift;
-      const attrs: string[] = ['[' + String(idx) + ']'];
-      if (vnode.dirty) {
-        attrs.push(` dirty:${vnode.dirty}`);
-      }
-      if (container) {
-        const attrKeys = vnode_getAttrKeys(container, vnode);
-        for (let i = 0; i < attrKeys.length; i++) {
-          const key = attrKeys[i];
-          if (key !== DEBUG_TYPE && key !== debugStyleScopeIdPrefixAttr) {
-            const value = vnode_getProp(vnode!, key, null);
-            attrs.push(' ' + key + '=' + qwikDebugToString(value));
-          }
-        }
-        if (vnode.slotParent) {
-          attrs.push(' slotParent=(C)');
-        }
-      }
-      const name =
-        (colorize ? NAME_COL_PREFIX : '') +
-        (VirtualTypeName[vnode_getProp<string>(vnode, DEBUG_TYPE, null) || VirtualType.Virtual] ||
-          VirtualTypeName[VirtualType.Virtual]) +
-        (colorize ? NAME_COL_SUFFIX : '');
-      strings.push('<' + name + attrs.join('') + '>');
-      const child = vnode_getFirstChild(vnode);
-      child &&
-        strings.push(
-          '  ' + vnode_toString.call(child, depth - 1, offset + '  ', true, true, colorize)
-        );
-      strings.push('</' + name + '>');
-    } else if (vnode_isElementVNode(vnode)) {
-      const tag = vnode_getElementName(vnode);
+    } else if (vnode_isVirtualVNode(vnode) || vnode_isElementVNode(vnode)) {
+      const virtual = vnode_isVirtualVNode(vnode);
+      const element = vnode as ElementVNode;
+      const name = virtual
+        ? (colorize ? NAME_COL_PREFIX : '') +
+          (VirtualTypeName[vnode_getProp<string>(vnode, DEBUG_TYPE, null) || VirtualType.Virtual] ||
+            VirtualTypeName[VirtualType.Virtual]) +
+          (colorize ? NAME_COL_SUFFIX : '')
+        : vnode_getElementName(element);
       const attrs: string[] = [];
-      if (isCursor(vnode)) {
+      if (virtual) {
+        attrs.push('[' + (vnode.flags >>> VNodeFlagsIndex.shift) + ']');
+      } else if (isCursor(vnode)) {
         attrs.push(' cursor');
       }
       if (vnode.dirty) {
-        attrs.push(` dirty:${vnode.dirty}`);
+        attrs.push(' dirty:' + vnode.dirty);
       }
-      if (vnode.dirtyChildren) {
-        attrs.push(` dirtyChildren[${vnode.dirtyChildren.length}]`);
+      if (!virtual && vnode.dirtyChildren) {
+        attrs.push(' dirtyChildren[' + vnode.dirtyChildren.length + ']');
       }
       const keys = container ? vnode_getAttrKeys(container, vnode) : [];
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
-        const value = vnode_getProp(vnode!, key, null);
-        attrs.push(' ' + key + '=' + qwikDebugToString(value));
-      }
-      const node = vnode_getNode(vnode) as HTMLElement;
-      if (node) {
-        const vnodeData = (fastOwnerDocument(node) as QDocument).qVNodeData?.get(node);
-        if (vnodeData) {
-          attrs.push(' q:vnodeData=' + qwikDebugToString(vnodeData));
+        if (!virtual || (key !== DEBUG_TYPE && key !== debugStyleScopeIdPrefixAttr)) {
+          attrs.push(' ' + key + '=' + qwikDebugToString(vnode_getProp(vnode, key, null)));
         }
       }
-      const domAttrs = node.attributes;
-      for (let i = 0; i < domAttrs.length; i++) {
-        const attr = domAttrs[i];
-        if (keys.indexOf(attr.name) === -1) {
-          attrs.push(' ' + attr.name + (attr.value ? '=' + qwikDebugToString(attr.value) : ''));
+      if (virtual) {
+        if (container && vnode.slotParent) {
+          attrs.push(' slotParent=(C)');
+        }
+      } else {
+        const node = element.node;
+        const data = (fastOwnerDocument(node) as QDocument).qVNodeData?.get(node);
+        if (data) {
+          attrs.push(' q:vnodeData=' + qwikDebugToString(data));
+        }
+        const domAttrs = node.attributes;
+        for (let i = 0; i < domAttrs.length; i++) {
+          const attr = domAttrs[i];
+          if (!keys.includes(attr.name)) {
+            attrs.push(' ' + attr.name + (attr.value ? '=' + qwikDebugToString(attr.value) : ''));
+          }
         }
       }
-      strings.push('<' + tag + attrs.join('') + '>');
-      if (vnode_isMaterialized(vnode) || materialize) {
+      strings.push('<' + name + attrs.join('') + '>');
+      if (virtual || vnode_isMaterialized(vnode) || materialize) {
         const child = vnode_getFirstChild(vnode);
-        child &&
+        if (child) {
           strings.push(
             '  ' + vnode_toString.call(child, depth - 1, offset + '  ', true, true, colorize)
           );
+        }
       } else {
         strings.push('  <!-- not materialized --!>');
       }
-      strings.push('</' + tag + '>');
+      strings.push('</' + name + '>');
     }
     vnode = (siblings && vnode.nextSibling) || null;
   } while (vnode);
@@ -2149,124 +2020,72 @@ function hasOnlyPendingPlaceholder(element: Element) {
   );
 }
 
-const stack: any[] = [];
-function materializeFromVNodeData(
-  vParent: ElementVNode | VirtualVNode,
-  vData: string,
-  element: Element,
-  child: Node | null,
-  segmentId: string | null
-): VNode {
-  let idx = 0;
-  let vFirst: VNode | null = null;
-  let vLast: VNode | null = null;
-  let previousTextNode: TextVNode | null = null;
+/** @returns 0 when the element has no record. */
+const toVNodeRecord = (element: Element, vNodeData: string | number): VNodeRecord | 0 => {
+  if (__EXPERIMENTAL__.binaryState && typeof vNodeData === 'number') {
+    // Found through the document: the element can be detached while it materializes.
+    const tables = (fastOwnerDocument(element) as QDocument).qVNodeTables!;
+    const table = tables[Math.floor(vNodeData / VNODE_TABLE_INDEX_SCALE)];
+    const start = vNodeData % VNODE_TABLE_INDEX_SCALE;
+    return table.slice(start, table.indexOf(null, start));
+  }
+  // Only tests hand binary builds text vnode data.
+  if (__EXPERIMENTAL__.binaryState && !qTest) {
+    return 0;
+  }
+  return parseVNodeData(vNodeData as string);
+};
 
-  const addVNode = (node: VNode) => {
-    node.flags = (node.flags & VNodeFlagsIndex.mask) | (idx << VNodeFlagsIndex.shift);
-    idx++;
-    vLast && (vLast.nextSibling = node);
-    node.previousSibling = vLast;
-    node.parent = vParent;
-    if (!vFirst) {
-      vParent.firstChild = vFirst = node;
+const hasRecordChildren = (record: VNodeRecord | 0): boolean => {
+  for (let i = 0; record && i < record.length; i++) {
+    const item = record[i];
+    if (typeof item !== 'string' || item === VNodeDataChar.OPEN_CHAR) {
+      return true;
     }
-    vLast = node;
-  };
+    i++; // the attribute value
+  }
+  return false;
+};
 
-  let textIdx = 0;
-  let combinedText: string | null = null;
-  let container: ClientContainer | null = null;
+const hasVirtualChild = (element: Element): boolean => {
+  const vNodeData = (fastOwnerDocument(element) as QDocument).qVNodeData?.get(element);
+  const record = vNodeData === undefined ? 0 : toVNodeRecord(element, vNodeData);
+  for (let i = 0; record && i < record.length; i++) {
+    const item = record[i];
+    if (item === VNodeDataChar.OPEN_CHAR) {
+      return true;
+    }
+    if (typeof item === 'string') {
+      i++; // the attribute value
+    }
+  }
+  return false;
+};
 
-  const shouldSkipNode = (node: Node | null) => {
-    const nodeIsElement = isElement(node);
-    return !nodeIsElement || (nodeIsElement && shouldSkipElement(node));
-  };
-
-  let components: VirtualVNode[] | null = null;
-
+/** Turns text vnode data into a record. */
+const parseVNodeData = (vData: string): VNodeRecord => {
+  if (
+    vData.charCodeAt(0) === VNodeDataChar.SEPARATOR &&
+    vData.charCodeAt(1) === VNodeDataChar.SEPARATOR
+  ) {
+    // `||=6`4||2{J=7`3|q:type|S}` holds the element's own attributes between the `||`.
+    const split = splitVNodeData(vData);
+    return parseVNodeData(split.elementVNodeData).concat(parseVNodeData(split.virtualVNodeData));
+  }
+  const record: VNodeRecord = [];
   processVNodeData(vData, (peek, consumeValue, consume, getChar, dataIdx, consumeEncodedValue) => {
-    if (isNumber(peek())) {
-      // Element counts get encoded as numbers.
-      while (shouldSkipNode(child)) {
-        child = fastNextSibling(child);
-        if (!child) {
-          throw qError(QError.materializeVNodeDataError, [vData, peek(), dataIdx]);
-        }
-      }
-      combinedText = null;
-      previousTextNode = null;
-      let value = 0;
+    const ch = peek();
+    const code = String.fromCharCode(ch);
+    if (isNumber(ch)) {
+      let count = 0;
       while (isNumber(peek())) {
-        value *= 10;
-        value += consume() - 48; /* `0` */
+        count = count * 10 + consume() - 48; /* `0` */
       }
-      while (value--) {
-        const elementVNode = vnode_newUnMaterializedElement(child as Element);
-        vnode_ensureElementKeyInflated(elementVNode);
-        addVNode(elementVNode);
-        child = fastNextSibling(child);
-        while (
-          // skip only elements, not text nodes
-          isElement(child) &&
-          shouldSkipElement(child)
-        ) {
-          child = fastNextSibling(child);
-          if (!child && value > 0) {
-            throw qError(QError.materializeVNodeDataError, [vData, peek(), dataIdx]);
-          }
-        }
-      }
-      // collect the elements;
-    } else if (peek() === VNodeDataChar.SCOPED_STYLE) {
-      vnode_setProp(vParent, QScopedStyle, consumeValue());
-    } else if (peek() === VNodeDataChar.RENDER_FN) {
-      const renderRef = consumeValue();
-      if (renderRef.charCodeAt(0) === VNodeDataChar.RENDER_HASH_PREFIX) {
-        vnode_setProp(
-          vParent,
-          QComponentHash,
-          decodeURIComponent(decodeVNodeDataString(renderRef.slice(1)))
-        );
-      } else {
-        (components ||= []).push(vParent as VirtualVNode);
-        vnode_setProp(vParent, OnRenderProp, renderRef);
-      }
-    } else if (peek() === VNodeDataChar.ID) {
-      if (!container) {
-        container = getDomContainer(element);
-      }
-      const id = consumeValue();
-      container.$setRawState$(parseInt(id, 10), vParent);
-      isDev && vnode_setProp(vParent, ELEMENT_ID, id);
-    } else if (peek() === VNodeDataChar.PROPS) {
-      vnode_setProp(vParent, ELEMENT_PROPS, consumeValue() || false);
-    } else if (peek() === VNodeDataChar.KEY) {
-      vParent.key = consumeEncodedValue();
-    } else if (peek() === VNodeDataChar.SEQ) {
-      vnode_setProp(vParent, ELEMENT_SEQ, consumeValue());
-    } else if (peek() === VNodeDataChar.SEQ_IDX) {
-      vnode_setProp(vParent, ELEMENT_SEQ_IDX, consumeValue());
-    } else if (peek() === VNodeDataChar.BACK_REFS) {
-      if (!container) {
-        container = getDomContainer(element);
-      }
-      setEffectBackRefFromVNodeData(vParent, consumeValue(), container);
-    } else if (peek() === VNodeDataChar.SLOT_PARENT) {
-      if (!container) {
-        container = getDomContainer(element);
-      }
-      vParent.slotParent = vnode_locate(container!.rootVNode, consumeValue());
-    } else if (peek() === VNodeDataChar.CONTEXT) {
-      vnode_setProp(vParent, QCtxAttr, consumeValue());
-    } else if (peek() === VNodeDataChar.OPEN) {
+      record.push(-count);
+    } else if (ch === VNodeDataChar.OPEN || ch === VNodeDataChar.CLOSE) {
       consume();
-      addVNode(vnode_newVirtual());
-      stack.push(vParent, vFirst, vLast, previousTextNode, idx);
-      idx = 0;
-      vParent = vLast as ElementVNode | VirtualVNode;
-      vFirst = vLast = null;
-    } else if (peek() === VNodeDataChar.SEPARATOR) {
+      record.push(code);
+    } else if (ch === VNodeDataChar.SEPARATOR) {
       // Custom attribute: |key|value
       const keyValue = consumeValue();
       const key = decodeURIComponent(decodeVNodeDataString(keyValue));
@@ -2280,17 +2099,141 @@ function materializeFromVNodeData(
       } else {
         value = decodeVNodeDataString(consumeValue());
       }
-      vnode_setProp(vParent, key, value);
-    } else if (peek() === VNodeDataChar.CLOSE) {
-      consume();
-      vParent.lastChild = vLast;
-      idx = stack.pop();
-      previousTextNode = stack.pop();
-      vLast = stack.pop();
-      vFirst = stack.pop();
-      vParent = stack.pop();
-    } else if (peek() === VNodeDataChar.SLOT) {
-      vnode_setProp(vParent, QSlot, consumeEncodedValue());
+      record.push(code + key, value);
+    } else if (isLowercase(ch) || (ch >= 65 /* `A` */ && ch <= 90) /* `Z` */) {
+      // Text nodes get encoded as alphanumeric characters.
+      let length = 0;
+      while (isLowercase(peek())) {
+        length += consume() - 97; /* `a` */
+        length *= 26;
+      }
+      length += consume() - 65; /* `A` */
+      record.push(length);
+    } else if (ch === VNodeDataChar.KEY || ch === VNodeDataChar.SLOT) {
+      record.push(code, consumeEncodedValue());
+    } else {
+      const value = consumeValue();
+      record.push(
+        code,
+        ch === VNodeDataChar.RENDER_FN && value.charCodeAt(0) === VNodeDataChar.RENDER_HASH_PREFIX
+          ? value[0] + decodeURIComponent(decodeVNodeDataString(value.slice(1)))
+          : value
+      );
+    }
+  });
+  return record;
+};
+
+function materializeFromVNodeData(
+  vParent: ElementVNode | VirtualVNode,
+  record: VNodeRecord,
+  element: Element,
+  child: Node | null,
+  segmentId: string | null
+): VNode {
+  let textIdx = 0;
+  let combinedText: string | null = null;
+  let container: ClientContainer | null = null;
+  let components: VirtualVNode[] | null = null;
+  const getContainer = () => {
+    if (!container) {
+      let qContainerElement = _getQContainerElement(element);
+      // Content of a removed Slot is off the page; its host is not.
+      for (
+        let vNode: VNode | null = vParent;
+        vNode && !qContainerElement;
+        vNode = vNode.parent || vNode.slotParent
+      ) {
+        if (vnode_isElementVNode(vNode)) {
+          qContainerElement = _getQContainerElement(vNode.node);
+        }
+      }
+      container = qContainerElement
+        ? getDomContainerFromQContainerElement(qContainerElement)
+        : getDomContainer(element);
+    }
+    return container;
+  };
+
+  const shouldSkipNode = (node: Node | null) => {
+    const nodeIsElement = isElement(node);
+    return !nodeIsElement || (nodeIsElement && shouldSkipElement(node));
+  };
+
+  // A stack, not recursion: virtual nodes can nest deeper than the call stack allows.
+  const stack: unknown[] = [];
+  let vCurrent: ElementVNode | VirtualVNode = vParent;
+  let previousTextNode: TextVNode | null = null;
+  let idx = 0;
+  let vFirst: VNode | null = null;
+  let vLast: VNode | null = null;
+  const addVNode = (node: VNode) => {
+    node.flags = (node.flags & VNodeFlagsIndex.mask) | (idx << VNodeFlagsIndex.shift);
+    idx++;
+    vLast && (vLast.nextSibling = node);
+    node.previousSibling = vLast;
+    node.parent = vCurrent;
+    if (!vFirst) {
+      vCurrent.firstChild = vFirst = node;
+    }
+    vLast = node;
+  };
+  /** Ends the current virtual node; false when it is `vParent`. */
+  const closeVNode = (): boolean => {
+    // A record with only attributes leaves the children materialized from the DOM.
+    vLast && (vCurrent.lastChild = vLast);
+    if (!stack.length) {
+      return false;
+    }
+    idx = stack.pop() as number;
+    previousTextNode = stack.pop() as TextVNode | null;
+    vLast = stack.pop() as VNode | null;
+    vFirst = stack.pop() as VNode | null;
+    vCurrent = stack.pop() as ElementVNode | VirtualVNode;
+    return true;
+  };
+  for (let i = 0; i < record.length; i++) {
+    const item = record[i];
+    if (item === VNodeDataChar.CLOSE_CHAR) {
+      if (!closeVNode()) {
+        break;
+      }
+    } else if (item === VNodeDataChar.OPEN_CHAR) {
+      const virtual = vnode_newVirtual();
+      addVNode(virtual);
+      stack.push(vCurrent, vFirst, vLast, previousTextNode, idx);
+      vCurrent = virtual;
+      idx = 0;
+      vFirst = vLast = null;
+    } else if (typeof item === 'string') {
+      components = setVNodeAttr(vCurrent, item, record[++i], getContainer, components);
+    } else if ((item as number) < 0) {
+      // Element counts are negative.
+      while (shouldSkipNode(child)) {
+        child = fastNextSibling(child);
+        if (!child) {
+          throw qError(QError.materializeVNodeDataError, [record, item, i]);
+        }
+      }
+      combinedText = null;
+      previousTextNode = null;
+      let count = -(item as number);
+      while (count--) {
+        const elementVNode = vnode_newUnMaterializedElement(child as Element);
+        vnode_ensureElementKeyInflated(elementVNode);
+        addVNode(elementVNode);
+        child = fastNextSibling(child);
+        while (
+          // skip only elements, not text nodes
+          isElement(child) &&
+          shouldSkipElement(child)
+        ) {
+          child = fastNextSibling(child);
+          if (!child && count > 0) {
+            throw qError(QError.materializeVNodeDataError, [record, item, i]);
+          }
+        }
+      }
     } else {
       // skip over style or non-qwik elements in front of text nodes, where text node is the first child (except the style node)
       while (isElement(child) && shouldSkipElement(child)) {
@@ -2298,38 +2241,85 @@ function materializeFromVNodeData(
       }
       const textNode =
         child && fastNodeType(child) === /* Node.TEXT_NODE */ 3 ? (child as Text) : null;
-      // must be alphanumeric
       if (combinedText === null) {
         combinedText = textNode ? textNode.nodeValue : null;
         textIdx = 0;
       }
-      let length = 0;
-      while (isLowercase(peek())) {
-        length += consume() - 97; /* `a` */
-        length *= 26;
-      }
-      length += consume() - 65; /* `A` */
+      const length = item as number;
       const text = combinedText === null ? '' : combinedText.substring(textIdx, textIdx + length);
-
       addVNode(
         (previousTextNode = vnode_newSharedText(previousTextNode, textNode as Text | null, text))
       );
       textIdx += length;
-      // Text nodes get encoded as alphanumeric characters.
     }
-  });
-  if (components) {
-    if (!container) {
-      container = getDomContainer(element);
-    }
-    for (let i = 0; i < (components as VirtualVNode[]).length; i++) {
-      container.ensureProjectionResolved(components[i]);
-    }
-    components = null;
   }
-  vParent.lastChild = vLast;
-  return vFirst!;
+  while (closeVNode()) {
+    // Close the virtual nodes the record leaves open.
+  }
+  const vFirstChild = vParent.firstChild!;
+  for (let i = 0; components && i < (components as VirtualVNode[]).length; i++) {
+    getContainer().ensureProjectionResolved(components[i]);
+  }
+  return vFirstChild;
 }
+
+/** @returns The components found so far, which need their projections resolved. */
+const setVNodeAttr = (
+  vnode: ElementVNode | VirtualVNode,
+  code: string,
+  value: unknown,
+  getContainer: () => ClientContainer,
+  components: VirtualVNode[] | null
+): VirtualVNode[] | null => {
+  // Binary vnode data has numbers where the text format has digits.
+  const text = String(value);
+  switch (code.charCodeAt(0)) {
+    case VNodeDataChar.SCOPED_STYLE:
+      vnode_setProp(vnode, QScopedStyle, text);
+      break;
+    case VNodeDataChar.RENDER_FN:
+      if (text.charCodeAt(0) === VNodeDataChar.RENDER_HASH_PREFIX) {
+        vnode_setProp(vnode, QComponentHash, text.slice(1));
+      } else {
+        (components ||= []).push(vnode as VirtualVNode);
+        vnode_setProp(vnode, OnRenderProp, text);
+      }
+      break;
+    case VNodeDataChar.ID:
+      getContainer().$setRawState$(parseInt(text, 10), vnode);
+      isDev && vnode_setProp(vnode, ELEMENT_ID, text);
+      break;
+    case VNodeDataChar.PROPS:
+      // An empty value is a `q:props` the client cannot diff.
+      vnode_setProp(vnode, ELEMENT_PROPS, text || false);
+      break;
+    case VNodeDataChar.KEY:
+      vnode.key = text;
+      break;
+    case VNodeDataChar.SEQ:
+      vnode_setProp(vnode, ELEMENT_SEQ, text);
+      break;
+    case VNodeDataChar.SEQ_IDX:
+      vnode_setProp(vnode, ELEMENT_SEQ_IDX, text);
+      break;
+    case VNodeDataChar.BACK_REFS:
+      setEffectBackRefFromVNodeData(vnode, text, getContainer());
+      break;
+    case VNodeDataChar.SLOT_PARENT:
+      vnode.slotParent = vnode_locate(getContainer().rootVNode, text);
+      break;
+    case VNodeDataChar.CONTEXT:
+      vnode_setProp(vnode, QCtxAttr, text);
+      break;
+    case VNodeDataChar.SLOT:
+      vnode_setProp(vnode, QSlot, text);
+      break;
+    default:
+      // `|` and the name of a custom attribute
+      vnode_setProp(vnode, code.slice(1), text);
+  }
+  return components;
+};
 
 export const vnode_getType = (vnode: VNode): 1 | 3 | 11 => {
   const type = vnode.flags;

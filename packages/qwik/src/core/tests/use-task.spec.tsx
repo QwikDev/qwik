@@ -1,15 +1,21 @@
 import {
+  $,
   Fragment as Component,
   Fragment,
   Fragment as Signal,
   Fragment as Awaited,
   Slot,
   component$,
+  createSignal,
   isServer,
+  useComputed$,
   useSignal,
   useStore,
   useTask$,
+  useTaskQrl,
+  useVisibleTaskQrl,
   type Signal as SignalType,
+  type TaskFn,
 } from '@qwik.dev/core';
 import {
   domRender,
@@ -18,19 +24,36 @@ import {
   trigger,
   waitForDrain,
 } from '@qwik.dev/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorProvider } from '../../testing/rendering.unit-util';
+import type { Component as ComponentType } from '../shared/component.public';
+import { createQRL } from '../shared/qrl/qrl-class';
 import { delay } from '../shared/utils/promises';
+import type { ReadonlySignal } from '../reactive-primitives/signal.public';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { whenContainerDataReady } from '../client/dom-container';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
 
+const waiting = {
+  finish: null as (() => void) | null,
+  wait: () => new Promise<void>((resolve) => (waiting.finish = resolve)),
+  load: async () => {
+    await waiting.wait();
+    return 7;
+  },
+  log: [] as string[],
+  id: null as SignalImpl<number> | null,
+};
+
 describe.each([
   { render: ssrRenderToDom }, //
   { render: domRender }, //
 ])('$render.name: useTask', ({ render }) => {
+  beforeEach(() => Object.assign(waiting, { finish: null, log: [], id: null }));
+
   it('should execute task', async () => {
     const Counter = component$(() => {
       const count = useSignal('wrong');
@@ -459,6 +482,120 @@ describe.each([
     });
   });
   describe('cleanup', () => {
+    it.each(['useTask$', 'useVisibleTask$'])('reruns a pending %s on change', async (hook) => {
+      const visible = hook === 'useVisibleTask$';
+      const log: string[] = [];
+      let finishTask!: () => void;
+      let finishLateTask!: () => void;
+      let finishLateCleanup!: () => void;
+      const pending = new Promise<void>((resolve) => (finishTask = resolve));
+      const lateTask = new Promise<void>((resolve) => (finishLateTask = resolve));
+      const lateCleanup = new Promise<void>((resolve) => (finishLateCleanup = resolve));
+      (globalThis as any).pendingRun = { log, pending, lateTask, lateCleanup, finishLateTask };
+      const Counter = component$(() => {
+        const step = useSignal(0);
+        const other = useSignal(0);
+        const task = $<TaskFn>(async ({ track, cleanup }) => {
+          const current = track(step);
+          if (current === 0) {
+            return;
+          }
+          const { log, pending, lateTask, lateCleanup } = (globalThis as any).pendingRun;
+          log.push(`start:${current}`);
+          if (current === 4) {
+            await lateTask;
+            cleanup(async () => {
+              log.push('late cleanup:4:start');
+              await lateCleanup;
+              log.push('late cleanup:4:end');
+            });
+            return;
+          }
+          cleanup(async () => {
+            await Promise.resolve();
+            log.push(`cleanup:${current}`);
+          });
+          if (current === 1) {
+            await pending;
+            log.push('finish:1');
+            track(other);
+            return () => log.push('late cleanup:1');
+          }
+          if (current === 3) {
+            const controller = new AbortController();
+            cleanup(() => controller.abort());
+            await new Promise((_, reject) =>
+              controller.signal.addEventListener('abort', () => reject(controller.signal.reason))
+            );
+          }
+        });
+        const useTrackedTask = visible ? useVisibleTaskQrl : useTaskQrl;
+        useTrackedTask(task);
+        return (
+          <>
+            <button
+              id="next"
+              onClick$={() => {
+                step.value++;
+                if (step.value === 5) {
+                  (globalThis as any).pendingRun.finishLateTask();
+                }
+              }}
+            >
+              next
+            </button>
+            <button id="other" onClick$={() => other.value++}>
+              other
+            </button>
+          </>
+        );
+      });
+
+      const { document, container } = await render(<Counter />);
+      const handleError = vi.spyOn(container, 'handleError');
+      try {
+        if (visible) {
+          await trigger(document.body, '#next', 'qvisible');
+        }
+        const click = () => trigger(document.body, '#next', 'click', {}, { waitForIdle: false });
+        await click();
+        await vi.waitFor(() => expect(log).toEqual(['start:1']));
+        await click();
+        await vi.waitFor(() => expect(log).toEqual(['start:1', 'cleanup:1', 'start:2']));
+        finishTask();
+        await pending;
+        await trigger(document.body, '#other', 'click');
+        await click();
+        await vi.waitFor(() =>
+          expect(log.slice(3)).toEqual(['finish:1', 'late cleanup:1', 'cleanup:2', 'start:3'])
+        );
+        await click();
+        await vi.waitFor(() => expect(log.slice(7)).toEqual(['cleanup:3', 'start:4']));
+        await click();
+        await vi.waitFor(() =>
+          expect(log.slice(7)).toEqual(['cleanup:3', 'start:4', 'late cleanup:4:start'])
+        );
+        finishLateCleanup();
+        await vi.waitFor(() =>
+          expect(log.slice(7)).toEqual([
+            'cleanup:3',
+            'start:4',
+            'late cleanup:4:start',
+            'late cleanup:4:end',
+            'start:5',
+          ])
+        );
+        expect(handleError).not.toHaveBeenCalled();
+      } finally {
+        handleError.mockRestore();
+        finishTask();
+        finishLateTask();
+        finishLateCleanup();
+        await waitForDrain(container);
+        delete (globalThis as any).pendingRun;
+      }
+    });
+
     it('should execute cleanup task rerun on track', async () => {
       (globalThis as any).log = [] as string[];
       const Counter = component$(() => {
@@ -1273,4 +1410,255 @@ describe.each([
       vi.useRealTimers();
     }
   });
+
+  describe('WHEN a component goes away while its first `useTask$` runs', () => {
+    type Order = { status: string; id: number; pending: boolean };
+
+    const leaveDuringFirstTask = async (
+      OrderPanel: ComponentType<{ order: Order; discount: ReadonlySignal<number> }>
+    ) => {
+      const Tab = component$<{ order: Order; discount: ReadonlySignal<number> }>((props) => {
+        const open = useSignal(false);
+        return (
+          <section>
+            <button id="open" onClick$={() => (open.value = true)} />
+            {open.value && <OrderPanel order={props.order} discount={props.discount} />}
+          </section>
+        );
+      });
+      const Page = component$(() => {
+        const order = useStore<Order>({ status: 'new', id: 0, pending: true });
+        const discount = useComputed$(() => waiting.load());
+        const show = useSignal(true);
+        return (
+          <main>
+            <button id="leave" onClick$={() => (show.value = false)} />
+            <output>{order.status}</output>
+            {show.value && <Tab order={order} discount={discount} />}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      await trigger(document.body, '#open', 'click', undefined, { waitForIdle: false });
+      await vi.waitFor(() => expect(waiting.finish).not.toBeNull());
+      await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+      await vi.waitFor(() => expect(document.querySelector('section')).toBeFalsy());
+      return { document, container };
+    };
+    const status = (document: Document) => document.querySelector('output')!.textContent;
+
+    it('THEN the next ones still run, in order, with what the first one loaded', async () => {
+      const { document } = await leaveDuringFirstTask(
+        component$(({ order }) => {
+          useTask$(async () => {
+            order.status = 'saving';
+            await waiting.wait();
+            order.id = 7;
+          });
+          useTask$(async () => {
+            waiting.log.push(`second: ${order.id}`);
+            await Promise.resolve();
+            order.status = `saved ${order.id}`;
+          });
+          useTask$(() => {
+            waiting.log.push(`third: ${order.status}`);
+          });
+          return <p>panel</p>;
+        })
+      );
+      expect(status(document)).toBe('saving');
+      waiting.finish!();
+      await vi.waitFor(() => expect(status(document)).toBe('saved 7'));
+      expect(waiting.log).toEqual(['second: 7', 'third: saved 7']);
+    });
+
+    it('THEN the `cleanup()` of the next ones is called once each one ends, and no signal keeps a subscriber', async () => {
+      const { container } = await leaveDuringFirstTask(
+        component$(() => {
+          const id = useSignal(1);
+          waiting.id = id as SignalImpl<number>;
+          useTask$(() => waiting.wait());
+          useTask$(async ({ track, cleanup }) => {
+            cleanup(() => void waiting.log.push('second cleanup'));
+            await Promise.resolve();
+            waiting.log.push(`second: ${track(id)}`);
+          });
+          useTask$(({ track }) => {
+            waiting.log.push(`third: ${track(id)}`);
+            return () => void waiting.log.push('third cleanup');
+          });
+          return <p>panel</p>;
+        })
+      );
+      waiting.finish!();
+      await vi.waitFor(() => expect(waiting.log).toContain('third cleanup'));
+      expect(waiting.log).toEqual(['second: 1', 'second cleanup', 'third: 1', 'third cleanup']);
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+      await waitForDrain(container);
+    });
+
+    it('GIVEN the next one fails THEN the one after it still runs', async () => {
+      await leaveDuringFirstTask(
+        component$(() => {
+          useTask$(() => waiting.wait());
+          useTask$(() => {
+            throw new Error('second failed');
+          });
+          useTask$(() => void waiting.log.push('third'));
+          return <p>panel</p>;
+        })
+      );
+      waiting.finish!();
+      await vi.waitFor(() => expect(waiting.log).toEqual(['third']));
+    });
+
+    it('GIVEN the next one reads an async `useComputed$` that still loads THEN it ends once the value loads', async () => {
+      const { document } = await leaveDuringFirstTask(
+        component$(({ order, discount }) => {
+          useTask$(() => waiting.wait());
+          useTask$(() => {
+            order.status = 'paying';
+            order.status = `paid ${discount.value}`;
+          });
+          return <p>panel</p>;
+        })
+      );
+      const finishFirst = waiting.finish!;
+      waiting.finish = null;
+      finishFirst();
+      await vi.waitFor(() => expect(waiting.finish).not.toBeNull());
+      expect(status(document)).toBe('paying');
+      waiting.finish!();
+      await vi.waitFor(() => expect(status(document)).toBe('paid 7'));
+    });
+
+    it('GIVEN the first one waits for an async `useComputed$` THEN it ends once the value loads, then the next one runs', async () => {
+      const { document } = await leaveDuringFirstTask(
+        component$(({ order, discount }) => {
+          useTask$(() => {
+            order.status = 'paying';
+            order.status = `paid ${discount.value}`;
+          });
+          useTask$(() => void waiting.log.push(`second: ${order.status}`));
+          return <p>panel</p>;
+        })
+      );
+      expect(status(document)).toBe('paying');
+      waiting.finish!();
+      await vi.waitFor(() => expect(status(document)).toBe('paid 7'));
+      expect(waiting.log).toEqual(['second: paid 7']);
+    });
+
+    it('GIVEN the bundle of the first one is in-flight THEN it runs once the bundle loads', async () => {
+      await leaveDuringFirstTask(
+        component$(() => {
+          useTaskQrl(
+            createQRL<TaskFn>(
+              null,
+              'task',
+              null,
+              async () => {
+                await waiting.wait();
+                return { task: () => void waiting.log.push('first') };
+              },
+              null
+            )
+          );
+          return <p>panel</p>;
+        })
+      );
+      waiting.finish!();
+      await vi.waitFor(() => expect(waiting.log).toEqual(['first']));
+    });
+  });
+
+  it('GIVEN a `useTask$` whose async `cleanup()` still runs WHEN its component goes away THEN the task does not run again, and no signal keeps a subscriber', async () => {
+    const Child = component$<{ id: SignalType<number> }>(({ id }) => {
+      useTask$(
+        ({ track, cleanup }) => {
+          track(id);
+          waiting.log.push('run');
+          cleanup(() => new Promise<void>((resolve) => (waiting.finish = resolve)));
+        },
+        { deferUpdates: false }
+      );
+      return <p>child</p>;
+    });
+    const Page = component$(() => {
+      const id = useSignal(1);
+      const show = useSignal(true);
+      return (
+        <main>
+          <button
+            id="next"
+            onClick$={() => {
+              waiting.id = id as SignalImpl<number>;
+              id.value++;
+            }}
+          />
+          <button id="leave" onClick$={() => (show.value = false)} />
+          {show.value && <Child id={id} />}
+        </main>
+      );
+    });
+    const { document, container } = await render(<Page />, { debug });
+    await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+    await vi.waitFor(() => expect(waiting.finish).not.toBeNull());
+    await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+    await vi.waitFor(() => expect(document.querySelector('p')).toBeFalsy());
+    const runs = [...waiting.log];
+    waiting.finish!();
+    await delay(10);
+    await waitForDrain(container);
+    expect(waiting.log).toEqual(runs);
+    expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+  });
+});
+
+it('leaves no subscriber behind when a component goes away while its task waits before tracking', async () => {
+  const step = createSignal(1);
+  const id = createSignal(1);
+  const wait = ((globalThis as any).taskWait = {
+    release: null as (() => void) | null,
+    tracked: 0,
+  });
+  const Child = component$(() => {
+    useTask$(
+      async ({ track }) => {
+        if (track(step) === 1) {
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          (globalThis as any).taskWait.release = resolve;
+        });
+        track(id);
+        (globalThis as any).taskWait.tracked++;
+      },
+      { deferUpdates: false }
+    );
+    return <p id="result">Child</p>;
+  });
+  const Parent = component$(() => {
+    const show = useSignal(true);
+    return (
+      <main>
+        <button id="remove" onClick$={() => (show.value = false)}>
+          Remove
+        </button>
+        {show.value && <Child />}
+      </main>
+    );
+  });
+  const { document, container } = await domRender(<Parent />);
+  expect(document.getElementById('result')).not.toBeNull();
+  step.value = 2;
+  await vi.waitFor(() => expect(wait.release).not.toBeNull());
+  await trigger(document.body, '#remove', 'click', undefined, { waitForIdle: false });
+  await vi.waitFor(() => expect(document.getElementById('result')).toBeNull());
+
+  wait.release!();
+  await vi.waitFor(() => expect(wait.tracked).toBe(1));
+  await waitForDrain(container);
+  expect((id as SignalImpl<number>).$effects$?.size ?? 0).toBe(0);
+  delete (globalThis as any).taskWait;
 });

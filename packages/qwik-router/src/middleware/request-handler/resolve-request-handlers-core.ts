@@ -28,6 +28,7 @@ import {
   RequestEvCaughtError,
   RequestEvETagCacheKey,
   RequestEvHttpStatusMessage,
+  RequestEvManifestHash,
   RequestEvShareServerTiming,
   RequestEvSharedActionFormData,
   RequestEvSharedActionId,
@@ -35,10 +36,10 @@ import {
   type RequestEventInternal,
 } from './request-event-core';
 import { loaderHandler, setRouteLoaderData } from './handlers/loader-handler';
-import { jsonRequestWrapper } from './handlers/json-request-wrapper';
+import { jsonRequestWrapper, resolveLoaderPagePathname } from './handlers/json-request-wrapper';
 import { actionHandler } from './handlers/action-handler';
 import { routeResolveHandler } from './handlers/route-resolve-handler';
-import { IsQLoader, QLoaderId } from './request-path';
+import { IsQLoader, IsQRoute, QLoaderId } from './request-path';
 import { isStaticPath } from './static-paths';
 import type { ErrorCodes, RequestEvent, RequestEventBase, RequestHandler } from './types';
 import { QACTION_KEY, QFN_KEY } from '../../runtime/src/constants';
@@ -82,6 +83,21 @@ function createResolveRequestHandlers() {
       requestHandlers.push(serverErrorMiddleware(route, renderHandler));
     }
 
+    if (!isPageRoute) {
+      const notFoundLoaderHandler = loaderHandler([]);
+      const loaderJsonWrapper = jsonRequestWrapper();
+      requestHandlers.push(
+        // A loader request whose page path header names an endpoint is never the client's.
+        (requestEv) =>
+          resolveLoaderPagePathname(requestEv.request, requestEv.url.pathname)
+            ? notFoundLoaderHandler(requestEv)
+            : undefined,
+        // Layout loaders can live at an endpoint's path, e.g. when `/` redirects.
+        (requestEv) =>
+          requestEv.sharedMap.has(IsQLoader) ? loaderJsonWrapper(requestEv) : undefined
+      );
+    }
+
     if (serverPlugins) {
       _resolveRequestHandlers(
         routeLoaders,
@@ -97,19 +113,30 @@ function createResolveRequestHandlers() {
       requestHandlers.push(runServerFunction);
     }
 
+    if (isPageRoute) {
+      // Route middleware must not run for a URL that gets redirected.
+      requestHandlers.push(route.$notFound$ ? fixStaticTrailingSlash : fixTrailingSlash);
+    }
+
     const routeModules = route.$mods$;
     const pluginLoaderCount = routeLoaders.length;
-    const routeLoaderEnds: number[] | undefined = isPageRoute ? [] : undefined;
+    const routeLoaderEnds: number[] = [];
     _resolveRequestHandlers(
       routeLoaders,
       routeActions,
       requestHandlers,
       routeModules,
-      isPageRoute,
+      // An endpoint route also collects its layouts' loaders.
+      true,
       method,
-      isPageRoute,
+      isPageRoute ? 'page' : 'endpoint',
       routeLoaderEnds
     );
+
+    if (!isPageRoute) {
+      // After middleware, so its rewrites and guards apply.
+      requestHandlers.push(routeResolveHandler(true), loaderHandler(routeLoaders, route));
+    }
     const routeName = route.$routeName$;
     if (
       checkOrigin &&
@@ -128,7 +155,6 @@ function createResolveRequestHandlers() {
       requestHandlers.push(loaderHandler(routeLoaders, route, pluginLoaderCount, routeLoaderEnds));
       // Per-action handler: returns JSON and exits if IsQAction + Accept: json
       requestHandlers.push(actionHandler(routeActions));
-      requestHandlers.push(route.$notFound$ ? fixStaticTrailingSlash : fixTrailingSlash);
     }
 
     if (isPageRoute) {
@@ -151,14 +177,19 @@ function createResolveRequestHandlers() {
     routeModules: RouteModule[],
     collectActions: boolean,
     method: string,
-    guardPageHandlersForLoader = false,
+    lastModule?: 'page' | 'endpoint',
     routeLoaderEnds?: number[]
   ) {
     for (let i = 0; i < routeModules.length; i++) {
       const routeModule = routeModules[i];
-      const moduleHandlers = getModuleRequestHandlers(routeModule, method);
+      const isLast = i === routeModules.length - 1;
+      const moduleHandlers = getModuleRequestHandlers(
+        routeModule,
+        method,
+        lastModule === 'endpoint' && isLast
+      );
       // In a page route, the last route module is the exact page/index module.
-      const shouldGuardPageHandlers = guardPageHandlersForLoader && i === routeModules.length - 1;
+      const shouldGuardPageHandlers = lastModule === 'page' && isLast;
       requestHandlers.push(
         ...(shouldGuardPageHandlers
           ? moduleHandlers.map((handler) => guardPageHandlerForLoader(routeModule, handler))
@@ -180,7 +211,11 @@ function createResolveRequestHandlers() {
     }
   }
 
-  function getModuleRequestHandlers(routeModule: RouteModule, method: string): RequestHandler[] {
+  function getModuleRequestHandlers(
+    routeModule: RouteModule,
+    method: string,
+    skipRouteAndLoaderRequests = false
+  ): RequestHandler[] {
     const handlers: RequestHandler[] = [];
     addRequestHandlers(handlers, routeModule.onRequest);
 
@@ -216,8 +251,20 @@ function createResolveRequestHandlers() {
       }
     }
 
-    addRequestHandlers(handlers, methodReqHandler);
-
+    if (!skipRouteAndLoaderRequests) {
+      addRequestHandlers(handlers, methodReqHandler);
+      return handlers;
+    }
+    // Route and loader requests must not run an endpoint, e.g. a GET /logout/ on hover.
+    const methodHandlers: RequestHandler[] = [];
+    addRequestHandlers(methodHandlers, methodReqHandler);
+    for (const handler of methodHandlers) {
+      handlers.push((requestEv) =>
+        requestEv.sharedMap.has(IsQRoute) || requestEv.sharedMap.has(IsQLoader)
+          ? undefined
+          : handler(requestEv)
+      );
+    }
     return handlers;
   }
 
@@ -333,25 +380,24 @@ function createResolveRequestHandlers() {
       }
       setRouteLoaderData(requestEv, routeLoaders, route);
 
-      // Start every loader concurrently. `blockSSR` loaders (the default) are awaited before SSR so
-      // a redirect/error short-circuits the response; the first one in route order wins. Loaders
-      // with `blockSSR: false` resolve in the background and only surface when their `.value` is
-      // read.
-      let allBlockSSRLoaders: Promise<void> | undefined;
+      // Start every loader concurrently. Blocking loaders are awaited before SSR so a
+      // redirect/error short-circuits the response; the first one in route order wins. Streamed
+      // loaders resolve in the background and only surface when their `.value` is read.
+      let allBlockingLoaders: Promise<void> | undefined;
       for (let i = 0; i < routeLoaders.length; i++) {
         const loader = routeLoaders[i];
         const promise = loadRouteLoader(loader, requestEv);
         // Handle every rejection so a background loader can't crash the request.
         promise.catch(() => {});
-        if (loader.__blockSSR) {
+        if (loader.__blocking) {
           // Chain the promises so a thrown error is handled in route order
           // Note: status changes are last-writer wins, but that's fine
-          allBlockSSRLoaders = (
-            allBlockSSRLoaders ? allBlockSSRLoaders.then(() => promise) : promise
+          allBlockingLoaders = (
+            allBlockingLoaders ? allBlockingLoaders.then(() => promise) : promise
           ) as Promise<void>;
         }
       }
-      return allBlockSSRLoaders;
+      return allBlockingLoaders;
     };
   }
 
@@ -545,6 +591,11 @@ function createResolveRequestHandlers() {
       ev.request.headers.get('Content-Type') === 'application/qwik-json'
     ) {
       ev.exit();
+      try {
+        await inlinedQrl(null, serverFnHash).resolve();
+      } catch {
+        throw ev.error(500, 'Invalid request');
+      }
       const data = (await ev.parseBody()) as
         | [args?: unknown[] | undefined, ...captured: unknown[]]
         | undefined;
@@ -612,6 +663,10 @@ function createResolveRequestHandlers() {
   }
 
   function fixTrailingSlash(ev: RequestEvent) {
+    // Loader and action requests stay on the path the client sent.
+    if (ev.internalRequest) {
+      return;
+    }
     const { basePathname, originalUrl } = ev;
     const { pathname, search } = originalUrl;
 
@@ -736,8 +791,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       let responseWriter: WritableStreamDefaultWriter<Uint8Array> | undefined;
       const lazyResponseSink = new WritableStream<Uint8Array>({
         write(chunk) {
+          if (requestEv.signal.aborted) {
+            return;
+          }
           responseWriter ||= requestEv.getWritableStream().getWriter();
-          return responseWriter.write(chunk);
+          return responseWriter.write(chunk).catch((error) => {
+            if (!requestEv.signal.aborted) {
+              throw error;
+            }
+          });
         },
       });
 
@@ -755,11 +817,15 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       let pipeError: unknown;
+      let hasPipeError = false;
       let boundaryErrored = false;
       let noStoreSent = false;
       let overrodeCacheControl = false;
       const pipe = pipeSource.pipeTo(lazyResponseSink, { preventClose: true }).catch((error) => {
-        pipeError = error;
+        if (!requestEv.signal.aborted) {
+          hasPipeError = true;
+          pipeError = error;
+        }
       });
       const stream = writable.getWriter();
       try {
@@ -787,6 +853,13 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
             }
           },
         });
+        if (isStatic) {
+          const renderedAttributes = serverData.containerAttributes as Record<string, string>;
+          requestEv.sharedMap.set(
+            RequestEvManifestHash,
+            renderedAttributes['q:manifest-hash'] ?? result.manifest?.manifestHash
+          );
+        }
         if (typeof (result as any as RenderToStringResult).html === 'string') {
           await stream.write((result as any as RenderToStringResult).html);
         }
@@ -798,13 +871,21 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
         try {
           await stream.ready;
           await stream.close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            // eslint-disable-next-line no-unsafe-finally
+            throw error;
+          }
         } finally {
           await pipe;
           responseWriter?.releaseLock();
         }
       }
-      if (pipeError) {
+      if (hasPipeError) {
         throw pipeError;
+      }
+      if (requestEv.signal.aborted) {
+        return;
       }
 
       // Only worth a log when the developer configured caching and the error disabled it.
@@ -833,7 +914,13 @@ The request origin "${inputOrigin}" does not match the server origin "${origin}"
       }
 
       if (responseWriter) {
-        await requestEv.getWritableStream().close();
+        try {
+          await requestEv.getWritableStream().close();
+        } catch (error) {
+          if (!requestEv.signal.aborted) {
+            throw error;
+          }
+        }
       }
     };
   }

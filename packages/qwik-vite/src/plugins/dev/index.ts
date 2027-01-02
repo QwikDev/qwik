@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 
-import type { Connect, HtmlTagDescriptor } from 'vite';
+import type { Connect, HtmlTagDescriptor, ServerOptions } from 'vite';
 import type { OptimizerSystem, Path } from '../../types';
 import { type NormalizedQwikPluginOptions } from '../plugin';
 import perfWarningScript from './perf-warning.js?compiled-string';
@@ -71,11 +71,27 @@ function invalidPreviewMessage(middlewares: Connect.Server, msg: string) {
   });
 }
 
-export const getViteIndexTags = (opts: NormalizedQwikPluginOptions, base: string) => {
+export const isViteErrorOverlayEnabled = (hmr: ServerOptions['hmr']): boolean =>
+  (typeof hmr === 'object' ? hmr.overlay : undefined) !== false;
+
+export const getViteIndexTags = (
+  opts: NormalizedQwikPluginOptions,
+  base: string,
+  isErrorOverlayEnabled: boolean
+) => {
   const tags: HtmlTagDescriptor[] = [
     { tag: 'style', children: qwikErrorOverlayStyles, injectTo: 'body' },
     { tag: 'style', children: inspectorStyles, injectTo: 'body' },
-    { tag: 'script', attrs: { type: 'module' }, children: errorHost, injectTo: 'body' },
+    ...(isErrorOverlayEnabled
+      ? [
+          {
+            tag: 'script',
+            attrs: { type: 'module' },
+            children: errorHost,
+            injectTo: 'body',
+          } as const,
+        ]
+      : []),
     { tag: 'script', attrs: { type: 'module' }, children: perfWarningScript, injectTo: 'body' },
   ];
   if (opts.devTools?.imageDevTools ?? true) {

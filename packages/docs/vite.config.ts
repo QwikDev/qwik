@@ -212,7 +212,7 @@ export default defineConfig(({ mode }) => {
 
     plugins: [
       crossOriginIsolateRepl(),
-      qds({ icons: true, asChild: true }),
+      qds({ icons: true }),
       // some imported react code has sourcemap issues
       muteWarningsPlugin([
         ['SOURCEMAP_ERROR', "Can't resolve original location of error"],
@@ -227,7 +227,6 @@ export default defineConfig(({ mode }) => {
           rehypeAutolinkHeadings: true,
         },
         mdx: {
-          providerImportSource: '~/components/glossary/mdx-components',
           rehypePlugins: [
             [
               shikiRehype,
@@ -249,7 +248,14 @@ export default defineConfig(({ mode }) => {
       qwikVite({
         debug: false,
         tsOptimizer: true,
-        experimental: ['each', 'show', 'pendingBoundary', 'catchBoundary', 'insights'],
+        experimental: [
+          'each',
+          'show',
+          'pendingBoundary',
+          'catchBoundary',
+          'insights',
+          'binaryState',
+        ],
         devTools: { hmr: false },
       }),
       partytownVite({

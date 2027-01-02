@@ -137,13 +137,22 @@ export class LazyRef<TYPE = unknown> {
   // documenter fails on WeakRef
   declare qrls?: Set<any>;
 
+  declare readonly $chunk$: string | null;
+  declare readonly $symbol$: string;
+  declare readonly $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>);
+  declare $ref$?: null | ValueOrPromise<TYPE>;
+
   constructor(
-    readonly $chunk$: string | null,
-    readonly $symbol$: string,
-    readonly $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>),
-    public $ref$?: null | ValueOrPromise<TYPE>,
+    $chunk$: string | null,
+    $symbol$: string,
+    $symbolFn$: undefined | null | (() => Promise<Record<string, TYPE>>),
+    $ref$?: null | ValueOrPromise<TYPE>,
     container?: Container | null
   ) {
+    this.$chunk$ = $chunk$;
+    this.$symbol$ = $symbol$;
+    this.$symbolFn$ = $symbolFn$;
+    this.$ref$ = $ref$;
     if ($ref$) {
       this.$setRef$($ref$);
     }
@@ -600,6 +609,9 @@ const $resolve$ = <TYPE>(
     return;
   }
 
+  // Decode captures first: a throw after the import starts leaves its rejection unhandled
+  const capturedPromise = shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl);
+
   // Capture context while still sync
   const start = now();
   const ctx = tryGetInvokeContext();
@@ -620,8 +632,6 @@ const $resolve$ = <TYPE>(
       start
     );
   }
-
-  const capturedPromise = shouldDeserialize && qrl.$container$ && ensureQrlCaptures(qrl);
 
   if (capturedPromise) {
     return capturedPromise.then(() => maybePromise);
@@ -669,7 +679,8 @@ const makeQrlFn = <TYPE>(qrl: QRLClass<TYPE>): QRLInternal<TYPE> => {
 const EMITTED = /*#__PURE__*/ new Set();
 
 export const emitUsedSymbol = (symbol: string, element: Element | undefined, reqTime: number) => {
-  if (!EMITTED.has(symbol)) {
+  // On the server the names come from requests and would pile up
+  if (!isServerPlatform() && !EMITTED.has(symbol)) {
     EMITTED.add(symbol);
     emitEvent('qsymbol', {
       symbol,

@@ -106,8 +106,10 @@ const collectPaths = (node: RouteData, path = "/"): string[] => {
     if (key.startsWith("_") && !key.startsWith("__")) {
       continue;
     }
-    const segment = key.startsWith("__") ? key.slice(1) : key;
-    paths.push(...collectPaths(child as RouteData, `${path}${segment}/`));
+    const childNode = child as RouteData;
+    // `_C` keeps the original casing of the directory name.
+    const segment = childNode._C ?? (key.startsWith("__") ? key.slice(1) : key);
+    paths.push(...collectPaths(childNode, `${path}${segment}/`));
   }
   return paths;
 };

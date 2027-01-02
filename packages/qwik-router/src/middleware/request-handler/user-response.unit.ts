@@ -89,6 +89,7 @@ describe('runQwikRouter', () => {
       const requestEv = {
         originalUrl: new URL('http://localhost/boom/'),
         request: new Request('http://localhost/boom/'),
+        signal: new AbortController().signal,
         headers: new Headers(),
         headersSent: true,
         next: vi.fn(async () => {
@@ -121,6 +122,29 @@ describe('runQwikRouter', () => {
       expect(html).toContain('Internal Server Error');
       expect(html).not.toContain('boom');
       expect(completion).toEqual(expect.objectContaining({ message: 'boom' }));
+    });
+
+    it('does not write an error page after the client disconnects', async () => {
+      const abortController = new AbortController();
+      abortController.abort();
+      const renderError = new Error('render crashed');
+      const requestEv = {
+        originalUrl: new URL('http://localhost/boom/'),
+        signal: abortController.signal,
+        headersSent: true,
+        next: vi.fn(async () => {
+          throw renderError;
+        }),
+        getWritableStream: vi.fn(),
+        isDirty: () => true,
+      };
+      mocks.createRequestEvent.mockReturnValue(requestEv);
+
+      const completion = await runQwikRouter({} as any, {} as any, [], vi.fn() as any, '/')
+        .completion;
+
+      expect(requestEv.getWritableStream).not.toHaveBeenCalled();
+      expect(completion).toBe(renderError);
     });
 
     it('resolves completion with nothing for a redirect', async () => {

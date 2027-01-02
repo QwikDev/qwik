@@ -1,9 +1,4 @@
-import {
-  type VNodeJournal,
-  vnode_createErrorDiv,
-  vnode_insertElementBefore,
-  vnode_isElementVNode,
-} from '../../client/vnode-utils';
+import { type VNodeJournal } from '../../client/vnode-utils';
 import { vnode_diff } from '../../client/vnode-diff';
 import { Task, TaskFlags, runTask, type TaskFn } from '../../use/use-task';
 import { executeComponent } from '../component-execution';
@@ -22,12 +17,10 @@ import type { NodeProp } from '../../reactive-primitives/subscription-data';
 import { isSignal } from '../../reactive-primitives/utils';
 import type { Signal } from '../../reactive-primitives/signal.public';
 import type { ElementVNode } from '../vnode/element-vnode';
-import type { VirtualVNode } from '../vnode/virtual-vnode';
-import { createSetAttributeOperation } from '../vnode/types/dom-vnode-operation';
+import { SetAttributeOperation } from '../vnode/types/dom-vnode-operation';
 import type { JSXOutput } from '../jsx/types/jsx-node';
 import {
   HOST_SIGNAL,
-  ERROR_DATA_KEY,
   blockEarlyCommit,
   NODE_DIFF_DATA_KEY,
   NODE_PROPS_DATA_KEY,
@@ -44,13 +37,12 @@ import { _getProps } from '../jsx/props-proxy';
 import type { EachProps } from '../../control-flow/each';
 import type { DomContainer } from '../../client/dom-container';
 
-interface InlineComponentData {
-  componentFn: Function;
-  subscriptionHost: HostElement | null;
-  props: Props | null;
-  /** Scoped style prefix of the JSX that rendered the inline component. */
-  scopedStyleIdPrefix: string | null;
-}
+type InlineComponentData = [
+  component: Function,
+  host: HostElement | null,
+  props: Props | null,
+  scopedStyleIdPrefix: string | null,
+];
 
 /**
  * Executes tasks for a vNode if the TASKS dirty bit is set. Tasks are stored in the ELEMENT_SEQ
@@ -78,7 +70,7 @@ export function executeTasks(
 
   const elementSeq = container.getHostProp<unknown[] | null>(vNode, ELEMENT_SEQ);
 
-  if (!elementSeq || elementSeq.length === 0) {
+  if (!elementSeq) {
     // No tasks to execute, clear the bit
     return;
   }
@@ -98,7 +90,7 @@ export function executeTasks(
 
       if (task.$flags$ & TaskFlags.VISIBLE_TASK) {
         // VisibleTasks: store for execution after flush (don't execute now)
-        (cursorData.afterFlushTasks ||= []).push(task);
+        (cursorData.$afterFlushTasks$ ||= []).push(task);
         blockEarlyCommit(cursorData, vNode);
       } else {
         // Regular tasks: chain promises only between each other
@@ -111,7 +103,7 @@ export function executeTasks(
               : (result as Promise<void>);
           } else {
             // TODO: set extrapromises on vNode instead of cursorData if server
-            (cursorData.extraPromises ||= []).push(result as Promise<void>);
+            (cursorData.$extraPromises$ ||= []).push(result as Promise<void>);
           }
         }
       }
@@ -129,21 +121,12 @@ export function setInlineComponentData(
   scopedStyleIdPrefix: string | null
 ): void {
   const props = (vNode.props ||= {}) as Props;
-  props[INLINE_COMPONENT_DATA_KEY] = {
+  props[INLINE_COMPONENT_DATA_KEY] = [
     componentFn,
     subscriptionHost,
-    props: jsxProps,
+    jsxProps,
     scopedStyleIdPrefix,
-  } satisfies InlineComponentData;
-}
-
-function getInlineComponentData(vNode: VNode): InlineComponentData | null {
-  const props = vNode.props as Props;
-  const data = (props?.[INLINE_COMPONENT_DATA_KEY] as InlineComponentData) || null;
-  if (data) {
-    delete props[INLINE_COMPONENT_DATA_KEY];
-  }
-  return data;
+  ] satisfies InlineComponentData;
 }
 
 function getNodeDiffPayload(vNode: VNode): JSXOutput | null {
@@ -154,49 +137,6 @@ function getNodeDiffPayload(vNode: VNode): JSXOutput | null {
 export function setNodeDiffPayload(vNode: VNode, payload: JSXOutput | Signal<JSXOutput>): void {
   const props = (vNode.props ||= {}) as Props;
   props[NODE_DIFF_DATA_KEY] = payload;
-}
-
-function getErrorPayload(vNode: VNode): Error | null {
-  const props = vNode.props as Props;
-  return (props?.[ERROR_DATA_KEY] as Error) ?? null;
-}
-
-export function setErrorPayload(vNode: VNode, error: Error | null): void {
-  const props = (vNode.props ||= {}) as Props;
-  props[ERROR_DATA_KEY] = error;
-}
-
-export function executeErrorWrap(vNode: VNode, journal: VNodeJournal): void {
-  vNode.dirty &= ~ChoreBits.ERROR_WRAP;
-
-  const err = getErrorPayload(vNode);
-  if (!err) {
-    return;
-  }
-  // cleanup payload
-  setErrorPayload(vNode, null);
-
-  const vHost = vNode;
-  const vHostParent = vHost.parent;
-  const vHostNextSibling = vHost.nextSibling as VNode | null;
-  const vErrorDiv = vnode_createErrorDiv(journal, document, vHost, err);
-  // If the host is an element node, we need to insert the error div into its parent.
-  const insertHost = vnode_isElementVNode(vHost) ? vHostParent || vHost : vHost;
-  // If the host is different then we need to insert errored-host in the same position as the host.
-  const insertBefore = insertHost === vHost ? null : vHostNextSibling;
-  vnode_insertElementBefore(
-    journal,
-    insertHost as ElementVNode | VirtualVNode,
-    vErrorDiv,
-    insertBefore
-  );
-  // vnode_createErrorDiv moves children into the errored-host element, which can
-  // mark the host with CHILDREN dirty bit. Clear it along with dirtyChildren to
-  // avoid an infinite loop — those children are now under errored-host, not this host.
-  // This is safe because CHILDREN is always processed before ERROR_WRAP in the walker,
-  // so any pre-existing child work has already completed.
-  vNode.dirty &= ~ChoreBits.CHILDREN;
-  vNode.dirtyChildren = null;
 }
 
 export function executeNodeDiff(
@@ -269,20 +209,21 @@ export function executeInlineComponentChore(
 ): ValueOrPromise<void> {
   vNode.dirty &= ~ChoreBits.INLINE_COMPONENT;
   const host = vNode as HostElement;
-  const inlineComponentData = getInlineComponentData(vNode);
-  if (!inlineComponentData) {
+  const data = vNode.props?.[INLINE_COMPONENT_DATA_KEY] as InlineComponentData | undefined;
+  if (!data) {
     return;
   }
-
+  delete vNode.props![INLINE_COMPONENT_DATA_KEY];
+  const [component, owner, props, prefix] = data;
   return executeComponentFunction(
     container,
     host,
-    inlineComponentData.subscriptionHost || (container as DomContainer).rootVNode,
-    inlineComponentData.componentFn as OnRenderFn<unknown>,
-    inlineComponentData.props,
+    owner || (container as DomContainer).rootVNode,
+    component as OnRenderFn<unknown>,
+    props,
     journal,
     cursor,
-    inlineComponentData.scopedStyleIdPrefix
+    prefix
   );
 }
 
@@ -336,7 +277,7 @@ function executeComponentFunction(
  * @param vNode - The vNode to get node prop data from
  * @returns Array of NodeProp, or null if none
  */
-function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
+export function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
   const props = (vNode.props ||= {}) as Props;
   return (props[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | null) ?? null;
 }
@@ -350,22 +291,8 @@ function getNodePropData(vNode: VNode): Map<string, NodeProp> | null {
  */
 export function setNodePropData(vNode: VNode, property: string, nodeProp: NodeProp): void {
   const props = (vNode.props ||= {}) as Props;
-  let data = props[NODE_PROPS_DATA_KEY] as Map<string, NodeProp> | null;
-  if (!data) {
-    data = new Map();
-    props[NODE_PROPS_DATA_KEY] = data;
-  }
+  const data = (props[NODE_PROPS_DATA_KEY] ||= new Map()) as Map<string, NodeProp>;
   data.set(property, nodeProp);
-}
-
-/**
- * Clears node prop data from a vNode.
- *
- * @param vNode - The vNode to clear node prop data from
- */
-function clearNodePropData(vNode: VNode): void {
-  const props = (vNode.props ||= {}) as Props;
-  delete props[NODE_PROPS_DATA_KEY];
 }
 
 function setNodeProp(
@@ -377,7 +304,7 @@ function setNodeProp(
   scopedStyleIdPrefix: string | null = null
 ): void {
   journal.push(
-    createSetAttributeOperation(
+    new SetAttributeOperation(
       domVNode.node!,
       property,
       value,
@@ -429,7 +356,7 @@ export function executeNodeProps(vNode: VNode, journal: VNodeJournal): void {
   }
 
   // Clear pending prop data after processing
-  clearNodePropData(vNode);
+  delete vNode.props![NODE_PROPS_DATA_KEY];
 }
 
 /**
@@ -446,7 +373,7 @@ export function executeCleanup(vNode: VNode, container: Container): void {
 
   const elementSeq = container.getHostProp<unknown[] | null>(vNode, ELEMENT_SEQ);
 
-  if (!elementSeq || elementSeq.length === 0) {
+  if (!elementSeq) {
     // No tasks to execute, clear the bit
     return;
   }
@@ -482,10 +409,14 @@ export function executeCompute(
   }
   const ctx = newInvokeContext();
   ctx.$container$ = container;
+  const hadReaders = target.$effects$?.size;
   // needed for computed signals and throwing QRLs; a changed value notifies its effects itself
-  return retryOnPromise(() =>
-    invoke.call(target, ctx, (target as WrappedSignalImpl<unknown>).$computeIfNeeded$)
-  );
+  return retryOnPromise(() => {
+    // Readers cleaned up during the wait must not be resubscribed
+    if (!hadReaders || target.$effects$?.size) {
+      return invoke.call(target, ctx, target.$computeIfNeeded$);
+    }
+  });
 }
 
 /**

@@ -26,3 +26,11 @@ export function visitNotIgnoredFiles(dirPath: string, visitor: (path: string) =>
     }
   }
 }
+
+export function visitFiles(paths: string[] | undefined, visitor: (path: string) => void): void {
+  if (paths) {
+    paths.forEach(visitor);
+  } else {
+    visitNotIgnoredFiles('.', visitor);
+  }
+}

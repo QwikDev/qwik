@@ -370,24 +370,23 @@ describe.each([
       </Component>
     );
     await trigger(container.element, 'button', 'click');
-    await waitForDrain(container);
-    await waitForDrain(container);
-
-    expect(vNode).toMatchVDOM(
-      <Component ssr-required>
-        <Fragment ssr-required>
-          <button>
-            <Signal ssr-required>1</Signal>
-          </button>
-          <InlineComponent ssr-required>
-            <Fragment ssr-required>
-              <div>11</div>
-              <input value="11" />
-            </Fragment>
-          </InlineComponent>
-        </Fragment>
-      </Component>
-    );
+    await expect
+      .poll(() => vNode)
+      .toMatchVDOM(
+        <Component ssr-required>
+          <Fragment ssr-required>
+            <button>
+              <Signal ssr-required>1</Signal>
+            </button>
+            <InlineComponent ssr-required>
+              <Fragment ssr-required>
+                <div>11</div>
+                <input value="11" />
+              </Fragment>
+            </InlineComponent>
+          </Fragment>
+        </Component>
+      );
   });
 
   it('should track subscription', async () => {

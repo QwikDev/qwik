@@ -50,6 +50,8 @@ export function loaderHandler(
     const loader = resolveRouteLoaderByHash(routeLoaders, loaderId);
 
     if (!loader) {
+      // An endpoint skips the JSON wrapper that sets this, yet its route came from the header.
+      addVaryHeader(requestEv, FULLPATH_HEADER);
       requestEv.json(404, { error: 'Loader not found' });
       return;
     }
@@ -170,21 +172,19 @@ async function runRouteGuards(
 ) {
   let end = routeLoaders.length;
   if (routeLoaderEnds) {
-    for (let i = pluginLoaderCount; i < routeLoaders.length; i++) {
-      if (routeLoaders[i] === targetLoader) {
-        for (let j = 0; j < routeLoaderEnds.length; j++) {
-          if (i < routeLoaderEnds[j]) {
-            end = routeLoaderEnds[j];
-            break;
-          }
-        }
-        break;
-      }
+    // As in the route's loader paths, the deepest layout exporting a loader owns it, else the page.
+    const layoutsEnd = routeLoaderEnds.at(-2) ?? pluginLoaderCount;
+    let index = routeLoaders.lastIndexOf(targetLoader, layoutsEnd - 1);
+    if (index < pluginLoaderCount) {
+      index = routeLoaders.lastIndexOf(targetLoader);
+    }
+    if (index >= pluginLoaderCount) {
+      end = routeLoaderEnds.find((moduleEnd) => index < moduleEnd)!;
     }
   }
   for (let i = 0; i < end; i++) {
     const loader = routeLoaders[i];
-    if (loader !== targetLoader && loader.__blockSSR) {
+    if (loader !== targetLoader && loader.__blocking) {
       await loadRouteLoader(loader, requestEv);
     }
   }

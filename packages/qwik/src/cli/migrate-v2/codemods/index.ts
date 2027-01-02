@@ -7,7 +7,7 @@ import {
 import { importRenames } from '../rename-import';
 import { keepV1EventNames } from './events';
 import { removeQwikCityPlan, renameQwikCityPlatform, replaceNotFound } from './entries';
-import { removeSlotChildren, renameHtmlFor } from './jsx';
+import { removePrefetchGraph, removeSlotChildren, renameHtmlFor } from './jsx';
 import { migrateQwikLabs } from './labs';
 import { warnRemovedApis } from './removed-apis';
 import {
@@ -41,7 +41,7 @@ import {
   warnManualChunks,
 } from './vite-config';
 
-export { runCodemods } from './run-codemods';
+export { findV1Files, runCodemods } from './run-codemods';
 
 /** Codemods run on the v1 sources, before the packages are renamed. */
 export const codemods: Codemod[] = [
@@ -69,6 +69,7 @@ export const codemods: Codemod[] = [
   keepV1EventNames,
   renameHtmlFor,
   removeSlotChildren,
+  removePrefetchGraph,
   keepV1LoaderInvalidation,
   keepV1RequestBodyLimit,
   keepV1ViewTransitions,

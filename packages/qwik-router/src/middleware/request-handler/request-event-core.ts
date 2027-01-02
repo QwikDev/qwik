@@ -49,6 +49,7 @@ export const RequestEvETagCacheKey = '@eTagCacheKey';
 export const RequestEvCaughtError = '@caughtError';
 export const RequestEvSentServerError = '@sentServerError';
 export const RequestEvHttpStatusMessage = '@httpStatusMessage';
+export const RequestEvManifestHash = '@manifestHash';
 
 /** Builds shared request state and controls route handler execution. */
 export function createRequestEvent(
@@ -439,13 +440,13 @@ const parseRequest = async (
       const data = query.get(QDATA_KEY);
       if (data) {
         try {
-          return (await _deserialize(decodeURIComponent(data))) as JSONValue;
+          return (await _deserialize(decodeURIComponent(data), true)) as JSONValue;
         } catch {
           //
         }
       }
     }
-    return (await _deserialize(await request.text())) as JSONValue;
+    return (await _deserialize(await request.text(), true)) as JSONValue;
   }
   return undefined;
 };
@@ -534,7 +535,7 @@ export const formToObj = (formData: FormData): Record<string, any> => {
       // Bracket notation for arrays, notably for multi selects
       if (key.endsWith('[]')) {
         const arrayKey = key.slice(0, -2);
-        if (isDangerousKey(arrayKey)) {
+        if (isDangerousKey(arrayKey) || (Array.isArray(object) && !isArrayIndexKey(arrayKey))) {
           break;
         }
         const existingValue = object[arrayKey];

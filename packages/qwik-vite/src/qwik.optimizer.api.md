@@ -50,13 +50,14 @@ export type EntryStrategy = InlineEntryStrategy | HoistEntryStrategy | SingleEnt
 
 // @public
 export enum ExperimentalFeatures {
-    blockSSR = "blockSSR",
+    binaryState = "binaryState",
     catchBoundary = "catchBoundary",
     each = "each",
     insights = "insights",
     noSPA = "noSPA",
     pendingBoundary = "pendingBoundary",
     show = "show",
+    streamedLoaders = "streamedLoaders",
     valibot = "valibot"
 }
 
@@ -204,6 +205,8 @@ export interface QwikManifest {
     bundles: {
         [fileName: string]: QwikBundle;
     };
+    core?: string;
+    eagerBundles?: string[];
     injections?: GlobalInjections[];
     manifestHash: string;
     mapping: {
@@ -311,6 +314,7 @@ export interface QwikVitePluginApi {
     onSegment: (callback: SegmentCallback) => void;
     // (undocumented)
     registerBundleGraphAdder: (adder: BundleGraphAdder) => void;
+    registerEagerModules: (isEager: (id: string) => boolean) => void;
 }
 
 // Warning: (ae-forgotten-export) The symbol "QwikVitePluginCSROptions" needs to be exported by the entry point index.d.ts
@@ -370,7 +374,7 @@ export interface SegmentEntryStrategy {
 }
 
 // @public
-export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'mapping' | 'preloader' | 'qwikLoader'>;
+export type ServerQwikManifest = Pick<QwikManifest, 'manifestHash' | 'injections' | 'bundleGraph' | 'bundleGraphAsset' | 'mapping' | 'preloader' | 'qwikLoader' | 'core' | 'eagerBundles'>;
 
 // @public (undocumented)
 export interface SingleEntryStrategy {

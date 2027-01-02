@@ -11,7 +11,7 @@ import { TaskFlags, isTask } from '../use/use-task';
 import { ComputedSignalImpl } from './impl/computed-signal-impl';
 import { SignalImpl } from './impl/signal-impl';
 import { WrappedSignalImpl } from './impl/wrapped-signal-impl';
-import type { ComputedSignal, Signal } from './signal.public';
+import type { Signal } from './signal.public';
 import { SubscriptionData, type NodeProp } from './subscription-data';
 import {
   AsyncSignalFlags,
@@ -32,6 +32,23 @@ import type { VNode } from '../shared/vnode/vnode';
 import { NODE_PROPS_DATA_KEY } from '../shared/cursor/cursor-props';
 import { isBrowser, isDev } from '@qwik.dev/core/build';
 import { Brand, hasBrand } from '../shared/utils/brand';
+import { invokeApply, newInvokeContext } from '../use/use-core';
+import { isPromise, retryOnPromise } from '../shared/utils/promises';
+
+export function retryCompute(signal: DerivedSignal, compute: () => void) {
+  const ctx = newInvokeContext();
+  ctx.$container$ = signal.$container$ || undefined;
+  const running = retryOnPromise(() => invokeApply.call(signal, ctx, compute));
+  if (isPromise(running)) {
+    running.catch((error) => {
+      if (signal.$container$) {
+        signal.$container$.handleError(error, null);
+      } else {
+        console.error('Error during computation', error);
+      }
+    });
+  }
+}
 
 export const throwIfQRLNotResolved = (qrl: QRL) => {
   const resolved = qrl.resolved;
@@ -50,17 +67,16 @@ export const isSignal = (value: any): value is Signal<unknown> => {
   return hasBrand(value, Brand.Signal);
 };
 
-export const ensureContainsSubscription = (
-  array: Set<EffectSubscription>,
-  effectSubscription: EffectSubscription
-) => {
-  array.add(effectSubscription);
-};
-
-/** Ensure the item is in back refs set */
-export const ensureContainsBackRef = (array: EffectSubscription, value: any) => {
-  (array.backRef ||= new Set()).add(value);
-};
+/** Keep both sides of a subscription in sync. */
+export function addEffect(
+  source: EffectBackRef,
+  effect: EffectSubscription,
+  effects = new Set<EffectSubscription>()
+) {
+  effects.add(effect);
+  (effect.backRef ||= new Set()).add(source);
+  return effects;
+}
 
 export const getEffectSerializationContainer = (
   renderContainer: Container | undefined,
@@ -116,9 +132,8 @@ export const scheduleEffects = (
   }
   if (toDispatch) {
     isDev && assertDefined(container, 'Container must be defined.');
-    const isRunningOnBrowser = qTest ? !isServerPlatform() : isBrowser;
     for (let i = 0; i < toDispatch.length; i++) {
-      dispatchEffect(container!, signal, toDispatch[i], isRunningOnBrowser);
+      dispatchEffect(container!, signal, toDispatch[i]);
     }
   }
   if (toPull) {
@@ -129,18 +144,18 @@ export const scheduleEffects = (
 const dispatchEffect = (
   container: Container,
   signal: SignalImpl | StoreTarget,
-  effectSubscription: EffectSubscription,
-  isRunningOnBrowser: boolean
+  effectSubscription: EffectSubscription
 ) => {
   const consumer = effectSubscription.consumer as EffectConsumer;
   const property = effectSubscription.property;
   if (isTask(consumer)) {
     consumer.$flags$ |= TaskFlags.DIRTY;
-    markVNodeDirty(container, consumer.$el$, ChoreBits.TASKS);
+    consumer.$interruptRun$?.();
+    markVNodeDirty(container, consumer.$hostElement$, ChoreBits.TASKS);
   } else if (property === EffectProperty.COMPONENT) {
     markVNodeDirty(container, consumer, ChoreBits.COMPONENT);
   } else if (property === EffectProperty.VNODE) {
-    if (isRunningOnBrowser) {
+    if (qTest ? !isServerPlatform() : isBrowser) {
       setNodeDiffPayload(consumer as VNode, signal as Signal);
       markVNodeDirty(container, consumer, ChoreBits.NODE_DIFF);
     }
@@ -153,7 +168,7 @@ const dispatchEffect = (
         scopedStyleIdPrefix: data.$scopedStyleIdPrefix$,
         value: signal as SignalImpl,
       };
-      if (isRunningOnBrowser) {
+      if (qTest ? !isServerPlatform() : isBrowser) {
         setNodePropData(consumer as VNode, property, payload);
       } else {
         const node = consumer as ISsrNode;
@@ -217,6 +232,20 @@ const markObserversCheck = (
   signal: DerivedSignal,
   toPull: DerivedSignal[] | undefined
 ): DerivedSignal[] | undefined => {
+  // Keep the leaf path small enough for V8 to inline.
+  if (
+    !signal.$effects$ &&
+    !(signal instanceof ComputedSignalImpl && (signal.$loadingEffects$ || signal.$errorEffects$))
+  ) {
+    return toPull;
+  }
+  return visitObservers(signal, toPull);
+};
+
+const visitObservers = (
+  signal: DerivedSignal,
+  toPull: DerivedSignal[] | undefined
+): DerivedSignal[] | undefined => {
   let hasEffectSubscribers =
     signal instanceof ComputedSignalImpl &&
     !!(signal.$loadingEffects$?.size || signal.$errorEffects$?.size);
@@ -254,11 +283,7 @@ export const pullAll = (toPull: DerivedSignal[]) => {
   }
 };
 
-/**
- * Resolve the CHECK state: pull the derived sources and recompute only if one of them changed (it
- * promotes this signal to INVALID through its own effects). Async sources are skipped: they push
- * when they settle.
- */
+/** Resolve CHECK through the derived sources until one publishes a change. */
 export const pullSourcesIfCheck = (signal: DerivedSignal) => {
   if (!(signal.$flags$ & ComputedSignalFlags.CHECK)) {
     return;
@@ -271,8 +296,14 @@ export const pullSourcesIfCheck = (signal: DerivedSignal) => {
     const sourcesSnapshot = Array.from(sources);
     for (let i = 0; i < sourcesSnapshot.length; i++) {
       const source = sourcesSnapshot[i];
-      if (isDerivedSource(source) && !(source.$flags$ & AsyncSignalFlags.ASYNC_MODE)) {
-        source.$computeIfNeeded$();
+      if (isDerivedSource(source)) {
+        if (source.$flags$ & AsyncSignalFlags.ASYNC_MODE) {
+          if (source.$flags$ & ComputedSignalFlags.CHECK) {
+            source.$pull$();
+          }
+        } else {
+          source.$computeIfNeeded$();
+        }
       }
       if (signal.$flags$ & ComputedSignalFlags.INVALID) {
         break;
@@ -305,17 +336,4 @@ export const getComputedSignalFlags = (
       break;
   }
   return flags;
-};
-
-/**
- * Mark this signal as owned outside of the component that read it.
- *
- * Externally owned signals are preserved when found in a component's sequential scope during
- * component cleanup.
- *
- * @internal
- */
-export const _markSignalAsExternallyOwned = (signal: ComputedSignal<unknown>) => {
-  (signal as ComputedSignalImpl<unknown> | WrappedSignalImpl<unknown>).$flags$ |=
-    ComputedSignalFlags.PRESERVE_ON_SEQ_CLEANUP;
 };

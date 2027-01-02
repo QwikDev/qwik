@@ -2,7 +2,7 @@ import { component$, useStore } from '@qwik.dev/core';
 import type { Todos } from '../../state/state';
 
 /**
- * Header component which is responsible for providing UI to ender new todo item.
+ * Header component which is responsible for providing UI to enter new todo item.
  *
  * This component only rerenders if the user interacts with it through the input.
  */

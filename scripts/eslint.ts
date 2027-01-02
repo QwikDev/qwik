@@ -1,9 +1,16 @@
 import { type BuildConfig, run, nodeTarget } from './util.ts';
 import { join } from 'node:path';
-import { build } from 'esbuild';
+import { build, type BuildOptions } from 'esbuild';
 import { readPackageJson, writePackageJson } from './package-json.ts';
 
 const PACKAGE = 'eslint-plugin-qwik';
+
+/** Bundling options shared with the package test, so both see the same requires. */
+export const eslintBuildOptions = {
+  bundle: true,
+  platform: 'node',
+  external: ['eslint', '@typescript-eslint/utils', 'typescript'],
+} satisfies BuildOptions;
 
 export async function buildEslint(config: BuildConfig) {
   const eslintDir = join(config.packagesDir, PACKAGE);
@@ -12,12 +19,10 @@ export async function buildEslint(config: BuildConfig) {
   await build({
     entryPoints: [join(eslintDir, 'index.ts')],
     outfile: join(eslintOutput, 'index.js'),
-    bundle: true,
+    ...eslintBuildOptions,
     sourcemap: false,
     target: nodeTarget,
-    platform: 'node',
     minify: !config.dev,
-    external: ['eslint', 'espree', '@typescript-eslint/utils', 'typescript'],
   });
 
   console.log(`📐 ${PACKAGE}`);

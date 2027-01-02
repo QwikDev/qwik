@@ -1,4 +1,11 @@
-import { Brand, brandClass } from '../../utils/brand';
+export const enum DomOp {
+  Delete,
+  RemoveAllChildren,
+  SetText,
+  InsertOrMove,
+  SetAttribute,
+}
+
 export type VNodeOperation =
   | DeleteOperation
   | RemoveAllChildrenOperation
@@ -7,64 +14,71 @@ export type VNodeOperation =
   | SetAttributeOperation;
 
 export class DeleteOperation {
-  constructor(public target: Element | Text) {}
+  declare $op$: DomOp.Delete;
+  declare target: Element | Text;
+
+  constructor(target: Element | Text) {
+    this.target = target;
+  }
 }
-brandClass(DeleteOperation, Brand.DeleteOperation);
+DeleteOperation.prototype.$op$ = DomOp.Delete;
 
 export class RemoveAllChildrenOperation {
-  constructor(public target: Element) {}
+  declare $op$: DomOp.RemoveAllChildren;
+  declare target: Element;
+
+  constructor(target: Element) {
+    this.target = target;
+  }
 }
-brandClass(RemoveAllChildrenOperation, Brand.RemoveAllChildrenOperation);
+RemoveAllChildrenOperation.prototype.$op$ = DomOp.RemoveAllChildren;
 
 export class SetTextOperation {
-  constructor(
-    public target: Text,
-    public text: string
-  ) {}
+  declare $op$: DomOp.SetText;
+  declare target: Text;
+  declare text: string;
+
+  constructor(target: Text, text: string) {
+    this.target = target;
+    this.text = text;
+  }
 }
-brandClass(SetTextOperation, Brand.SetTextOperation);
+SetTextOperation.prototype.$op$ = DomOp.SetText;
 
 export class InsertOrMoveOperation {
-  constructor(
-    public target: Element | Text,
-    public parent: Element,
-    public beforeTarget: Element | Text | null
-  ) {}
+  declare $op$: DomOp.InsertOrMove;
+  declare target: Element | Text;
+  declare parent: Element;
+  declare $beforeTarget$: Element | Text | null;
+
+  constructor(target: Element | Text, parent: Element, $beforeTarget$: Element | Text | null) {
+    this.target = target;
+    this.parent = parent;
+    this.$beforeTarget$ = $beforeTarget$;
+  }
 }
-brandClass(InsertOrMoveOperation, Brand.InsertOrMoveOperation);
+InsertOrMoveOperation.prototype.$op$ = DomOp.InsertOrMove;
 
 export class SetAttributeOperation {
+  declare $op$: DomOp.SetAttribute;
+  declare target: Element;
+  declare $attrName$: string;
+  declare $attrValue$: any;
+  declare $scopedStyleIdPrefix$: string | null;
+  declare $isSvg$: boolean;
+
   constructor(
-    public target: Element,
-    public attrName: string,
-    public attrValue: any,
-    public scopedStyleIdPrefix: string | null,
-    public isSvg: boolean
-  ) {}
+    target: Element,
+    $attrName$: string,
+    $attrValue$: any,
+    $scopedStyleIdPrefix$: string | null = null,
+    $isSvg$: boolean = false
+  ) {
+    this.target = target;
+    this.$attrName$ = $attrName$;
+    this.$attrValue$ = $attrValue$;
+    this.$scopedStyleIdPrefix$ = $scopedStyleIdPrefix$;
+    this.$isSvg$ = $isSvg$;
+  }
 }
-brandClass(SetAttributeOperation, Brand.SetAttributeOperation);
-
-/** Factory functions to create operations with consistent hidden classes. */
-export const createDeleteOperation = (target: Element | Text): DeleteOperation =>
-  new DeleteOperation(target);
-
-export const createRemoveAllChildrenOperation = (target: Element): RemoveAllChildrenOperation =>
-  new RemoveAllChildrenOperation(target);
-
-export const createSetTextOperation = (target: Text, text: string): SetTextOperation =>
-  new SetTextOperation(target, text);
-
-export const createInsertOrMoveOperation = (
-  target: Element | Text,
-  parent: Element,
-  beforeTarget: Element | Text | null
-): InsertOrMoveOperation => new InsertOrMoveOperation(target, parent, beforeTarget);
-
-export const createSetAttributeOperation = (
-  target: Element,
-  attrName: string,
-  attrValue: any,
-  scopedStyleIdPrefix: string | null = null,
-  isSvg: boolean = false
-): SetAttributeOperation =>
-  new SetAttributeOperation(target, attrName, attrValue, scopedStyleIdPrefix, isSvg);
+SetAttributeOperation.prototype.$op$ = DomOp.SetAttribute;

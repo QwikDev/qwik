@@ -11,6 +11,8 @@ export const enum EffectProperty {
 }
 
 export interface DeserializeContainer {
+  /** Nothing restored from a request may run code. */
+  $isRequestData$?: boolean;
   $getObjectById$: (id: number | string) => unknown;
   $getForwardRef$: (id: number) => number | string | undefined;
   $pendingStoreTargets$?: Map<object, { t: number; v: unknown }>;
@@ -67,7 +69,7 @@ export interface QElement extends Element {
   _qIdle?: boolean;
   _qInit?: boolean;
   _qSegment?: string;
-  _qSegmentVNodeData?: string;
+  _qSegmentVNodeData?: string | number;
   vNode?: VNode;
 }
 

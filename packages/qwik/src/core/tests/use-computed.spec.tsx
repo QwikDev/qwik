@@ -6,35 +6,66 @@ import {
   Fragment as Signal,
   Slot,
   _capturesObj,
-  _markSignalAsExternallyOwned,
   _jsxSorted,
   _wrapProp,
   component$,
   createComputed$,
   createComputedQrl,
+  createContextId,
   createSignal,
   noSerialize,
   qrl,
   untrack,
+  getLocale,
   useComputed$,
+  useSerializer$,
   useComputedQrl,
+  useContext,
+  useContextProvider,
+  useOn,
   useSignal,
   useStore,
   useTask$,
   useVisibleTask$,
 } from '@qwik.dev/core/internal';
 import { domRender, ssrRenderToDom, trigger, waitForDrain } from '@qwik.dev/core/testing';
-import { describe, expect, it } from 'vitest';
-import type { ComputedSignal } from '../reactive-primitives/signal.public';
+import { renderToString } from '@qwik.dev/core/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  ComputedSignal,
+  ReadonlySignal,
+  Signal as SignalType,
+} from '../reactive-primitives/signal.public';
+import type { Component as ComponentType } from '../shared/component.public';
 import type { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
+import type { SignalImpl } from '../reactive-primitives/impl/signal-impl';
 import { getSubscriber } from '../reactive-primitives/subscriber';
 import { EffectProperty, NEEDS_COMPUTATION } from '../reactive-primitives/types';
+import * as logUtils from '../shared/utils/log';
 import { delay } from '../shared/utils/promises';
 import { useConstant } from '../use/use-signal';
 import { useCatchStore } from '../use/use-catch-store';
 
 const debug = false; //true;
 Error.stackTraceLimit = 100;
+
+const waiting = {
+  finish: () => {},
+  finishTask: () => {},
+  load: async () => {
+    await new Promise<void>((resolve) => (waiting.finish = resolve));
+    return 7;
+  },
+  runs: 0,
+  log: [] as string[],
+  id: null as SignalImpl<number> | null,
+  user: null as ComputedSignalImpl<number> | null,
+};
+
+const InlineTotal = ({ id, data }: { id: SignalType<number>; data: ComputedSignal<number> }) => {
+  const total = data.value + id.value;
+  return <p>{total}</p>;
+};
 
 describe.each([
   { render: ssrRenderToDom }, //
@@ -374,6 +405,32 @@ describe.each([
   });
 
   describe('async', () => {
+    it('updates a child computed that reads an async computed prop', async () => {
+      const Child = component$(({ input }: { input: ReadonlySignal<number> }) => {
+        const result = useComputed$(() => input.value + 1);
+        return <output>{result.value}</output>;
+      });
+      const Parent = component$(() => {
+        const count = useSignal(0);
+        const input = useComputed$(() => count.value + 1);
+        const result = useComputed$(async ({ track }) => track(input) + 1);
+        return (
+          <>
+            <button onClick$={() => count.value++}>Increment</button>
+            <Child input={result} />
+          </>
+        );
+      });
+
+      const { container } = await render(<Parent />, { debug });
+      const output = container.document.querySelector('output')!;
+      expect(output.textContent).toBe('3');
+
+      await trigger(container.element, 'button', 'click');
+      await waitForDrain(container);
+      expect(output.textContent).toBe('4');
+    });
+
     it('should auto-track synchronous reads', async () => {
       const Counter = component$(() => {
         const explicitlyTracked = useSignal(1);
@@ -1025,7 +1082,143 @@ describe.each([
       }
     );
 
-    it('keeps externally owned computations alive after removing a consumer', async () => {
+    it('keeps a provided computed working after a context consumer is removed', async () => {
+      const DoubledContext = createContextId<ComputedSignal<number>>('doubled');
+      const GreetingContext = createContextId<ComputedSignal<string>>('greeting');
+      const Consumer = component$(() => {
+        useContext(DoubledContext);
+        useContext(GreetingContext);
+        return <p id="consumer">consumer</p>;
+      });
+      const Provider = component$(() => {
+        const count = useSignal(1);
+        const visible = useSignal(true);
+        const greetingRead = useSignal('');
+        const doubled = useComputed$(() => count.value * 2);
+        // nobody reads it before the consumer is removed
+        const greeting = useComputed$(() => 'hello');
+        useContextProvider(DoubledContext, doubled);
+        useContextProvider(GreetingContext, greeting);
+        return (
+          <>
+            <button id="increment" onClick$={() => count.value++}>
+              increment
+            </button>
+            <button id="remove-consumer" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            <button id="read-greeting" onClick$={() => (greetingRead.value = greeting.value)}>
+              read
+            </button>
+            <span id="doubled">{doubled.value}</span>
+            <span id="greeting">{greetingRead.value}</span>
+            {visible.value && <Consumer />}
+          </>
+        );
+      });
+      const { container } = await render(<Provider />, { debug });
+      await trigger(container.element, '#remove-consumer', 'click');
+      expect(container.element.querySelector('#consumer')).toBeFalsy();
+      await trigger(container.element, '#increment', 'click');
+      await trigger(container.element, '#read-greeting', 'click');
+      expect(container.element.querySelector('#doubled')?.textContent).toBe('4');
+      expect(container.element.querySelector('#greeting')?.textContent).toBe('hello');
+    });
+
+    it('disposes a factory-made computed when the component that made it is removed', async () => {
+      const Child = component$(() => {
+        const computed = useConstant(() => createComputed$(() => 1));
+        return (
+          <button
+            id="save-computed"
+            onClick$={() => ((globalThis as any).factoryComputed = computed)}
+          >
+            {computed.value}
+          </button>
+        );
+      });
+      const Parent = component$(() => {
+        const visible = useSignal(true);
+        return (
+          <>
+            <button id="remove-computed" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            {visible.value && <Child />}
+          </>
+        );
+      });
+      const { container } = await render(<Parent />, { debug });
+      await trigger(container.element, '#save-computed', 'click');
+      await trigger(container.element, '#remove-computed', 'click');
+      const computed = (globalThis as any).factoryComputed as ComputedSignalImpl<number>;
+      expect(computed.$disposed$).toBe(true);
+    });
+
+    it('never disposes a computed created outside a component render', async () => {
+      // like a route loader: no component made it, so no component owns it
+      const outside = createComputed$(() => 1);
+      const Child = component$(() => {
+        const computed = useConstant(() => outside);
+        return (
+          <button
+            id="save-computed"
+            onClick$={() => ((globalThis as any).outsideComputed = computed)}
+          >
+            {computed.value}
+          </button>
+        );
+      });
+      const Parent = component$(() => {
+        const visible = useSignal(true);
+        return (
+          <>
+            <button id="remove-computed" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            {visible.value && <Child />}
+          </>
+        );
+      });
+      const { container } = await render(<Parent />, { debug });
+      await trigger(container.element, '#save-computed', 'click');
+      await trigger(container.element, '#remove-computed', 'click');
+      const computed = (globalThis as any).outsideComputed as ComputedSignalImpl<number>;
+      expect(computed.$disposed$).toBeFalsy();
+    });
+
+    it('keeps a factory-made computed working after a context consumer is removed', async () => {
+      const SharedContext = createContextId<ComputedSignal<number>>('shared');
+      const Consumer = component$(() => {
+        useContext(SharedContext);
+        return <p id="consumer">consumer</p>;
+      });
+      const Provider = component$(() => {
+        const count = useSignal(1);
+        const visible = useSignal(true);
+        const shared = useConstant(() => createComputed$(() => count.value * 2));
+        useContextProvider(SharedContext, shared);
+        return (
+          <>
+            <button id="increment" onClick$={() => count.value++}>
+              increment
+            </button>
+            <button id="remove-consumer" onClick$={() => (visible.value = false)}>
+              remove
+            </button>
+            <span id="shared">{shared.value}</span>
+            {visible.value && <Consumer />}
+          </>
+        );
+      });
+      const { container } = await render(<Provider />, { debug });
+      await trigger(container.element, '#remove-consumer', 'click');
+      expect(container.element.querySelector('#consumer')).toBeFalsy();
+      await trigger(container.element, '#increment', 'click');
+      expect(container.element.querySelector('#shared')?.textContent).toBe('4');
+    });
+
+    it('keeps a computed from props working after a child that stored it is removed', async () => {
       (globalThis as any).sharedComputeCleanups = 0;
       const Child = component$((props: { shared: ComputedSignal<number> }) => {
         const shared = useConstant(() => props.shared);
@@ -1040,7 +1233,6 @@ describe.each([
           });
           return track(count) * 2;
         });
-        _markSignalAsExternallyOwned(shared);
         return (
           <>
             <button id="increment-shared" onClick$={() => count.value++}>
@@ -1442,4 +1634,552 @@ describe.each([
       expect(submit().disabled).toBe(false);
     }
   );
+
+  describe('GIVEN a component that waits for an async `useComputed$`', () => {
+    beforeEach(() => Object.assign(waiting, { finish: () => {}, runs: 0, id: null, log: [] }));
+
+    const Value = component$<{ value: number }>((props) => <p>{props.value}</p>);
+    type ReaderProps = { id: SignalType<number>; data?: ComputedSignal<number> };
+    const readers = {
+      'component body': component$<ReaderProps>(({ id, data: shared }) => {
+        waiting.runs++;
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
+        const value = id.value > 1 ? data.value + id.value : 0;
+        return <p>{value}</p>;
+      }),
+      'JSX expression': component$<ReaderProps>(({ id, data: shared }) => {
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
+        return <p>{id.value > 1 ? data.value + id.value : 0}</p>;
+      }),
+      'component prop': component$<ReaderProps>(({ id, data: shared }) => {
+        const own = useComputed$(() => waiting.load());
+        const data = shared ?? own;
+        return <Value value={id.value > 1 ? data.value + id.value : 0} />;
+      }),
+    };
+    const Card = component$<{ show: SignalType<boolean> }>(({ show }) => (
+      <section>{show.value && <Slot />}</section>
+    ));
+
+    const renderPage = async (reader: keyof typeof readers, inSlot = false) => {
+      const Reader = readers[reader];
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const show = useSignal(true);
+        return (
+          <main>
+            <button
+              id="next"
+              onClick$={() => {
+                waiting.id = id as SignalImpl<number>;
+                id.value++;
+              }}
+            />
+            <button id="toggle" onClick$={() => (show.value = !show.value)} />
+            {inSlot ? (
+              <Card show={show}>
+                <Reader id={id} />
+              </Card>
+            ) : (
+              show.value && <Reader id={id} />
+            )}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      return {
+        text: () => document.querySelector('main')!.textContent,
+        click: async (selector: string) => {
+          await trigger(document.body, selector, 'click', undefined, { waitForIdle: false });
+          await delay(10);
+        },
+        finish: async () => {
+          waiting.finish();
+          await delay(10);
+          await waitForDrain(container);
+        },
+      };
+    };
+
+    const openThenLeave = async (Child: ComponentType<ReaderProps>, sharesValue = false) => {
+      const Tab = component$<ReaderProps>(({ id, data }) => {
+        const open = useSignal(false);
+        return (
+          <section>
+            <button id="open" onClick$={() => (open.value = true)} />
+            {open.value && <Child id={id} data={data} />}
+          </section>
+        );
+      });
+      const Page = component$(() => {
+        const id = useSignal(2);
+        const show = useSignal(true);
+        const data = useComputed$(() => waiting.load());
+        return (
+          <main>
+            <button
+              id="leave"
+              onClick$={() => {
+                waiting.id = id as SignalImpl<number>;
+                show.value = false;
+              }}
+            />
+            {show.value && <Tab id={id} data={sharesValue ? data : undefined} />}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      await trigger(document.body, '#open', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      await trigger(document.body, '#leave', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      expect(document.querySelector('section')).toBeFalsy();
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+    };
+
+    describe.each(Object.keys(readers) as (keyof typeof readers)[])(
+      'WHEN its %s waits',
+      (reader) => {
+        it('WHEN the component goes away THEN no signal keeps a subscriber', async () => {
+          const { click, finish, text } = await renderPage(reader);
+          await click('#next');
+          await click('#toggle');
+          expect(text()).toBe('');
+          await finish();
+          expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+        });
+
+        it('WHEN the wait ends, then the component goes away THEN no signal keeps a subscriber', async () => {
+          const { click, finish, text } = await renderPage(reader);
+          await click('#next');
+          await finish();
+          expect(text()).toBe('9');
+          await click('#toggle');
+          expect(text()).toBe('');
+          expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+        });
+
+        it.each(['component', 'page'] as const)(
+          'GIVEN the component waits as soon as it appears, for a value of the %s WHEN the user leaves THEN no signal keeps a subscriber',
+          async (owner) => {
+            await openThenLeave(readers[reader], owner === 'page');
+            expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+          }
+        );
+
+        it('GIVEN the component is in a `<Slot>` WHEN the `<Slot>` is hidden, then shown after the wait THEN the value renders, and still updates', async () => {
+          const { click, finish, text } = await renderPage(reader, true);
+          await click('#next');
+          await click('#toggle');
+          expect(text()).toBe('');
+          await finish();
+          await click('#toggle');
+          expect(text()).toBe('9');
+          await click('#next');
+          expect(text()).toBe('10');
+        });
+      }
+    );
+
+    it('WHEN the user leaves while its attribute waits THEN no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => <p title={(id.value + data!.value) as any} />),
+        true
+      );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN an inline component that waits WHEN the user leaves THEN no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => <InlineTotal id={id} data={data!} />),
+        true
+      );
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN the component waits between two `useTask$` WHEN the user leaves THEN the second one still runs, and no signal keeps a subscriber', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => {
+          useTask$(() => void waiting.log.push('saving'));
+          const value = data!.value + id.value;
+          useTask$(({ track }) => void waiting.log.push(`saved ${value}, ${track(id)}`));
+          return <p>{value}</p>;
+        }),
+        true
+      );
+      expect(waiting.log).toEqual(['saving', 'saved 9, 2']);
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN the component waits twice between two `useTask$` WHEN the user leaves during the first wait THEN no signal keeps a subscriber during the second one, and the second `useTask$` still runs', async () => {
+      await openThenLeave(
+        component$<ReaderProps>(({ id, data }) => {
+          useTask$(() => void waiting.log.push('saving'));
+          const value = data!.value + id.value;
+          const next = useComputed$(() => waiting.load());
+          const total = value + next.value;
+          useTask$(() => void waiting.log.push(`saved ${total}`));
+          return <p>{total}</p>;
+        }),
+        true
+      );
+      expect(waiting.log).toEqual(['saving']);
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+      waiting.finish();
+      await vi.waitFor(() => expect(waiting.log).toEqual(['saving', 'saved 16']));
+      expect(waiting.id!.$effects$?.size ?? 0).toBe(0);
+    });
+
+    it('GIVEN a JSX expression that reads a `useComputed$` with `eagerCleanup`, then waits for another value WHEN the only other reader goes away during the wait THEN the `cleanup()` does not run', async () => {
+      const Product = component$<{ price: ComputedSignal<number> }>(({ price }) => {
+        const data = useComputed$(() => waiting.load());
+        return <p>{price.value * data.value}</p>;
+      });
+      const Page = component$(() => {
+        const showsProduct = useSignal(false);
+        const price = useComputed$(
+          async ({ cleanup }) => {
+            cleanup(() => {
+              waiting.log.push('cleanup');
+            });
+            return 5;
+          },
+          { eagerCleanup: true }
+        );
+        return (
+          <main>
+            <button onClick$={() => (showsProduct.value = true)} />
+            {showsProduct.value ? <Product price={price} /> : <i>{price.value}</i>}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      waiting.log = [];
+      await trigger(document.body, 'button', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      expect(document.querySelector('p')).toBeFalsy();
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('35');
+      expect(waiting.log).toEqual([]);
+    });
+
+    it('GIVEN a JSX expression that reads a `useComputed$` with `eagerCleanup`, then waits for two values in turn WHEN the first one arrives THEN the `cleanup()` does not run', async () => {
+      const Product = component$<{ price: ComputedSignal<number> }>(({ price }) => {
+        const first = useComputed$(() => waiting.load());
+        const second = useComputed$(async () => {
+          await new Promise<void>((resolve) => (waiting.finishTask = resolve));
+          return 2;
+        });
+        return <p>{price.value * first.value * second.value}</p>;
+      });
+      const Page = component$(() => {
+        const showsProduct = useSignal(false);
+        const price = useComputed$(
+          async ({ cleanup }) => {
+            cleanup(() => {
+              waiting.log.push('cleanup');
+            });
+            return 5;
+          },
+          { eagerCleanup: true }
+        );
+        return (
+          <main>
+            <button onClick$={() => (showsProduct.value = true)} />
+            {showsProduct.value ? <Product price={price} /> : <i>{price.value}</i>}
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      waiting.log = [];
+      await trigger(document.body, 'button', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      waiting.finish();
+      await delay(10);
+      expect(document.querySelector('p')).toBeFalsy();
+      expect(waiting.log).toEqual([]);
+      waiting.finishTask();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('70');
+      expect(waiting.log).toEqual([]);
+    });
+
+    it('GIVEN a `useVisibleTask$` and a `useOn()` listener WHEN the user leaves while the component waits THEN no warning says that it has no element', async () => {
+      const warn = vi.spyOn(logUtils, 'logWarn').mockImplementation(() => {});
+      await openThenLeave(
+        component$(() => {
+          useOn(
+            'click',
+            $(() => {})
+          );
+          useVisibleTask$(() => {});
+          const data = useComputed$(() => waiting.load());
+          const value = data.value;
+          return <p>{value}</p>;
+        })
+      );
+      const warnings = [...warn.mock.calls];
+      warn.mockRestore();
+      expect(warnings).toEqual([]);
+    });
+
+    it('WHEN the component goes away while it waits THEN it does not run again', async () => {
+      const { click, finish } = await renderPage('component body');
+      await click('#next');
+      await click('#toggle');
+      const { runs } = waiting;
+      await finish();
+      expect(waiting.runs).toBe(runs);
+    });
+
+    it('GIVEN a signal that the component reads only before the wait WHEN that signal changes after it THEN the component does not run again', async () => {
+      const Reader = component$<{ id: SignalType<number>; before: SignalType<number> }>(
+        ({ id, before }) => {
+          const data = useComputed$(() => waiting.load());
+          waiting.runs++;
+          if (id.value === 1) {
+            return <p>0</p>;
+          }
+          const extra = waiting.log.includes('loaded') ? 0 : before.value;
+          const value = data.value + extra;
+          return <p>{value}</p>;
+        }
+      );
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const before = useSignal(1);
+        return (
+          <main>
+            <button id="next" onClick$={() => id.value++} />
+            <button id="before" onClick$={() => before.value++} />
+            <Reader id={id} before={before} />
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+      await delay(10);
+      waiting.log.push('loaded');
+      waiting.finish();
+      await delay(10);
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('7');
+      const { runs } = waiting;
+      await trigger(document.body, '#before', 'click');
+      expect(waiting.runs).toBe(runs);
+    });
+
+    describe('WHEN its parent changes a prop that it has not read yet, while it waits', () => {
+      const Sibling = component$<{ label: string }>((props) => <b>{props.label}</b>);
+      const changePropDuringWait = async (
+        Child: ComponentType<{ id: SignalType<number>; label: string }>,
+        { hasSibling = false } = {}
+      ) => {
+        const Parent = component$(() => {
+          const id = useSignal(1);
+          const label = useSignal('old');
+          const current = label.value;
+          return (
+            <main>
+              <button id="next" onClick$={() => id.value++} />
+              <button id="label" onClick$={() => (label.value = 'new')} />
+              {hasSibling && <Sibling label={current} />}
+              <Child id={id} label={current} />
+            </main>
+          );
+        });
+        const { document, container } = await render(<Parent />, { debug });
+        await trigger(document.body, 'p', 'qvisible');
+        await trigger(document.body, '#next', 'click', undefined, { waitForIdle: false });
+        await delay(10);
+        await trigger(document.body, '#label', 'click', undefined, { waitForIdle: false });
+        await delay(10);
+        waiting.finish();
+        await delay(10);
+        return { document, container };
+      };
+
+      it('THEN the value and the new prop render', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        await waitForDrain(container);
+        expect(document.querySelector('p')!.textContent).toBe('7 new');
+      });
+
+      it('GIVEN a sibling with the same prop, and only a `useTask$` that tracks it WHEN the wait ends THEN the value renders', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$((props) => {
+            useTask$(({ track }) => {
+              waiting.log.push(track(() => props.label));
+            });
+            const data = useComputed$(() => waiting.load());
+            const text = props.id.value > 1 ? `${data.value}` : 'nothing';
+            return <p>{text}</p>;
+          }),
+          { hasSibling: true }
+        );
+        expect(document.querySelector('p')!.textContent).toBe('7');
+        expect(document.querySelector('b')!.textContent).toBe('new');
+        expect(waiting.log).toEqual(['old', 'new']);
+        await waitForDrain(container);
+      });
+
+      it('GIVEN content with `onQVisible$` that shows after the wait THEN qwikloader is told to look for it', async () => {
+        const { document, container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            const data = useComputed$(() => waiting.load());
+            if (id.value === 1) {
+              return <p>nothing</p>;
+            }
+            const text = `${data.value} ${label}`;
+            return <section onQVisible$={() => {}}>{text}</section>;
+          })
+        );
+        await waitForDrain(container);
+        expect(document.querySelector('section')!.textContent).toBe('7 new');
+        expect((document.defaultView as any)._qwikEv).toContain('e:qvisible');
+      });
+
+      it('GIVEN a `useVisibleTask$` that is due THEN it runs once', async () => {
+        const { container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            useVisibleTask$(({ track }) => {
+              waiting.log.push(`visible ${track(id)}`);
+            });
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        await waitForDrain(container);
+        expect(waiting.log).toEqual(['visible 1', 'visible 2']);
+      });
+
+      it('GIVEN a `useTask$` with `deferUpdates: false` that still runs THEN the render ends after it', async () => {
+        const { container } = await changePropDuringWait(
+          component$(({ id, label }) => {
+            useTask$(
+              async ({ track }) => {
+                if (track(id) > 1) {
+                  await new Promise<void>((resolve) => (waiting.finishTask = resolve));
+                  waiting.log.push('task');
+                }
+              },
+              { deferUpdates: false }
+            );
+            const data = useComputed$(() => waiting.load());
+            const text = id.value > 1 ? `${data.value} ${label}` : 'nothing';
+            return <p>{text}</p>;
+          })
+        );
+        const rendered = waitForDrain(container).then(() => waiting.log.push('rendered'));
+        await delay(10);
+        waiting.finishTask();
+        await rendered;
+        expect(waiting.log).toEqual(['task', 'rendered']);
+      });
+    });
+  });
+
+  describe('GIVEN a component that reads only the `error` of an async `useComputed$`', () => {
+    it('WHEN a signal behind another `useComputed$` makes it fail THEN the error renders', async () => {
+      const Page = component$(() => {
+        const id = useSignal(1);
+        const isMissing = useComputed$(() => id.value > 1);
+        const user = useComputed$(async () => {
+          if (isMissing.value) {
+            throw new Error('missing');
+          }
+        });
+        return (
+          <main>
+            <button onClick$={() => id.value++} />
+            <p>{user.error?.message}</p>
+          </main>
+        );
+      });
+      const { document, container } = await render(<Page />, { debug });
+      expect(document.querySelector('p')!.textContent).toBe('');
+      await trigger(document.body, 'button', 'click');
+      await waitForDrain(container);
+      expect(document.querySelector('p')!.textContent).toBe('missing');
+    });
+
+    it('WHEN the component goes away THEN the `useComputed$` keeps no subscriber', async () => {
+      const Status = component$<{ user: ComputedSignal<number> }>(({ user }) => {
+        const status = user.error ? 'failed' : 'loaded';
+        return <p>{status}</p>;
+      });
+      const Page = component$(() => {
+        const show = useSignal(true);
+        const user = useComputed$(async () => 7);
+        return (
+          <main>
+            <button
+              onClick$={() => {
+                waiting.user = user as ComputedSignalImpl<number>;
+                show.value = false;
+              }}
+            />
+            {show.value && <Status user={user} />}
+          </main>
+        );
+      });
+      const { document } = await render(<Page />, { debug });
+      expect(document.querySelector('p')!.textContent).toBe('loaded');
+      await trigger(document.body, 'button', 'click');
+      expect(document.querySelector('main')!.textContent).toBe('');
+      expect(waiting.user!.$errorEffects$?.size ?? 0).toBe(0);
+    });
+  });
+});
+
+describe('getLocale() during SSR', () => {
+  const renderText = async (Cmp: ComponentType) => {
+    const { html } = await renderToString(<Cmp />, {
+      containerTagName: 'div',
+      qwikLoader: 'never',
+      locale: 'fr',
+    });
+    return html.replace(/<!--[^>]*-->|<[^>]+>/g, '');
+  };
+
+  it('returns the request locale in useComputed$', async () => {
+    const Cmp = component$(() => {
+      const locale = useComputed$(() => getLocale('none'));
+      return <p>computed: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('computed: fr');
+  });
+
+  it('returns the request locale in useSerializer$', async () => {
+    const Cmp = component$(() => {
+      const locale = useSerializer$(() => ({ deserialize: () => getLocale('none') }));
+      return <p>serializer: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('serializer: fr');
+  });
+
+  it('returns the request locale in a track function', async () => {
+    const Cmp = component$(() => {
+      const locale = useSignal('');
+      useTask$(({ track }) => {
+        locale.value = track(() => getLocale('none'));
+      });
+      return <p>track: {locale.value}</p>;
+    });
+    expect(await renderText(Cmp)).toContain('track: fr');
+  });
 });

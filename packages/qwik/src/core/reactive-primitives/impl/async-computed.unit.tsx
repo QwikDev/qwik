@@ -1,8 +1,8 @@
 import { createDocument } from '@qwik.dev/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getDomContainer } from '../../client/dom-container';
+import { getDomContainer, type DomContainer } from '../../client/dom-container';
 import { implicit$FirstArg } from '../../shared/qrl/implicit_dollar';
-import type { QRLInternal } from '../../shared/qrl/qrl-class';
+import { createQRL, type QRLInternal } from '../../shared/qrl/qrl-class';
 import type { QRL } from '../../shared/qrl/qrl.public';
 import type { Container, HostElement } from '../../shared/types';
 import { ELEMENT_SEQ } from '../../shared/utils/markers';
@@ -10,8 +10,8 @@ import { delay, retryOnPromise } from '../../shared/utils/promises';
 import { invoke, newInvokeContext } from '../../use/use-core';
 import { Task, TaskFlags } from '../../use/use-task';
 import { vnode_newVirtual, vnode_setProp } from '../../client/vnode-utils';
-import { AsyncSignalFlags, EffectProperty } from '../types';
-import { createComputed$, createSignal } from '../signal.public';
+import { AsyncSignalFlags, ComputedSignalFlags, EffectProperty } from '../types';
+import { createComputed$, createComputedQrl, createSignal } from '../signal.public';
 import { getSubscriber } from '../subscriber';
 import type { ComputedSignalImpl } from './computed-signal-impl';
 
@@ -214,6 +214,23 @@ describe('async computed', () => {
       await container.$renderPromise$;
       expect(jobs.count).toBe(2);
       expect(log).toEqual(['small', 'big']);
+    });
+  });
+
+  it('preloads unresolved async computed code at low priority while checking sources', () => {
+    withContainer(() => {
+      const load = vi.fn(async () => ({ compute: async () => 42 }));
+      const qrl = createQRL('async-computed.js', 'compute', null, load);
+      const signal = createComputedQrl(qrl) as ComputedSignalImpl<number>;
+      signal.$flags$ = AsyncSignalFlags.ASYNC_MODE | ComputedSignalFlags.CHECK;
+
+      signal.$pull$();
+
+      const document = (container as DomContainer).element.ownerDocument;
+      const link = document.head.querySelector<HTMLLinkElement>('link[rel="modulepreload"]');
+      expect(link?.href).toBe(new URL('async-computed.js', document.baseURI).href);
+      expect(link?.fetchPriority).toBe('low');
+      expect(load).not.toHaveBeenCalled();
     });
   });
 

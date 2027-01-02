@@ -22,6 +22,10 @@ export const QPendingResultParent = 'q:rp';
 export const QErrorContentHost = 'q:cc';
 export const QErrorFallbackHost = 'q:cf';
 export const QStyle = 'q:style';
+export const QHmrEvent = 'd:q-hmr';
+export const QHmrAttr = 'q-' + QHmrEvent;
+export const QHmrPath = 'q:hmr-path';
+export const QHmrTargets = 'q:hmr-targets';
 export const QStyleSelector = 'style[q\\:style]';
 export const QStyleSSelector = 'style[q\\:sstyle]';
 export const QStylesAllSelector = QStyleSelector + ',' + QStyleSSelector;
@@ -114,7 +118,6 @@ export const USE_ON_LOCAL = NON_SERIALIZABLE_MARKER_PREFIX + 'on';
 export const USE_ON_LOCAL_SEQ_IDX = NON_SERIALIZABLE_MARKER_PREFIX + 'onIdx';
 export const USE_ON_LOCAL_FLAGS = NON_SERIALIZABLE_MARKER_PREFIX + 'onFlags';
 export const QCursorBoundary = NON_SERIALIZABLE_MARKER_PREFIX + 'cursorBoundary';
-export const NEAREST_CURSOR_BOUNDARY = NON_SERIALIZABLE_MARKER_PREFIX + 'nearestCursorBoundary';
 
 export const Q_PROPS_SEPARATOR = ':';
 

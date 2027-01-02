@@ -13,13 +13,9 @@ import { SERIALIZABLE_STATE } from './shared/component.public';
 const stringifyPath: any[] = [];
 export function qwikDebugToString(value: any): any {
   try {
-    if (value === null) {
-      return 'null';
-    } else if (value === undefined) {
-      return 'undefined';
-    } else if (typeof value === 'string') {
+    if (typeof value === 'string') {
       return '"' + value + '"';
-    } else if (typeof value === 'number' || typeof value === 'boolean') {
+    } else if (value == null || typeof value === 'number' || typeof value === 'boolean') {
       return String(value);
     } else if (isTask(value)) {
       return `Task(${qwikDebugToString(value.$qrl$)})`;
@@ -29,17 +25,12 @@ export function qwikDebugToString(value: any): any {
       if (stringifyPath.includes(value)) {
         return '*';
       }
-      if (stringifyPath.length > 10) {
-        // debugger;
-      }
       try {
         stringifyPath.push(value);
-        if (Array.isArray(value)) {
-          if (vnode_isVNode(value)) {
-            return '(' + (vnode_getProp(value, DEBUG_TYPE, null) || 'vnode') + ')';
-          } else {
-            return value.map(qwikDebugToString);
-          }
+        if (vnode_isVNode(value)) {
+          return '(' + (vnode_getProp(value, DEBUG_TYPE, null) || 'vnode') + ')';
+        } else if (Array.isArray(value)) {
+          return value.map(qwikDebugToString);
         } else if (isSignal(value)) {
           if (value instanceof WrappedSignalImpl) {
             return 'WrappedSignal';
@@ -52,8 +43,6 @@ export function qwikDebugToString(value: any): any {
           return 'Store';
         } else if (isJSXNode(value)) {
           return jsxToString(value);
-        } else if (vnode_isVNode(value)) {
-          return '(' + (vnode_getProp(value, DEBUG_TYPE, null) || 'vnode') + ')';
         }
       } finally {
         stringifyPath.pop();
@@ -85,9 +74,7 @@ export const jsxToString = (value: any): string => {
     }
     let str = '<' + value.type;
     if (value.props) {
-      const propsEntries = Object.entries(value.props);
-      for (let i = 0; i < propsEntries.length; i++) {
-        const [key, val] = propsEntries[i];
+      for (const [key, val] of Object.entries(value.props)) {
         str += ' ' + key + '=' + qwikDebugToString(val);
       }
       const children = value.children;
@@ -95,8 +82,7 @@ export const jsxToString = (value: any): string => {
         str += '>';
         if (Array.isArray(children)) {
           for (let i = 0; i < children.length; i++) {
-            const child = children[i];
-            str += jsxToString(child);
+            str += jsxToString(children[i]);
           }
         } else {
           str += jsxToString(children);

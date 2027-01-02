@@ -536,6 +536,11 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileJsx: true,
     regCtxName: ['server'],
   },
+  only_server_dollar_registers_rpc_symbols: {
+    entryStrategy: { type: 'hoist' },
+    transpileTs: true,
+    regCtxName: ['server'],
+  },
 
   example_props_optimization: {
     transpileJsx: true,
@@ -963,6 +968,11 @@ export const SNAPSHOT_OPTIONS: Record<string, SnapshotOptions> = {
     transpileTs: true,
     transpileJsx: true,
   },
+
+  preserves_captured_reads_before_mutating_the_binding: {
+    entryStrategy: { type: 'inline' },
+  },
+  removes_inlined_declarators_from_mixed_const_statements: { minify: 'none' },
 
   relative_paths: {
     srcDir: '/path/to/app/src/thing',

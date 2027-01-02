@@ -1,7 +1,8 @@
+import { isDev } from '@qwik.dev/core/build';
 import { ComputedSignalImpl } from '../reactive-primitives/impl/computed-signal-impl';
 import { WrappedSignalImpl } from '../reactive-primitives/impl/wrapped-signal-impl';
 import { clearAllEffects } from '../reactive-primitives/cleanup';
-import { ComputedSignalFlags, type Consumer } from '../reactive-primitives/types';
+import type { Consumer } from '../reactive-primitives/types';
 import type { OnRenderFn } from '../shared/component.public';
 import { isCursor } from '../shared/cursor/cursor';
 import { abandonCursor } from '../shared/cursor/cursor-queue';
@@ -14,6 +15,7 @@ import { ChoreBits } from '../shared/vnode/enums/chore-bits.enum';
 import type { VirtualVNode } from '../shared/vnode/virtual-vnode';
 import type { VNode } from '../shared/vnode/vnode';
 import { markVNodeDirty, propagateToCursorRoot } from '../shared/vnode/vnode-dirty';
+import { unregisterHmrHost } from '../use/use-hmr';
 import { TaskFlags, isTask } from '../use/use-task';
 import { cleanupDestroyable } from '../use/utils/destroyable';
 import { VNodeFlags, type ClientContainer } from './types';
@@ -26,9 +28,19 @@ import {
   vnode_locate,
   vnode_remove,
   vnode_setProp,
-  vnode_walkVNode,
+  vnode_walkDirectChildren,
   type VNodeJournal,
 } from './vnode-utils';
+
+/** A resumed signal knows its owner seq by root id, and peeking keeps that seq unrestored. */
+const isOwnedBySeq = (
+  container: ClientContainer,
+  signal: ComputedSignalImpl<unknown>,
+  seq: unknown[]
+): boolean => {
+  const ownerSeq = signal.$ownerSeq$;
+  return (typeof ownerSeq === 'number' ? container.$peekObjectById$(ownerSeq) : ownerSeq) === seq;
+};
 
 /**
  * If vnode is removed, it is necessary to release all subscriptions associated with it.
@@ -67,8 +79,13 @@ export function cleanup(
         propagateToCursorRoot(vCursor, cursorRoot!);
       }
     }
+    // Read before a kept projection leaves the tree below.
+    const vCursorParent: VNode | null = vCursor.parent;
     const type = vCursor.flags;
-    if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
+    if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK && isProjectionKeptByHost(container, vCursor)) {
+      // Only the Slot goes away; the author still owns the content.
+      leaveTreeKeptByHost(journal, vCursor);
+    } else if (type & VNodeFlags.ELEMENT_OR_VIRTUAL_MASK) {
       clearAllEffects(container, vCursor);
       markVNodeAsDeleted(vCursor);
 
@@ -76,6 +93,9 @@ export function cleanup(
         type & VNodeFlags.Virtual &&
         vnode_getProp<OnRenderFn<any> | null>(vCursor as VirtualVNode, OnRenderProp, null) !== null;
       if (isComponent) {
+        if (isDev) {
+          unregisterHmrHost(container, vCursor);
+        }
         // cleanup q:seq content
         const seq = container.getHostProp<Array<any>>(vCursor as VirtualVNode, ELEMENT_SEQ);
         if (seq) {
@@ -96,15 +116,13 @@ export function cleanup(
               }
               // Stores and plain signals are only producers; their subscriptions are removed
               // when cleaning the consumers that read them. They don't own reactive backrefs.
-              else if (obj instanceof ComputedSignalImpl || obj instanceof WrappedSignalImpl) {
-                if (obj.$flags$ & ComputedSignalFlags.PRESERVE_ON_SEQ_CLEANUP) {
-                  continue;
-                }
-                if (obj instanceof ComputedSignalImpl) {
+              else if (obj instanceof ComputedSignalImpl) {
+                // a computed read from context or props belongs to another component
+                if (isOwnedBySeq(container, obj, seq)) {
                   obj.$dispose();
-                } else {
-                  clearAllEffects(container, obj as Consumer);
                 }
+              } else if (obj instanceof WrappedSignalImpl) {
+                clearAllEffects(container, obj as Consumer);
               }
             }
           }
@@ -149,54 +167,47 @@ export function cleanup(
           continue;
         }
       }
-      // TODO: probably can be removed
-      else if (vCursor === vNode) {
-        /**
-         * If it is a projection and we are at the root, then we should only walk the children to
-         * materialize the projection content. This is because we could have references in the vnode
-         * refs map which need to be materialized before cleanup.
-         */
-        const vFirstChild = vnode_getFirstChild(vCursor);
-        if (vFirstChild) {
-          vnode_walkVNode(vFirstChild);
-          return;
-        }
+      // An empty projection has no author content left to keep.
+      else if (vCursor === vNode && !vnode_getFirstChild(vCursor)) {
         clearProjectionFromSlotParent(container, vCursor);
       }
     } else if (type & VNodeFlags.Text) {
       markVNodeAsDeleted(vCursor);
     }
-    // Out of children
     if (vCursor === vNode) {
-      // we are where we started, this means that vNode has no children, so we are done.
       return;
     }
-    // Out of children, go to next sibling
-    const vNextSibling = vCursor.nextSibling as VNode | null;
-    if (vNextSibling) {
-      vCursor = vNextSibling;
+    if (vCursor.nextSibling) {
+      vCursor = vCursor.nextSibling;
       continue;
     }
-
-    // Out of siblings, go to parent
-    vParent = vCursor.parent;
-    while (vParent) {
-      if (vParent === vNode) {
-        // We are back where we started, we are done.
-        return;
-      }
-      const vNextParentSibling = vParent.nextSibling as VNode | null;
-      if (vNextParentSibling) {
-        vCursor = vNextParentSibling;
-        break;
-      }
+    vParent = vCursorParent;
+    while (vParent && vParent !== vNode && !vParent.nextSibling) {
       vParent = vParent.parent;
     }
-    if (vParent == null) {
-      // We are done.
+    if (!vParent || vParent === vNode) {
       return;
     }
+    vCursor = vParent.nextSibling!;
   } while (true as boolean);
+}
+
+/** A projection its host still references stays alive when its Slot is removed. */
+function isProjectionKeptByHost(container: ClientContainer, vNode: VNode): boolean {
+  const host = vNode.slotParent;
+  if (!host || host.flags & VNodeFlags.Deleted || !vnode_isProjection(vNode)) {
+    return false;
+  }
+  container.ensureProjectionResolved(host as VirtualVNode);
+  const slotName = vnode_getProp<string>(vNode, QSlot, null);
+  return slotName !== null && vnode_getProp(host, slotName, null) === vNode;
+}
+
+/** Detaches a projection like one no Slot has placed yet. */
+function leaveTreeKeptByHost(journal: VNodeJournal, projection: VNode) {
+  // Split SSR-shared text while the projection is still linked to its siblings.
+  vnode_walkDirectChildren(journal, projection);
+  projection.parent = null;
 }
 
 function clearProjectionFromSlotParent(container: ClientContainer, vNode: VNode) {

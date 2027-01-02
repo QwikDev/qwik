@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import matter from 'gray-matter';
-import { glossaryEntries } from '../src/components/glossary/glossary.data.ts';
 
 export interface LlmsManifestEntry {
   section: string;
@@ -412,20 +411,7 @@ export function createDocumentationManifest(packageRoot: string): LlmsManifestEn
       const pathname = getPublicRoutePathFromSourceFile(file, routesDirectory);
       const sourcePath = path.relative(packageRoot, file);
       if (file.endsWith('.tsx')) {
-        if (pathname === '/docs/glossary/') {
-          entries.push({
-            section: 'Docs',
-            title: 'Glossary',
-            pathname,
-            sourcePath,
-            description: 'Definitions of the key terms used in the Qwik documentation.',
-            inlineContent:
-              '# Glossary\n\n' +
-              glossaryEntries
-                .map(([, entry]) => `## ${entry.display}\n\n${entry.short}`)
-                .join('\n\n'),
-          });
-        } else if (pathname === '/api/') {
+        if (pathname === '/api/') {
           entries.push({
             section: 'API Packages',
             title: 'API Reference',
@@ -826,13 +812,8 @@ function preprocessMediaBlocks(sourceContent: string) {
   return content;
 }
 
-/** Drop the `<Term>` wrapper in markdown mirrors, keeping the inline word (its children). */
-function stripGlossaryTerms(sourceContent: string) {
-  return sourceContent.replace(/<\/?Term\b[^>]*>/gi, '');
-}
-
 function preprocessSimpleHtml(sourceContent: string) {
-  return stripGlossaryTerms(sourceContent)
+  return sourceContent
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/^\s*<\/?(?:div|video|source)\b[^>]*>\s*$/gim, '')
     .replace(/\n{3,}/g, '\n\n');
@@ -986,9 +967,13 @@ export function transformSourceToMarkdown(source: string) {
       continue;
     }
 
-    const headingMatch = trimmed.match(/^<h([1-6])(?:\s[^>]*)?>(.*)<\/h\1>$/i);
+    const headingMatch = trimmed.match(/^<h([1-6])(\s[^>]*)?>(.*)<\/h\1>$/i);
     if (headingMatch) {
-      output.push(`${'#'.repeat(Number(headingMatch[1]))} ${cleanupInlineText(headingMatch[2])}`);
+      // Section links need the id the site renders, which no slug of the text gives.
+      const id = extractAttribute(headingMatch[2] ?? '', 'id');
+      output.push(
+        `${'#'.repeat(Number(headingMatch[1]))} ${cleanupInlineText(headingMatch[3])}${id ? ` {#${id}}` : ''}`
+      );
       output.push('');
       continue;
     }
@@ -1029,7 +1014,10 @@ function normalizeMarkdownForLlms(content: string) {
     .replace(/├/g, '|')
     .replace(/└/g, '`')
     .replace(/─/g, '-')
-    .replace(/\p{Extended_Pictographic}(?:\uFE0F)?\s*/gu, '');
+    .replace(/^(?! {0,3}#{1,6}(?:[ \t]|$)).+$/gm, (line) =>
+      // Keep heading emoji so section anchors match the docs site's.
+      line.replace(/\p{Extended_Pictographic}(?:\uFE0F)?[ \t]*/gu, '')
+    );
 }
 
 function splitLinkSuffix(url: string) {

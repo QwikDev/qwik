@@ -1,3 +1,4 @@
+import { _regSymbol } from '@qwik.dev/core/internal';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   getPathname,
@@ -5,6 +6,7 @@ import {
   fixTrailingSlash,
   resolveRequestHandlers,
   streamServerFunctionResult,
+  renderQwikMiddleware,
 } from './resolve-request-handlers-core';
 import { RequestEvHttpStatusMessage, RequestEvSharedActionId } from './request-event-core';
 import { createRequestEvent } from './request-event-core';
@@ -56,6 +58,11 @@ function createMockServerRequestEvent(
 
 const justHiModule = { default: () => 'hi' };
 const mockRoute: LoadedRoute = { $routeName$: '/', $params$: {}, $mods$: [justHiModule] };
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
 function createMockRequestEvent(
   url = 'http://localhost:3000/test',
   trailingSlash = true,
@@ -67,6 +74,65 @@ function createMockRequestEvent(
 }
 
 describe('resolve-request-handler', () => {
+  describe('streamed SSR disconnect', () => {
+    const createStreamingRequest = () => {
+      const abortController = new AbortController();
+      const { readable, writable } = new TransformStream<Uint8Array>();
+      const request = new Request('http://localhost:3000/slow/', {
+        signal: abortController.signal,
+      });
+      const serverRequestEv = {
+        ...createMockServerRequestEvent(),
+        request,
+        getWritableStream: () => writable,
+      };
+      return {
+        abortController,
+        reader: readable.getReader(),
+        requestEv: createRequestEvent(serverRequestEv, mockRoute, [], '/', vi.fn()),
+      };
+    };
+
+    it('finishes a render when the client disconnects after the first chunk', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('state after disconnect');
+        return { flushes: 2, size: 27, isStatic: false, timing: {} };
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).resolves.toBeUndefined();
+    });
+
+    it('preserves an application error after the client disconnects', async () => {
+      const { abortController, reader, requestEv } = createStreamingRequest();
+      const firstChunkRead = createDeferred();
+      const renderError = new Error('render crashed');
+      const render = vi.fn(async ({ stream }: any) => {
+        await stream.write('shell');
+        await firstChunkRead.promise;
+        await stream.write('ignored after disconnect');
+        throw renderError;
+      });
+      const run = renderQwikMiddleware(render as any)(requestEv);
+
+      await reader.read();
+      abortController.abort();
+      await reader.cancel(undefined);
+      firstChunkRead.resolve();
+
+      await expect(run).rejects.toBe(renderError);
+    });
+  });
+
   describe('getPathname', () => {
     it('should handle pathname with trailing slash', () => {
       globalThis.__NO_TRAILING_SLASH__ = false;
@@ -113,14 +179,18 @@ describe('resolve-request-handler', () => {
   });
 
   describe('page middleware for q-loader requests', () => {
-    it.each([false, true])(
-      'runs guards for a layout loader request (plugin target: %s)',
-      async (pluginTarget) => {
+    it.each([
+      { pluginTarget: false, devPreload: false },
+      { pluginTarget: true, devPreload: false },
+      { pluginTarget: false, devPreload: true },
+    ])(
+      'runs guards for a layout loader request (plugin target: $pluginTarget, dev preload: $devPreload)',
+      async ({ pluginTarget, devPreload }) => {
         const makeLoader = (id: string) =>
           Object.assign(vi.fn(), {
             __brand: 'server_loader',
             __id: id,
-            __blockSSR: true,
+            __blocking: true,
             __qrl: { call: vi.fn(async () => id), getHash: () => id },
           });
         const pluginGuard = makeLoader('plugin-guard');
@@ -133,7 +203,12 @@ describe('resolve-request-handler', () => {
           $mods$: [
             {},
             { useLayout: layoutLoader, useGuard: layoutGuard },
-            { default: vi.fn(), usePage: pageLoader, useGuard: pluginGuard },
+            {
+              default: vi.fn(),
+              usePage: pageLoader,
+              useGuard: pluginGuard,
+              ...(devPreload && { __preloadedRouteLoader: layoutLoader }),
+            },
           ] as any,
         };
         const handlers = resolveRequestHandlers(
@@ -161,7 +236,7 @@ describe('resolve-request-handler', () => {
           status: vi.fn(() => 200),
         };
 
-        await handlers[4](ev as any);
+        await handlers[5](ev as any);
 
         expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);
         expect(layoutGuard.__qrl.call).toHaveBeenCalledTimes(1);
@@ -187,7 +262,7 @@ describe('resolve-request-handler', () => {
 
       const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
 
-      await handlers[3]({
+      await handlers[4]({
         sharedMap: new Map([
           [IsQLoader, true],
           [QLoaderId, 'layout-loader'],
@@ -213,7 +288,7 @@ describe('resolve-request-handler', () => {
 
       const handlers = resolveRequestHandlers(undefined, route, 'GET', false, vi.fn());
 
-      await handlers[3]({
+      await handlers[4]({
         sharedMap: new Map([
           [IsQLoader, true],
           [QLoaderId, 'page-loader'],
@@ -225,45 +300,83 @@ describe('resolve-request-handler', () => {
   });
 
   describe('server function request isolation', () => {
-    it('runs server functions before route middleware and route loaders', async () => {
-      const routeOnRequest = vi.fn();
-      const routeLoader = vi.fn() as any;
-      routeLoader.__brand = 'server_loader';
-      routeLoader.__id = 'route-loader';
-      const route: LoadedRoute = {
-        $routeName$: '/public/',
+    it('calls a registered server function with request arguments and context', async () => {
+      const hash = 'validatedServerFunction123';
+      const execute = vi.fn(function (this: unknown, value: number) {
+        return value + 1;
+      });
+      _regSymbol(execute, hash);
+      const route = {
+        $routeName$: '/',
         $params$: {},
-        $mods$: [
-          {
-            default: vi.fn(),
-            onRequest: routeOnRequest,
-            useRouteData: routeLoader,
-          },
-        ] as any,
-      };
-
+        $mods$: [{ default: vi.fn() }],
+      } as LoadedRoute;
       const handlers = resolveRequestHandlers(undefined, route, 'POST', false, vi.fn());
       const ev = {
-        query: new URLSearchParams('qfunc=missing-hash'),
-        request: new Request('http://localhost/public/?qfunc=missing-hash', {
+        query: new URLSearchParams({ qfunc: hash }),
+        request: new Request('http://localhost/', {
           method: 'POST',
           headers: {
-            'X-QRL': 'missing-hash',
+            'X-QRL': hash,
             'Content-Type': 'application/qwik-json',
           },
         }),
-        error: vi.fn((status: number, message: string) => ({ status, message })),
+        error: vi.fn((status, message) => ({ status, message })),
         exit: vi.fn(),
-        parseBody: vi.fn(async () => [[]]),
+        parseBody: vi.fn(async () => [[41]]),
+        sharedMap: new Map(),
         headers: new Headers(),
+        send: vi.fn(),
       } as any;
-
-      await expect(handlers[2](ev)).rejects.toEqual({ status: 500, message: 'Invalid request' });
-
-      expect(ev.exit).toHaveBeenCalledTimes(1);
-      expect(routeOnRequest).not.toHaveBeenCalled();
-      expect(routeLoader).not.toHaveBeenCalled();
+      await handlers[2](ev);
+      expect(execute).toHaveBeenCalledWith(41);
+      expect(execute.mock.contexts[0]).toBe(ev);
+      expect(ev.send).toHaveBeenCalledWith(200, expect.any(String));
     });
+
+    it.each(['GET', 'POST'])(
+      'rejects unknown server functions before parsing the %s request',
+      async (method) => {
+        const routeOnRequest = vi.fn();
+        const routeLoader = vi.fn() as any;
+        routeLoader.__brand = 'server_loader';
+        routeLoader.__id = 'route-loader';
+        const route: LoadedRoute = {
+          $routeName$: '/public/',
+          $params$: {},
+          $mods$: [
+            {
+              default: vi.fn(),
+              onRequest: routeOnRequest,
+              useRouteData: routeLoader,
+            },
+          ] as any,
+        };
+
+        const handlers = resolveRequestHandlers(undefined, route, method, false, vi.fn());
+        const ev = {
+          query: new URLSearchParams('qfunc=missing-hash'),
+          request: new Request('http://localhost/public/?qfunc=missing-hash', {
+            method,
+            headers: {
+              'X-QRL': 'missing-hash',
+              'Content-Type': 'application/qwik-json',
+            },
+          }),
+          error: vi.fn((status: number, message: string) => ({ status, message })),
+          exit: vi.fn(),
+          parseBody: vi.fn(async () => [[]]),
+          headers: new Headers(),
+        } as any;
+
+        await expect(handlers[2](ev)).rejects.toEqual({ status: 500, message: 'Invalid request' });
+
+        expect(ev.parseBody).not.toHaveBeenCalled();
+        expect(ev.exit).toHaveBeenCalledTimes(1);
+        expect(routeOnRequest).not.toHaveBeenCalled();
+        expect(routeLoader).not.toHaveBeenCalled();
+      }
+    );
 
     it('keeps server plugin middleware before server functions', () => {
       const serverPluginOnRequest = vi.fn();
@@ -284,8 +397,8 @@ describe('resolve-request-handler', () => {
 
       expect(handlers[2]).toBe(serverPluginOnRequest);
       expect(handlers[3]).not.toBe(routeOnRequest);
-      expect(handlers[4]).not.toBe(routeOnRequest);
-      handlers[4]({ sharedMap: new Map() } as any);
+      expect(handlers[4]).toBe(fixTrailingSlash);
+      handlers[5]({ sharedMap: new Map() } as any);
       expect(routeOnRequest).toHaveBeenCalledTimes(1);
     });
   });
@@ -578,6 +691,105 @@ describe('resolve-request-handler', () => {
     });
   });
 
+  describe('trailing slash redirect order', () => {
+    const createRun = (
+      request: Request,
+      { notFound = false, noTrailingSlash = false, action }: any = {}
+    ) => {
+      globalThis.__NO_TRAILING_SLASH__ = noTrailingSlash;
+      const calls: string[] = [];
+      const route: LoadedRoute = {
+        $routeName$: '/account/',
+        $params$: {},
+        $notFound$: notFound,
+        $mods$: [
+          { onRequest: () => void calls.push('layout onRequest') },
+          {
+            default: () => 'page',
+            onGet: () => void calls.push('page onGet'),
+            useAction: action,
+          },
+        ] as any,
+      };
+      const plugin = { onRequest: () => void calls.push('plugin onRequest') } as RouteModule;
+      const handlers = resolveRequestHandlers(
+        [plugin],
+        route,
+        request.method,
+        false,
+        () => void calls.push('render')
+      );
+      const requestEv = createRequestEvent(
+        { ...createMockServerRequestEvent(request.url), request },
+        route,
+        handlers,
+        '/',
+        vi.fn()
+      );
+      return { calls, requestEv };
+    };
+
+    beforeEach(() => {
+      prerenderedPaths.clear();
+      return () => {
+        globalThis.__NO_TRAILING_SLASH__ = false;
+      };
+    });
+
+    it.each([
+      { noTrailingSlash: false, notFound: false, path: '/account?x=1', location: '/account/?x=1' },
+      { noTrailingSlash: true, notFound: false, path: '/account/?x=1', location: '/account?x=1' },
+      { noTrailingSlash: false, notFound: true, path: '/account?x=1', location: '/account/?x=1' },
+    ])(
+      'GIVEN noTrailingSlash=$noTrailingSlash and notFound=$notFound WHEN $path is requested THEN it redirects to $location before route middleware',
+      async ({ path, location, ...options }) => {
+        if (options.notFound) {
+          prerenderedPaths.add('/account/');
+        }
+        const { calls, requestEv } = createRun(
+          new Request(`http://localhost:3000${path}`),
+          options
+        );
+
+        await expect(requestEv.next()).rejects.toThrow(RedirectMessage);
+
+        expect(requestEv.status()).toBe(301);
+        expect(requestEv.headers.get('Location')).toBe(location);
+        expect(calls).toEqual(['plugin onRequest']);
+      }
+    );
+
+    it('GIVEN the canonical URL THEN route middleware and the render run', async () => {
+      const { calls, requestEv } = createRun(new Request('http://localhost:3000/account/?x=1'));
+
+      await requestEv.next();
+
+      expect(calls).toEqual(['plugin onRequest', 'layout onRequest', 'page onGet', 'render']);
+    });
+
+    it('GIVEN noTrailingSlash=true WHEN the client sends an action to `/account/` THEN the action runs without a redirect', async () => {
+      const runAction = vi.fn(() => 'saved');
+      const action = Object.assign(vi.fn(), {
+        __brand: 'server_action',
+        __id: 'save',
+        __qrl: { call: runAction, getHash: () => 'save' },
+      });
+      const { calls, requestEv } = createRun(
+        new Request('http://localhost:3000/account/?qaction=save', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: '{}',
+        }),
+        { action, noTrailingSlash: true }
+      );
+
+      await requestEv.next();
+
+      expect(runAction).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['plugin onRequest', 'layout onRequest']);
+    });
+  });
+
   describe('server error handling', () => {
     it('should catch public ServerError instances in page middleware', async () => {
       const route: LoadedRoute = {
@@ -598,7 +810,7 @@ describe('resolve-request-handler', () => {
       });
       const handlers = resolveRequestHandlers(undefined, route, 'GET', true, renderHandler);
       const requestEv = createRequestEvent(
-        createMockServerRequestEvent(),
+        createMockServerRequestEvent('http://localhost:3000/test/'),
         route,
         handlers,
         '/',
@@ -613,11 +825,11 @@ describe('resolve-request-handler', () => {
     });
   });
 
-  describe('blockSSR loaders middleware', () => {
+  describe('blocking and streamed loaders middleware', () => {
     function makeLoader(
       id: string,
       impl: (...args: any[]) => unknown,
-      { blockSSR = true }: { blockSSR?: boolean } = {}
+      { blocking = true }: { blocking?: boolean } = {}
     ) {
       const loader: any = () => {};
       loader.__brand = 'server_loader';
@@ -626,7 +838,7 @@ describe('resolve-request-handler', () => {
       loader.__validators = undefined;
       loader.__serializationStrategy = 'never';
       loader.__search = undefined;
-      loader.__blockSSR = blockSSR;
+      loader.__blocking = blocking;
       return loader;
     }
 
@@ -664,7 +876,7 @@ describe('resolve-request-handler', () => {
       const background = vi.fn(() => 'b');
       const route = pageRouteWithLoaders(
         makeLoader('a', blocking),
-        makeLoader('b', background, { blockSSR: false })
+        makeLoader('b', background, { blocking: false })
       );
       const requestEv = runPage(route, exitRender());
 
@@ -807,10 +1019,10 @@ describe('resolve-request-handler', () => {
       }
     }
 
-    it('does not await blockSSR:false loaders before render', async () => {
+    it('does not await a streamed loader before render', async () => {
       let release!: () => void;
       const gate = new Promise<string>((resolve) => (release = () => resolve('late')));
-      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blockSSR: false }));
+      const route = pageRouteWithLoaders(makeLoader('l1', () => gate, { blocking: false }));
       const renderHandler = exitRender();
       const requestEv = runPage(route, renderHandler);
 
@@ -821,7 +1033,7 @@ describe('resolve-request-handler', () => {
       release();
     });
 
-    it('errors the response when a blockSSR loader errors, before render', async () => {
+    it('errors the response when a blocking loader errors, before render', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('l1', () => {
           throw new ServerError(401, 'boom');
@@ -855,7 +1067,7 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('login required');
     });
 
-    it('reports the first blockSSR loader (in route order) that errors', async () => {
+    it('reports the first blocking loader (in route order) that errors', async () => {
       const route = pageRouteWithLoaders(
         makeLoader('first', () => {
           throw new ServerError(401, 'first-error');
@@ -872,14 +1084,14 @@ describe('resolve-request-handler', () => {
       expect(requestEv.sharedMap.get(RequestEvHttpStatusMessage)).toBe('first-error');
     });
 
-    it('a failing blockSSR:false loader does not affect the response when unread', async () => {
+    it('a failing streamed loader does not affect the response when unread', async () => {
       const route = pageRouteWithLoaders(
         makeLoader(
           'l1',
           () => {
             throw new ServerError(401, 'boom');
           },
-          { blockSSR: false }
+          { blocking: false }
         )
       );
       const renderHandler = exitRender();
@@ -890,6 +1102,32 @@ describe('resolve-request-handler', () => {
       expect(renderHandler).toHaveBeenCalledOnce();
       expect(requestEv.status()).toBe(200);
     });
+
+    it.each([
+      ['json', (ev: any) => ev.json(201, { ok: true })],
+      ['html', (ev: any) => ev.html(201, '<p>ok</p>')],
+      ['text', (ev: any) => ev.text(201, 'ok')],
+      ['send', (ev: any) => ev.send(201, 'ok')],
+      ['getWritableStream', (ev: any) => ev.getWritableStream()],
+      ['exit', (ev: any) => ev.exit()],
+      ['rewrite', (ev: any) => ev.rewrite('/other/')],
+    ])(
+      'a streamed loader cannot answer the page request: its %s() leaves the page at 200',
+      async (_method, call) => {
+        const answer = vi.fn(call);
+        const route = pageRouteWithLoaders(makeLoader('l1', answer, { blocking: false }));
+        const renderHandler = exitRender();
+        const requestEv = runPage(route, renderHandler);
+
+        await requestEv.next();
+        await vi.waitFor(() => expect(answer).toHaveBeenCalled());
+
+        expect(answer.mock.results[0].type).toBe('throw');
+        expect(renderHandler).toHaveBeenCalledOnce();
+        expect(requestEv.status()).toBe(200);
+        expect(requestEv.headersSent).toBe(false);
+      }
+    );
   });
 
   describe('action result resolution', () => {

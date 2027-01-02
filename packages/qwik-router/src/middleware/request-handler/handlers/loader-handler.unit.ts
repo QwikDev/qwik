@@ -295,6 +295,160 @@ describe('loaderHandler', () => {
     }
   );
 
+  describe('guards across route modules', () => {
+    const makeLoader = (id: string, call: () => unknown) =>
+      Object.assign(() => {}, {
+        __brand: 'server_loader',
+        __id: id,
+        __qrl: { call: vi.fn(call), getHash: vi.fn(() => id) },
+        __validators: undefined,
+        __eTag: undefined,
+        __cacheKey: undefined,
+        __search: undefined,
+        __blocking: true,
+      });
+
+    it("does not run the page's loaders for a layout's loader request", async () => {
+      const requestEv = createRequestEv();
+      const layoutLoader = makeLoader('loader-id', () => 'layout-data');
+      const layoutSibling = makeLoader('layout-sibling', () => 'sibling');
+      const pageLoader = makeLoader('page-loader', () => {
+        throw new Error('page loader should not run');
+      });
+      await loaderHandler(
+        [layoutLoader, layoutSibling, pageLoader] as any,
+        undefined,
+        0,
+        [2, 3]
+      )(requestEv as any);
+
+      expect(pageLoader.__qrl.call).not.toHaveBeenCalled();
+      // loaders of the target's own module still guard it
+      expect(layoutSibling.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(requestEv.send).toHaveBeenCalledWith(200, expect.any(String));
+    });
+
+    it('runs the guards of the deepest layout exporting the requested loader, not the page', async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const nestedGuard = makeLoader('nested-guard', () => 'guard');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler(
+        [target, target, nestedGuard, pageGuard] as any,
+        undefined,
+        0,
+        [1, 3, 4]
+      )(requestEv as any);
+
+      expect(nestedGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageGuard.__qrl.call).not.toHaveBeenCalled();
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not run the page's loaders when the page also has the layout's loader, as dev preloads it", async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const layoutGuard = makeLoader('layout-guard', () => 'guard');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler(
+        [target, layoutGuard, pageGuard, target] as any,
+        undefined,
+        0,
+        [2, 4]
+      )(requestEv as any);
+
+      expect(layoutGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageGuard.__qrl.call).not.toHaveBeenCalled();
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['no layout', [2]],
+      ['a layout without loaders', [0, 2]],
+    ])("runs the page's guards for a page loader request with %s", async (_, ends) => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'data');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler([target, pageGuard] as any, undefined, 0, ends)(requestEv as any);
+
+      expect(pageGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(target.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not return the data when a guard of the nested layout redirects', async () => {
+      const requestEv = createRequestEv();
+      const target = makeLoader('loader-id', () => 'secret');
+      const nestedGuard = makeLoader('nested-guard', () => {
+        throw new RedirectMessage();
+      });
+      await expect(
+        loaderHandler(
+          [target, target, nestedGuard] as any,
+          undefined,
+          0,
+          [1, 3, 3]
+        )(requestEv as any)
+      ).rejects.toBeInstanceOf(RedirectMessage);
+
+      expect(target.__qrl.call).not.toHaveBeenCalled();
+      expect(requestEv.send).not.toHaveBeenCalled();
+    });
+
+    it("still runs a layout's loaders for a page loader request", async () => {
+      const requestEv = createRequestEv();
+      const layoutLoader = makeLoader('layout-guard', () => 'layout-data');
+      const pageLoader = makeLoader('loader-id', () => 'page-data');
+      await loaderHandler(
+        [layoutLoader, pageLoader] as any,
+        undefined,
+        0,
+        [1, 2]
+      )(requestEv as any);
+
+      expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageLoader.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('still runs a plugin guard a descendant page re-exports for a layout loader request', async () => {
+      const requestEv = createRequestEv();
+      const pluginGuard = makeLoader('plugin-guard', () => 'guard');
+      const layoutLoader = makeLoader('loader-id', () => 'layout-data');
+      const pageLoader = makeLoader('page-loader', () => {
+        throw new Error('page loader should not run');
+      });
+      await loaderHandler(
+        [pluginGuard, layoutLoader, pageLoader, pluginGuard] as any,
+        undefined,
+        1,
+        [2, 4]
+      )(requestEv as any);
+
+      expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageLoader.__qrl.call).not.toHaveBeenCalled();
+      expect(layoutLoader.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs every guard when the requested loader is only exported by a plugin', async () => {
+      const requestEv = createRequestEv();
+      const pluginTarget = makeLoader('loader-id', () => 'plugin-data');
+      const pluginGuard = makeLoader('plugin-guard', () => 'guard');
+      const layoutGuard = makeLoader('layout-guard', () => 'layout');
+      const pageGuard = makeLoader('page-guard', () => 'page');
+      await loaderHandler(
+        [pluginTarget, pluginGuard, layoutGuard, pageGuard] as any,
+        undefined,
+        2,
+        [3, 4]
+      )(requestEv as any);
+
+      expect(pluginGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(layoutGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pageGuard.__qrl.call).toHaveBeenCalledTimes(1);
+      expect(pluginTarget.__qrl.call).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('sends a ServerError from the loader with Cache-Control: no-store over the loader option', async () => {
     const requestEv = createRequestEv();
     const loader = {

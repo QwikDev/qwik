@@ -119,6 +119,8 @@ function createResolveRequestHandlers() {
     }
 
     const routeModules = route.$mods$;
+    const pluginLoaderCount = routeLoaders.length;
+    const routeLoaderEnds: number[] = [];
     _resolveRequestHandlers(
       routeLoaders,
       routeActions,
@@ -127,7 +129,8 @@ function createResolveRequestHandlers() {
       // An endpoint route also collects its layouts' loaders.
       true,
       method,
-      isPageRoute ? 'page' : 'endpoint'
+      isPageRoute ? 'page' : 'endpoint',
+      routeLoaderEnds
     );
 
     if (!isPageRoute) {
@@ -149,7 +152,7 @@ function createResolveRequestHandlers() {
     if (isPageRoute) {
       // Per-loader handler: returns JSON with metadata and exits if IsQLoader is set
       requestHandlers.push(routeResolveHandler());
-      requestHandlers.push(loaderHandler(routeLoaders, route));
+      requestHandlers.push(loaderHandler(routeLoaders, route, pluginLoaderCount, routeLoaderEnds));
       // Per-action handler: returns JSON and exits if IsQAction + Accept: json
       requestHandlers.push(actionHandler(routeActions));
     }
@@ -174,7 +177,8 @@ function createResolveRequestHandlers() {
     routeModules: RouteModule[],
     collectActions: boolean,
     method: string,
-    lastModule?: 'page' | 'endpoint'
+    lastModule?: 'page' | 'endpoint',
+    routeLoaderEnds?: number[]
   ) {
     for (let i = 0; i < routeModules.length; i++) {
       const routeModule = routeModules[i];
@@ -202,6 +206,7 @@ function createResolveRequestHandlers() {
             }
           }
         }
+        routeLoaderEnds?.push(routeLoaders.length);
       }
     }
   }

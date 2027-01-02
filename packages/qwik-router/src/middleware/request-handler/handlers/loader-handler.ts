@@ -31,7 +31,9 @@ import { createLoaderRequestEventFactory } from './loader-request-event';
  */
 export function loaderHandler(
   routeLoaders: LoaderInternal[],
-  route?: RouteLoaderData
+  route?: RouteLoaderData,
+  pluginLoaderCount = 0,
+  routeLoaderEnds?: number[]
 ): RequestHandler {
   return async (requestEvent: RequestEvent) => {
     const requestEv = requestEvent as RequestEventInternal;
@@ -55,7 +57,7 @@ export function loaderHandler(
     }
 
     setRouteLoaderData(requestEv, routeLoaders, route);
-    await runRouteGuards(routeLoaders, loader, requestEv);
+    await runRouteGuards(routeLoaders, loader, requestEv, pluginLoaderCount, routeLoaderEnds);
 
     const loaderRequestEv = createLoaderRequestEventFactory(requestEv)(loader);
     const cacheControl = resolveLoaderCacheControl(loader.__cacheControl, loaderRequestEv);
@@ -153,13 +155,35 @@ function resolveLoaderCacheControl(
   return value === undefined ? 'private' : value;
 }
 
-/** Blocking loaders guard the route, so they all run whatever the export order. */
+/**
+ * Blocking loaders guard the route, so they all run whatever the export order. Only modules after
+ * the one exporting the requested loader are skipped: a layout's loader request is matched to the
+ * page at the layout's path, and that page's loaders must not run (or redirect) for it.
+ *
+ * Server plugins run first. A loader both a plugin and a route module export runs once,
+ * `loadRouteLoader` is cached per request.
+ */
 async function runRouteGuards(
   routeLoaders: LoaderInternal[],
   targetLoader: LoaderInternal,
-  requestEv: RequestEventInternal
+  requestEv: RequestEventInternal,
+  pluginLoaderCount: number,
+  routeLoaderEnds: number[] | undefined
 ) {
-  for (const loader of routeLoaders) {
+  let end = routeLoaders.length;
+  if (routeLoaderEnds) {
+    // As in the route's loader paths, the deepest layout exporting a loader owns it, else the page.
+    const layoutsEnd = routeLoaderEnds.at(-2) ?? pluginLoaderCount;
+    let index = routeLoaders.lastIndexOf(targetLoader, layoutsEnd - 1);
+    if (index < pluginLoaderCount) {
+      index = routeLoaders.lastIndexOf(targetLoader);
+    }
+    if (index >= pluginLoaderCount) {
+      end = routeLoaderEnds.find((moduleEnd) => index < moduleEnd)!;
+    }
+  }
+  for (let i = 0; i < end; i++) {
+    const loader = routeLoaders[i];
     if (loader !== targetLoader && loader.__blocking) {
       await loadRouteLoader(loader, requestEv);
     }

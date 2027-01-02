@@ -15,7 +15,8 @@ async function holdRedirect(page: Page) {
   return { releaseRedirect, releaseData };
 }
 
-// The layout and page loader requests both run the redirecting loader, which consumes the cookie.
+// The layout and page loader requests are sent together, but only the page request runs the
+// redirecting loader, which consumes the cookie.
 async function sendLoaderRequestsTogether(page: Page) {
   let pending = 2;
   let sendAll!: () => void;
@@ -69,8 +70,8 @@ test.describe('route loader redirects', () => {
       await page.locator('#loader-redirect-block').click();
       await expect(page.locator('#loader-redirect-block')).toHaveText('blocked');
       held.releaseRedirect();
-      // Both layout and page loaders request the redirect.
-      await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('2');
+      // Only the page loader request redirects; the layout request does not run page loaders.
+      await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('1');
       await expect(page.locator('#loader-redirect-pending')).toHaveText('ready');
       await expect(page.locator('#loader-redirect-error')).toHaveText(
         'Route loader redirect completed without data.'
@@ -145,7 +146,7 @@ test.describe('route loader redirects', () => {
         await page.locator('#loader-redirect-again').click();
         await expect(page.locator('#loader-redirect-pending')).toHaveText('pending');
         held.releaseRedirect();
-        await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('2');
+        await expect(page.locator('#loader-redirect-blocked-attempts')).toHaveText('1');
         await page.locator('#loader-redirect-settle').click();
         await expect(page.locator('#loader-redirect-completed')).toHaveText('1');
         await expect(page.locator('#loader-redirect-pending')).toHaveText('ready');

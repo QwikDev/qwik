@@ -67,6 +67,18 @@ See [Reproduction](../qwik-prose/references/issue.md#reproduction).
 Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible. See
 [Solutions](../qwik-prose/references/issue.md#solutions).
 
+## POC Results
+
+When you wrote a POC, post what it showed in one comment on the issue, so that reviewers don't suggest a
+solution that failed:
+
+```md
+POC results, measured with `command`:
+
+- **A. Make X do Y:** a click takes as many round trips as on `main`.
+- **B. Make X' do Y':** a click takes 2 round trips instead of 1.
+```
+
 ## Labels
 
 Maintainers label the issue as the `qwik-triage` skill says, with the PR's priority when it comes with a PR.

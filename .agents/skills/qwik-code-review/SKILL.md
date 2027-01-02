@@ -24,8 +24,8 @@ Load the `qwik-prose` and `qwik-test-coverage` skills now.
 
 ## 1. Purpose
 
-Read the issue, the description and the earlier reviews. When an answer is no, report it first: the rest of
-the code may change.
+Before you look at the code, read the issue with its comments, then the PR description and the earlier
+reviews. When an answer is no, report it first: the rest of the code may change.
 
 - **Is it fixed at its cause?** A guard where the problem shows leaves the other callers broken. Look for
   them.

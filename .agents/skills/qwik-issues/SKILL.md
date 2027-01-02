@@ -67,16 +67,19 @@ See [Reproduction](../qwik-prose/references/issue.md#reproduction).
 Always for `P1` and `P2`. For `P3`, only when more than one fix is plausible. See
 [Solutions](../qwik-prose/references/issue.md#solutions).
 
-## POC Results
+## POCs
 
-When you wrote a POC, post what it showed in one comment on the issue, so that reviewers don't suggest a
-solution that failed:
+When you wrote POCs, post what they showed in one comment on the issue. Leave out what its Solutions already say:
 
 ```md
-POC results, measured with `command`:
+## POCs
 
-- **A. Make X do Y:** a click takes as many round trips as on `main`.
-- **B. Make X' do Y':** a click takes 2 round trips instead of 1.
+I built A and B, and ran `command` on each.
+
+**A looks more promising:** it fixes Z, and no click takes more round trips than on `main`.
+
+- **Why not B:** because of Y, a click takes 2 round trips instead of 1.
+- **What A doesn't fix:** `API` / logic X still does Y when Z. // or what the POCs didn't check
 ```
 
 ## Labels

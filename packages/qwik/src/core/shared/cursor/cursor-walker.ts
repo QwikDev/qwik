@@ -216,7 +216,7 @@ export function walkCursor(cursor: Cursor, until: number): boolean | void {
           if (journal.length > journalSizeAtWait && host.dirty & ChoreBits.DIRTY_MASK) {
             blockEarlyCommit(cursorData, host);
           }
-          resumeCursor(cursor, container);
+          resumeCursor(cursor, container, cursorData);
           triggerCursors();
         });
       return;

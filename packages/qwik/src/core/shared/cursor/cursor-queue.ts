@@ -59,9 +59,10 @@ export function pauseCursor(cursor: Cursor, container: Container): void {
   container.$pendingCount$++;
 }
 
-export function resumeCursor(cursor: Cursor, container: Container): void {
+export function resumeCursor(cursor: Cursor, container: Container, cursorData: CursorData): void {
   removeCursorFromPausedQueue(cursor, container);
-  if (!(cursor.flags & VNodeFlags.Cursor)) {
+  if (!(cursor.flags & VNodeFlags.Cursor) || getCursorData(cursor) !== cursorData) {
+    container.$checkPendingCount$();
     return;
   }
   addCursorToQueue(container, cursor);

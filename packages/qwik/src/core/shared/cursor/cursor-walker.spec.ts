@@ -763,7 +763,7 @@ describe('abandonCursor', () => {
     expect(sourceData.$promise$).toBeNull();
     expect(source.flags & VNodeFlags.Cursor).toBe(0);
 
-    resumeCursor(source, container);
+    resumeCursor(source, container, sourceData);
     expect(container.$pendingCount$).toBe(0);
     expect(getHighestPriorityCursor()).toBeNull();
   });
@@ -772,16 +772,52 @@ describe('abandonCursor', () => {
     const container = createMockContainer();
     const source = vnode_newVirtual() as Cursor;
 
-    createCursorData(container, source);
+    const sourceData = createCursorData(container, source);
     addCursorToQueue(container, source);
     pauseCursor(source, container);
     expect(container.$pendingCount$).toBe(1);
 
     source.flags &= ~VNodeFlags.Cursor;
-    resumeCursor(source, container);
+    resumeCursor(source, container, sourceData);
 
     expect(container.$pendingCount$).toBe(0);
     expect(getHighestPriorityCursor()).toBeNull();
+  });
+
+  describe('GIVEN a paused cursor that another cursor took over, and whose vnode is a cursor again', () => {
+    const becomeCursorAgain = () => {
+      const container = createMockContainer();
+      const vnode = vnode_newVirtual() as Cursor;
+      const takenOver = createCursorData(container, vnode);
+      addCursorToQueue(container, vnode);
+      pauseCursor(vnode, container);
+      const current = createCursorData(container, vnode);
+      addCursorToQueue(container, vnode);
+      return { container, vnode, takenOver, current };
+    };
+
+    it('WHEN the first wait ends while the new cursor is queued THEN the queue holds the new cursor once', () => {
+      const { container, vnode, takenOver } = becomeCursorAgain();
+
+      resumeCursor(vnode, container, takenOver);
+
+      expect(container.$pendingCount$).toBe(1);
+      removeCursorFromQueue(vnode, container);
+      expect(getHighestPriorityCursor()).toBeNull();
+    });
+
+    it('WHEN the first wait ends while the new cursor waits THEN the new cursor is only queued once its own wait ends', () => {
+      const { container, vnode, takenOver, current } = becomeCursorAgain();
+      pauseCursor(vnode, container);
+
+      resumeCursor(vnode, container, takenOver);
+      expect(getHighestPriorityCursor()).toBeNull();
+
+      resumeCursor(vnode, container, current);
+      expect(getHighestPriorityCursor()).toBe(vnode);
+      removeCursorFromQueue(vnode, container);
+      expect(container.$pendingCount$).toBe(0);
+    });
   });
 });
 
